@@ -52,9 +52,9 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 
 private val INBOUND_COLUMNS = listOf(
-    InfraColumn(R.string.inbound_tag, 1f),
-    InfraColumn(R.string.inbound_protocol, 0.8f),
-    InfraColumn(R.string.inbound_network, 0.8f)
+    InfraColumn(R.string.inbound_tag, 1.6f),
+    InfraColumn(R.string.inbound_protocol, 0.75f),
+    InfraColumn(R.string.inbound_network, 0.65f)
 )
 
 @Composable

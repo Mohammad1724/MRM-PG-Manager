@@ -337,7 +337,7 @@ class PanelSettingsScreenTest {
         // و هیچ فیلدِ قابلِ ویرایشی هم نباید باشد (همه ردیفِ اطلاعات‌اند).
         assertEquals(0, rule.onAllNodes(hasSetTextAction()).fetchSemanticsNodes().size)
     }
-    @Test fun compatible_panel_exposes_advanced_settings_without_changing_them() {
+    @Test fun compatible_panel_exposes_runtime_and_cleanup_without_changing_them() {
         val json = org.json.JSONObject(settingsJson)
         json.getJSONObject("general")
             .put("usage", org.json.JSONObject("""{"record_node_usage":true,"record_node_stats":false,
@@ -353,8 +353,9 @@ class PanelSettingsScreenTest {
         installDispatcher()
         render()
 
-        rule.onNodeWithText(str(R.string.panel_settings_tab_advanced)).performClick()
+        // Runtime (۵٫۶) تهِ تبِ عمومی است، مثلِ پنل؛ پاک‌سازی تبِ جدا دارد.
         assertTrue(count(str(R.string.ps_record_outbound)) > 0)
+        rule.onNodeWithText(str(R.string.panel_settings_tab_cleanup)).performClick()
         assertTrue(count(str(R.string.ps_cleanup_title)) > 0)
         assertEquals(0, server.requestCount)
     }

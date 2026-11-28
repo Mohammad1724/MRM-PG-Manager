@@ -310,7 +310,9 @@ internal fun InfraTableRow(
             fontSize = 13.sp,
             fontWeight = FontWeight.SemiBold,
             color = if (muted) theme.mutedColor else theme.inkColor,
-            maxLines = 1,
+            // نام‌های بلندِ پنل (قالب‌ها و تگ‌های اینباند) در یک خط جا نمی‌شدند و
+            // همه با «…» بریده می‌شدند؛ دو خط، ردیف را فقط برای همان‌ها بلند می‌کند.
+            maxLines = 2,
             overflow = TextOverflow.Ellipsis,
             textAlign = PGStartAlign(),
             modifier = Modifier.weight(columns.first().weight)

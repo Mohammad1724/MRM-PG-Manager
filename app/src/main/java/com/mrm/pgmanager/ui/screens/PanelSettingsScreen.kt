@@ -92,7 +92,7 @@ fun PanelSettingsScreen(session: Session, onBack: () -> Unit) {
         R.string.panel_settings_tab_subscription,
         R.string.panel_settings_tab_hwid,
         R.string.panel_settings_tab_notifications
-    ) + if (settings?.runtime != null || settings?.cleanup != null) listOf(R.string.panel_settings_tab_advanced) else emptyList()
+    ) + if (settings?.cleanup != null) listOf(R.string.panel_settings_tab_cleanup) else emptyList()
     LaunchedEffect(tabs.size) { if (tab >= tabs.size) tab = 0 }
 
     suspend fun load() {
@@ -226,13 +226,26 @@ fun PanelSettingsScreen(session: Session, onBack: () -> Unit) {
                         section = current.general,
                         canEdit = canEdit,
                         saving = saving,
-                        onSave = { draft -> persist { PanelApi.savePanelGeneral(session, current.general, draft) } }
+                        onSave = { draft -> persist { PanelApi.savePanelGeneral(session, current.general, draft) } },
+                        runtime = current.runtime,
+                        onSaveRuntime = { base, draft ->
+                            persist { PanelApi.savePanelRuntime(session, base, draft) }
+                        }
                     )
                     1 -> SubscriptionSettingsTab(
                         section = current.subscription,
                         canEdit = canEdit,
                         saving = saving,
-                        onSave = { draft -> persist { PanelApi.savePanelSubscription(session, current.subscription, draft) } }
+                        onSave = { draft -> persist { PanelApi.savePanelSubscription(session, current.subscription, draft) } },
+                        variables = current.general.customVariables,
+                        onSaveVariables = { vars ->
+                            persist {
+                                PanelApi.savePanelGeneral(
+                                    session, current.general,
+                                    current.general.copy(customVariables = vars)
+                                )
+                            }
+                        }
                     )
                     2 -> HwidSettingsTab(
                         section = current.hwid,
@@ -246,14 +259,14 @@ fun PanelSettingsScreen(session: Session, onBack: () -> Unit) {
                         saving = saving,
                         onSave = { draft -> persist { PanelApi.savePanelNotifications(session, current.notifications, draft) } }
                     )
-                    else -> AdvancedSettingsTab(
-                        runtime = current.runtime,
-                        cleanup = current.cleanup,
-                        canEdit = canEdit,
-                        saving = saving,
-                        onSaveRuntime = { base, draft -> persist { PanelApi.savePanelRuntime(session, base, draft) } },
-                        onSaveCleanup = { base, draft -> persist { PanelApi.savePanelCleanup(session, base, draft) } }
-                    )
+                    else -> current.cleanup?.let { cleanup ->
+                        CleanupSettingsTab(
+                            cleanup = cleanup,
+                            canEdit = canEdit,
+                            saving = saving,
+                            onSaveCleanup = { base, draft -> persist { PanelApi.savePanelCleanup(session, base, draft) } }
+                        )
+                    }
                 }
             }
         }

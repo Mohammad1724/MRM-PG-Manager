@@ -78,9 +78,9 @@ import kotlinx.coroutines.launch
 
 /** نام / نوع / پرچم‌ها («پیش‌فرض · سیستمی» به‌جای دو چیپ سبز و خاکستری). */
 private val CT_COLUMNS = listOf(
-    InfraColumn(R.string.col_name, 1f),
-    InfraColumn(R.string.col_type, 0.66f),
-    InfraColumn(R.string.col_flags, 0.8f)
+    InfraColumn(R.string.col_name, 1.7f),
+    InfraColumn(R.string.col_type, 0.6f),
+    InfraColumn(R.string.col_flags, 0.7f)
 )
 
 /**

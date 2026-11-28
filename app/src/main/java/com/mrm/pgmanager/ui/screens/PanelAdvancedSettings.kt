@@ -33,31 +33,29 @@ import com.mrm.pgmanager.ui.dialogs.SettingsSwitchRow
 import com.mrm.pgmanager.ui.designsystem.DsSpacing
 import com.mrm.pgmanager.ui.theme.LocalThemeState
 
+/**
+ * تبِ «پاک‌سازی» — هم‌نام و هم‌جای تبِ Cleanup پنل. فرمِ Runtime (مصرف و سلامتِ
+ * نود) این‌جا نیست: در پنلِ ۵٫۶ آن‌ها تهِ صفحهٔ General اند و در اپ هم به تبِ
+ * عمومی رفته‌اند تا هر تب فقط یک فرم و یک جفت دکمهٔ ذخیره داشته باشد.
+ */
 @Composable
-internal fun AdvancedSettingsTab(
-    runtime: PanelRuntimeSettings?,
-    cleanup: PanelCleanupSettings?,
+internal fun CleanupSettingsTab(
+    cleanup: PanelCleanupSettings,
     canEdit: Boolean,
     saving: Boolean,
-    onSaveRuntime: (PanelRuntimeSettings, PanelRuntimeSettings) -> Unit,
     onSaveCleanup: (PanelCleanupSettings, PanelCleanupSettings) -> Unit
 ) {
-    val theme = LocalThemeState.current
     Column(
         Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).imePadding(),
         verticalArrangement = Arrangement.spacedBy(DsSpacing.SectionGap)
     ) {
-        if (runtime == null && cleanup == null) {
-            Text(stringResource(R.string.ps_advanced_unavailable), color = theme.mutedColor, fontSize = 12.sp)
-        }
-        if (runtime != null) RuntimeSettingsForm(runtime, canEdit, saving, onSaveRuntime)
-        if (cleanup != null) CleanupSettingsForm(cleanup, canEdit, saving, onSaveCleanup)
+        CleanupSettingsForm(cleanup, canEdit, saving, onSaveCleanup)
         Box(Modifier.heightIn(min = DsSpacing.Xl))
     }
 }
 
 @Composable
-private fun RuntimeSettingsForm(
+internal fun RuntimeSettingsForm(
     base: PanelRuntimeSettings,
     canEdit: Boolean,
     saving: Boolean,
@@ -148,15 +146,15 @@ private fun CleanupSettingsForm(
 
     SettingsCard(title = stringResource(R.string.ps_cleanup_title), icon = AppIcon.Storage) {
         Text(stringResource(R.string.ps_cleanup_hint), fontSize = 11.sp, color = theme.mutedColor)
-        AdvancedNumberField(stringResource(R.string.ps_cleanup_expired), expired, canEdit) { expired = it; error = false }
+        AdvancedNumberField(stringResource(R.string.ps_cleanup_expired), expired, canEdit, stringResource(R.string.ps_field_keep_forever)) { expired = it; error = false }
         SettingsSwitchRow(stringResource(R.string.ps_cleanup_limited), checked = draft.includeLimitedUsers, enabled = canEdit,
             onChange = { draft = draft.copy(includeLimitedUsers = it) })
-        AdvancedNumberField(stringResource(R.string.ps_cleanup_history), history, canEdit) { history = it; error = false }
-        AdvancedNumberField(stringResource(R.string.ps_cleanup_nodes), nodeStats, canEdit) { nodeStats = it; error = false }
+        AdvancedNumberField(stringResource(R.string.ps_cleanup_history), history, canEdit, stringResource(R.string.ps_field_keep_forever)) { history = it; error = false }
+        AdvancedNumberField(stringResource(R.string.ps_cleanup_nodes), nodeStats, canEdit, stringResource(R.string.ps_field_keep_forever)) { nodeStats = it; error = false }
         Text(stringResource(R.string.ps_rollup_hint), fontSize = 11.sp, color = theme.mutedColor)
-        AdvancedNumberField(stringResource(R.string.ps_rollup_hourly), hourly, canEdit) { hourly = it; error = false }
-        AdvancedNumberField(stringResource(R.string.ps_rollup_half_day), halfDay, canEdit) { halfDay = it; error = false }
-        AdvancedNumberField(stringResource(R.string.ps_rollup_daily), daily, canEdit) { daily = it; error = false }
+        AdvancedNumberField(stringResource(R.string.ps_rollup_hourly), hourly, canEdit, stringResource(R.string.ps_field_keep_forever)) { hourly = it; error = false }
+        AdvancedNumberField(stringResource(R.string.ps_rollup_half_day), halfDay, canEdit, stringResource(R.string.ps_field_keep_forever)) { halfDay = it; error = false }
+        AdvancedNumberField(stringResource(R.string.ps_rollup_daily), daily, canEdit, stringResource(R.string.ps_field_keep_forever)) { daily = it; error = false }
     }
     AdvancedFooter(dirty, canEdit, saving, error, R.string.ps_cleanup_invalid,
         onRevert = {
@@ -188,11 +186,17 @@ private fun CleanupSettingsForm(
 }
 
 @Composable
-private fun AdvancedNumberField(label: String, value: String, enabled: Boolean, onChange: (String) -> Unit) {
+private fun AdvancedNumberField(
+    label: String,
+    value: String,
+    enabled: Boolean,
+    placeholder: String = "",
+    onChange: (String) -> Unit
+) {
     if (!enabled) SettingsInfoRow(label, value.ifBlank { "—" })
     else Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(DsSpacing.Xs)) {
         InfraFieldLabel(label)
-        CompactGlassField(value = value, onValueChange = { onChange(it.trim()) }, placeholder = label, keyboardType = KeyboardType.Number)
+        CompactGlassField(value = value, onValueChange = { onChange(it.trim()) }, placeholder = placeholder, keyboardType = KeyboardType.Number)
     }
 }
 

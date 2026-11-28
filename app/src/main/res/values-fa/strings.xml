@@ -1070,6 +1070,7 @@
     <string name="panel_ver_outdated_body">این اپ برای PasarGuard %1$s و بالاتر ساخته شده است. پنلِ فعلی همچنان کار می‌کند، ولی قابلیت‌های نسخهٔ ۵٫۵ (پاک‌سازیِ کاربرانِ بی‌فعال، ترتیبِ نودها، شمارشِ دستگاه) تا آپدیت‌کردنِ پنل پنهان می‌مانند.</string>
     <string name="set_conn_panel_compat">سازگاری با اپ</string>
     <string name="set_conn_panel_compat_ok">سازگار — این اپ %1$s و بالاتر را پشتیبانی می‌کند</string>
+    <string name="set_conn_panel_compat_full">سازگار — پشتیبانیِ کامل، از جمله تنظیماتِ پاسارگارد %1$s</string>
     <string name="set_conn_panel_compat_old">قدیمی — پنل را به %1$s یا بالاتر به‌روزرسانی کنید</string>
     <string name="set_conn_panel_compat_unknown">نامعلوم — برای خواندنِ نسخه، مجوزِ سیستمیِ پنل لازم است</string>
     <string name="us_devices_fmt">%1$d دستگاه</string>
@@ -1247,8 +1248,8 @@
     <string name="nl_need_permission_hint">پنل مجوزِ nodes.logs را می‌خواهد؛ مالکِ حساب می‌تواند آن را در ویرایشگرِ نقشِ ادمین بدهد.</string>
     <string name="nl_open">لاگ</string>
     <string name="panel_settings_tab_general">عمومی</string>
-    <string name="panel_settings_tab_subscription">اشتراک</string>
-    <string name="panel_settings_tab_hwid">دستگاه‌ها</string>
+    <string name="panel_settings_tab_subscription">اشتراک‌ها</string>
+    <string name="panel_settings_tab_hwid">HWID</string>
     <string name="panel_settings_tab_notifications">اعلان‌ها</string>
     <string name="ps_general_card">پیش‌فرض‌های سرور</string>
     <string name="ps_default_method">رویهٔ پیش‌فرضِ Shadowsocks</string>
@@ -1291,10 +1292,10 @@
     <string name="ps_formats_hint">کلاینت با افزودنِ ?format= به لینک کدام فرمت‌ها را بگیرد.</string>
     <string name="ps_rules_count">قواعدِ تفکیک</string>
     <string name="ps_apps_count">اپ‌های اشتراک</string>
-    <string name="ps_hwid_card">دستگاه‌ها (HWID)</string>
-    <string name="ps_hwid_enabled">محدودیتِ دستگاه فعال</string>
+    <string name="ps_hwid_card">HWID</string>
+    <string name="ps_hwid_enabled">فعال‌سازیِ بررسیِ HWID</string>
     <string name="ps_hwid_enabled_hint">کاربران تعدادِ دستگاه دارند و همین اعمال می‌شود.</string>
-    <string name="ps_hwid_forced">الزامِ HWID</string>
+    <string name="ps_hwid_forced">الزامِ هدرِ HWID</string>
     <string name="ps_hwid_forced_hint">اتصالی که دستگاهِ ثبت‌شده ندارد رد می‌شود.</string>
     <string name="ps_hwid_manual">الزامِ HWID برای اشتراکِ دستی</string>
     <string name="ps_hwid_manual_hint">پیش از صدورِ لینکِ اشتراکِ دستی باید دستگاهی ثبت شده باشد.</string>
@@ -1302,13 +1303,14 @@
     <string name="ps_hwid_min">کمینه</string>
     <string name="ps_hwid_max">بیشینه</string>
     <string name="ps_hwid_unlimited">بی‌حد</string>
-    <string name="ps_hwid_hint">خالی یعنی پنل سقفی نمی‌گذارد. کمینه نمی‌تواند از بیشینه بزرگ‌تر باشد.</string>
+    <string name="ps_hwid_hint">۰ یا خالی یعنی پنل سقفی نمی‌گذارد. کمینه نمی‌تواند از بیشینه بزرگ‌تر باشد.</string>
     <string name="ps_notif_card">تلگرام</string>
     <string name="ps_notif_telegram">ارسالِ اعلان‌ها به تلگرام</string>
     <string name="ps_notif_discord">دیسکورد</string>
     <string name="ps_tg_token">توکنِ ربات</string>
     <string name="ps_tg_token_hint">توکنِ ذخیره‌شده دیگر نمایش داده نمی‌شود؛ برای تغییر، توکنِ تازه بزنید.</string>
     <string name="ps_tg_token_remove">حذف توکنِ ذخیره‌شده</string>
+    <string name="ps_field_keep_forever">نگه‌داشتن برای همیشه</string>
     <string name="ps_tg_token_removed_hint">با ذخیره‌کردن، توکنِ ذخیره‌شده حذف می‌شود.</string>
     <string name="ps_tg_chat">شناسهٔ چت</string>
     <string name="ps_tg_topic">شناسهٔ تاپیک (اختیاری)</string>
@@ -1833,7 +1835,7 @@
     <string name="core_read_permission_hint">نمایش و ویرایش تنظیمات کور به مجوز cores.read نیاز دارد.</string>
 
     <!-- PasarGuard 5.6 compatibility -->
-    <string name="panel_settings_tab_advanced">پیشرفته</string>
+    <string name="panel_settings_tab_cleanup">پاک‌سازی</string>
     <string name="ps_edit_conflict">این تنظیمات در فیلدی که ویرایش کرده‌اید روی سرور تغییر کرده‌اند. پیش‌نویس شما حفظ شده است؛ صفحه را تازه‌سازی و دوباره بررسی کنید.</string>
     <string name="ps_masked_secret">سرور توکن اعلان را پوشانده است. توکن واقعی را وارد کنید یا این بخش را در پنل ویرایش کنید؛ ذخیره با توکن پوشانده‌شده ممکن است آن را بازنویسی کند.</string>
     <string name="ps_section_unavailable">این بخش در دسترس نیست یا دیگر پشتیبانی نمی‌شود. تنظیمات پنل را تازه‌سازی کنید.</string>

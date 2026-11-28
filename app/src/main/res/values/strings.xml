@@ -1071,6 +1071,7 @@
     <string name="panel_ver_outdated_body">This app is built for PasarGuard %1$s and newer. Your panel still works, but version‑5.5 features (inactive‑user cleanup, node ordering, device counts) stay hidden until you update the panel.</string>
     <string name="set_conn_panel_compat">App compatibility</string>
     <string name="set_conn_panel_compat_ok">Compatible — this app supports %1$s and newer</string>
+    <string name="set_conn_panel_compat_full">Compatible — full feature support, including the PasarGuard %1$s settings</string>
     <string name="set_conn_panel_compat_old">Outdated — update the panel to %1$s or newer</string>
     <string name="set_conn_panel_compat_unknown">Unknown — needs the panel’s system permission to read the version</string>
     <string name="us_devices_fmt">%1$d devices</string>
@@ -1248,9 +1249,9 @@
     <string name="nl_need_permission_hint">The panel asks for the nodes.logs permission; an owner can grant it in the admin role editor.</string>
     <string name="nl_open">Logs</string>
     <string name="panel_settings_tab_general">General</string>
-    <string name="panel_settings_tab_subscription">Subscription</string>
-    <string name="panel_settings_tab_hwid">Devices</string>
-    <string name="panel_settings_tab_notifications">Alerts</string>
+    <string name="panel_settings_tab_subscription">Subscriptions</string>
+    <string name="panel_settings_tab_hwid">HWID</string>
+    <string name="panel_settings_tab_notifications">Notifications</string>
     <string name="ps_general_card">Server defaults</string>
     <string name="ps_default_method">Default Shadowsocks method</string>
     <string name="ps_on_hold_action">Action when an on-hold user runs out of time</string>
@@ -1292,10 +1293,10 @@
     <string name="ps_formats_hint">Which formats a client may request by adding ?format= to the link.</string>
     <string name="ps_rules_count">Separation rules</string>
     <string name="ps_apps_count">Subscription apps</string>
-    <string name="ps_hwid_card">Devices (HWID)</string>
-    <string name="ps_hwid_enabled">Device limit enabled</string>
+    <string name="ps_hwid_card">HWID</string>
+    <string name="ps_hwid_enabled">Enable HWID checks</string>
     <string name="ps_hwid_enabled_hint">Users have a device count and it is enforced.</string>
-    <string name="ps_hwid_forced">Force HWID</string>
+    <string name="ps_hwid_forced">Require HWID header</string>
     <string name="ps_hwid_forced_hint">Connections without a registered device are rejected.</string>
     <string name="ps_hwid_manual">Require HWID for manual subscription</string>
     <string name="ps_hwid_manual_hint">A device must be registered before a manual subscription link is issued.</string>
@@ -1303,13 +1304,14 @@
     <string name="ps_hwid_min">Minimum</string>
     <string name="ps_hwid_max">Maximum</string>
     <string name="ps_hwid_unlimited">No limit</string>
-    <string name="ps_hwid_hint">Empty means the panel applies no limit. Minimum cannot exceed maximum.</string>
+    <string name="ps_hwid_hint">0 or empty means the panel applies no limit. Minimum cannot exceed maximum.</string>
     <string name="ps_notif_card">Telegram</string>
     <string name="ps_notif_telegram">Send alerts to Telegram</string>
     <string name="ps_notif_discord">Discord</string>
     <string name="ps_tg_token">Bot token</string>
     <string name="ps_tg_token_hint">A saved token is never shown again; type a new one to replace it.</string>
     <string name="ps_tg_token_remove">Remove saved token</string>
+    <string name="ps_field_keep_forever">Keep forever</string>
     <string name="ps_tg_token_removed_hint">The saved token will be removed when you save.</string>
     <string name="ps_tg_chat">Chat ID</string>
     <string name="ps_tg_topic">Topic ID (optional)</string>
@@ -1834,7 +1836,7 @@
     <string name="core_read_permission_hint">Viewing and editing core configurations requires cores.read.</string>
 
     <!-- PasarGuard 5.6 compatibility -->
-    <string name="panel_settings_tab_advanced">Advanced</string>
+    <string name="panel_settings_tab_cleanup">Cleanup</string>
     <string name="ps_edit_conflict">These settings changed on the server in a field you edited. Your draft is still here; refresh and review it before saving.</string>
     <string name="ps_masked_secret">The server returned a masked notification token. Enter the actual token or edit this section in the panel; saving with a masked token could overwrite it.</string>
     <string name="ps_section_unavailable">This section is unavailable or no longer supported. Refresh the panel settings.</string>

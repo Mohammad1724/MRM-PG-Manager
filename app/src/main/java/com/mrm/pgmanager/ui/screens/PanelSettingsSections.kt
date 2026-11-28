@@ -36,6 +36,7 @@ import com.mrm.pgmanager.data.model.PanelCustomVariable
 import com.mrm.pgmanager.data.model.PanelGeneralSection
 import com.mrm.pgmanager.data.model.PanelHwidSection
 import com.mrm.pgmanager.data.model.PanelNotificationSection
+import com.mrm.pgmanager.data.model.PanelRuntimeSettings
 import com.mrm.pgmanager.data.model.PanelSettingsErrors
 import com.mrm.pgmanager.data.model.PanelSubscriptionSection
 import com.mrm.pgmanager.data.model.ShadowsocksMethod
@@ -75,7 +76,9 @@ internal fun GeneralSettingsTab(
     section: PanelGeneralSection,
     canEdit: Boolean,
     saving: Boolean,
-    onSave: (PanelGeneralSection) -> Unit
+    onSave: (PanelGeneralSection) -> Unit,
+    runtime: PanelRuntimeSettings? = null,
+    onSaveRuntime: ((PanelRuntimeSettings, PanelRuntimeSettings) -> Unit)? = null
 ) {
     val theme = LocalThemeState.current
     var draft by remember(section) { mutableStateOf(section) }
@@ -85,13 +88,6 @@ internal fun GeneralSettingsTab(
     val methodLabel = stringResource(R.string.ps_default_method)
     val holdLabel = stringResource(R.string.ps_on_hold_action)
     val holdHint = stringResource(R.string.ps_on_hold_hint)
-    val varsTitle = stringResource(R.string.ps_vars_card)
-    val varsHint = stringResource(R.string.ps_vars_hint)
-    val varKey = stringResource(R.string.ps_var_key)
-    val varValue = stringResource(R.string.ps_var_value)
-    val addLabel = stringResource(R.string.ps_var_add)
-    val emptyLabel = stringResource(R.string.ps_vars_empty)
-    val deleteLabel = stringResource(R.string.ps_var_delete)
     val holdLabels = listOf(
         stringResource(R.string.ps_on_hold_activate),
         stringResource(R.string.ps_on_hold_disable),
@@ -118,41 +114,6 @@ internal fun GeneralSettingsTab(
             Text(holdHint, fontSize = 10.sp, color = theme.mutedColor)
         }
 
-        SettingsCard(title = varsTitle, icon = AppIcon.Note) {
-            Text(varsHint, fontSize = 10.sp, color = theme.mutedColor)
-            if (draft.customVariables.isEmpty()) {
-                Text(emptyLabel, fontSize = 11.sp, color = theme.mutedColor)
-            }
-            draft.customVariables.forEachIndexed { index, variable ->
-                if (canEdit) VariableRow(
-                    variable = variable,
-                    keyLabel = varKey,
-                    valueLabel = varValue,
-                    deleteLabel = deleteLabel,
-                    onChange = { updated ->
-                        draft = draft.copy(
-                            customVariables = draft.customVariables.toMutableList().also { it[index] = updated }
-                        )
-                    },
-                    onDelete = {
-                        draft = draft.copy(
-                            customVariables = draft.customVariables.filterIndexed { i, _ -> i != index }
-                        )
-                    }
-                ) else SettingsInfoRow(
-                    label = variable.normalizedKey().ifBlank { varKey },
-                    value = variable.value
-                )
-            }
-            if (canEdit) PGSecondaryButton(
-                text = addLabel,
-                icon = AppIcon.Add,
-                onClick = {
-                    draft = draft.copy(customVariables = draft.customVariables + PanelCustomVariable(""))
-                }
-            )
-        }
-
         DraftFooter(
             dirty = draft != section,
             canEdit = canEdit,
@@ -168,7 +129,76 @@ internal fun GeneralSettingsTab(
                 error = null
             }
         )
+
+        // پنلِ ۵٫۶ «ضبطِ مصرف» و «سلامتِ نود» را تهِ همین صفحهٔ عمومی دارد؛
+        // متغیرهای سفارشی به تبِ اشتراک‌ها رفته‌اند، همان‌جایی که پنل نشانشان می‌دهد.
+        if (runtime != null && onSaveRuntime != null) {
+            RuntimeSettingsForm(runtime, canEdit, saving, onSaveRuntime)
+        }
     }
+}
+
+/**
+ * کارتِ متغیرهای سفارشی — در پنل زیرِ Subscriptions است، پس در اپ هم همان‌جاست؛
+ * ذخیره‌اش اما از مسیرِ بخشِ عمومی می‌گذرد، چون API پنل آن را همان‌جا می‌پذیرد.
+ */
+@Composable
+private fun CustomVariablesCard(
+    variables: List<PanelCustomVariable>,
+    canEdit: Boolean,
+    saving: Boolean,
+    onSave: (List<PanelCustomVariable>) -> Unit
+) {
+    val theme = LocalThemeState.current
+    var draft by remember(variables) { mutableStateOf(variables) }
+    var error by remember(variables) { mutableStateOf<String?>(null) }
+    val varKey = stringResource(R.string.ps_var_key)
+    val varValue = stringResource(R.string.ps_var_value)
+    val deleteLabel = stringResource(R.string.ps_var_delete)
+
+    SettingsCard(title = stringResource(R.string.ps_vars_card), icon = AppIcon.Note) {
+        Text(stringResource(R.string.ps_vars_hint), fontSize = 10.sp, color = theme.mutedColor)
+        if (draft.isEmpty()) {
+            Text(stringResource(R.string.ps_vars_empty), fontSize = 11.sp, color = theme.mutedColor)
+        }
+        draft.forEachIndexed { index, variable ->
+            if (canEdit) VariableRow(
+                variable = variable,
+                keyLabel = varKey,
+                valueLabel = varValue,
+                deleteLabel = deleteLabel,
+                onChange = { updated ->
+                    draft = draft.toMutableList().also { it[index] = updated }
+                },
+                onDelete = {
+                    draft = draft.filterIndexed { i, _ -> i != index }
+                }
+            ) else SettingsInfoRow(
+                label = variable.normalizedKey().ifBlank { varKey },
+                value = variable.value
+            )
+        }
+        if (canEdit) PGSecondaryButton(
+            text = stringResource(R.string.ps_var_add),
+            icon = AppIcon.Add,
+            onClick = { draft = draft + PanelCustomVariable("") }
+        )
+    }
+    DraftFooter(
+        dirty = draft != variables,
+        canEdit = canEdit,
+        saving = saving,
+        error = error,
+        onSave = {
+            val problem = PanelCustomVariable.validateAll(draft)
+            error = problem
+            if (problem == null) onSave(draft)
+        },
+        onRevert = {
+            draft = variables
+            error = null
+        }
+    )
 }
 
 // ── تبِ ۲: اشتراک ────────────────────────────────────────────────────────────
@@ -178,7 +208,9 @@ internal fun SubscriptionSettingsTab(
     section: PanelSubscriptionSection,
     canEdit: Boolean,
     saving: Boolean,
-    onSave: (PanelSubscriptionSection) -> Unit
+    onSave: (PanelSubscriptionSection) -> Unit,
+    variables: List<PanelCustomVariable> = emptyList(),
+    onSaveVariables: ((List<PanelCustomVariable>) -> Unit)? = null
 ) {
     val theme = LocalThemeState.current
     var draft by remember(section) { mutableStateOf(section) }
@@ -352,6 +384,15 @@ internal fun SubscriptionSettingsTab(
                 error = null
             }
         )
+
+        if (onSaveVariables != null) {
+            CustomVariablesCard(
+                variables = variables,
+                canEdit = canEdit,
+                saving = saving,
+                onSave = onSaveVariables
+            )
+        }
     }
 }
 

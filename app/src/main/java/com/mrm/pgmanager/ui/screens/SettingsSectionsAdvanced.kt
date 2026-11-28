@@ -117,6 +117,7 @@ internal fun ConnectionSection(
         val support = com.mrm.pgmanager.data.PanelSupport
         val compatText = when {
             support.isOutdated -> stringResource(R.string.set_conn_panel_compat_old, support.minSupported)
+            support.isFullySupported -> stringResource(R.string.set_conn_panel_compat_full, support.fullSupport)
             support.isKnown -> stringResource(R.string.set_conn_panel_compat_ok, support.minSupported)
             else -> stringResource(R.string.set_conn_panel_compat_unknown)
         }

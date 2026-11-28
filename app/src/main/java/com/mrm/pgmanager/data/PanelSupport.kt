@@ -76,4 +76,10 @@ object PanelSupport {
 
     /** حداقلِ نسخهٔ پشتیبانی‌شده — برای متن‌های UI که نباید شماره را هاردکد کنند. */
     val minSupported: String get() = PanelVersion.MIN_SUPPORTED
+
+    /** نسخه‌ای که از آن به بعد همهٔ بخش‌های اپ (از جمله تنظیماتِ ۵٫۶) حاضرند. */
+    val fullSupport: String get() = PanelVersion.FULL_SUPPORT
+
+    /** پنل به‌اندازهٔ کافی تازه است که بخش‌های ۵٫۶ هم نشان داده شوند. نامعلوم = خیر. */
+    val isFullySupported: Boolean get() = PanelVersion.isAtLeast(version, PanelVersion.FULL_SUPPORT) == true
 }
