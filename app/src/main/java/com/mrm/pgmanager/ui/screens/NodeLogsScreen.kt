@@ -567,6 +567,7 @@ internal fun NodeLogsContent(
                                 NodeLogActionButton(
                                     icon = AppIcon.Copy,
                                     label = stringResource(R.string.nl_copy_short),
+                                    description = stringResource(R.string.nl_copy),
                                     tint = theme.mutedColor,
                                     onClick = { onCopy(visible) },
                                     enabled = visible.isNotEmpty()
@@ -574,6 +575,7 @@ internal fun NodeLogsContent(
                                 NodeLogActionButton(
                                     icon = AppIcon.Download,
                                     label = stringResource(R.string.nl_export_short),
+                                    description = stringResource(R.string.nl_export),
                                     tint = theme.mutedColor,
                                     onClick = { onExport(visible) },
                                     enabled = visible.isNotEmpty()
@@ -798,6 +800,7 @@ private fun NodeLogActionButton(
     label: String,
     tint: Color,
     enabled: Boolean = true,
+    description: String = label,
     onClick: () -> Unit
 ) {
     val theme = LocalThemeState.current
@@ -807,7 +810,7 @@ private fun NodeLogActionButton(
             .clip(DsRadius.Sm)
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .padding(horizontal = DsSpacing.Mid, vertical = DsSpacing.Xs)
-            .semantics { contentDescription = label },
+            .semantics { contentDescription = description },
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(DsSpacing.Xxs)
     ) {
