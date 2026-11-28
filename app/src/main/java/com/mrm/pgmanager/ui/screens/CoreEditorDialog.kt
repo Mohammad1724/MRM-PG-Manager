@@ -119,11 +119,14 @@ internal fun CoreEditorDialog(
         }
     }
 
+    // An untouched config is the server's own — it never blocks a metadata-only save.
+    // Only a config the user actually edited (or a new core's) is validated here.
+    val configEdited = creating || draft.configChanged(initial)
     val validationMessage = if (!attempted) null else when {
         draft.nameError() == CoreNameError.EMPTY -> stringResource(R.string.err_core_name)
         draft.nameError() == CoreNameError.TOO_LONG -> stringResource(R.string.err_core_name_length)
-        draft.configError() == CoreConfigError.INVALID -> stringResource(R.string.core_config_invalid)
-        draft.configError() == CoreConfigError.EMPTY -> stringResource(R.string.core_config_empty)
+        configEdited && draft.configError() == CoreConfigError.INVALID -> stringResource(R.string.core_config_invalid)
+        configEdited && draft.configError() == CoreConfigError.EMPTY -> stringResource(R.string.core_config_empty)
         draft.tagsTooLong() -> stringResource(R.string.err_core_tags_length)
         draft.hasUnstorableTags() -> stringResource(R.string.err_core_tags_storage)
         draft.wireGuardHasTags() -> stringResource(R.string.err_core_wg_tags)
@@ -273,7 +276,8 @@ internal fun CoreEditorDialog(
                             stringResource(if (creating) R.string.core_create_title else R.string.save_changes),
                             onClick = {
                                 attempted = true
-                                if (draft.nameError() == null && draft.configError() == null && !draft.tagsTooLong() &&
+                                if (draft.nameError() == null && (!configEdited || draft.configError() == null) &&
+                                    !draft.tagsTooLong() &&
                                     !draft.hasUnstorableTags() && !draft.wireGuardHasTags()) onSave()
                             },
                             modifier = Modifier.weight(1f).testTag("core_editor_save"), icon = null,
