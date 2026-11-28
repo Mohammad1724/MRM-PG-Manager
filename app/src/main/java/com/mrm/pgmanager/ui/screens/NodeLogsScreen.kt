@@ -333,6 +333,7 @@ fun NodeLogsScreen(session: Session, nodeId: Int? = null, onBack: () -> Unit) {
         nodesError = nodesError,
         canLogs = canLogs,
         total = lines.size,
+        levelCounts = lines.groupingBy { it.level }.eachCount(),
         visible = visible,
         hidden = lines.size - visible.size,
         buffered = pending.size,
@@ -406,6 +407,7 @@ internal fun NodeLogsContent(
     nodesError: String?,
     canLogs: Boolean,
     total: Int,
+    levelCounts: Map<NodeLogLevel, Int> = emptyMap(),
     visible: List<NodeLogLine>,
     hidden: Int,
     buffered: Int,
@@ -549,34 +551,36 @@ internal fun NodeLogsContent(
                                 onQueryChange = onQueryChange,
                                 placeholder = stringResource(R.string.nl_search)
                             )
+                            // اکشن‌ها لیبلِ متنیِ قابل‌مشاهده دارند؛ آیکونِ تنها روی
+                            // این صفحه حدس‌زدنی بود (مکث/کپی/ذخیره/پاک‌کردن).
                             Row(
                                 Modifier.fillMaxWidth(),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)
                             ) {
-                                InfraIconButton(
+                                NodeLogActionButton(
                                     icon = if (paused) AppIcon.Play else AppIcon.Pause,
-                                    description = stringResource(if (paused) R.string.nl_resume else R.string.nl_pause),
+                                    label = stringResource(if (paused) R.string.nl_resume else R.string.nl_pause),
                                     tint = theme.accentTextColor,
                                     onClick = onTogglePause
                                 )
-                                InfraIconButton(
+                                NodeLogActionButton(
                                     icon = AppIcon.Copy,
-                                    description = stringResource(R.string.nl_copy),
+                                    label = stringResource(R.string.nl_copy_short),
                                     tint = theme.mutedColor,
                                     onClick = { onCopy(visible) },
                                     enabled = visible.isNotEmpty()
                                 )
-                                InfraIconButton(
+                                NodeLogActionButton(
                                     icon = AppIcon.Download,
-                                    description = stringResource(R.string.nl_export),
+                                    label = stringResource(R.string.nl_export_short),
                                     tint = theme.mutedColor,
                                     onClick = { onExport(visible) },
                                     enabled = visible.isNotEmpty()
                                 )
-                                InfraIconButton(
+                                NodeLogActionButton(
                                     icon = AppIcon.Delete,
-                                    description = stringResource(R.string.nl_clear),
+                                    label = stringResource(R.string.nl_clear),
                                     tint = theme.mutedColor,
                                     onClick = onClear,
                                     enabled = total > 0
@@ -604,7 +608,7 @@ internal fun NodeLogsContent(
                             ) {
                                 levelLabels.forEach { (level, label) ->
                                     NodeLogFilterChip(
-                                        label = label,
+                                        label = levelCounts[level]?.let { "$label ($it)" } ?: label,
                                         selected = level in filter.levels,
                                         accent = logColor(level),
                                         onClick = { onToggleLevel(level) }
@@ -747,8 +751,10 @@ private fun NodeLogRow(line: NodeLogLine, expanded: Boolean, onClick: () -> Unit
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)) {
             Box(Modifier.size(6.dp).clip(RoundedCornerShape(50)).background(logColor(line.level)))
             Text(levelLabel, fontSize = 11.sp, color = theme.inkColor, fontWeight = FontWeight.SemiBold)
-            if (!stamp.isNullOrBlank()) Text(
-                stamp, fontSize = 11.sp, color = theme.mutedColor,
+            // خطِ بی‌مهرِ زمانی هم جایِ ساعت را خالی نمی‌گذارد تا سرخطِ همهٔ
+            // ردیف‌ها یک شکل بماند و خطِ اول «یتیم» به نظر نرسد.
+            Text(
+                stamp?.takeIf { it.isNotBlank() } ?: "—", fontSize = 11.sp, color = theme.mutedColor,
                 maxLines = 1, overflow = TextOverflow.Ellipsis
             )
         }
@@ -786,6 +792,35 @@ private fun logAtBottom(state: LazyListState): Boolean {
 }
 
 @Composable
+/** دکمهٔ اکشنِ لاگ با لیبلِ متنیِ زیرِ آیکون — خوانا بدونِ حدس و بدونِ تول‌تیپ. */
+@Composable
+private fun NodeLogActionButton(
+    icon: AppIcon,
+    label: String,
+    tint: Color,
+    enabled: Boolean = true,
+    onClick: () -> Unit
+) {
+    val theme = LocalThemeState.current
+    val alpha = if (enabled) 1f else 0.4f
+    Column(
+        Modifier.heightIn(min = 48.dp)
+            .clip(DsRadius.Sm)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .padding(horizontal = DsSpacing.Mid, vertical = DsSpacing.Xs)
+            .semantics { contentDescription = label },
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(DsSpacing.Xxs)
+    ) {
+        RoundedAppIcon(icon, tint = tint.copy(alpha = alpha), size = 18.dp)
+        Text(
+            label, fontSize = 9.sp,
+            color = (if (tint == theme.accentTextColor) theme.accentTextColor else theme.mutedColor).copy(alpha = alpha),
+            maxLines = 1
+        )
+    }
+}
+
 private fun NodeLogFilterChip(label: String, selected: Boolean, accent: Color, onClick: () -> Unit) {
     val theme = LocalThemeState.current
     Box(

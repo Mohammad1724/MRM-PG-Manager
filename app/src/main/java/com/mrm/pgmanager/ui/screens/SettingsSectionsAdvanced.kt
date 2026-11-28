@@ -36,6 +36,7 @@ import com.mrm.pgmanager.ui.components.AppIcon
 import com.mrm.pgmanager.ui.components.PGPrimaryButton
 import com.mrm.pgmanager.ui.components.PGSecondaryButton
 import com.mrm.pgmanager.ui.components.MrmText
+import com.mrm.pgmanager.ui.components.PGIconButton
 import com.mrm.pgmanager.ui.components.RoundedAppIcon
 import com.mrm.pgmanager.ui.designsystem.DsBorder
 import com.mrm.pgmanager.ui.designsystem.DsRadius
@@ -92,9 +93,11 @@ internal fun ConnectionSection(
     }
 
     SettingsCard(stringResource(R.string.set_conn_current), AppIcon.Wifi) {
-        SettingsInfoRow(stringResource(R.string.set_conn_url), session.baseUrl, copyable = true)
-        SettingsInfoRow(stringResource(R.string.set_conn_admin), session.username)
-        SettingsInfoRow(stringResource(R.string.set_conn_auth), stringResource(if (session.isApiKey) R.string.set_conn_auth_api_key else R.string.set_conn_auth_password))
+        // خط‌های فشردهٔ برچسب/مقدار به‌جای شش جعبهٔ روی‌هم: کارتِ «سرورِ فعلی»
+        // قبلاً تمامِ صفحه را می‌گرفت و خواندنش اسکنِ چند جعبه بود.
+        ConnectionInfoLine(stringResource(R.string.set_conn_url), session.baseUrl, copyable = true)
+        ConnectionInfoLine(stringResource(R.string.set_conn_admin), session.username)
+        ConnectionInfoLine(stringResource(R.string.set_conn_auth), stringResource(if (session.isApiKey) R.string.set_conn_auth_api_key else R.string.set_conn_auth_password))
         // نسخهٔ پنل از آخرین پاسخِ موفقِ /api/system (کشِ حافظه یا کشِ آفلاین) — بدونِ درخواستِ اضافه.
         // remember بدونِ قیدِ شرطی: فراخوانیِ composable داخلِ شاخهٔ elvis ساختار
         // گروه‌ها را بین recompositionها ناپایدار می‌کرد؛ خوانشِ دیسک یک‌بار و
@@ -105,7 +108,7 @@ internal fun ConnectionSection(
         val panelVersion = com.mrm.pgmanager.data.cache.PanelCache.get<com.mrm.pgmanager.data.model.SystemStats>(com.mrm.pgmanager.data.cache.PanelCache.statsKey(session))?.version
             ?.takeIf { it.isNotBlank() }
             ?: diskPanelVersion
-        if (panelVersion.isNotBlank()) SettingsInfoRow(stringResource(R.string.set_conn_panel_version), "PasarGuard v$panelVersion")
+        if (panelVersion.isNotBlank()) ConnectionInfoLine(stringResource(R.string.set_conn_panel_version), "PasarGuard v$panelVersion")
         // دروازهٔ نسخه در یک نگاه: این اپ فقط PasarGuard 5.5.1+ را پشتیبانی می‌کند و
         // قابلیت‌های تازهٔ ۵.۵ روی پنلِ قدیمی پنهان می‌شوند. متن صریح است تا کاربر
         // بداند چرا دکمه‌ای را نمی‌بیند.
@@ -121,7 +124,7 @@ internal fun ConnectionSection(
             support.isKnown -> stringResource(R.string.set_conn_panel_compat_ok, support.minSupported)
             else -> stringResource(R.string.set_conn_panel_compat_unknown)
         }
-        SettingsInfoRow(stringResource(R.string.set_conn_panel_compat), compatText)
+        ConnectionInfoLine(stringResource(R.string.set_conn_panel_compat), compatText, valueMaxLines = 3)
         com.mrm.pgmanager.data.AdminAccess.current?.let { admin ->
             val role = when {
                 admin.isOwner -> stringResource(R.string.set_conn_role_owner)
@@ -133,7 +136,7 @@ internal fun ConnectionSection(
                 com.mrm.pgmanager.data.model.PermissionScope.OWN -> stringResource(R.string.set_conn_scope_own)
                 else -> stringResource(R.string.set_conn_scope_none)
             }
-            SettingsInfoRow(stringResource(R.string.set_conn_role), "$role · $userScope")
+            ConnectionInfoLine(stringResource(R.string.set_conn_role), "$role · $userScope")
         }
         SettingsActionRow(
             stringResource(R.string.set_conn_open_browser),
@@ -175,7 +178,10 @@ internal fun ConnectionSection(
                         acc.username, fontSize = 11.sp, fontWeight = FontWeight.Bold,
                         maxLines = 1, overflow = TextOverflow.Ellipsis, isTechnical = true
                     )
-                    MrmText(
+                    // حسابِ فعال همان کارتِ بالای صفحه است؛ تکرارِ آدرسش این‌جا
+                    // فقط شلوغی بود. حساب‌های دیگر آدرس می‌خواهند تا از هم
+                    // شناخته شوند.
+                    if (!isActive) MrmText(
                         acc.baseUrl, fontSize = 11.sp, color = theme.mutedColor,
                         maxLines = 1, overflow = TextOverflow.Ellipsis, isTechnical = true
                     )
@@ -228,7 +234,6 @@ internal fun ConnectionSection(
                 if (testing) R.string.set_conn_testing else R.string.set_conn_test_btn
             ),
             enabled = !testing,
-            modifier = Modifier.fillMaxWidth().height(44.dp),
             onClick = {
                 scope.launch {
                     testing = true
@@ -250,8 +255,7 @@ internal fun ConnectionSection(
                     )
                     testing = false
                 }
-            },
-            compact = false
+            }
         )
         testResult?.let { (ok, message) ->
             val color = if (ok) theme.successTextColor else GlassRed
@@ -266,6 +270,50 @@ internal fun ConnectionSection(
                 RoundedAppIcon(if (ok) AppIcon.CheckCircle else AppIcon.Warning, tint = color, size = 17.dp)
                 Text(message, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = color)
             }
+        }
+    }
+}
+
+/**
+ * خطِ فشردهٔ برچسب/مقدار برای کارتِ «سرورِ فعلی» — بدونِ جعبهٔ پس‌زمینه.
+ *
+ * [SettingsInfoRow] برای فرم‌های تنظیمات خوب است، ولی شش‌تایش روی هم در یک
+ * کارت، صفحهٔ «پنلِ من» را به شش جعبهٔ تمام‌عرض تبدیل می‌کرد. این‌جا برچسب و
+ * مقدار در یک خط‌اند و کارت نصفِ ارتفاعِ قبل را می‌گیرد.
+ */
+@Composable
+private fun ConnectionInfoLine(
+    label: String,
+    value: String,
+    copyable: Boolean = false,
+    valueMaxLines: Int = 1
+) {
+    val theme = LocalThemeState.current
+    val context = androidx.compose.ui.platform.LocalContext.current
+    Row(
+        Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(DsSpacing.Mid)
+    ) {
+        Text(
+            label, fontSize = 11.sp, color = theme.mutedColor, fontWeight = FontWeight.Bold,
+            modifier = Modifier.width(92.dp)
+        )
+        MrmText(
+            value, fontSize = 12.sp, fontWeight = FontWeight.Bold,
+            maxLines = valueMaxLines, overflow = TextOverflow.Ellipsis, isTechnical = true,
+            modifier = Modifier.weight(1f)
+        )
+        if (copyable) {
+            PGIconButton(
+                icon = { RoundedAppIcon(AppIcon.Copy, tint = theme.inkColor, size = 15.dp) },
+                onClick = {
+                    val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                    clipboard.setPrimaryClip(android.content.ClipData.newPlainText(label, value))
+                    com.mrm.pgmanager.ui.feedback.AppFeedback.success(context.getString(R.string.copied))
+                },
+                size = 40.dp
+            )
         }
     }
 }

@@ -12,6 +12,7 @@ import androidx.compose.foundation.indication
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
@@ -239,9 +240,49 @@ fun PGTabBar(
     onSelect: (Int) -> Unit,
     modifier: Modifier = Modifier,
     compact: Boolean = false,
-    scrollWithParent: Boolean = false
+    scrollWithParent: Boolean = false,
+    singleRow: Boolean = false
 ) {
     val theme = LocalThemeState.current
+    // تک‌ردیفه: تب‌ها در یک ردیفِ افقیِ اسکرول‌خور می‌مانند و به ردیفِ دوم
+    // نمی‌شکنند (زیرساخت ۶ تب دارد و شکستنِ ۵+۱ هم زشت بود هم جای عمودی می‌گرفت).
+    if (singleRow) {
+        val rowScroll = rememberScrollState()
+        Row(
+            modifier.fillMaxWidth()
+                .clip(DsRadius.Lg).background(theme.searchBgColor)
+                .border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Lg)
+                .horizontalScroll(rowScroll)
+                .padding(horizontal = DsSpacing.Xs, vertical = DsSpacing.Xs)
+                .selectableGroup(),
+            horizontalArrangement = Arrangement.spacedBy(DsSpacing.Xs)
+        ) {
+            labels.forEachIndexed { index, label ->
+                val selected = index == selectedIndex
+                val interaction = remember { MutableInteractionSource() }
+                Box(
+                    Modifier.heightIn(min = DsComponent.MinTouchTarget).widthIn(min = DsComponent.MinTouchTarget)
+                        .selectable(selected = selected, interactionSource = interaction, indication = null, role = Role.Tab, onClick = { onSelect(index) }),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Box(
+                        Modifier.padding(vertical = DsSpacing.Xs).heightIn(min = 40.dp)
+                            .clip(DsRadius.Md).primarySurface(theme, selected, DsRadius.Md, idle = Color.Transparent)
+                            .indication(interaction, LocalIndication.current).testTag("pg_tab_visual_$index")
+                            .padding(horizontal = DsSpacing.Lg, vertical = DsSpacing.Md),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            label, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+                            color = if (selected) theme.onPrimary else theme.mutedColor,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+            }
+        }
+        return
+    }
     val scrollState = rememberScrollState()
     PGWrapRow(
         // An outer list should move the tabs as one item, including at large font scales.

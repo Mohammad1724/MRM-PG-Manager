@@ -136,11 +136,11 @@ object NodeLogs {
      * واحد به‌جای سه شاخه.
      */
     private val linePattern = Regex(
-        """^(?:(\d+)\s+)?(\d{4}[-/]\d{2}[-/]\d{2}[ T]\d{2}:\d{2}:\d{2}(?:[.,]\d{1,9})?(?:\s*Z|\s*UTC)?)?\s*(.*)$"""
+        """^(?:(\d+)\s+)?(\d{4}[-/]\d{2}[-/]\d{2}[ T]\d{2}:\d{2}:\d{2}(?:[.,]\d{1,9})?(?:\s*Z|\s*UTC|\s*[+-]\d{2}:?\d{2})?)?\s*(.*)$"""
     )
 
     private val stampPattern = Regex(
-        """^(\d{4})[-/](\d{2})[-/](\d{2})[ T](\d{2}):(\d{2}):(\d{2})(?:[.,](\d{1,9}))?"""
+        """^(\d{4})[-/](\d{2})[-/](\d{2})[ T](\d{2}):(\d{2}):(\d{2})(?:[.,](\d{1,9}))?(?:\s*Z|\s*UTC|\s*([+-])(\d{2}):?(\d{2}))?"""
     )
 
     /** Parse an SSE event and assign contiguous IDs only to rows that will be displayed. */
@@ -216,12 +216,21 @@ object NodeLogs {
             // «.279079» → ۲۷۹ میلی‌ثانیه؛ با پدینگ/برش به سه رقم.
             frac.padEnd(3, '0').take(3).toIntOrNull() ?: 0
         } ?: 0
+        // آفستِ عددیِ منطقهٔ زمانی (مثل ‎+03:30‎ در خروجیِ RFC3339 داکر): ساعتِ
+        // نوشته‌شده محلیِ همان منطقه است، پس برای رسیدن به UTC باید کم شود.
+        // قبلاً این قالب اصلاً parse نمی‌شد و خط بدونِ سرخطِ زمان می‌ماند.
+        val offsetMs = if (g.getOrNull(8) != null) {
+            val sign = if (g[8] == "-") -1L else 1L
+            val oh = g.getOrNull(9)?.toLongOrNull() ?: 0L
+            val om = g.getOrNull(10)?.toLongOrNull() ?: 0L
+            sign * (oh * 3_600_000L + om * 60_000L)
+        } else 0L
         return runCatching {
             Calendar.getInstance(TimeZone.getTimeZone("UTC")).apply {
                 clear()
                 set(parts[0], parts[1] - 1, parts[2], parts[3], parts[4], parts[5])
                 set(Calendar.MILLISECOND, fraction)
-            }.timeInMillis
+            }.timeInMillis - offsetMs
         }.getOrNull()
     }
 

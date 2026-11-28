@@ -1170,6 +1170,7 @@
     <string name="ar_users_count">%1$d users</string>
     <string name="ar_traffic_fmt">%1$s of %2$s</string>
     <string name="ar_traffic_used_fmt">%1$s used</string>
+    <string name="ar_stat_traffic_of">of %1$s</string>
     <string name="ar_role_actions">%1$d permissions</string>
     <string name="ar_role_max_users">max %1$d users</string>
     <string name="ar_role_no_perms">This role grants no permission.</string>
@@ -1216,6 +1217,8 @@
     <string name="nl_paused_buffered">Paused — %1$s lines waiting</string>
     <string name="nl_clear">Clear</string>
     <string name="nl_copy">Copy visible lines</string>
+    <string name="nl_copy_short">Copy</string>
+    <string name="nl_export_short">Save</string>
     <string name="nl_level_error">Errors</string>
     <string name="nl_level_warning">Warnings</string>
     <string name="nl_level_info">Info</string>
@@ -1336,6 +1339,7 @@
 
     <string name="hosts_title">Proxy hosts</string>
     <string name="hosts_subtitle">Addresses and security behind subscription links</string>
+    <string name="hosts_vars_hint">Addresses containing {…} are panel variables — the panel replaces them per user (such as expiry date or data limit) when a subscription is generated.</string>
     <string name="add_host">Add host</string>
     <string name="create_host">Create host</string>
     <string name="edit_host">Edit host</string>
@@ -1468,6 +1472,7 @@
     <string name="set_tab_data">Data &amp; backup</string>
     <string name="set_tab_security">App lock</string>
     <string name="panel_title">My panel</string>
+    <string name="panel_entries_label">Panel management</string>
     <string name="panel_subtitle">Server, access and infrastructure</string>
     <string name="acct_open_panel">Manage panel</string>
 

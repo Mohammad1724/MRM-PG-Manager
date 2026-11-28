@@ -1169,6 +1169,7 @@
     <string name="ar_users_count">%1$d کاربر</string>
     <string name="ar_traffic_fmt">%1$s از %2$s</string>
     <string name="ar_traffic_used_fmt">%1$s مصرف</string>
+    <string name="ar_stat_traffic_of">از %1$s</string>
     <string name="ar_role_actions">%1$d مجوز</string>
     <string name="ar_role_max_users">سقف %1$d کاربر</string>
     <string name="ar_role_no_perms">این نقش هیچ مجوزی نمی‌دهد.</string>
@@ -1215,6 +1216,8 @@
     <string name="nl_paused_buffered">متوقف — %1$s خط در صف</string>
     <string name="nl_clear">پاک‌کردن</string>
     <string name="nl_copy">کپیِ خط‌های دیدنی</string>
+    <string name="nl_copy_short">کپی</string>
+    <string name="nl_export_short">ذخیره</string>
     <string name="nl_level_error">خطاها</string>
     <string name="nl_level_warning">هشدارها</string>
     <string name="nl_level_info">اطلاعی</string>
@@ -1335,6 +1338,7 @@
 
     <string name="hosts_title">هاست‌های پروکسی</string>
     <string name="hosts_subtitle">آدرس‌ها و امنیتی که پشتِ لینکِ اشتراک است</string>
+    <string name="hosts_vars_hint">آدرس‌هایی که ‎{…}‎ دارند متغیرِ پنل‌اند — پنل هنگامِ ساختِ اشتراک، آن‌ها را برای هر کاربر جایگزین می‌کند (مثلِ تاریخِ انقضا یا سقفِ حجم).</string>
     <string name="add_host">افزودن هاست</string>
     <string name="create_host">ساخت هاست</string>
     <string name="edit_host">ویرایش هاست</string>
@@ -1467,6 +1471,7 @@
     <string name="set_tab_data">داده و پشتیبان</string>
     <string name="set_tab_security">قفلِ برنامه</string>
     <string name="panel_title">پنلِ من</string>
+    <string name="panel_entries_label">مدیریتِ پنل</string>
     <string name="panel_subtitle">سرور، دسترسی و زیرساخت</string>
     <string name="acct_open_panel">مدیریتِ پنل</string>
 

@@ -92,6 +92,15 @@ class NodeLogsLogicTest {
         assertNull(NodeLogs.epochMs(""))
     }
 
+    @Test fun `numeric timezone offsets parse instead of leaving the line headerless`() {
+        // ۱۳:۳۰ به وقتِ ‎+03:30‎ همان ۱۰:۰۰ UTC است.
+        assertEquals(1_733_824_800_000L, NodeLogs.epochMs("2024-12-10T13:30:00.000+03:30"))
+        assertEquals(1_733_824_800_000L, NodeLogs.epochMs("2024-12-10T05:00:00.000-05:00"))
+        val parsed = NodeLogs.parse("2024-12-10T13:30:00.000+03:30 [Info] started", 0L).single()
+        assertEquals(1_733_824_800_000L, parsed.timestampMs)
+        assertEquals("started", parsed.message)
+    }
+
     // ── فیلتر ───────────────────────────────────────────────────────────────
 
     @Test fun `no chip selected means all lines, not none`() {

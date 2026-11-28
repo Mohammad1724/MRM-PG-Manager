@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -259,23 +260,50 @@ private fun AdminRow(admin: PanelAdmin) {
             if (admin.isOwner) PGBadge(stringResource(R.string.ar_owner), color = theme.accentPrimary)
             PGBadge(statusText, color = statusColor)
         }
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)) {
-            Text(
-                stringResource(R.string.ar_users_count, admin.totalUsers),
-                fontSize = 10.sp, color = theme.mutedColor, modifier = Modifier.weight(1f)
+        // آمارِ اپراتور قبلاً یک خطِ ریزِ خاکستری بود و صفحهٔ تک‌اپراتور خالی
+        // به نظر می‌رسید؛ حالا دو بلوکِ آماریِ خوانا + نوارِ پیشرفتِ سقف.
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md)
+        ) {
+            AdminStat(
+                value = admin.totalUsers.toString(),
+                label = stringResource(R.string.users),
+                modifier = Modifier.weight(1f)
             )
-            if (admin.dataLimit != null) Text(
-                stringResource(
-                    R.string.ar_traffic_fmt,
-                    formatBytes(admin.usedTraffic),
-                    formatBytes(requireNotNull(admin.dataLimit))
-                ),
-                fontSize = 10.sp, color = theme.mutedColor
-            ) else Text(
-                stringResource(R.string.ar_traffic_used_fmt, formatBytes(admin.usedTraffic)),
-                fontSize = 10.sp, color = theme.mutedColor
+            AdminStat(
+                value = formatBytes(admin.usedTraffic),
+                label = if (admin.dataLimit != null) {
+                    stringResource(R.string.ar_stat_traffic_of, formatBytes(requireNotNull(admin.dataLimit)))
+                } else stringResource(R.string.usage),
+                modifier = Modifier.weight(1f)
             )
         }
+        val limit = admin.dataLimit
+        if (limit != null && limit > 0) {
+            val fraction = (admin.usedTraffic.toDouble() / limit.toDouble()).coerceIn(0.0, 1.0).toFloat()
+            Box(
+                Modifier.fillMaxWidth().height(5.dp).clip(DsRadius.Full).background(theme.searchBgColor)
+            ) {
+                Box(
+                    Modifier.fillMaxWidth(fraction).height(5.dp).clip(DsRadius.Full)
+                        .background(if (fraction >= 0.9f) DsSemantic.Danger else theme.accentPrimary)
+                )
+            }
+        }
+    }
+}
+
+/** یک بلوکِ آماریِ اپراتور: عددِ درشت + برچسبِ کوچک زیرش. */
+@Composable
+private fun AdminStat(value: String, label: String, modifier: Modifier = Modifier) {
+    val theme = LocalThemeState.current
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(DsSpacing.Xxs)) {
+        MrmText(
+            value, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold,
+            color = theme.inkColor, maxLines = 1, overflow = TextOverflow.Ellipsis, isTechnical = true
+        )
+        Text(label, fontSize = 10.sp, color = theme.mutedColor, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 

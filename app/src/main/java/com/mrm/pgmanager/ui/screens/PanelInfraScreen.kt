@@ -49,7 +49,8 @@ fun PanelInfraScreen(session: Session, onBack: () -> Unit) {
             onSelect = { tab = it },
             modifier = Modifier.testTag("infra_scrollable_tabs"),
             compact = true,
-            scrollWithParent = true
+            scrollWithParent = true,
+            singleRow = true
         )
     }
 

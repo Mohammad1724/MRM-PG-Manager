@@ -185,6 +185,14 @@ internal fun HostsSection(session: Session, sectionTabs: @Composable () -> Unit)
                     if (hosts.isNotEmpty() && filtered.isNotEmpty() && !readableRows) {
                         InfraTableHeader(HOST_COLUMNS)
                     }
+                    // آدرس‌های ‎{…}‎ متغیرِ پنل‌اند، نه خرابیِ داده: یک خط توضیح
+                    // کافی است تا خام‌دیدنشان سؤال نشود.
+                    if (hosts.any { h -> h.addresses.any { it.contains('{') } }) {
+                        Text(
+                            stringResource(R.string.hosts_vars_hint),
+                            fontSize = 10.sp, color = theme.mutedColor
+                        )
+                    }
                 }
             }
         ) {
@@ -342,10 +350,22 @@ internal fun HostRow(
         else -> explicitSecurity.ifEmpty { "—" }
     }
     val priority = host.priority?.toString() ?: "—"
+    // وضعیت‌های کاربریِ این هاست — قبلاً در فهرست هیچ‌جا رندر نمی‌شدند و فیلدِ
+    // status نیمه‌کاره می‌ماند؛ حالا مثلِ بقیهٔ فیلدها خطِ برچسب‌دار خودش را دارد.
+    val statusLabels = mapOf(
+        "active" to stringResource(R.string.active),
+        "disabled" to stringResource(R.string.disabled),
+        "limited" to stringResource(R.string.limited),
+        "expired" to stringResource(R.string.expired),
+        "on_hold" to stringResource(R.string.on_hold)
+    )
+    val statuses = host.status.distinct().joinToString("، ") { statusLabels[it] ?: it }
+        .takeIf { host.status.isNotEmpty() }
     val actions = hostRowActions(host, onEdit, onToggle, onDelete)
     if (readable) {
         HostReadableRow(
             name = host.remark, address = address, inbound = inbound, priority = priority,
+            statuses = statuses,
             disabled = host.isDisabled, busy = busy, actions = actions, onEdit = onEdit
         )
     } else {
@@ -382,6 +402,7 @@ private fun HostReadableRow(
     address: String,
     inbound: String,
     priority: String,
+    statuses: String?,
     disabled: Boolean,
     busy: Boolean,
     actions: List<InfraRowAction>,
@@ -425,6 +446,9 @@ private fun HostReadableRow(
             HostInfoLine(stringResource(R.string.col_address), address, "host_readable_address")
             HostInfoLine(stringResource(R.string.col_inbound), inbound, "host_readable_inbound")
             HostInfoLine(stringResource(R.string.col_priority), priority, "host_readable_priority")
+            if (statuses != null) {
+                HostInfoLine(stringResource(R.string.host_editor_user_status), statuses, "host_readable_status")
+            }
         }
     }
 }

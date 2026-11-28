@@ -125,6 +125,12 @@ fun PanelScreen(
 
             // زیرساخت: هاست/کور/قالبِ کلاینت. فقط با حسابِ فعال معنا دارد.
             if (session != null) {
+                // ورودی‌ها زیرِ یک برچسبِ گروه می‌آیند تا تهِ صفحه فهرستِ بی‌قاب
+                // به نظر نرسند.
+                Text(
+                    stringResource(R.string.panel_entries_label),
+                    fontSize = 11.sp, fontWeight = FontWeight.Bold, color = theme.mutedColor
+                )
                 PanelEntryCard(
                     icon = AppIcon.Storage,
                     title = stringResource(R.string.infra_settings_entry_title),
