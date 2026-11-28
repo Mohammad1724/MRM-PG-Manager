@@ -280,6 +280,37 @@ class PanelSettingsApiTest {
         assertEquals(55, body.getJSONObject("channels").getJSONObject("admin").getInt("telegram_chat_id"))
     }
 
+    @Test fun `owner token stays out of the form and json null webhook parses empty`() = runBlocking {
+        val json = JSONObject(settingsJson())
+        json.getJSONObject("notification_settings")
+            .put("telegram_api_token", "123456789:AAownerSecret")
+            .put("discord_webhook_url", JSONObject.NULL)
+        enqueue(json.toString())
+        val settings = PanelApi.panelSettings(session)
+        assertEquals("", settings.notifications.telegramApiToken)
+        assertTrue(settings.notifications.tokenStored)
+        assertFalse(settings.notifications.tokenMasked)
+        assertEquals("", settings.notifications.discordWebhookUrl)
+    }
+
+    @Test fun `clearing the stored token sends null`() = runBlocking {
+        val first = JSONObject(settingsJson())
+        first.getJSONObject("notification_settings").put("telegram_api_token", "test-token")
+        enqueue(first.toString())
+        val base = PanelApi.panelSettings(session)
+        enqueue(first.toString())
+        val response = JSONObject(first.toString())
+        response.getJSONObject("notification_settings").put("telegram_api_token", JSONObject.NULL)
+        enqueue(response.toString())
+        PanelApi.savePanelNotifications(
+            session, base.notifications, base.notifications.copy(tokenCleared = true)
+        )
+        server.takeRequest(); server.takeRequest()
+        val body = JSONObject(server.takeRequest().body.readUtf8()).getJSONObject("notification_settings")
+        assertTrue(body.has("telegram_api_token"))
+        assertTrue(body.isNull("telegram_api_token"))
+    }
+
     @Test fun `missing original section fails closed without a request`() = runBlocking {
         val missing = PanelSubscriptionSection()
         val error = runCatching { PanelApi.savePanelSubscription(session, missing, missing.copy(profileTitle = "new")) }.exceptionOrNull()

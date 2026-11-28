@@ -506,11 +506,30 @@ internal fun NotificationsSettingsTab(
             LabeledField(
                 label = tokenLabel,
                 value = draft.telegramApiToken,
-                placeholder = if (draft.tokenMasked) "********" else "123456789:AA…",
+                placeholder = if (draft.tokenStored && !draft.tokenCleared) "********" else "123456789:AA…",
                 enabled = canEdit,
-                onChange = { draft = draft.copy(telegramApiToken = it) }
+                onChange = { draft = draft.copy(telegramApiToken = it, tokenCleared = false) }
             )
-            Text(tokenHint, fontSize = 10.sp, color = theme.mutedColor)
+            if (draft.tokenCleared) {
+                Text(
+                    stringResource(R.string.ps_tg_token_removed_hint),
+                    fontSize = 10.sp,
+                    color = theme.accentPrimary
+                )
+            } else {
+                Text(tokenHint, fontSize = 10.sp, color = theme.mutedColor)
+                if (canEdit && draft.tokenStored && draft.telegramApiToken.isEmpty()) {
+                    Text(
+                        stringResource(R.string.ps_tg_token_remove),
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = theme.accentPrimary,
+                        modifier = Modifier.clickable {
+                            draft = draft.copy(tokenCleared = true)
+                        }
+                    )
+                }
+            }
             LabeledField(
                 label = chatLabel,
                 value = chat,

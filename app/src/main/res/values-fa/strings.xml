@@ -1308,6 +1308,8 @@
     <string name="ps_notif_discord">دیسکورد</string>
     <string name="ps_tg_token">توکنِ ربات</string>
     <string name="ps_tg_token_hint">توکنِ ذخیره‌شده دیگر نمایش داده نمی‌شود؛ برای تغییر، توکنِ تازه بزنید.</string>
+    <string name="ps_tg_token_remove">حذف توکنِ ذخیره‌شده</string>
+    <string name="ps_tg_token_removed_hint">با ذخیره‌کردن، توکنِ ذخیره‌شده حذف می‌شود.</string>
     <string name="ps_tg_chat">شناسهٔ چت</string>
     <string name="ps_tg_topic">شناسهٔ تاپیک (اختیاری)</string>
     <string name="ps_discord_webhook">آدرسِ وبهوک</string>

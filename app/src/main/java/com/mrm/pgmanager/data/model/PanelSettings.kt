@@ -353,8 +353,18 @@ data class PanelNotificationSection(
      * پنل توکن را برای ادمینِ غیرمالک ماسک می‌کند (`********`). در آن حالت مقدارِ
      * خالی در فرم یعنی «همان توکنِ قبلی را نگه دار»، نه «توکن را پاک کن»؛ وگرنه یک
      * ذخیرهٔ سادهٔ `max_retries` توکن را پاک می‌کرد و پنل با ۴۲۲ پاسخ می‌داد.
+     * این پرچم فقط «ماسک‌شده‌بودنِ مقدارِ خام» است و گاردِ ذخیره در PanelApi
+     * رویش سوار است؛ برای «اصلاً توکنی هست یا نه» [tokenStored] را ببین.
      */
     val tokenMasked: Boolean = false,
+    /**
+     * روی پنل توکنی ذخیره شده است (ماسک‌شده یا کامل). اپ توکنِ ذخیره‌شده را در
+     * هیچ حالتی نمایش نمی‌دهد و وارد فرم نمی‌کند؛ فیلد خالی می‌ماند و ذخیره،
+     * مقدارِ خام را دست‌نخورده نگه می‌دارد. پاک‌کردنِ عمدی فقط با [tokenCleared].
+     */
+    val tokenStored: Boolean = false,
+    /** کاربر صریحاً خواسته توکنِ ذخیره‌شده پاک شود؛ در ذخیره `null` فرستاده می‌شود. */
+    val tokenCleared: Boolean = false,
     val raw: JSONObject? = null
 ) {
     fun toJson(): JSONObject {
@@ -362,8 +372,10 @@ data class PanelNotificationSection(
         body.put("notify_telegram", notifyTelegram)
         body.put("notify_discord", notifyDiscord)
         val token = telegramApiToken.trim()
-        if (token.isNotEmpty()) body.put("telegram_api_token", token)
-        else if (!tokenMasked) body.put("telegram_api_token", JSONObject.NULL)
+        if (tokenCleared) body.put("telegram_api_token", JSONObject.NULL)
+        else if (token.isNotEmpty()) body.put("telegram_api_token", token)
+        else if (!tokenStored) body.put("telegram_api_token", JSONObject.NULL)
+        // توکنِ ذخیره‌شده + فیلدِ خالی: کلید از نسخهٔ خام دست‌نخورده می‌ماند.
         body.put("telegram_chat_id", telegramChatId ?: JSONObject.NULL)
         body.put("telegram_topic_id", telegramTopicId ?: JSONObject.NULL)
         body.put("discord_webhook_url", discordWebhookUrl.trim().ifBlank { JSONObject.NULL })
@@ -374,7 +386,7 @@ data class PanelNotificationSection(
     fun validate(): String? {
         val token = telegramApiToken.trim()
         if (token.isNotEmpty() && !TELEGRAM_TOKEN.matches(token)) return PanelSettingsErrors.TELEGRAM_TOKEN
-        if (notifyTelegram && token.isEmpty() && !tokenMasked) return PanelSettingsErrors.TELEGRAM_NEEDS_TOKEN
+        if (notifyTelegram && token.isEmpty() && (!tokenStored || tokenCleared)) return PanelSettingsErrors.TELEGRAM_NEEDS_TOKEN
         if (notifyTelegram && telegramChatId == null) return PanelSettingsErrors.TELEGRAM_NEEDS_CHAT
         if (notifyDiscord && discordWebhookUrl.isBlank()) return PanelSettingsErrors.DISCORD_NEEDS_URL
         // پنل `max_retries` را `gt=1` می‌خواهد.
@@ -389,20 +401,29 @@ data class PanelNotificationSection(
         private fun nullableLong(o: JSONObject?, key: String): Long? =
             if (o == null || o.isNull(key)) null else o.optLong(key)
 
+        /**
+         * خواندنِ امنِ رشته از JSON: مقدارِ `null` جیسون در `optString` به رشتهٔ
+         * `"null"` تبدیل می‌شود و همان وارد فرم می‌شد (باگِ وب‌هوکِ دیسکورد).
+         */
+        private fun jsonString(o: JSONObject?, key: String): String {
+            if (o == null || o.isNull(key)) return ""
+            return o.optString(key).takeIf { it.isNotBlank() && it != "null" }.orEmpty()
+        }
+
         fun from(o: JSONObject?): PanelNotificationSection {
-            val token = o?.optString("telegram_api_token").orEmpty()
-            val masked = token.contains('*')
+            val storedToken = jsonString(o, "telegram_api_token")
             return PanelNotificationSection(
                 notifyTelegram = o?.optBoolean("notify_telegram", false) ?: false,
                 notifyDiscord = o?.optBoolean("notify_discord", false) ?: false,
-                // پنل توکن را برای ادمین‌های غیرمالک ماسک می‌کند؛ مقدارِ خالی/ماسک‌شده
-                // نباید به‌عنوان «توکنِ تازه» دوباره نوشته شود.
-                telegramApiToken = if (masked) "" else token,
+                // توکنِ ذخیره‌شده (ماسک‌شده یا کامل) هرگز وارد فرم نمی‌شود؛ فقط
+                // بودنش ثبت می‌شود تا ذخیرهٔ بعدی آن را دست‌نخورده نگه دارد.
+                telegramApiToken = "",
                 telegramChatId = nullableLong(o, "telegram_chat_id"),
                 telegramTopicId = nullableLong(o, "telegram_topic_id"),
-                discordWebhookUrl = o?.optString("discord_webhook_url").orEmpty(),
+                discordWebhookUrl = jsonString(o, "discord_webhook_url"),
                 maxRetries = o?.optInt("max_retries", 3) ?: 3,
-                tokenMasked = masked,
+                tokenMasked = storedToken.contains('*'),
+                tokenStored = storedToken.isNotEmpty(),
                 raw = o
             )
         }

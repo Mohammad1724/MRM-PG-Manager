@@ -1309,6 +1309,8 @@
     <string name="ps_notif_discord">Discord</string>
     <string name="ps_tg_token">Bot token</string>
     <string name="ps_tg_token_hint">A saved token is never shown again; type a new one to replace it.</string>
+    <string name="ps_tg_token_remove">Remove saved token</string>
+    <string name="ps_tg_token_removed_hint">The saved token will be removed when you save.</string>
     <string name="ps_tg_chat">Chat ID</string>
     <string name="ps_tg_topic">Topic ID (optional)</string>
     <string name="ps_discord_webhook">Webhook URL</string>
