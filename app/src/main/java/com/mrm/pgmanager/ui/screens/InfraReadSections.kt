@@ -52,9 +52,10 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 
 private val INBOUND_COLUMNS = listOf(
-    InfraColumn(R.string.inbound_tag, 1.6f),
-    InfraColumn(R.string.inbound_protocol, 0.75f),
-    InfraColumn(R.string.inbound_network, 0.65f)
+    InfraColumn(R.string.inbound_tag, 1.5f),
+    InfraColumn(R.string.inbound_protocol, 0.7f),
+    InfraColumn(R.string.inbound_network, 0.55f),
+    InfraColumn(R.string.inbound_port, 0.45f)
 )
 
 @Composable
@@ -64,14 +65,19 @@ internal fun InboundsSection(session: Session, sectionTabs: @Composable () -> Un
         title = stringResource(R.string.inbounds_title), subtitle = stringResource(R.string.inbounds_subtitle),
         searchLabel = stringResource(R.string.inbounds_search), emptyTitle = stringResource(R.string.inbounds_empty),
         permission = "system.read", allowed = AdminAccess.can("system", "read"),
-        fetch = { PanelApi.inboundDetails(session) },
+        fetch = { PanelApi.inboundInventory(session) },
         matches = { item: InboundDetail, query ->
-            item.tag.contains(query, true) || item.protocol.contains(query, true) || item.network.orEmpty().contains(query, true)
+            item.tag.contains(query, true) || item.protocol.contains(query, true) ||
+                item.network.orEmpty().contains(query, true) || item.port?.toString() == query
         },
         tableHeader = { InfraTableHeader(INBOUND_COLUMNS) }
     ) { item, _ ->
         InfraTableRow(columns = INBOUND_COLUMNS, name = item.tag,
-            cells = listOf(item.protocol, item.network?.takeIf { it.isNotBlank() } ?: "—"))
+            cells = listOf(
+                item.protocol,
+                item.network?.takeIf { it.isNotBlank() } ?: "—",
+                item.port?.toString() ?: "—"
+            ))
     }
 }
 

@@ -725,8 +725,11 @@ internal fun NodeLogsContent(
 @Composable
 private fun NodeLogRow(line: NodeLogLine, expanded: Boolean, onClick: () -> Unit) {
     val theme = LocalThemeState.current
-    val stamp = line.timestampText?.takeIf { it.isNotBlank() }
-        ?: line.timestampMs?.let { logTimeFormat.format(Date(it)) }
+    // نود ساعتِ UTC می‌نویسد؛ روی صفحه باید ساعتِ محلیِ گوشی دیده شود، پس اول
+    // epoch فرمت می‌شود و متنِ خام فقط وقتی می‌آید که تاریخ parse نشده باشد.
+    // (خروجیِ کپی/دانلود عمداً متنِ خام را نگه می‌دارد تا فایلِ لاگ اصل بماند.)
+    val stamp = line.timestampMs?.let { logTimeFormat.format(Date(it)) }
+        ?: line.timestampText?.takeIf { it.isNotBlank() }
     val levelLabel = stringResource(when (line.level) {
         NodeLogLevel.Error -> R.string.nl_row_error
         NodeLogLevel.Warning -> R.string.nl_row_warning

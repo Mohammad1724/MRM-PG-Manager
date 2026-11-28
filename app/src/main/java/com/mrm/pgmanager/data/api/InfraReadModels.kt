@@ -5,7 +5,56 @@ import android.util.JsonToken
 import java.io.StringReader
 import java.math.BigInteger
 
-internal data class InboundDetail(val tag: String, val protocol: String, val network: String?)
+internal data class InboundDetail(
+    val tag: String,
+    val protocol: String,
+    val network: String?,
+    /** پورتِ گوش‌دادن — فقط از کانفیگِ کور می‌آید؛ اندپوینتِ details آن را ندارد. */
+    val port: Int? = null
+)
+
+/**
+ * اینباندهایِ داخلِ کانفیگِ یک کور (همان چیزی که تبِ Inbounds پنل نشان می‌دهد).
+ *
+ * اندپوینتِ `/inbounds/details` عمداً اینباندِ داخلیِ `api` را برنمی‌گرداند و
+ * پورت هم ندارد؛ موجودیِ کامل فقط از کانفیگِ کورهاست. کانفیگِ خراب یا بدونِ
+ * اینباند، لیستِ خالی می‌دهد تا ادغام به دادهٔ اندپوینت برگردد.
+ */
+internal fun parseCoreInbounds(configJson: String): List<InboundDetail> = runCatching {
+    val inbounds = org.json.JSONObject(configJson).optJSONArray("inbounds") ?: return emptyList()
+    val result = mutableListOf<InboundDetail>()
+    for (i in 0 until inbounds.length()) {
+        val item = inbounds.optJSONObject(i) ?: continue
+        val tag = item.optString("tag").takeIf { it.isNotBlank() } ?: continue
+        val network = item.optJSONObject("streamSettings")?.optString("network")?.takeIf { it.isNotBlank() }
+        val port = item.optInt("port", 0).takeIf { it > 0 }
+        result += InboundDetail(tag, item.optString("protocol"), network, port)
+    }
+    result
+}.getOrDefault(emptyList())
+
+/**
+ * ادغامِ موجودیِ کانفیگ با جزئیاتِ اندپوینت: ترتیب و کامل‌بودن از کانفیگ،
+ * فیلدهایِ غنی (network/security) از اندپوینت؛ تگ‌هایِ فقط-اندپوینت تهِ لیست.
+ */
+internal fun mergeInboundInventory(
+    details: List<InboundDetail>,
+    coreInbounds: List<InboundDetail>
+): List<InboundDetail> {
+    if (coreInbounds.isEmpty()) return details
+    val byTag = details.associateBy { it.tag }
+    val seen = mutableSetOf<String>()
+    val merged = mutableListOf<InboundDetail>()
+    for (core in coreInbounds) {
+        if (!seen.add(core.tag)) continue
+        val detail = byTag[core.tag]
+        merged += if (detail != null) {
+            detail.copy(network = detail.network ?: core.network, port = core.port)
+        } else core
+    }
+    for (detail in details) if (seen.add(detail.tag)) merged += detail
+    return merged
+}
 
 /** BigInteger preserves the full IPv6 pool size reported by the panel. */
 internal data class WireGuardSubnet(

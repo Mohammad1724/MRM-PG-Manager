@@ -1728,6 +1728,7 @@
     <string name="inbound_tag">تگ</string>
     <string name="inbound_protocol">پروتکل</string>
     <string name="inbound_network">شبکه</string>
+    <string name="inbound_port">پورت</string>
     <string name="wireguard_title">زیرشبکه‌های وایرگارد</string>
     <string name="wireguard_subtitle">مصرف آدرس و نخستین IPهای آزاد؛ ویرایش مخزن‌ها در این نما ممکن نیست.</string>
     <string name="wireguard_search">جست‌وجوی زیرشبکه، تگ یا IP</string>

@@ -19,6 +19,39 @@ class InfraReadModelsTest {
         assertEquals("ws", rows[1].network)
     }
 
+    @Test fun `core config inbounds include the internal api inbound and ports`() {
+        val config = """{"inbounds":[
+            {"tag":"api","protocol":"dokodemo-door","port":10085},
+            {"tag":"VLESS TCP","protocol":"vless","port":443,"streamSettings":{"network":"tcp"}},
+            {"tag":"noport","protocol":"vmess"},
+            {"protocol":"vless","port":8443}
+        ]}"""
+        val rows = parseCoreInbounds(config)
+        assertEquals(listOf("api", "VLESS TCP", "noport"), rows.map { it.tag })
+        assertEquals(10085, rows[0].port)
+        assertNull(rows[0].network)
+        assertEquals("tcp", rows[1].network)
+        assertNull(rows[2].port)
+        assertEquals(emptyList<InboundDetail>(), parseCoreInbounds("not json"))
+        assertEquals(emptyList<InboundDetail>(), parseCoreInbounds("{}"))
+    }
+
+    @Test fun `merge keeps config order, enriches ports and appends endpoint only tags`() {
+        val details = listOf(
+            InboundDetail("VLESS TCP", "vless", null),
+            InboundDetail("endpoint-only", "trojan", "ws")
+        )
+        val fromConfig = listOf(
+            InboundDetail("api", "dokodemo-door", null, 10085),
+            InboundDetail("VLESS TCP", "vless", "tcp", 443)
+        )
+        val merged = mergeInboundInventory(details, fromConfig)
+        assertEquals(listOf("api", "VLESS TCP", "endpoint-only"), merged.map { it.tag })
+        assertEquals(443, merged[1].port)
+        assertEquals("tcp", merged[1].network)
+        assertEquals(details, mergeInboundInventory(details, emptyList()))
+    }
+
     @Test fun `wireguard capacity retains full ipv6 integer precision`() {
         val rows = parseWireGuardSubnets("""[{"subnet":"2001:db8::/64","interface_tags":["wg-a","wg-b"],"capacity":18446744073709551614,"used":3,"free":18446744073709551611,"free_ips":["2001:db8::4"],"future":{"x":1}}]""")
         assertEquals(BigInteger("18446744073709551614"), rows.single().capacity)

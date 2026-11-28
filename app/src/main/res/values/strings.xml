@@ -1729,6 +1729,7 @@
     <string name="inbound_tag">Tag</string>
     <string name="inbound_protocol">Protocol</string>
     <string name="inbound_network">Network</string>
+    <string name="inbound_port">Port</string>
     <string name="wireguard_title">WireGuard subnets</string>
     <string name="wireguard_subtitle">Read-only address usage and the first free IPs; pools cannot be edited here.</string>
     <string name="wireguard_search">Search subnets, tags or IPs</string>

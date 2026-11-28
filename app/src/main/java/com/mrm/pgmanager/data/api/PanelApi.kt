@@ -712,6 +712,26 @@ object PanelApi {
         }
     }
 
+    /**
+     * موجودیِ کاملِ اینباندها مثلِ تبِ Inbounds پنل: اندپوینتِ details اینباندِ
+     * داخلیِ `api` و پورت‌ها را ندارد، پس با اینباندهایِ کانفیگِ کورها کامل
+     * می‌شود. اگر خواندنِ کورها نشد (مثلاً بدونِ مجوزِ cores.read)، همان
+     * دادهٔ اندپوینت برمی‌گردد — ناقص، ولی نه خطا.
+     */
+    internal suspend fun inboundInventory(session: Session): List<InboundDetail> {
+        val details = inboundDetails(session)
+        val fromCores = try {
+            cores(session)
+                .filter { it.type == null || it.type == com.mrm.pgmanager.data.model.CoreType.XRAY }
+                .flatMap { parseCoreInbounds(it.config) }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            emptyList()
+        }
+        return mergeInboundInventory(details, fromCores)
+    }
+
     internal suspend fun wireGuardSubnets(session: Session): List<WireGuardSubnet> = withContext(Dispatchers.IO) {
         val request = requestBuilder(session, "${session.baseUrl}/api/wireguard/subnets").get().build()
         infrastructureReadClient.newCall(request).execute().use { response ->
