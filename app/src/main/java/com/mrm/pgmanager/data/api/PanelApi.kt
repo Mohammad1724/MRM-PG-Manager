@@ -43,6 +43,9 @@ import com.mrm.pgmanager.data.model.PanelGeneralSection
 import com.mrm.pgmanager.data.model.PanelSubscriptionSection
 import com.mrm.pgmanager.data.model.PanelHwidSection
 import com.mrm.pgmanager.data.model.PanelNotificationSection
+import com.mrm.pgmanager.data.model.PanelNotificationEnableSection
+import com.mrm.pgmanager.data.model.PanelTelegramBotSection
+import com.mrm.pgmanager.data.model.PanelWebhookSection
 import com.mrm.pgmanager.data.model.PanelRuntimeSettings
 import com.mrm.pgmanager.data.model.PanelCleanupSettings
 import com.mrm.pgmanager.data.storage.offlineCacheOwner
@@ -227,6 +230,9 @@ object PanelApi {
 
     /** مقادیرِ مجازِ `target` برای پاک‌سازی — همان `ExpiredUsersQuery.target` پنل. */
     internal val CLEANUP_TARGETS = listOf("expired", "limited", "on_hold", "disabled", CLEANUP_INACTIVE)
+
+    /** جدول‌های مصرفی که پنل اجازهٔ پاک‌کردنشان را می‌دهد (`UsageTable`). */
+    internal val USAGE_TABLES = listOf("node_user_usages", "node_usages")
 
     /** مقادیرِ مجازِ `on_hold_timeout_action` در پنل (`OnHoldTimeoutAction`، v5.5). */
     internal val ON_HOLD_ACTIONS = listOf(OnHoldAction.ACTIVATE, OnHoldAction.DISABLE, OnHoldAction.DELETE)
@@ -808,6 +814,57 @@ object PanelApi {
         val request = requestBuilder(session, "${session.baseUrl}/api/node/$nodeId/reconnect")
             .tag(NodeWriteMarker::class.java, NodeWriteMarker).post(oneShot("".toRequestBody(jsonType))).build()
         executeNodeWrite(request)
+    }
+
+    /** Reconnect every node (optionally only one core's): POST /api/nodes/reconnect. */
+    suspend fun reconnectAllNodes(session: Session) = withContext(Dispatchers.IO) {
+        val request = requestBuilder(session, "${session.baseUrl}/api/nodes/reconnect")
+            .tag(NodeWriteMarker::class.java, NodeWriteMarker).post(oneShot("".toRequestBody(jsonType))).build()
+        executeNodeWrite(request)
+    }
+
+    /** Cleanup preview: usernames a delete-by-target would remove. GET /api/users/expired. */
+    suspend fun expiredUsernames(session: Session, target: String): List<String> = withContext(Dispatchers.IO) {
+        require(target in CLEANUP_TARGETS) { "Unknown cleanup target" }
+        val body = executeCoreForBody(
+            requestBuilder(session, "${session.baseUrl}/api/users/expired?target=$target").get().build(),
+            infrastructureReadClient
+        )
+        val array = runCatching { org.json.JSONArray(body.raw) }.getOrNull() ?: return@withContext emptyList()
+        (0 until array.length()).mapNotNull { index -> array.optString(index).takeIf { it.isNotBlank() } }
+    }
+
+    /** Delete users by cleanup target: DELETE /api/users/expired. Returns how many were removed. */
+    suspend fun deleteExpiredUsers(session: Session, target: String): Int = withContext(Dispatchers.IO) {
+        require(target in CLEANUP_TARGETS) { "Unknown cleanup target" }
+        val body = executeCoreForBody(
+            requestBuilder(session, "${session.baseUrl}/api/users/expired?target=$target")
+                .tag(CoreWriteMarker::class.java, CoreWriteMarker).delete().build(),
+            infrastructureWriteClient, unconfirmedOnServerError = true
+        )
+        body.json.optInt("count", body.json.optJSONArray("users")?.length() ?: 0)
+    }
+
+    /** Reset every user's data usage (the panel also restarts all nodes): POST /api/users/reset. */
+    suspend fun resetAllUsersUsage(session: Session) = withContext(Dispatchers.IO) {
+        executeCoreForBody(
+            requestBuilder(session, "${session.baseUrl}/api/users/reset")
+                .tag(CoreWriteMarker::class.java, CoreWriteMarker)
+                .post(oneShot("".toRequestBody(jsonType))).build(),
+            infrastructureWriteClient, unconfirmedOnServerError = true
+        )
+        Unit
+    }
+
+    /** Clear a node usage table: DELETE /api/nodes/clear_usage_data/{table}. */
+    suspend fun clearUsageData(session: Session, table: String) = withContext(Dispatchers.IO) {
+        require(table in USAGE_TABLES) { "Unknown usage table" }
+        executeCoreForBody(
+            requestBuilder(session, "${session.baseUrl}/api/nodes/clear_usage_data/$table")
+                .tag(CoreWriteMarker::class.java, CoreWriteMarker).delete().build(),
+            infrastructureWriteClient, unconfirmedOnServerError = true
+        )
+        Unit
     }
 
     /** Node maintenance is side-effecting and is never automatically replayed. */
@@ -2669,7 +2726,10 @@ object PanelApi {
     // Settings sections other than general are replaced by the panel. Always rebase
     // the user's edits onto a fresh read; no server-side atomic precondition exists.
     private val PANEL_SETTINGS_SECTIONS =
-        setOf("general", "subscription", "hwid", "notification_settings", "cleanup")
+        setOf(
+            "general", "subscription", "hwid", "notification_settings", "cleanup",
+            "notification_enable", "telegram", "webhook"
+        )
 
     suspend fun panelSettings(session: Session): PanelSettings = withContext(Dispatchers.IO) {
         PanelSettings.from(
@@ -2750,6 +2810,42 @@ object PanelApi {
             throw SettingsMaskedSecretException()
         }
         putPanelSection(session, "notification_settings", merged.complete, merged)
+    }
+
+    suspend fun savePanelNotificationEnable(
+        session: Session, base: PanelNotificationEnableSection, draft: PanelNotificationEnableSection
+    ): PanelSettings = withContext(Dispatchers.IO) {
+        val latest = panelSettings(session)
+        val raw = latest.notificationEnable.raw ?: JSONObject()
+        val merged = SettingsEditMerge.merge(
+            base.toJson(), draft.toJson(), latest.notificationEnable.toJson(), raw
+        )
+        if (!merged.changed) return@withContext latest
+        putPanelSection(session, "notification_enable", merged.complete, merged)
+    }
+
+    suspend fun savePanelTelegramBot(
+        session: Session, base: PanelTelegramBotSection, draft: PanelTelegramBotSection
+    ): PanelSettings = withContext(Dispatchers.IO) {
+        if (base.raw == null) throw SettingsUnavailableException()
+        val latest = panelSettings(session)
+        val current = latest.telegramBot ?: throw SettingsUnavailableException()
+        val raw = current.raw ?: throw SettingsUnavailableException()
+        val merged = SettingsEditMerge.merge(base.toJson(), draft.toJson(), current.toJson(), raw)
+        if (!merged.changed) return@withContext latest
+        putPanelSection(session, "telegram", merged.complete, merged)
+    }
+
+    suspend fun savePanelWebhook(
+        session: Session, base: PanelWebhookSection, draft: PanelWebhookSection
+    ): PanelSettings = withContext(Dispatchers.IO) {
+        if (base.raw == null) throw SettingsUnavailableException()
+        val latest = panelSettings(session)
+        val current = latest.webhook ?: throw SettingsUnavailableException()
+        val raw = current.raw ?: throw SettingsUnavailableException()
+        val merged = SettingsEditMerge.merge(base.toJson(), draft.toJson(), current.toJson(), raw)
+        if (!merged.changed) return@withContext latest
+        putPanelSection(session, "webhook", merged.complete, merged)
     }
 
     suspend fun savePanelRuntime(

@@ -14,17 +14,24 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.sp
 import com.mrm.pgmanager.R
+import com.mrm.pgmanager.data.AdminAccess
+import com.mrm.pgmanager.data.api.PanelApi
 import com.mrm.pgmanager.data.model.PanelCleanupSettings
 import com.mrm.pgmanager.data.model.PanelRuntimeSettings
+import com.mrm.pgmanager.data.model.Session
 import com.mrm.pgmanager.ui.components.AppIcon
 import com.mrm.pgmanager.ui.components.PGPrimaryButton
 import com.mrm.pgmanager.ui.components.PGSecondaryButton
+import com.mrm.pgmanager.ui.components.PGSingleChoiceDialog
+import com.mrm.pgmanager.utils.ApiErrorMapper
+import kotlinx.coroutines.launch
 import com.mrm.pgmanager.ui.dialogs.CompactGlassField
 import com.mrm.pgmanager.ui.dialogs.ConfirmActionDialog
 import com.mrm.pgmanager.ui.dialogs.SettingsCard
@@ -43,14 +50,195 @@ internal fun CleanupSettingsTab(
     cleanup: PanelCleanupSettings,
     canEdit: Boolean,
     saving: Boolean,
-    onSaveCleanup: (PanelCleanupSettings, PanelCleanupSettings) -> Unit
+    onSaveCleanup: (PanelCleanupSettings, PanelCleanupSettings) -> Unit,
+    session: Session
 ) {
     Column(
         Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).imePadding(),
         verticalArrangement = Arrangement.spacedBy(DsSpacing.SectionGap)
     ) {
         CleanupSettingsForm(cleanup, canEdit, saving, onSaveCleanup)
+        CleanupToolsCard(session)
         Box(Modifier.heightIn(min = DsSpacing.Xl))
+    }
+}
+
+@Composable
+private fun cleanupTargetLabel(target: String): String = stringResource(
+    when (target) {
+        "limited" -> R.string.ps_cleanup_target_limited
+        "on_hold" -> R.string.ps_cleanup_target_on_hold
+        "disabled" -> R.string.ps_cleanup_target_disabled
+        "inactive" -> R.string.ps_cleanup_target_inactive
+        else -> R.string.ps_cleanup_target_expired
+    }
+)
+
+/**
+ * ابزارهای پاک‌سازیِ پنل: حذفِ کاربران بر اساس وضعیت (با پیش‌نمایش)، ریستِ
+ * مصرفِ همه و پاک‌کردنِ جدول‌های مصرفِ نود. هر سه مخرب‌اند و پشتِ تأیید می‌مانند.
+ */
+@Composable
+private fun CleanupToolsCard(session: Session) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val theme = LocalThemeState.current
+    val scope = rememberCoroutineScope()
+    val canDeleteUsers = AdminAccess.can("users", "delete")
+    val canResetUsage = AdminAccess.can("users", "reset_usage")
+    val canClearUsage = AdminAccess.can("nodes", "delete")
+    if (!canDeleteUsers && !canResetUsage && !canClearUsage) return
+
+    var target by remember(session) { mutableStateOf("expired") }
+    var picker by remember(session) { mutableStateOf(false) }
+    var preview by remember(session) { mutableStateOf<List<String>?>(null) }
+    var busy by remember(session) { mutableStateOf(false) }
+    var notice by remember(session) { mutableStateOf<String?>(null) }
+    var failure by remember(session) { mutableStateOf<String?>(null) }
+    var confirmDelete by remember(session) { mutableStateOf(false) }
+    var confirmReset by remember(session) { mutableStateOf(false) }
+    var clearTable by remember(session) { mutableStateOf<String?>(null) }
+
+    fun run(action: suspend () -> String) {
+        busy = true
+        scope.launch {
+            try {
+                notice = action()
+                failure = null
+            } catch (error: kotlinx.coroutines.CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                failure = ApiErrorMapper.friendly(context, error)
+            }
+            busy = false
+        }
+    }
+
+    SettingsCard(title = stringResource(R.string.ps_cleanup_tools), icon = AppIcon.Storage) {
+        notice?.let { InfraBanner(text = it, success = true) }
+        failure?.let { InfraBanner(text = it, success = false) { failure = null } }
+        if (canDeleteUsers) {
+            HostEditorPickerField(
+                label = stringResource(R.string.ps_cleanup_delete_label),
+                value = cleanupTargetLabel(target),
+                enabled = !busy,
+                tag = "cleanup_target",
+                expanded = picker,
+                onClick = { picker = true }
+            )
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md)) {
+                PGSecondaryButton(
+                    text = stringResource(R.string.ps_cleanup_preview),
+                    enabled = !busy,
+                    modifier = Modifier.weight(1f),
+                    onClick = {
+                        preview = null
+                        run {
+                            val names = PanelApi.expiredUsernames(session, target)
+                            preview = names
+                            context.getString(R.string.ps_cleanup_preview_result, names.size)
+                        }
+                    }
+                )
+                PGSecondaryButton(
+                    text = stringResource(R.string.ps_cleanup_delete),
+                    enabled = !busy && !preview.isNullOrEmpty(),
+                    modifier = Modifier.weight(1f),
+                    onClick = { confirmDelete = true }
+                )
+            }
+            preview?.takeIf { it.isNotEmpty() }?.let { names ->
+                Text(
+                    names.take(5).joinToString("، ") + if (names.size > 5) " …" else "",
+                    fontSize = 11.sp, color = theme.mutedColor
+                )
+            }
+        }
+        if (canResetUsage) {
+            PGSecondaryButton(
+                text = stringResource(R.string.ps_cleanup_reset_all),
+                enabled = !busy,
+                modifier = Modifier.fillMaxWidth(),
+                onClick = { confirmReset = true }
+            )
+        }
+        if (canClearUsage) {
+            PGSecondaryButton(
+                text = stringResource(R.string.ps_cleanup_clear_user_usage),
+                enabled = !busy,
+                modifier = Modifier.fillMaxWidth(),
+                onClick = { clearTable = "node_user_usages" }
+            )
+            PGSecondaryButton(
+                text = stringResource(R.string.ps_cleanup_clear_node_usage),
+                enabled = !busy,
+                modifier = Modifier.fillMaxWidth(),
+                onClick = { clearTable = "node_usages" }
+            )
+        }
+        Text(stringResource(R.string.ps_cleanup_tools_hint), fontSize = 10.sp, color = theme.mutedColor)
+    }
+
+    if (picker) {
+        PGSingleChoiceDialog(
+            title = stringResource(R.string.ps_cleanup_delete_label),
+            searchLabel = stringResource(R.string.ps_cleanup_delete_label),
+            choices = PanelApi.CLEANUP_TARGETS.map {
+                com.mrm.pgmanager.ui.components.PGChoiceOption(it, cleanupTargetLabel(it))
+            },
+            selected = target,
+            onDismiss = { picker = false },
+            onSelect = { target = it; preview = null; picker = false },
+            tag = "cleanup_target_picker"
+        )
+    }
+    if (confirmDelete) {
+        ConfirmActionDialog(
+            title = stringResource(R.string.ps_cleanup_delete),
+            message = stringResource(R.string.ps_cleanup_delete_confirm, preview?.size ?: 0, cleanupTargetLabel(target)),
+            confirmLabel = stringResource(R.string.ps_cleanup_delete),
+            danger = true,
+            onDismiss = { confirmDelete = false },
+            onConfirm = {
+                confirmDelete = false
+                run {
+                    val removed = PanelApi.deleteExpiredUsers(session, target)
+                    preview = null
+                    context.getString(R.string.ps_cleanup_deleted_result, removed)
+                }
+            }
+        )
+    }
+    if (confirmReset) {
+        ConfirmActionDialog(
+            title = stringResource(R.string.ps_cleanup_reset_all),
+            message = stringResource(R.string.ps_cleanup_reset_confirm),
+            confirmLabel = stringResource(R.string.ps_cleanup_reset_all),
+            danger = true,
+            onDismiss = { confirmReset = false },
+            onConfirm = {
+                confirmReset = false
+                run {
+                    PanelApi.resetAllUsersUsage(session)
+                    context.getString(R.string.ps_cleanup_reset_done)
+                }
+            }
+        )
+    }
+    clearTable?.let { table ->
+        ConfirmActionDialog(
+            title = stringResource(R.string.ps_cleanup_clear_title),
+            message = stringResource(R.string.ps_cleanup_clear_confirm),
+            confirmLabel = stringResource(R.string.ps_cleanup_clear_title),
+            danger = true,
+            onDismiss = { clearTable = null },
+            onConfirm = {
+                clearTable = null
+                run {
+                    PanelApi.clearUsageData(session, table)
+                    context.getString(R.string.ps_cleanup_cleared_done)
+                }
+            }
+        )
     }
 }
 

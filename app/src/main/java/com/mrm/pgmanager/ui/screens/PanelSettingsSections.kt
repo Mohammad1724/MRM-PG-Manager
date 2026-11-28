@@ -36,6 +36,10 @@ import com.mrm.pgmanager.data.model.PanelCustomVariable
 import com.mrm.pgmanager.data.model.PanelGeneralSection
 import com.mrm.pgmanager.data.model.PanelHwidSection
 import com.mrm.pgmanager.data.model.PanelNotificationSection
+import com.mrm.pgmanager.data.model.PanelNotificationEnableSection
+import com.mrm.pgmanager.data.model.PanelTelegramBotSection
+import com.mrm.pgmanager.data.model.PanelWebhookEntry
+import com.mrm.pgmanager.data.model.PanelWebhookSection
 import com.mrm.pgmanager.data.model.PanelRuntimeSettings
 import com.mrm.pgmanager.data.model.PanelSettingsErrors
 import com.mrm.pgmanager.data.model.PanelSubscriptionSection
@@ -512,7 +516,9 @@ internal fun NotificationsSettingsTab(
     section: PanelNotificationSection,
     canEdit: Boolean,
     saving: Boolean,
-    onSave: (PanelNotificationSection) -> Unit
+    onSave: (PanelNotificationSection) -> Unit,
+    enableSection: PanelNotificationEnableSection,
+    onSaveEnable: (PanelNotificationEnableSection) -> Unit
 ) {
     val theme = LocalThemeState.current
     var draft by remember(section) { mutableStateOf(section) }
@@ -534,6 +540,17 @@ internal fun NotificationsSettingsTab(
     fun draftNow(): PanelNotificationSection = draft.copy(
         telegramChatId = chat.trim().toLongOrNull(),
         telegramTopicId = topic.trim().toLongOrNull()
+    )
+
+    var enableDraft by remember(enableSection) { mutableStateOf(enableSection) }
+    var percentages by remember(enableSection) {
+        mutableStateOf(enableSection.adminWarningPercentages.joinToString(", "))
+    }
+    var enableError by remember(enableSection) { mutableStateOf<String?>(null) }
+
+    fun draftEnableNow(): PanelNotificationEnableSection = enableDraft.copy(
+        adminWarningPercentages = percentages.split(',')
+            .mapNotNull { it.trim().toIntOrNull() }.filter { it in 1..100 }.distinct().sorted()
     )
 
     TabScaffold {
@@ -613,6 +630,46 @@ internal fun NotificationsSettingsTab(
             Text(channelsHint, fontSize = 10.sp, color = theme.mutedColor)
         }
 
+        SettingsCard(title = stringResource(R.string.ps_notif_filters_card), icon = AppIcon.Bell) {
+            for ((entity, events) in PanelNotificationEnableSection.ENTITIES) {
+                Text(
+                    notifEntityLabel(entity), fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold, color = theme.inkColor
+                )
+                for (event in events) {
+                    SettingsSwitchRow(
+                        title = notifEventLabel(event),
+                        checked = enableDraft.isEnabled(entity, event),
+                        enabled = canEdit,
+                        onChange = { enableDraft = enableDraft.withEvent(entity, event, it) }
+                    )
+                }
+                if (entity == "admin" && enableDraft.isEnabled("admin", "usage_limit_warning")) {
+                    LabeledField(
+                        label = stringResource(R.string.ps_notif_warning_percentages),
+                        value = percentages,
+                        placeholder = "50, 80, 95",
+                        enabled = canEdit,
+                        keyboardType = KeyboardType.Number,
+                        onChange = { percentages = it }
+                    )
+                }
+            }
+        }
+
+        DraftFooter(
+            dirty = draftEnableNow() != enableSection,
+            canEdit = canEdit,
+            saving = saving,
+            error = enableError,
+            onSave = { onSaveEnable(draftEnableNow()) },
+            onRevert = {
+                enableDraft = enableSection
+                percentages = enableSection.adminWarningPercentages.joinToString(", ")
+                enableError = null
+            }
+        )
+
         DraftFooter(
             dirty = draftNow() != section,
             canEdit = canEdit,
@@ -633,6 +690,310 @@ internal fun NotificationsSettingsTab(
         )
     }
 }
+
+// ── تبِ رباتِ تلگرام ─────────────────────────────────────────────────────────
+
+@Composable
+internal fun TelegramBotSettingsTab(
+    section: PanelTelegramBotSection,
+    canEdit: Boolean,
+    saving: Boolean,
+    onSave: (PanelTelegramBotSection) -> Unit
+) {
+    val theme = LocalThemeState.current
+    var draft by remember(section) { mutableStateOf(section) }
+    var error by remember(section) { mutableStateOf<String?>(null) }
+    val webhookMethod = draft.method != PanelTelegramBotSection.METHOD_LONG_POLLING
+
+    TabScaffold {
+        SettingsCard(title = stringResource(R.string.ps_tgbot_card), icon = AppIcon.Bell) {
+            SettingsSwitchRow(
+                title = stringResource(R.string.ps_tgbot_enable),
+                checked = draft.enable,
+                enabled = canEdit,
+                onChange = { draft = draft.copy(enable = it) }
+            )
+            LabeledField(
+                label = stringResource(R.string.ps_tg_token),
+                value = draft.token,
+                placeholder = if (draft.tokenStored && !draft.tokenCleared) "********" else "123456789:AA…",
+                enabled = canEdit,
+                onChange = { draft = draft.copy(token = it, tokenCleared = false) }
+            )
+            if (draft.tokenCleared) {
+                Text(stringResource(R.string.ps_tg_token_removed_hint), fontSize = 10.sp, color = theme.accentPrimary)
+            } else if (canEdit && draft.tokenStored && draft.token.isEmpty()) {
+                Text(
+                    stringResource(R.string.ps_tg_token_remove),
+                    fontSize = 11.sp, fontWeight = FontWeight.Medium, color = theme.accentPrimary,
+                    modifier = Modifier.clickable { draft = draft.copy(tokenCleared = true) }
+                )
+            }
+            SettingsSwitchRow(
+                title = stringResource(R.string.ps_tgbot_long_polling),
+                subtitle = stringResource(R.string.ps_tgbot_long_polling_hint),
+                checked = !webhookMethod,
+                enabled = canEdit,
+                onChange = {
+                    draft = draft.copy(
+                        method = if (it) PanelTelegramBotSection.METHOD_LONG_POLLING
+                        else PanelTelegramBotSection.METHOD_WEBHOOK
+                    )
+                }
+            )
+            if (webhookMethod) {
+                LabeledField(
+                    label = stringResource(R.string.ps_tgbot_webhook_url),
+                    value = draft.webhookUrl,
+                    placeholder = "https://…",
+                    enabled = canEdit,
+                    keyboardType = KeyboardType.Uri,
+                    onChange = { draft = draft.copy(webhookUrl = it) }
+                )
+                LabeledField(
+                    label = stringResource(R.string.ps_tgbot_webhook_secret),
+                    value = draft.webhookSecret,
+                    placeholder = if (draft.secretStored && !draft.secretCleared) "********" else "",
+                    enabled = canEdit,
+                    onChange = { draft = draft.copy(webhookSecret = it, secretCleared = false) }
+                )
+                if (draft.secretCleared) {
+                    Text(stringResource(R.string.ps_tg_token_removed_hint), fontSize = 10.sp, color = theme.accentPrimary)
+                } else if (canEdit && draft.secretStored && draft.webhookSecret.isEmpty()) {
+                    Text(
+                        stringResource(R.string.ps_secret_remove),
+                        fontSize = 11.sp, fontWeight = FontWeight.Medium, color = theme.accentPrimary,
+                        modifier = Modifier.clickable { draft = draft.copy(secretCleared = true) }
+                    )
+                }
+            }
+            LabeledField(
+                label = stringResource(R.string.ps_proxy_url),
+                value = draft.proxyUrl,
+                placeholder = "socks5://…",
+                enabled = canEdit,
+                keyboardType = KeyboardType.Uri,
+                onChange = { draft = draft.copy(proxyUrl = it) }
+            )
+        }
+
+        SettingsCard(title = stringResource(R.string.ps_tgbot_miniapp_card), icon = AppIcon.Bell) {
+            SettingsSwitchRow(
+                title = stringResource(R.string.ps_tgbot_miniapp_login),
+                checked = draft.miniAppLogin,
+                enabled = canEdit,
+                onChange = { draft = draft.copy(miniAppLogin = it) }
+            )
+            LabeledField(
+                label = stringResource(R.string.ps_tgbot_miniapp_url),
+                value = draft.miniAppWebUrl,
+                placeholder = "https://…",
+                enabled = canEdit,
+                keyboardType = KeyboardType.Uri,
+                onChange = { draft = draft.copy(miniAppWebUrl = it) }
+            )
+            SettingsSwitchRow(
+                title = stringResource(R.string.ps_tgbot_admins_only),
+                checked = draft.forAdminsOnly,
+                enabled = canEdit,
+                onChange = { draft = draft.copy(forAdminsOnly = it) }
+            )
+        }
+
+        DraftFooter(
+            dirty = draft != section,
+            canEdit = canEdit,
+            saving = saving,
+            error = error,
+            onSave = {
+                val problem = draft.validate()
+                error = problem
+                if (problem == null) onSave(draft)
+            },
+            onRevert = { draft = section; error = null }
+        )
+    }
+}
+
+// ── تبِ وبهوکِ سیستمی ────────────────────────────────────────────────────────
+
+private fun parseIntList(text: String, range: IntRange): List<Int> =
+    text.split(',').mapNotNull { it.trim().toIntOrNull() }.filter { it in range }.distinct().sorted()
+
+@Composable
+internal fun WebhookSettingsTab(
+    section: PanelWebhookSection,
+    canEdit: Boolean,
+    saving: Boolean,
+    onSave: (PanelWebhookSection) -> Unit
+) {
+    val theme = LocalThemeState.current
+    var draft by remember(section) { mutableStateOf(section) }
+    var days by remember(section) { mutableStateOf(section.daysLeft.joinToString(", ")) }
+    var percents by remember(section) { mutableStateOf(section.usagePercent.joinToString(", ")) }
+    var timeout by remember(section) { mutableStateOf(section.timeoutSeconds.toString()) }
+    var recurrent by remember(section) { mutableStateOf(section.recurrentSeconds.toString()) }
+    var error by remember(section) { mutableStateOf<String?>(null) }
+
+    fun draftNow(): PanelWebhookSection = draft.copy(
+        daysLeft = parseIntList(days, 0..3650),
+        usagePercent = parseIntList(percents, 1..100),
+        timeoutSeconds = timeout.trim().toIntOrNull() ?: 0,
+        recurrentSeconds = recurrent.trim().toIntOrNull() ?: 0
+    )
+
+    TabScaffold {
+        SettingsCard(title = stringResource(R.string.ps_webhook_card), icon = AppIcon.Language) {
+            SettingsSwitchRow(
+                title = stringResource(R.string.ps_webhook_enable),
+                checked = draft.enable,
+                enabled = canEdit,
+                onChange = { draft = draft.copy(enable = it) }
+            )
+            draft.entries.forEachIndexed { index, entry ->
+                Text(
+                    stringResource(R.string.ps_webhook_entry, index + 1),
+                    fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = theme.inkColor
+                )
+                LabeledField(
+                    label = stringResource(R.string.ps_webhook_entry_url),
+                    value = entry.url,
+                    placeholder = "https://…",
+                    enabled = canEdit,
+                    keyboardType = KeyboardType.Uri,
+                    onChange = { value ->
+                        draft = draft.copy(entries = draft.entries.mapIndexed { i, e ->
+                            if (i == index) e.copy(url = value) else e
+                        })
+                    }
+                )
+                LabeledField(
+                    label = stringResource(R.string.ps_webhook_entry_secret),
+                    value = entry.secret,
+                    placeholder = if (entry.secretStored) "********" else "",
+                    enabled = canEdit,
+                    onChange = { value ->
+                        draft = draft.copy(entries = draft.entries.mapIndexed { i, e ->
+                            if (i == index) e.copy(secret = value) else e
+                        })
+                    }
+                )
+                if (canEdit) {
+                    Text(
+                        stringResource(R.string.ps_webhook_entry_remove),
+                        fontSize = 11.sp, fontWeight = FontWeight.Medium, color = theme.accentPrimary,
+                        modifier = Modifier.clickable {
+                            draft = draft.copy(entries = draft.entries.filterIndexed { i, _ -> i != index })
+                        }
+                    )
+                }
+            }
+            if (canEdit) {
+                Text(
+                    stringResource(R.string.ps_webhook_entry_add),
+                    fontSize = 12.sp, fontWeight = FontWeight.Medium, color = theme.accentPrimary,
+                    modifier = Modifier.clickable { draft = draft.copy(entries = draft.entries + PanelWebhookEntry()) }
+                )
+            }
+            LabeledField(
+                label = stringResource(R.string.ps_webhook_days_left),
+                value = days,
+                placeholder = "1, 3, 7",
+                enabled = canEdit,
+                keyboardType = KeyboardType.Number,
+                onChange = { days = it }
+            )
+            LabeledField(
+                label = stringResource(R.string.ps_webhook_usage_percent),
+                value = percents,
+                placeholder = "80, 95",
+                enabled = canEdit,
+                keyboardType = KeyboardType.Number,
+                onChange = { percents = it }
+            )
+            LabeledField(
+                label = stringResource(R.string.ps_webhook_timeout),
+                value = timeout,
+                enabled = canEdit,
+                keyboardType = KeyboardType.Number,
+                onChange = { timeout = it.filter(Char::isDigit).take(5) }
+            )
+            LabeledField(
+                label = stringResource(R.string.ps_webhook_recurrent),
+                value = recurrent,
+                enabled = canEdit,
+                keyboardType = KeyboardType.Number,
+                onChange = { recurrent = it.filter(Char::isDigit).take(6) }
+            )
+            LabeledField(
+                label = stringResource(R.string.ps_proxy_url),
+                value = draft.proxyUrl,
+                placeholder = "socks5://…",
+                enabled = canEdit,
+                keyboardType = KeyboardType.Uri,
+                onChange = { draft = draft.copy(proxyUrl = it) }
+            )
+        }
+
+        DraftFooter(
+            dirty = draftNow() != section,
+            canEdit = canEdit,
+            saving = saving,
+            error = error,
+            onSave = {
+                val candidate = draftNow()
+                val problem = candidate.validate()
+                error = problem
+                if (problem == null) onSave(candidate)
+            },
+            onRevert = {
+                draft = section
+                days = section.daysLeft.joinToString(", ")
+                percents = section.usagePercent.joinToString(", ")
+                timeout = section.timeoutSeconds.toString()
+                recurrent = section.recurrentSeconds.toString()
+                error = null
+            }
+        )
+    }
+}
+
+@Composable
+private fun notifEntityLabel(entity: String): String = stringResource(
+    when (entity) {
+        "admin" -> R.string.ps_entity_admin
+        "admin_role" -> R.string.ps_entity_admin_role
+        "core" -> R.string.ps_entity_core
+        "group" -> R.string.ps_entity_group
+        "host" -> R.string.ps_entity_host
+        "node" -> R.string.ps_entity_node
+        "user" -> R.string.ps_entity_user
+        "user_template" -> R.string.ps_entity_user_template
+        else -> R.string.ps_entity_user
+    }
+)
+
+@Composable
+private fun notifEventLabel(event: String): String = stringResource(
+    when (event) {
+        "create" -> R.string.ps_event_create
+        "modify" -> R.string.ps_event_modify
+        "delete" -> R.string.ps_event_delete
+        "reset_usage" -> R.string.ps_event_reset_usage
+        "login" -> R.string.ps_event_login
+        "usage_limit_warning" -> R.string.ps_event_usage_warning
+        "modify_hosts" -> R.string.ps_event_modify_hosts
+        "connect" -> R.string.ps_event_connect
+        "recovered" -> R.string.ps_event_recovered
+        "error" -> R.string.ps_event_error
+        "limited" -> R.string.ps_event_limited
+        "status_change" -> R.string.ps_event_status_change
+        "reset_data_usage" -> R.string.ps_event_reset_data_usage
+        "data_reset_by_next" -> R.string.ps_event_data_reset_next
+        "subscription_revoked" -> R.string.ps_event_sub_revoked
+        else -> R.string.ps_event_create
+    }
+)
 
 // ── اجزای مشترک ──────────────────────────────────────────────────────────────
 
@@ -824,6 +1185,11 @@ private fun settingsErrorText(code: String): String = when (code) {
     PanelSettingsErrors.URL_INVALID -> stringResource(R.string.settings_err_url)
     PanelSettingsErrors.LIMITS_ORDER -> stringResource(R.string.settings_err_limits)
     PanelSettingsErrors.RETRIES_RANGE -> stringResource(R.string.settings_err_retries)
+    PanelSettingsErrors.TELEGRAM_BOT_NEEDS_TOKEN -> stringResource(R.string.settings_err_telegram_bot_token_required)
+    PanelSettingsErrors.TELEGRAM_BOT_NEEDS_WEBHOOK -> stringResource(R.string.settings_err_telegram_bot_webhook_required)
+    PanelSettingsErrors.WEBHOOK_NEEDS_ENTRY -> stringResource(R.string.settings_err_webhook_entry_required)
+    PanelSettingsErrors.WEBHOOK_NEEDS_URL -> stringResource(R.string.settings_err_webhook_url_required)
+    PanelSettingsErrors.WEBHOOK_TIMING -> stringResource(R.string.settings_err_webhook_timing)
     "settings_err_integer" -> stringResource(R.string.settings_err_integer)
     else -> code
 }

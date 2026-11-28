@@ -7,10 +7,10 @@ import org.json.JSONObject
  * «تنظیماتِ پنل» — آینهٔ `SettingsSchema` پنل (`GET/PUT /api/settings`).
  *
  * ### چرا این مدل‌ها جدا از بقیه‌اند
- * پنل تنظیماتش را در **هفت بخشِ مستقل** نگه می‌دارد (`general`, `subscription`,
- * `hwid`, `notification_settings`, `notification_enable`, `telegram`, `webhook`).
- * اپ فقط چهار بخشی را ویرایش می‌کند که در گوشی معنا دارند؛ بقیه (رباتِ تلگرام،
- * وبهوک، ماتریسِ کانال‌های اعلان) با فرمِ وب ساخته می‌شوند.
+ * پنل تنظیماتش را در **هشت بخشِ مستقل** نگه می‌دارد (`general`, `subscription`,
+ * `hwid`, `notification_settings`, `notification_enable`, `telegram`, `webhook`,
+ * `cleanup`). اپ همهٔ بخش‌ها را ویرایش می‌کند؛ فقط ماتریسِ کانال‌های هر موجودیت
+ * (`channels` در `notification_settings`) ویرایش نمی‌شود و از نسخهٔ خام حفظ می‌شود.
  *
  * ### قاعدهٔ نوشتن: «همان بخش، کامل»
  * `PUT /api/settings` بدنه را با `model_dump(exclude_none=True)` روی دیتابیس
@@ -26,7 +26,10 @@ class PanelSettings(
     val hwid: PanelHwidSection,
     val notifications: PanelNotificationSection,
     val runtime: PanelRuntimeSettings? = null,
-    val cleanup: PanelCleanupSettings? = null
+    val cleanup: PanelCleanupSettings? = null,
+    val notificationEnable: PanelNotificationEnableSection = PanelNotificationEnableSection.from(null),
+    val telegramBot: PanelTelegramBotSection? = null,
+    val webhook: PanelWebhookSection? = null
 ) {
     companion object {
         /**
@@ -49,7 +52,10 @@ class PanelSettings(
                 hwid = PanelHwidSection.from(raw.optJSONObject("hwid")),
                 notifications = PanelNotificationSection.from(raw.optJSONObject("notification_settings")),
                 runtime = PanelRuntimeSettings.from(raw.optJSONObject("general")),
-                cleanup = PanelCleanupSettings.from(raw.optJSONObject("cleanup"))
+                cleanup = PanelCleanupSettings.from(raw.optJSONObject("cleanup")),
+                notificationEnable = PanelNotificationEnableSection.from(raw.optJSONObject("notification_enable")),
+                telegramBot = PanelTelegramBotSection.from(raw.optJSONObject("telegram")),
+                webhook = PanelWebhookSection.from(raw.optJSONObject("webhook"))
             )
         }
     }
@@ -134,6 +140,11 @@ object PanelSettingsErrors {
     const val TELEGRAM_NEEDS_TOKEN = "settings_err_telegram_token_required"
     const val TELEGRAM_NEEDS_CHAT = "settings_err_telegram_chat_required"
     const val DISCORD_NEEDS_URL = "settings_err_discord_required"
+    const val TELEGRAM_BOT_NEEDS_TOKEN = "settings_err_telegram_bot_token_required"
+    const val TELEGRAM_BOT_NEEDS_WEBHOOK = "settings_err_telegram_bot_webhook_required"
+    const val WEBHOOK_NEEDS_ENTRY = "settings_err_webhook_entry_required"
+    const val WEBHOOK_NEEDS_URL = "settings_err_webhook_url_required"
+    const val WEBHOOK_TIMING = "settings_err_webhook_timing"
     const val ANNOUNCE_TOO_LONG = "settings_err_announce_long"
     const val URL_INVALID = "settings_err_url"
     const val LIMITS_ORDER = "settings_err_limits"
@@ -336,10 +347,9 @@ data class PanelHwidSection(
 /**
  * بخشِ `notification_settings` — کانالِ اعلان‌های پنل.
  *
- * `channels` (کانالِ هر موجودیت) و `notification_enable` (کدام رویدادها اعلان
- * بدهند) عمداً اینجا نیستند: ماتریسی هستند که در گوشی فقط خوانده می‌شوند و
- * ویرایششان فرمِ وب را می‌خواهد. چون در [toJson] از بخشِ خام کپی می‌شوند،
- * دست‌نخورده می‌مانند.
+ * `channels` (کانالِ هر موجودیت) عمداً اینجا نیست: در [toJson] از بخشِ خام کپی
+ * می‌شود و دست‌نخورده می‌ماند. فیلترِ رویدادها (`notification_enable`) بخشِ
+ * جداگانه‌ای است و در [PanelNotificationEnableSection] ویرایش می‌شود.
  */
 data class PanelNotificationSection(
     val notifyTelegram: Boolean = false,
@@ -396,7 +406,7 @@ data class PanelNotificationSection(
 
     companion object {
         /** `TELEGRAM_TOKEN_PATTERN` پنل. */
-        private val TELEGRAM_TOKEN = Regex("^\\d{8,12}:[A-Za-z0-9_-]{35}$")
+        val TELEGRAM_TOKEN = Regex("^\\d{8,12}:[A-Za-z0-9_-]{35}$")
 
         private fun nullableLong(o: JSONObject?, key: String): Long? =
             if (o == null || o.isNull(key)) null else o.optLong(key)
@@ -424,6 +434,234 @@ data class PanelNotificationSection(
                 maxRetries = o?.optInt("max_retries", 3) ?: 3,
                 tokenMasked = storedToken.contains('*'),
                 tokenStored = storedToken.isNotEmpty(),
+                raw = o
+            )
+        }
+    }
+}
+
+/**
+ * بخشِ `notification_enable` — فیلترِ رویدادهای اعلان، به‌ازای هر موجودیت.
+ *
+ * کاتالوگِ رویدادها عینِ مدلِ پنل است (`app/models/notification_enable.py`).
+ * رویداد یا موجودیتِ ناشناخته از نسخهٔ خام حفظ می‌شود و دست نمی‌خورد؛ مقدارِ
+ * پیش‌فرضِ پنل برای همهٔ رویدادها `true` است.
+ */
+data class PanelNotificationEnableSection(
+    val entities: Map<String, Map<String, Boolean>> = emptyMap(),
+    val adminWarningPercentages: List<Int> = emptyList(),
+    val raw: JSONObject? = null
+) {
+    fun isEnabled(entity: String, event: String): Boolean = entities[entity]?.get(event) ?: true
+
+    fun withEvent(entity: String, event: String, enabled: Boolean): PanelNotificationEnableSection {
+        val current = entities[entity] ?: EVENTS.getValue(entity).associateWith { true }
+        return copy(entities = entities + (entity to (current + (event to enabled))))
+    }
+
+    fun toJson(): JSONObject {
+        val body = raw?.let { runCatching { JSONObject(it.toString()) }.getOrNull() } ?: JSONObject()
+        for ((entity, events) in ENTITIES) {
+            val obj = body.optJSONObject(entity) ?: JSONObject()
+            for (event in events) obj.put(event, isEnabled(entity, event))
+            if (entity == "admin") {
+                obj.put("usage_limit_warning_percentages", JSONArray(adminWarningPercentages))
+            }
+            body.put(entity, obj)
+        }
+        return body
+    }
+
+    companion object {
+        /** موجودیت‌ها و رویدادهایشان، به ترتیبِ نمایشِ پنل. */
+        val ENTITIES: List<Pair<String, List<String>>> = listOf(
+            "admin" to listOf("create", "modify", "delete", "reset_usage", "login", "usage_limit_warning"),
+            "admin_role" to listOf("create", "modify", "delete"),
+            "core" to listOf("create", "modify", "delete"),
+            "group" to listOf("create", "modify", "delete"),
+            "host" to listOf("create", "modify", "delete", "modify_hosts"),
+            "node" to listOf("create", "modify", "delete", "connect", "recovered", "error", "limited", "reset_usage"),
+            "user" to listOf(
+                "create", "modify", "delete", "status_change", "reset_data_usage",
+                "data_reset_by_next", "subscription_revoked"
+            ),
+            "user_template" to listOf("create", "modify", "delete")
+        )
+        val EVENTS: Map<String, List<String>> = ENTITIES.toMap()
+
+        fun from(o: JSONObject?): PanelNotificationEnableSection {
+            val entities = ENTITIES.associate { (entity, events) ->
+                val obj = o?.optJSONObject(entity)
+                entity to events.associateWith { event -> obj?.optBoolean(event, true) ?: true }
+            }
+            val percentages = mutableListOf<Int>()
+            val arr = o?.optJSONObject("admin")?.optJSONArray("usage_limit_warning_percentages")
+            if (arr != null) for (i in 0 until arr.length()) percentages += arr.optInt(i)
+            return PanelNotificationEnableSection(entities, percentages, raw = o)
+        }
+    }
+}
+
+/**
+ * بخشِ `telegram` — رباتِ تلگرامِ پنل (ورود و مینی‌اپ)، جدا از اعلانِ تلگرام.
+ *
+ * توکن و سکرتِ وبهوک راز هستند: مثلِ توکنِ اعلان، مقدارِ ذخیره‌شده هرگز وارد
+ * فرم نمی‌شود؛ فیلدِ خالی یعنی «همان قبلی»، و پاک‌کردن فقط صریح و با پرچم است.
+ */
+data class PanelTelegramBotSection(
+    val enable: Boolean = false,
+    val token: String = "",
+    val tokenStored: Boolean = false,
+    val tokenCleared: Boolean = false,
+    val webhookUrl: String = "",
+    val webhookSecret: String = "",
+    val secretStored: Boolean = false,
+    val secretCleared: Boolean = false,
+    val proxyUrl: String = "",
+    val method: String = METHOD_WEBHOOK,
+    val miniAppLogin: Boolean = true,
+    val miniAppWebUrl: String = "",
+    val forAdminsOnly: Boolean = true,
+    val raw: JSONObject? = null
+) {
+    fun toJson(): JSONObject {
+        val body = raw?.let { runCatching { JSONObject(it.toString()) }.getOrNull() } ?: JSONObject()
+        body.put("enable", enable)
+        val newToken = token.trim()
+        if (tokenCleared) body.put("token", JSONObject.NULL)
+        else if (newToken.isNotEmpty()) body.put("token", newToken)
+        else if (!tokenStored) body.put("token", JSONObject.NULL)
+        body.put("webhook_url", webhookUrl.trim().ifBlank { JSONObject.NULL })
+        val newSecret = webhookSecret.trim()
+        if (secretCleared) body.put("webhook_secret", JSONObject.NULL)
+        else if (newSecret.isNotEmpty()) body.put("webhook_secret", newSecret)
+        else if (!secretStored) body.put("webhook_secret", JSONObject.NULL)
+        body.put("proxy_url", proxyUrl.trim().ifBlank { JSONObject.NULL })
+        body.put("method", method)
+        body.put("mini_app_login", miniAppLogin)
+        body.put("mini_app_web_url", miniAppWebUrl.trim().ifBlank { JSONObject.NULL })
+        body.put("for_admins_only", forAdminsOnly)
+        return body
+    }
+
+    /** آینهٔ اعتبارسنجیِ مدلِ `Telegram` پنل. */
+    fun validate(): String? {
+        val newToken = token.trim()
+        if (newToken.isNotEmpty() && !PanelNotificationSection.TELEGRAM_TOKEN.matches(newToken)) {
+            return PanelSettingsErrors.TELEGRAM_TOKEN
+        }
+        if (enable) {
+            val hasToken = newToken.isNotEmpty() || (tokenStored && !tokenCleared)
+            if (!hasToken) return PanelSettingsErrors.TELEGRAM_BOT_NEEDS_TOKEN
+            if (method == METHOD_WEBHOOK) {
+                if (webhookUrl.isBlank()) return PanelSettingsErrors.TELEGRAM_BOT_NEEDS_WEBHOOK
+                val hasSecret = webhookSecret.isNotBlank() || (secretStored && !secretCleared)
+                if (!hasSecret) return PanelSettingsErrors.TELEGRAM_BOT_NEEDS_WEBHOOK
+            }
+        }
+        return null
+    }
+
+    companion object {
+        const val METHOD_WEBHOOK = "webhook"
+        const val METHOD_LONG_POLLING = "long-polling"
+
+        private fun stored(o: JSONObject?, key: String): String {
+            if (o == null || o.isNull(key)) return ""
+            return o.optString(key).takeIf { it.isNotBlank() && it != "null" }.orEmpty()
+        }
+
+        fun from(o: JSONObject?): PanelTelegramBotSection? {
+            if (o == null) return null
+            return PanelTelegramBotSection(
+                enable = o.optBoolean("enable", false),
+                tokenStored = stored(o, "token").isNotEmpty(),
+                webhookUrl = stored(o, "webhook_url"),
+                secretStored = stored(o, "webhook_secret").isNotEmpty(),
+                proxyUrl = stored(o, "proxy_url"),
+                method = stored(o, "method").ifBlank { METHOD_WEBHOOK },
+                miniAppLogin = o.optBoolean("mini_app_login", true),
+                miniAppWebUrl = stored(o, "mini_app_web_url"),
+                forAdminsOnly = o.optBoolean("for_admins_only", true),
+                raw = o
+            )
+        }
+    }
+}
+
+/** یک مقصدِ وبهوکِ سیستمی؛ سکرتش فقط برای جایگزینی وارد فرم می‌شود. */
+data class PanelWebhookEntry(val url: String = "", val secret: String = "", val secretStored: Boolean = false)
+
+/**
+ * بخشِ `webhook` — وبهوکِ سیستمیِ پنل (رویدادهای مصرف/انقضا به URLهای بیرونی).
+ * سکرتِ هر مقصد از نسخهٔ خام و با همان اندیس برداشته می‌شود، وارد مدل نمی‌شود.
+ */
+data class PanelWebhookSection(
+    val enable: Boolean = false,
+    val entries: List<PanelWebhookEntry> = emptyList(),
+    val daysLeft: List<Int> = emptyList(),
+    val usagePercent: List<Int> = emptyList(),
+    val timeoutSeconds: Int = 10,
+    val recurrentSeconds: Int = 60,
+    val proxyUrl: String = "",
+    val raw: JSONObject? = null
+) {
+    fun toJson(): JSONObject {
+        val body = raw?.let { runCatching { JSONObject(it.toString()) }.getOrNull() } ?: JSONObject()
+        body.put("enable", enable)
+        val rawEntries = raw?.optJSONArray("webhooks")
+        val array = JSONArray()
+        entries.forEachIndexed { index, entry ->
+            val obj = JSONObject().put("url", entry.url.trim())
+            val secret = entry.secret.trim().ifBlank {
+                rawEntries?.optJSONObject(index)?.takeIf { !it.isNull("secret") }?.optString("secret").orEmpty()
+            }
+            obj.put("secret", secret.ifBlank { JSONObject.NULL })
+            array.put(obj)
+        }
+        body.put("webhooks", array)
+        body.put("days_left", JSONArray(daysLeft))
+        body.put("usage_percent", JSONArray(usagePercent))
+        body.put("timeout", timeoutSeconds)
+        body.put("recurrent", recurrentSeconds)
+        body.put("proxy_url", proxyUrl.trim().ifBlank { JSONObject.NULL })
+        return body
+    }
+
+    /** آینهٔ اعتبارسنجیِ مدلِ `Webhook` پنل: فعال‌بودن حداقل یک مقصد می‌خواهد. */
+    fun validate(): String? {
+        if (timeoutSeconds <= 0 || recurrentSeconds <= 0) return PanelSettingsErrors.WEBHOOK_TIMING
+        if (entries.any { it.url.isBlank() }) return PanelSettingsErrors.WEBHOOK_NEEDS_URL
+        if (enable && entries.isEmpty()) return PanelSettingsErrors.WEBHOOK_NEEDS_ENTRY
+        return null
+    }
+
+    companion object {
+        fun from(o: JSONObject?): PanelWebhookSection? {
+            if (o == null) return null
+            val entries = mutableListOf<PanelWebhookEntry>()
+            val arr = o.optJSONArray("webhooks")
+            if (arr != null) for (i in 0 until arr.length()) {
+                val item = arr.optJSONObject(i) ?: continue
+                entries += PanelWebhookEntry(
+                    url = if (item.isNull("url")) "" else item.optString("url"),
+                    secretStored = !item.isNull("secret") && item.optString("secret").isNotBlank()
+                )
+            }
+            fun ints(key: String): List<Int> {
+                val list = mutableListOf<Int>()
+                val values = o.optJSONArray(key)
+                if (values != null) for (i in 0 until values.length()) list += values.optInt(i)
+                return list
+            }
+            return PanelWebhookSection(
+                enable = o.optBoolean("enable", false),
+                entries = entries,
+                daysLeft = ints("days_left"),
+                usagePercent = ints("usage_percent"),
+                timeoutSeconds = o.optInt("timeout", 10),
+                recurrentSeconds = o.optInt("recurrent", 60),
+                proxyUrl = if (o.isNull("proxy_url")) "" else o.optString("proxy_url"),
                 raw = o
             )
         }

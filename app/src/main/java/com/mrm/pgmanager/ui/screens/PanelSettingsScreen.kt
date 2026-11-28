@@ -87,12 +87,22 @@ fun PanelSettingsScreen(session: Session, onBack: () -> Unit) {
 
     val canEdit = canRead && AdminAccess.canFor(session, "settings", "update")
     val savedMessage = stringResource(R.string.ps_saved)
-    val tabs = listOf(
-        R.string.panel_settings_tab_general,
-        R.string.panel_settings_tab_subscription,
-        R.string.panel_settings_tab_hwid,
-        R.string.panel_settings_tab_notifications
-    ) + if (settings?.cleanup != null) listOf(R.string.panel_settings_tab_cleanup) else emptyList()
+    // Tab ids keep the order stable while optional sections come and go.
+    val tabIds = listOf("general", "subscription", "hwid", "notifications") +
+        (if (settings?.telegramBot != null) listOf("telegram") else emptyList()) +
+        (if (settings?.webhook != null) listOf("webhook") else emptyList()) +
+        (if (settings?.cleanup != null) listOf("cleanup") else emptyList())
+    val tabs = tabIds.map { id ->
+        when (id) {
+            "general" -> R.string.panel_settings_tab_general
+            "subscription" -> R.string.panel_settings_tab_subscription
+            "hwid" -> R.string.panel_settings_tab_hwid
+            "notifications" -> R.string.panel_settings_tab_notifications
+            "telegram" -> R.string.panel_settings_tab_telegram
+            "webhook" -> R.string.panel_settings_tab_webhook
+            else -> R.string.panel_settings_tab_cleanup
+        }
+    }
     LaunchedEffect(tabs.size) { if (tab >= tabs.size) tab = 0 }
 
     suspend fun load() {
@@ -201,7 +211,8 @@ fun PanelSettingsScreen(session: Session, onBack: () -> Unit) {
         PGTabBar(
             labels = tabs.map { stringResource(it) },
             selectedIndex = tab,
-            onSelect = { tab = it }
+            onSelect = { tab = it },
+            singleRow = true
         )
 
         if (toast != null) InfraBanner(text = toast.orEmpty(), success = true)
@@ -221,8 +232,8 @@ fun PanelSettingsScreen(session: Session, onBack: () -> Unit) {
                     message = loadError
                 )
 
-                current != null -> when (tab) {
-                    0 -> GeneralSettingsTab(
+                current != null -> when (tabIds.getOrNull(tab)) {
+                    "general" -> GeneralSettingsTab(
                         section = current.general,
                         canEdit = canEdit,
                         saving = saving,
@@ -232,7 +243,7 @@ fun PanelSettingsScreen(session: Session, onBack: () -> Unit) {
                             persist { PanelApi.savePanelRuntime(session, base, draft) }
                         }
                     )
-                    1 -> SubscriptionSettingsTab(
+                    "subscription" -> SubscriptionSettingsTab(
                         section = current.subscription,
                         canEdit = canEdit,
                         saving = saving,
@@ -247,24 +258,45 @@ fun PanelSettingsScreen(session: Session, onBack: () -> Unit) {
                             }
                         }
                     )
-                    2 -> HwidSettingsTab(
+                    "hwid" -> HwidSettingsTab(
                         section = current.hwid,
                         canEdit = canEdit,
                         saving = saving,
                         onSave = { draft -> persist { PanelApi.savePanelHwid(session, current.hwid, draft) } }
                     )
-                    3 -> NotificationsSettingsTab(
+                    "notifications" -> NotificationsSettingsTab(
                         section = current.notifications,
                         canEdit = canEdit,
                         saving = saving,
-                        onSave = { draft -> persist { PanelApi.savePanelNotifications(session, current.notifications, draft) } }
+                        onSave = { draft -> persist { PanelApi.savePanelNotifications(session, current.notifications, draft) } },
+                        enableSection = current.notificationEnable,
+                        onSaveEnable = { draft ->
+                            persist { PanelApi.savePanelNotificationEnable(session, current.notificationEnable, draft) }
+                        }
                     )
+                    "telegram" -> current.telegramBot?.let { bot ->
+                        TelegramBotSettingsTab(
+                            section = bot,
+                            canEdit = canEdit,
+                            saving = saving,
+                            onSave = { draft -> persist { PanelApi.savePanelTelegramBot(session, bot, draft) } }
+                        )
+                    }
+                    "webhook" -> current.webhook?.let { hook ->
+                        WebhookSettingsTab(
+                            section = hook,
+                            canEdit = canEdit,
+                            saving = saving,
+                            onSave = { draft -> persist { PanelApi.savePanelWebhook(session, hook, draft) } }
+                        )
+                    }
                     else -> current.cleanup?.let { cleanup ->
                         CleanupSettingsTab(
                             cleanup = cleanup,
                             canEdit = canEdit,
                             saving = saving,
-                            onSaveCleanup = { base, draft -> persist { PanelApi.savePanelCleanup(session, base, draft) } }
+                            onSaveCleanup = { base, draft -> persist { PanelApi.savePanelCleanup(session, base, draft) } },
+                            session = session
                         )
                     }
                 }

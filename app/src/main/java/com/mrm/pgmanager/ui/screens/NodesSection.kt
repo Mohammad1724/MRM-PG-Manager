@@ -88,6 +88,8 @@ private fun NodesSectionContent(session: Session, sectionTabs: @Composable () ->
     var resetting by remember(session) { mutableStateOf<PanelNode?>(null) }
     var updating by remember(session) { mutableStateOf<PanelNode?>(null) }
     var maintenance by remember(session) { mutableStateOf<Pair<PanelNode, NodeAction>?>(null) }
+    var reconnectAllConfirm by remember(session) { mutableStateOf(false) }
+    var reconnectAllBusy by remember(session) { mutableStateOf(false) }
     var loadRequest by remember(session) { mutableStateOf(0L) }
     val savedMessage = stringResource(R.string.node_saved)
     val createdMessage = stringResource(R.string.node_created)
@@ -208,6 +210,13 @@ private fun NodesSectionContent(session: Session, sectionTabs: @Composable () ->
                 onAdd = if (canCreate && action == null) ({ state.open(session, null) }) else null,
                 addLabel = stringResource(R.string.node_create_title)
             )
+            if (canReconnect && nodes.isNotEmpty()) {
+                PGSecondaryButton(
+                    stringResource(R.string.nodes_reconnect_all),
+                    onClick = { reconnectAllConfirm = true },
+                    enabled = !reconnectAllBusy && action == null
+                )
+            }
             toast?.let { InfraBanner(it, success = true) }
             banner?.let { InfraBanner(it, success = false) { banner = null } }
             if (nodes.isNotEmpty()) loadError?.let { InfraBanner(it, success = false) { loadError = null } }
@@ -308,6 +317,31 @@ private fun NodesSectionContent(session: Session, sectionTabs: @Composable () ->
                     }
                 }
             })
+    }
+    if (reconnectAllConfirm && canReconnect) {
+        ConfirmActionDialog(
+            title = stringResource(R.string.nodes_reconnect_all),
+            message = stringResource(R.string.nodes_reconnect_all_confirm),
+            confirmLabel = stringResource(R.string.nodes_reconnect_all),
+            onDismiss = { reconnectAllConfirm = false },
+            onConfirm = {
+                reconnectAllConfirm = false
+                reconnectAllBusy = true
+                scope.launch {
+                    try {
+                        PanelApi.reconnectAllNodes(session)
+                        kotlinx.coroutines.currentCoroutineContext().ensureActive()
+                        toast = appContext.getString(R.string.nodes_reconnected_all)
+                    } catch (error: CancellationException) {
+                        throw error
+                    } catch (error: Exception) {
+                        kotlinx.coroutines.currentCoroutineContext().ensureActive()
+                        banner = ApiErrorMapper.friendly(appContext, error)
+                    }
+                    reconnectAllBusy = false
+                }
+            }
+        )
     }
     deleting?.takeIf { canRead && canDelete }?.let { target -> ConfirmActionDialog(
         title = stringResource(R.string.node_delete), message = stringResource(R.string.node_delete_confirm, target.name),
