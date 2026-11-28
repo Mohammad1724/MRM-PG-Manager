@@ -145,6 +145,9 @@ object PanelSettingsErrors {
     const val WEBHOOK_NEEDS_ENTRY = "settings_err_webhook_entry_required"
     const val WEBHOOK_NEEDS_URL = "settings_err_webhook_url_required"
     const val WEBHOOK_TIMING = "settings_err_webhook_timing"
+    const val SUB_RULE_PATTERN = "settings_err_sub_rule_pattern"
+    const val SUB_APP_NAME = "settings_err_sub_app_name"
+    const val SUB_APP_IMPORT_URL = "settings_err_sub_app_import_url"
     const val ANNOUNCE_TOO_LONG = "settings_err_announce_long"
     const val URL_INVALID = "settings_err_url"
     const val LIMITS_ORDER = "settings_err_limits"
@@ -200,6 +203,31 @@ data class PanelGeneralSection(
  * `custom_variables`) فقط **خوانده** می‌شوند و در [toJson] عیناً از [raw] برمی‌گردند؛
  * ویرایششان کارِ پنلِ وب است و ساختنِ فرم برایشان در گوشی فقط خطا می‌سازد.
  */
+/** یک جفتِ کلید/مقدارِ متنی — هدرهای پاسخِ اشتراک و قانون‌ها. */
+data class PanelKeyValue(val key: String = "", val value: String = "")
+
+/** یک قانونِ جداسازیِ کلاینت (`SubRule` پنل). */
+data class PanelSubRule(
+    val pattern: String = "",
+    val target: String = "links",
+    val headers: List<PanelKeyValue> = emptyList()
+)
+
+/**
+ * یک اپِ پیشنهادی (`Application` پنل). فیلدهای اصلی ویرایش می‌شوند؛
+ * `description` و `download_links` داخلِ [rawEntry] خام می‌مانند.
+ */
+data class PanelApplicationEntry(
+    val name: String = "",
+    val platform: String = "android",
+    val iconUrl: String = "",
+    val importUrl: String = "",
+    val recommended: Boolean = false,
+    val showWhenHwid: Boolean = false,
+    val downloadLinksCount: Int = 0,
+    val rawEntry: JSONObject? = null
+)
+
 data class PanelSubscriptionSection(
     val urlPrefix: String = "",
     val updateInterval: Int = 12,
@@ -214,13 +242,18 @@ data class PanelSubscriptionSection(
     val clientsLimit: Int? = null,
     /** کلید = نامِ فیلدِ `SubFormatEnable` (`links`, `xray`, …)، مقدار = فعال بودن. */
     val manualFormats: Map<String, Boolean> = defaultFormats(),
-    // فقط‌خواندنی (شمارنده برای نشان‌دادنِ «چقدر از این بخش در پنلِ وب مانده»)
-    val rulesCount: Int = 0,
-    val applicationsCount: Int = 0,
+    /** هدرهای پاسخِ سراسری (`response_headers`) — کلید/مقدارِ متنی مثلِ خودِ پنل. */
+    val responseHeaders: List<PanelKeyValue> = emptyList(),
+    /** قانون‌های جداسازیِ کلاینت (`rules`) — ترتیبشان معنادار است (اولین تطابق). */
+    val rules: List<PanelSubRule> = emptyList(),
+    /** اپ‌های پیشنهادی (`applications`) — توضیحات و لینک‌های دانلود خام می‌مانند. */
+    val applications: List<PanelApplicationEntry> = emptyList(),
     val customVariablesCount: Int = 0,
     /** بخشِ خام — پایهٔ merge در [toJson]. */
     val raw: JSONObject? = null
 ) {
+    val rulesCount: Int get() = rules.size
+    val applicationsCount: Int get() = applications.size
     fun toJson(): JSONObject {
         // کپیِ خام تا rules/applications/response_headers گم نشوند.
         val body = raw?.let { runCatching { JSONObject(it.toString()) }.getOrNull() } ?: JSONObject()
@@ -250,6 +283,42 @@ data class PanelSubscriptionSection(
             formats.put(key, manualFormats[key] ?: formats.optBoolean(key, true))
         }
         body.put("manual_sub_request", formats)
+        val headers = JSONObject()
+        responseHeaders.forEach { entry ->
+            val key = entry.key.trim()
+            if (key.isNotEmpty()) headers.put(key, entry.value)
+        }
+        body.put("response_headers", headers)
+        val ruleArray = JSONArray()
+        rules.forEach { rule ->
+            val ruleHeaders = JSONObject()
+            rule.headers.forEach { entry ->
+                val key = entry.key.trim()
+                if (key.isNotEmpty()) ruleHeaders.put(key, entry.value)
+            }
+            ruleArray.put(
+                JSONObject()
+                    .put("pattern", rule.pattern.trim())
+                    .put("target", rule.target)
+                    .put("response_headers", ruleHeaders)
+            )
+        }
+        body.put("rules", ruleArray)
+        val appArray = JSONArray()
+        applications.forEach { app ->
+            // از رویِ نسخهٔ خام شروع می‌کنیم تا `description` و `download_links`
+            // که اینجا ویرایش نمی‌شوند دست‌نخورده بمانند.
+            val entry = app.rawEntry?.let { runCatching { JSONObject(it.toString()) }.getOrNull() }
+                ?: JSONObject().put("description", JSONObject()).put("download_links", JSONArray())
+            entry.put("name", app.name.trim())
+            entry.put("platform", app.platform)
+            entry.put("icon_url", app.iconUrl.trim())
+            entry.put("import_url", app.importUrl.trim())
+            entry.put("recommended", app.recommended)
+            entry.put("show_when_hwid_enabled", app.showWhenHwid)
+            appArray.put(entry)
+        }
+        body.put("applications", appArray)
         return body
     }
 
@@ -257,6 +326,14 @@ data class PanelSubscriptionSection(
         if (announce.trim().length > 128) return PanelSettingsErrors.ANNOUNCE_TOO_LONG
         if (!isHttpUrl(supportUrl)) return PanelSettingsErrors.URL_INVALID
         if (!isHttpUrl(announceUrl)) return PanelSettingsErrors.URL_INVALID
+        if (rules.any { it.pattern.isBlank() }) return PanelSettingsErrors.SUB_RULE_PATTERN
+        if (rules.any { it.target !in RULE_TARGETS }) return PanelSettingsErrors.SUB_RULE_PATTERN
+        for (app in applications) {
+            if (app.name.isBlank() || app.name.trim().length > 32) return PanelSettingsErrors.SUB_APP_NAME
+            if (app.platform !in APP_PLATFORMS) return PanelSettingsErrors.SUB_APP_NAME
+            val import = app.importUrl.trim()
+            if (import.isNotEmpty() && "{url}" !in import) return PanelSettingsErrors.SUB_APP_IMPORT_URL
+        }
         return null
     }
 
@@ -266,6 +343,26 @@ data class PanelSubscriptionSection(
             "links", "links_base64", "xray", "wireguard", "sing_box",
             "clash", "clash_meta", "outline"
         )
+
+        /** هدف‌های مجازِ قانون (`ConfigFormat` پنل = فرمت‌ها + `block`). */
+        val RULE_TARGETS = FORMAT_KEYS + "block"
+
+        /** پلتفرم‌های مجازِ اپ (`Platform` پنل). */
+        val APP_PLATFORMS = listOf(
+            "android", "ios", "windows", "macos", "linux", "appletv", "androidtv"
+        )
+
+        private fun keyValues(o: JSONObject?): List<PanelKeyValue> {
+            if (o == null) return emptyList()
+            val out = mutableListOf<PanelKeyValue>()
+            val keys = o.keys()
+            while (keys.hasNext()) {
+                val key = keys.next()
+                val value = o.opt(key)
+                out += PanelKeyValue(key, if (value is String) value else value?.toString().orEmpty())
+            }
+            return out
+        }
 
         fun defaultFormats(): Map<String, Boolean> = FORMAT_KEYS.associateWith { true }
 
@@ -293,8 +390,40 @@ data class PanelSubscriptionSection(
                 randomizeOrder = o?.optBoolean("randomize_order", false) ?: false,
                 clientsLimit = if (o != null && o.has("clients_limit") && !o.isNull("clients_limit")) o.optInt("clients_limit") else null,
                 manualFormats = manual,
-                rulesCount = o?.optJSONArray("rules")?.length() ?: 0,
-                applicationsCount = o?.optJSONArray("applications")?.length() ?: 0,
+                responseHeaders = keyValues(o?.optJSONObject("response_headers")),
+                rules = buildList {
+                    val array = o?.optJSONArray("rules")
+                    if (array != null) for (i in 0 until array.length()) {
+                        val item = array.optJSONObject(i) ?: continue
+                        add(
+                            PanelSubRule(
+                                pattern = item.optString("pattern").orEmpty(),
+                                target = item.optString("target").orEmpty()
+                                    .takeIf { it in RULE_TARGETS } ?: "links",
+                                headers = keyValues(item.optJSONObject("response_headers"))
+                            )
+                        )
+                    }
+                },
+                applications = buildList {
+                    val array = o?.optJSONArray("applications")
+                    if (array != null) for (i in 0 until array.length()) {
+                        val item = array.optJSONObject(i) ?: continue
+                        add(
+                            PanelApplicationEntry(
+                                name = item.optString("name").orEmpty(),
+                                platform = item.optString("platform").orEmpty()
+                                    .takeIf { it in APP_PLATFORMS } ?: "android",
+                                iconUrl = item.optString("icon_url").orEmpty(),
+                                importUrl = item.optString("import_url").orEmpty(),
+                                recommended = item.optBoolean("recommended", false),
+                                showWhenHwid = item.optBoolean("show_when_hwid_enabled", false),
+                                downloadLinksCount = item.optJSONArray("download_links")?.length() ?: 0,
+                                rawEntry = item
+                            )
+                        )
+                    }
+                },
                 customVariablesCount = o?.optJSONArray("custom_variables")?.length() ?: 0,
                 raw = o
             )

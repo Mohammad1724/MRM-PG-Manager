@@ -36,7 +36,10 @@ import com.mrm.pgmanager.data.model.PanelCustomVariable
 import com.mrm.pgmanager.data.model.PanelGeneralSection
 import com.mrm.pgmanager.data.model.PanelHwidSection
 import com.mrm.pgmanager.data.model.PanelNotificationSection
+import com.mrm.pgmanager.data.model.PanelApplicationEntry
+import com.mrm.pgmanager.data.model.PanelKeyValue
 import com.mrm.pgmanager.data.model.PanelNotificationEnableSection
+import com.mrm.pgmanager.data.model.PanelSubRule
 import com.mrm.pgmanager.data.model.PanelTelegramBotSection
 import com.mrm.pgmanager.data.model.PanelWebhookEntry
 import com.mrm.pgmanager.data.model.PanelWebhookSection
@@ -246,10 +249,6 @@ internal fun SubscriptionSettingsTab(
     val randomizeHint = stringResource(R.string.ps_randomize_order_hint)
     val formatsTitle = stringResource(R.string.ps_formats_card)
     val formatsHint = stringResource(R.string.ps_formats_hint)
-    val webOnly = stringResource(R.string.ps_web_only_hint)
-    val headersCountLabel = stringResource(R.string.ps_headers_count)
-    val rulesCountLabel = stringResource(R.string.ps_rules_count)
-    val appsCountLabel = stringResource(R.string.ps_apps_count)
 
     TabScaffold {
         SettingsCard(title = linkTitle, icon = AppIcon.Link) {
@@ -310,11 +309,11 @@ internal fun SubscriptionSettingsTab(
                 selected = draft.headerPlacement,
                 onSelect = { if (canEdit) draft = draft.copy(headerPlacement = it) }
             )
-            // هدرهای سفارشی آرایهٔ کلید/مقدارند و در پنلِ وب ویرایش می‌شوند؛ اینجا
-            // فقط می‌گوییم چند تا هست تا ادمین بداند چیزی از چشمش پنهان نیست.
-            val headerCount = draft.raw?.optJSONObject("response_headers")?.length() ?: 0
-            if (headerCount > 0) SettingsInfoRow(label = headersCountLabel, value = "$headerCount")
-            Text(webOnly, fontSize = 10.sp, color = theme.mutedColor)
+            KeyValueEditor(
+                entries = draft.responseHeaders,
+                canEdit = canEdit,
+                onChange = { draft = draft.copy(responseHeaders = it) }
+            )
         }
 
         SettingsCard(title = behaviourTitle, icon = AppIcon.Tune) {
@@ -362,8 +361,142 @@ internal fun SubscriptionSettingsTab(
                     onChange = { draft = draft.copy(manualFormats = draft.manualFormats + (key to it)) }
                 )
             }
-            if (draft.rulesCount > 0) SettingsInfoRow(label = rulesCountLabel, value = "${draft.rulesCount}")
-            if (draft.applicationsCount > 0) SettingsInfoRow(label = appsCountLabel, value = "${draft.applicationsCount}")
+        }
+
+        SettingsCard(title = stringResource(R.string.ps_rules_card), icon = AppIcon.Filter) {
+            Text(stringResource(R.string.ps_rules_hint), fontSize = 10.sp, color = theme.mutedColor)
+            draft.rules.forEachIndexed { index, rule ->
+                Text(
+                    stringResource(R.string.ps_rule_title, index + 1),
+                    fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = theme.textColor
+                )
+                LabeledField(
+                    label = stringResource(R.string.ps_rule_pattern),
+                    value = rule.pattern,
+                    placeholder = ".*",
+                    enabled = canEdit,
+                    onChange = { value ->
+                        draft = draft.copy(rules = draft.rules.mapIndexed { i, item ->
+                            if (i == index) item.copy(pattern = value) else item
+                        })
+                    }
+                )
+                InfraFieldLabel(stringResource(R.string.ps_rule_target))
+                ChipSelector(
+                    values = PanelSubscriptionSection.RULE_TARGETS,
+                    labels = PanelSubscriptionSection.RULE_TARGETS.map { formatLabel(it) },
+                    selected = rule.target,
+                    onSelect = { target ->
+                        if (canEdit) draft = draft.copy(rules = draft.rules.mapIndexed { i, item ->
+                            if (i == index) item.copy(target = target) else item
+                        })
+                    }
+                )
+                KeyValueEditor(
+                    entries = rule.headers,
+                    canEdit = canEdit,
+                    onChange = { headers ->
+                        draft = draft.copy(rules = draft.rules.mapIndexed { i, item ->
+                            if (i == index) item.copy(headers = headers) else item
+                        })
+                    }
+                )
+                if (canEdit) {
+                    Text(
+                        stringResource(R.string.ps_rule_remove),
+                        fontSize = 12.sp, color = theme.dangerColor,
+                        modifier = Modifier.clickable {
+                            draft = draft.copy(rules = draft.rules.filterIndexed { i, _ -> i != index })
+                        }
+                    )
+                }
+            }
+            if (canEdit) {
+                Text(
+                    stringResource(R.string.ps_rule_add),
+                    fontSize = 12.sp, color = theme.accentColor,
+                    modifier = Modifier.clickable { draft = draft.copy(rules = draft.rules + PanelSubRule()) }
+                )
+            }
+        }
+
+        SettingsCard(title = stringResource(R.string.ps_apps_card), icon = AppIcon.Device) {
+            Text(stringResource(R.string.ps_apps_hint), fontSize = 10.sp, color = theme.mutedColor)
+            draft.applications.forEachIndexed { index, app ->
+                fun update(transform: (PanelApplicationEntry) -> PanelApplicationEntry) {
+                    draft = draft.copy(applications = draft.applications.mapIndexed { i, item ->
+                        if (i == index) transform(item) else item
+                    })
+                }
+                Text(
+                    app.name.ifBlank { stringResource(R.string.ps_app_title, index + 1) },
+                    fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = theme.textColor
+                )
+                LabeledField(
+                    label = stringResource(R.string.ps_app_name),
+                    value = app.name,
+                    enabled = canEdit,
+                    onChange = { value -> update { it.copy(name = value.take(32)) } }
+                )
+                InfraFieldLabel(stringResource(R.string.ps_app_platform))
+                ChipSelector(
+                    values = PanelSubscriptionSection.APP_PLATFORMS,
+                    labels = PanelSubscriptionSection.APP_PLATFORMS,
+                    selected = app.platform,
+                    onSelect = { platform -> if (canEdit) update { it.copy(platform = platform) } }
+                )
+                LabeledField(
+                    label = stringResource(R.string.ps_app_icon_url),
+                    value = app.iconUrl,
+                    enabled = canEdit,
+                    keyboardType = KeyboardType.Uri,
+                    onChange = { value -> update { it.copy(iconUrl = value) } }
+                )
+                LabeledField(
+                    label = stringResource(R.string.ps_app_import_url),
+                    value = app.importUrl,
+                    placeholder = "app://import/{url}",
+                    enabled = canEdit,
+                    keyboardType = KeyboardType.Uri,
+                    onChange = { value -> update { it.copy(importUrl = value) } }
+                )
+                SettingsSwitchRow(
+                    title = stringResource(R.string.ps_app_recommended),
+                    checked = app.recommended,
+                    enabled = canEdit,
+                    onChange = { value -> update { it.copy(recommended = value) } }
+                )
+                SettingsSwitchRow(
+                    title = stringResource(R.string.ps_app_hwid_only),
+                    checked = app.showWhenHwid,
+                    enabled = canEdit,
+                    onChange = { value -> update { it.copy(showWhenHwid = value) } }
+                )
+                if (app.downloadLinksCount > 0) {
+                    SettingsInfoRow(
+                        label = stringResource(R.string.ps_app_downloads),
+                        value = "${app.downloadLinksCount}"
+                    )
+                }
+                if (canEdit) {
+                    Text(
+                        stringResource(R.string.ps_app_remove),
+                        fontSize = 12.sp, color = theme.dangerColor,
+                        modifier = Modifier.clickable {
+                            draft = draft.copy(applications = draft.applications.filterIndexed { i, _ -> i != index })
+                        }
+                    )
+                }
+            }
+            if (canEdit) {
+                Text(
+                    stringResource(R.string.ps_app_add),
+                    fontSize = 12.sp, color = theme.accentColor,
+                    modifier = Modifier.clickable {
+                        draft = draft.copy(applications = draft.applications + PanelApplicationEntry())
+                    }
+                )
+            }
         }
 
         DraftFooter(
@@ -1114,6 +1247,65 @@ private fun FormatToggleRow(
 }
 
 /** نامِ نمایشیِ یک فرمتِ `SubFormatEnable` (نام‌های فنی، بدونِ ترجمه). */
+/** ویرایشگرِ سادهٔ کلید/مقدار — هدرهای پاسخِ اشتراک و هر قانون. */
+@Composable
+private fun KeyValueEditor(
+    entries: List<PanelKeyValue>,
+    canEdit: Boolean,
+    onChange: (List<PanelKeyValue>) -> Unit
+) {
+    val theme = LocalThemeState.current
+    entries.forEachIndexed { index, entry ->
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(Modifier.weight(1f)) {
+                LabeledField(
+                    label = stringResource(R.string.ps_kv_key),
+                    value = entry.key,
+                    placeholder = "X-Header",
+                    enabled = canEdit,
+                    onChange = { value ->
+                        onChange(entries.mapIndexed { i, item ->
+                            if (i == index) item.copy(key = value) else item
+                        })
+                    }
+                )
+            }
+            Box(Modifier.weight(1f)) {
+                LabeledField(
+                    label = stringResource(R.string.ps_kv_value),
+                    value = entry.value,
+                    enabled = canEdit,
+                    onChange = { value ->
+                        onChange(entries.mapIndexed { i, item ->
+                            if (i == index) item.copy(value = value) else item
+                        })
+                    }
+                )
+            }
+            if (canEdit) {
+                Text(
+                    stringResource(R.string.ps_kv_remove),
+                    fontSize = 12.sp, color = theme.dangerColor,
+                    modifier = Modifier.clickable {
+                        onChange(entries.filterIndexed { i, _ -> i != index })
+                    }
+                )
+            }
+        }
+    }
+    if (canEdit) {
+        Text(
+            stringResource(R.string.ps_kv_add),
+            fontSize = 12.sp, color = theme.accentColor,
+            modifier = Modifier.clickable { onChange(entries + PanelKeyValue()) }
+        )
+    }
+}
+
 private fun formatLabel(key: String): String = when (key) {
     "links" -> "links"
     "links_base64" -> "links (base64)"
@@ -1190,6 +1382,9 @@ private fun settingsErrorText(code: String): String = when (code) {
     PanelSettingsErrors.WEBHOOK_NEEDS_ENTRY -> stringResource(R.string.settings_err_webhook_entry_required)
     PanelSettingsErrors.WEBHOOK_NEEDS_URL -> stringResource(R.string.settings_err_webhook_url_required)
     PanelSettingsErrors.WEBHOOK_TIMING -> stringResource(R.string.settings_err_webhook_timing)
+    PanelSettingsErrors.SUB_RULE_PATTERN -> stringResource(R.string.settings_err_sub_rule_pattern)
+    PanelSettingsErrors.SUB_APP_NAME -> stringResource(R.string.settings_err_sub_app_name)
+    PanelSettingsErrors.SUB_APP_IMPORT_URL -> stringResource(R.string.settings_err_sub_app_import_url)
     "settings_err_integer" -> stringResource(R.string.settings_err_integer)
     else -> code
 }
