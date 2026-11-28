@@ -791,7 +791,6 @@ private fun logAtBottom(state: LazyListState): Boolean {
     return last.index >= info.totalItemsCount - 1
 }
 
-@Composable
 /** دکمهٔ اکشنِ لاگ با لیبلِ متنیِ زیرِ آیکون — خوانا بدونِ حدس و بدونِ تول‌تیپ. */
 @Composable
 private fun NodeLogActionButton(
@@ -821,6 +820,7 @@ private fun NodeLogActionButton(
     }
 }
 
+@Composable
 private fun NodeLogFilterChip(label: String, selected: Boolean, accent: Color, onClick: () -> Unit) {
     val theme = LocalThemeState.current
     Box(
