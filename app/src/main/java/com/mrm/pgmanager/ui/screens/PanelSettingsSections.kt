@@ -61,6 +61,7 @@ import com.mrm.pgmanager.ui.designsystem.DsBorder
 import com.mrm.pgmanager.ui.designsystem.DsRadius
 import com.mrm.pgmanager.ui.designsystem.DsSemantic
 import com.mrm.pgmanager.ui.designsystem.DsSpacing
+import com.mrm.pgmanager.ui.theme.DsSemantic
 import com.mrm.pgmanager.ui.theme.LocalThemeState
 
 /**
@@ -368,7 +369,7 @@ internal fun SubscriptionSettingsTab(
             draft.rules.forEachIndexed { index, rule ->
                 Text(
                     stringResource(R.string.ps_rule_title, index + 1),
-                    fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = theme.textColor
+                    fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = theme.inkColor
                 )
                 LabeledField(
                     label = stringResource(R.string.ps_rule_pattern),
@@ -404,7 +405,7 @@ internal fun SubscriptionSettingsTab(
                 if (canEdit) {
                     Text(
                         stringResource(R.string.ps_rule_remove),
-                        fontSize = 12.sp, color = theme.dangerColor,
+                        fontSize = 12.sp, color = DsSemantic.Danger,
                         modifier = Modifier.clickable {
                             draft = draft.copy(rules = draft.rules.filterIndexed { i, _ -> i != index })
                         }
@@ -414,7 +415,7 @@ internal fun SubscriptionSettingsTab(
             if (canEdit) {
                 Text(
                     stringResource(R.string.ps_rule_add),
-                    fontSize = 12.sp, color = theme.accentColor,
+                    fontSize = 12.sp, color = theme.accentPrimary,
                     modifier = Modifier.clickable { draft = draft.copy(rules = draft.rules + PanelSubRule()) }
                 )
             }
@@ -430,7 +431,7 @@ internal fun SubscriptionSettingsTab(
                 }
                 Text(
                     app.name.ifBlank { stringResource(R.string.ps_app_title, index + 1) },
-                    fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = theme.textColor
+                    fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = theme.inkColor
                 )
                 LabeledField(
                     label = stringResource(R.string.ps_app_name),
@@ -481,7 +482,7 @@ internal fun SubscriptionSettingsTab(
                 if (canEdit) {
                     Text(
                         stringResource(R.string.ps_app_remove),
-                        fontSize = 12.sp, color = theme.dangerColor,
+                        fontSize = 12.sp, color = DsSemantic.Danger,
                         modifier = Modifier.clickable {
                             draft = draft.copy(applications = draft.applications.filterIndexed { i, _ -> i != index })
                         }
@@ -491,7 +492,7 @@ internal fun SubscriptionSettingsTab(
             if (canEdit) {
                 Text(
                     stringResource(R.string.ps_app_add),
-                    fontSize = 12.sp, color = theme.accentColor,
+                    fontSize = 12.sp, color = theme.accentPrimary,
                     modifier = Modifier.clickable {
                         draft = draft.copy(applications = draft.applications + PanelApplicationEntry())
                     }
@@ -1289,7 +1290,7 @@ private fun KeyValueEditor(
             if (canEdit) {
                 Text(
                     stringResource(R.string.ps_kv_remove),
-                    fontSize = 12.sp, color = theme.dangerColor,
+                    fontSize = 12.sp, color = DsSemantic.Danger,
                     modifier = Modifier.clickable {
                         onChange(entries.filterIndexed { i, _ -> i != index })
                     }
@@ -1300,7 +1301,7 @@ private fun KeyValueEditor(
     if (canEdit) {
         Text(
             stringResource(R.string.ps_kv_add),
-            fontSize = 12.sp, color = theme.accentColor,
+            fontSize = 12.sp, color = theme.accentPrimary,
             modifier = Modifier.clickable { onChange(entries + PanelKeyValue()) }
         )
     }
