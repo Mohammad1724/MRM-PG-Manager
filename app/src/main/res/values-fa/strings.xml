@@ -1096,18 +1096,18 @@
     <string name="err_forbidden_detail_fmt">دسترسی کافی نیست: %1$s</string>
 
     <!-- ── زیرساختِ پنل (فاز ۲): هاست‌ها / کورها / قالب‌های کلاینت ── -->
-    <string name="infra_title">زیرساختِ پنل</string>
+    <string name="infra_title">گره‌ها</string>
     <string name="infra_subtitle">هاست‌ها، کورها و قالب‌های کلاینت</string>
     <string name="infra_tab_hosts">هاست‌ها</string>
-    <string name="infra_tab_cores">کورها</string>
+    <string name="infra_tab_cores">هسته‌ها</string>
     <string name="infra_tab_templates">قالب‌های کلاینت</string>
-    <string name="infra_settings_entry_title">زیرساختِ پنل</string>
+    <string name="infra_settings_entry_title">گره‌ها</string>
     <string name="infra_settings_entry_desc">هاست‌ها، کورها و قالب‌های کلاینت — همان چیزی که لینکِ اشتراک از آن ساخته می‌شود</string>
 
     <!-- تنظیماتِ پنل (فاز ۵) -->
-    <string name="panel_settings_title">تنظیماتِ پنل</string>
+    <string name="panel_settings_title">تنظیمات</string>
     <string name="panel_settings_subtitle">پیش‌فرض‌های سرور، اشتراک، دستگاه‌ها و اعلان‌ها</string>
-    <string name="panel_settings_entry_title">تنظیماتِ پنل</string>
+    <string name="panel_settings_entry_title">تنظیمات</string>
     <string name="panel_settings_entry_desc">پیش‌فرض‌ها، اشتراک، محدودیتِ دستگاه و کانال‌های اعلان</string>
 
     <!-- کلیدهای API (فاز ۵.۲) -->
@@ -1183,8 +1183,8 @@
     <string name="ar_res_hosts">هاست‌ها</string>
     <string name="ar_res_templates">قالب‌های کاربر</string>
     <string name="ar_res_client_templates">قالب‌های کلاینت</string>
-    <string name="ar_res_cores">کورها</string>
-    <string name="ar_res_settings">تنظیماتِ پنل</string>
+    <string name="ar_res_cores">هسته‌ها</string>
+    <string name="ar_res_settings">تنظیمات</string>
     <string name="ar_res_system">سیستم</string>
     <string name="ar_res_hwids">دستگاه‌ها (HWID)</string>
     <string name="ar_res_admin_roles">نقش‌های ادمین</string>
@@ -1350,7 +1350,7 @@
     <string name="ps_notif_warning_percentages">درصدهای هشدارِ مصرف (با کاما جدا کنید)</string>
     <string name="ps_entity_admin">ادمین‌ها</string>
     <string name="ps_entity_admin_role">نقش‌های ادمین</string>
-    <string name="ps_entity_core">کورها</string>
+    <string name="ps_entity_core">هسته‌ها</string>
     <string name="ps_entity_group">گروه‌ها</string>
     <string name="ps_entity_host">هاست‌ها</string>
     <string name="ps_entity_node">نودها</string>
@@ -1487,11 +1487,11 @@
     <string name="host_toggle_disable">غیرفعال‌کردنِ هاست</string>
     <string name="host_raw_note">فیلدهای پیشرفته (transport، mux، fragment، ECH) دست‌نخورده حفظ می‌شوند.</string>
 
-    <string name="cores_title">کورها</string>
+    <string name="cores_title">هسته‌ها</string>
     <string name="cores_subtitle">کانفیگ‌هایی که نودها اجرا می‌کنند</string>
     <string name="no_cores">هنوز کوری نیست</string>
     <string name="no_cores_hint">اولین کور را همین‌جا بسازید — از قالب آماده شروع کنید، یا یک کور موجود را تکثیر کنید و کانفیگ JSON آن را تنظیم کنید.</string>
-    <string name="core_edit_title">ویرایشِ کور</string>
+    <string name="core_edit_title">ویرایش پیکربندی هسته</string>
     <string name="core_name">نام</string>
     <string name="core_name_hint">نامِ کور</string>
     <string name="core_type">نوع</string>
@@ -1507,7 +1507,7 @@
     <string name="core_restart_nodes_hint">برای تغییراتِ routing و outbound لازم است؛ اتصال لحظه‌ای قطع می‌شود.</string>
     <string name="core_updated">کور به‌روزرسانی شد</string>
     <string name="core_created">کور ساخته شد</string>
-    <string name="core_create_title">کور جدید</string>
+    <string name="core_create_title">افزودن پیکربندی هسته</string>
     <string name="core_duplicate">تکثیر</string>
     <string name="core_duplicate_name">%1$s کپی</string>
     <string name="core_config_label">پیکربندی (JSON)</string>
@@ -1857,23 +1857,23 @@
     <string name="wireguard_next_ips">IPهای بعدی</string>
     <string name="nl_invalid_stream">پاسخ سرور جریان لاگ نیست. پنل و پراکسی را بررسی کنید.</string>
     <string name="node_management_hint">ساخت و مدیریت نودها؛ همگام‌سازی کاربران از به‌روزرسانی نرم‌افزار جداست.</string>
-    <string name="node_create_title">افزودن نود</string>
-    <string name="node_edit_title">ویرایش نود</string>
-    <string name="node_name">نام</string>
-    <string name="node_address">آدرس</string>
-    <string name="node_port">درگاه نود (۱ تا ۶۵۵۳۵)</string>
-    <string name="node_api_port">درگاه API (۱ تا ۶۵۵۳۵)</string>
+    <string name="node_create_title">افزودن گره</string>
+    <string name="node_edit_title">ویرایش گره</string>
+    <string name="node_name">نام گره</string>
+    <string name="node_address">آدرس گره</string>
+    <string name="node_port">پورت گره</string>
+    <string name="node_api_port">پورت API</string>
     <string name="node_core_id">شناسهٔ کور</string>
     <string name="node_core_id_hint">شناسهٔ عددی کور را وارد کنید. کورِ تخصیص‌نیافتهٔ موجود می‌تواند خالی بماند.</string>
-    <string name="node_coefficient">ضریب مصرف</string>
+    <string name="node_coefficient">نسبت استفاده</string>
     <string name="node_connection">نوع اتصال</string>
-    <string name="node_certificate">گواهی CA سرور</string>
+    <string name="node_certificate">گواهی</string>
     <string name="node_certificate_hint">گواهی معتبر PEM را بدون کلید خصوصی وارد کنید. حداکثر ۲۰۴۸ نویسه.</string>
-    <string name="node_api_key">کلید API نود (UUID)</string>
-    <string name="node_keep_alive">زمان زنده‌نگه‌داشتن (ثانیه)</string>
-    <string name="node_data_limit">سقف ترافیک (بایت)</string>
+    <string name="node_api_key">کلید API</string>
+    <string name="node_keep_alive">نگهداری اتصال</string>
+    <string name="node_data_limit">محدودیت داده</string>
     <string name="node_data_limit_hint">صفر یعنی نامحدود. برای حفظ مقدار دقیق، عدد را به بایت وارد کنید.</string>
-    <string name="node_reset_strategy">روش بازنشانی ترافیک</string>
+    <string name="node_reset_strategy">استراتژی بازنشانی محدودیت داده</string>
     <string name="node_reset_none">بدون بازنشانی</string>
     <string name="node_reset_day">روزانه</string>
     <string name="node_reset_week">هفتگی</string>
@@ -1908,9 +1908,9 @@
     <string name="node_deleted">نود حذف شد.</string>
     <string name="node_synced">درخواست همگام‌سازی کاربران نود ثبت شد.</string>
     <string name="node_reconnected">درخواست اتصال دوبارهٔ نود ثبت شد.</string>
-    <string name="nodes_reconnect_all">اتصالِ دوبارهٔ همهٔ نودها</string>
-    <string name="nodes_reconnect_all_confirm">همهٔ نودهای پنل دوباره وصل شوند؟</string>
-    <string name="nodes_reconnected_all">از همهٔ نودها خواسته شد دوباره وصل شوند.</string>
+    <string name="nodes_reconnect_all">اتصال مجدد همه گره‌ها</string>
+    <string name="nodes_reconnect_all_confirm">آیا مطمئن هستید که می‌خواهید همه گره‌ها را مجدداً متصل کنید؟ این عمل موقتاً تمام اتصالات فعال را قطع می‌کند و ممکن است چند لحظه طول بکشد.</string>
+    <string name="nodes_reconnected_all">همه گره‌ها با موفقیت مجدداً متصل شدند</string>
     <string name="node_search">جست‌وجوی نودها</string>
     <string name="node_empty">نودی وجود ندارد</string>
     <string name="node_empty_hint">اگر نقش شما اجازه می‌دهد، یک نود اضافه کنید.</string>

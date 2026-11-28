@@ -1097,18 +1097,18 @@
     <string name="err_forbidden_detail_fmt">Not enough permissions: %1$s</string>
 
     <!-- ── زیرساختِ پنل (فاز ۲): هاست‌ها / کورها / قالب‌های کلاینت ── -->
-    <string name="infra_title">Panel infrastructure</string>
+    <string name="infra_title">Nodes</string>
     <string name="infra_subtitle">Hosts, cores and client templates</string>
     <string name="infra_tab_hosts">Hosts</string>
-    <string name="infra_tab_cores">Cores</string>
+    <string name="infra_tab_cores">Core Configs</string>
     <string name="infra_tab_templates">Client templates</string>
-    <string name="infra_settings_entry_title">Panel infrastructure</string>
+    <string name="infra_settings_entry_title">Nodes</string>
     <string name="infra_settings_entry_desc">Hosts, cores and client templates — what subscription links are built from</string>
 
     <!-- تنظیماتِ پنل (فاز ۵) -->
-    <string name="panel_settings_title">Panel settings</string>
+    <string name="panel_settings_title">Settings</string>
     <string name="panel_settings_subtitle">Server-wide defaults, subscription, devices and notifications</string>
-    <string name="panel_settings_entry_title">Panel settings</string>
+    <string name="panel_settings_entry_title">Settings</string>
     <string name="panel_settings_entry_desc">Defaults, subscription, device limits and notification channels</string>
 
     <!-- کلیدهای API (فاز ۵.۲) -->
@@ -1185,7 +1185,7 @@
     <string name="ar_res_templates">User templates</string>
     <string name="ar_res_client_templates">Client templates</string>
     <string name="ar_res_cores">Cores</string>
-    <string name="ar_res_settings">Panel settings</string>
+    <string name="ar_res_settings">Settings</string>
     <string name="ar_res_system">System</string>
     <string name="ar_res_hwids">Devices (HWID)</string>
     <string name="ar_res_admin_roles">Admin roles</string>
@@ -1488,11 +1488,11 @@
     <string name="host_toggle_disable">Disable host</string>
     <string name="host_raw_note">Advanced fields (transport, mux, fragment, ECH) are kept as they are.</string>
 
-    <string name="cores_title">Cores</string>
+    <string name="cores_title">Core Configs</string>
     <string name="cores_subtitle">Configs the nodes run</string>
     <string name="no_cores">No cores yet</string>
     <string name="no_cores_hint">Create the first core here — start from the built-in template, or duplicate an existing core and adjust its JSON config.</string>
-    <string name="core_edit_title">Edit core</string>
+    <string name="core_edit_title">Modify Core Configuration</string>
     <string name="core_name">Name</string>
     <string name="core_name_hint">Core name</string>
     <string name="core_type">Type</string>
@@ -1508,7 +1508,7 @@
     <string name="core_restart_nodes_hint">Needed for routing and outbound changes; connections blip for a moment.</string>
     <string name="core_updated">Core updated</string>
     <string name="core_created">Core created</string>
-    <string name="core_create_title">New core</string>
+    <string name="core_create_title">Create Core Configuration</string>
     <string name="core_duplicate">Duplicate</string>
     <string name="core_duplicate_name">%1$s copy</string>
     <string name="core_config_label">Configuration (JSON)</string>
@@ -1858,23 +1858,23 @@
     <string name="wireguard_next_ips">Next IPs</string>
     <string name="nl_invalid_stream">The server returned a response that is not a log stream. Check the panel and proxy.</string>
     <string name="node_management_hint">Create and manage nodes; user sync is separate from software updates.</string>
-    <string name="node_create_title">Add node</string>
-    <string name="node_edit_title">Edit node</string>
-    <string name="node_name">Name</string>
-    <string name="node_address">Address</string>
-    <string name="node_port">Node port (1–65535)</string>
-    <string name="node_api_port">API port (1–65535)</string>
+    <string name="node_create_title">Create Node</string>
+    <string name="node_edit_title">Modify Node</string>
+    <string name="node_name">Node Name</string>
+    <string name="node_address">Node Address</string>
+    <string name="node_port">Node Port</string>
+    <string name="node_api_port">API Port</string>
     <string name="node_core_id">Core ID</string>
     <string name="node_core_id_hint">Enter the numeric core ID. An existing unassigned core can be left blank.</string>
-    <string name="node_coefficient">Usage coefficient</string>
-    <string name="node_connection">Connection type</string>
-    <string name="node_certificate">Server CA certificate</string>
+    <string name="node_coefficient">Usage Ratio</string>
+    <string name="node_connection">Connection Type</string>
+    <string name="node_certificate">Certificate</string>
     <string name="node_certificate_hint">Paste a valid PEM certificate, without any private key. Maximum 2048 characters.</string>
-    <string name="node_api_key">Node API key (UUID)</string>
-    <string name="node_keep_alive">Keep-alive (seconds)</string>
-    <string name="node_data_limit">Traffic limit (bytes)</string>
+    <string name="node_api_key">API Key</string>
+    <string name="node_keep_alive">Keep Alive</string>
+    <string name="node_data_limit">Data Limit</string>
     <string name="node_data_limit_hint">Zero means unlimited. Enter bytes to preserve the exact value.</string>
-    <string name="node_reset_strategy">Traffic reset strategy</string>
+    <string name="node_reset_strategy">Data Limit Reset Strategy</string>
     <string name="node_reset_none">No reset</string>
     <string name="node_reset_day">Daily</string>
     <string name="node_reset_week">Weekly</string>
@@ -1909,9 +1909,9 @@
     <string name="node_deleted">Node deleted.</string>
     <string name="node_synced">Node user sync requested.</string>
     <string name="node_reconnected">Node reconnection requested.</string>
-    <string name="nodes_reconnect_all">Reconnect all nodes</string>
-    <string name="nodes_reconnect_all_confirm">Reconnect every node on the panel?</string>
-    <string name="nodes_reconnected_all">All nodes were asked to reconnect.</string>
+    <string name="nodes_reconnect_all">Reconnect All Nodes</string>
+    <string name="nodes_reconnect_all_confirm">Are you sure you want to reconnect all nodes? This will temporarily disconnect all active connections and may take a few moments to complete.</string>
+    <string name="nodes_reconnected_all">All nodes have been reconnected successfully</string>
     <string name="node_search">Search nodes</string>
     <string name="node_empty">No nodes</string>
     <string name="node_empty_hint">Add a node if your role allows it.</string>
