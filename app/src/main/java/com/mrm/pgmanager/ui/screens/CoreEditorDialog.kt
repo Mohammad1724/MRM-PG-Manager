@@ -88,7 +88,8 @@ internal fun CoreEditorDialog(
     onSave: () -> Unit
 ) {
     val theme = LocalThemeState.current
-    val title = stringResource(R.string.core_edit_title)
+    val creating = initial.id == 0
+    val title = stringResource(if (creating) R.string.core_create_title else R.string.core_edit_title)
     val name = draft.name
     val type = draft.type
     val exclude = draft.exclude
@@ -121,6 +122,8 @@ internal fun CoreEditorDialog(
     val validationMessage = if (!attempted) null else when {
         draft.nameError() == CoreNameError.EMPTY -> stringResource(R.string.err_core_name)
         draft.nameError() == CoreNameError.TOO_LONG -> stringResource(R.string.err_core_name_length)
+        draft.configError() == CoreConfigError.INVALID -> stringResource(R.string.core_config_invalid)
+        draft.configError() == CoreConfigError.EMPTY -> stringResource(R.string.core_config_empty)
         draft.tagsTooLong() -> stringResource(R.string.err_core_tags_length)
         draft.hasUnstorableTags() -> stringResource(R.string.err_core_tags_storage)
         draft.wireGuardHasTags() -> stringResource(R.string.err_core_wg_tags)
@@ -131,8 +134,10 @@ internal fun CoreEditorDialog(
         (availableTags.orEmpty() + initial.excludeInboundTags + initial.fallbacksInboundTags + exclude + fallbacks).distinct()
     }
     // The panel ignores null on update and v5.5.1 implements Xray and WireGuard.
-    val typeOptions = ((if (initial.type == null) listOf("") else emptyList()) +
-        listOf(CoreType.XRAY, CoreType.WG) + listOfNotNull(initial.type)).distinct()
+    // A new core picks its type explicitly; there is no stored null to preserve.
+    val typeOptions = if (creating) listOf(CoreType.XRAY, CoreType.WG)
+        else ((if (initial.type == null) listOf("") else emptyList()) +
+            listOf(CoreType.XRAY, CoreType.WG) + listOfNotNull(initial.type)).distinct()
     val wireGuard = type == CoreType.WG
 
     AppModalBottomSheet(
@@ -213,11 +218,30 @@ internal fun CoreEditorDialog(
                             Text(stringResource(R.string.core_tags_unavailable), fontSize = 12.sp, color = theme.mutedColor,
                                 modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }.testTag("core_editor_tags_error"))
                         }
-                        SettingsSwitchRow(
-                            title = stringResource(R.string.core_restart_nodes),
-                            subtitle = stringResource(R.string.core_restart_nodes_hint),
-                            checked = draft.restartNodes, enabled = !saving,
-                            onChange = { onDraftChange(draft.copy(restartNodes = it)) }
+                        if (!creating) {
+                            SettingsSwitchRow(
+                                title = stringResource(R.string.core_restart_nodes),
+                                subtitle = stringResource(R.string.core_restart_nodes_hint),
+                                checked = draft.restartNodes, enabled = !saving,
+                                onChange = { onDraftChange(draft.copy(restartNodes = it)) }
+                            )
+                        }
+                        val configCounts = remember(draft.config) {
+                            com.mrm.pgmanager.data.api.coreConfigCounts(draft.config)
+                        }
+                        if (configCounts != null) {
+                            Text(
+                                stringResource(R.string.core_config_summary,
+                                    configCounts.inbounds, configCounts.outbounds, configCounts.routingRules),
+                                fontSize = 12.sp, color = theme.mutedColor,
+                                modifier = Modifier.testTag("core_editor_config_summary")
+                            )
+                        }
+                        HostEditorTextField(
+                            label = stringResource(R.string.core_config_label), value = draft.config,
+                            onChange = { onDraftChange(draft.copy(config = it)) }, enabled = !saving,
+                            hint = stringResource(R.string.core_config_hint), singleLine = false,
+                            technical = true, tag = "core_editor_config"
                         )
                         Text(stringResource(R.string.core_editor_scope_hint), fontSize = 12.sp, color = theme.mutedColor,
                             modifier = Modifier.testTag("core_editor_scope_hint"))
@@ -246,10 +270,10 @@ internal fun CoreEditorDialog(
                             modifier = Modifier.weight(1f).testTag("core_editor_cancel"), enabled = !saving
                         )
                         PGPrimaryButton(
-                            stringResource(R.string.save_changes),
+                            stringResource(if (creating) R.string.core_create_title else R.string.save_changes),
                             onClick = {
                                 attempted = true
-                                if (draft.nameError() == null && !draft.tagsTooLong() &&
+                                if (draft.nameError() == null && draft.configError() == null && !draft.tagsTooLong() &&
                                     !draft.hasUnstorableTags() && !draft.wireGuardHasTags()) onSave()
                             },
                             modifier = Modifier.weight(1f).testTag("core_editor_save"), icon = null,

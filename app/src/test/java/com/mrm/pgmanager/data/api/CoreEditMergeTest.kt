@@ -2,7 +2,9 @@ package com.mrm.pgmanager.data.api
 
 import com.mrm.pgmanager.data.model.PanelCore
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class CoreEditMergeTest {
@@ -67,5 +69,26 @@ class CoreEditMergeTest {
         assertThrows(IllegalArgumentException::class.java) {
             CoreEditMerge.merge(original.copy(id = 0), original.copy(id = 0), edit())
         }
+    }
+
+    @Test fun `canonical config comparison ignores formatting and key order`() {
+        val a = "{\"outbounds\":[{\"tag\":\"direct\",\"protocol\":\"freedom\"}],\"log\":{\"loglevel\":\"warning\"}}"
+        val b = "{ \"log\": { \"loglevel\": \"warning\" }, \"outbounds\": [ { \"protocol\": \"freedom\", \"tag\": \"direct\" } ] }"
+        assertEquals(canonicalCoreConfig(a), canonicalCoreConfig(b))
+        val changed = a.replace("warning", "debug")
+        assertTrue(canonicalCoreConfig(a) != canonicalCoreConfig(changed))
+        assertNull(canonicalCoreConfig("not json"))
+        assertNull(canonicalCoreConfig("[1,2]"))
+    }
+
+    @Test fun `config counts read the three sections`() {
+        val counts = coreConfigCounts(
+            "{\"inbounds\":[{\"tag\":\"a\"},{\"tag\":\"b\"}],\"outbounds\":[{\"tag\":\"d\"}]," +
+                "\"routing\":{\"rules\":[{},{},{}]}}"
+        )
+        assertEquals(2, counts?.inbounds)
+        assertEquals(1, counts?.outbounds)
+        assertEquals(3, counts?.routingRules)
+        assertNull(coreConfigCounts("nope"))
     }
 }

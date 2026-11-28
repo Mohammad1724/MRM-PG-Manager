@@ -48,7 +48,15 @@ private val CORE_COLUMNS = listOf(
     InfraColumn(R.string.col_sort, 0.4f)
 )
 
-/** Core listing and metadata editing; structural configuration remains in the panel. */
+/** Minimal Xray starter for a brand-new core; the panel validates it on create. */
+private const val CORE_STARTER_CONFIG =
+    "{\"log\":{\"loglevel\":\"warning\"},\"inbounds\":[]," +
+        "\"outbounds\":[{\"tag\":\"direct\",\"protocol\":\"freedom\"},{\"tag\":\"block\",\"protocol\":\"blackhole\"}]," +
+        "\"routing\":{\"rules\":[]}}"
+
+private fun newCoreSeed() = PanelCore(id = 0, name = "", type = CoreType.XRAY, config = CORE_STARTER_CONFIG)
+
+/** Core listing, creation, duplication and full editing (metadata + JSON config). */
 @Composable
 internal fun CoresSection(session: Session, sectionTabs: @Composable () -> Unit) {
     androidx.compose.runtime.key(session) {
@@ -82,6 +90,7 @@ private fun CoresSectionContent(session: Session, sectionTabs: @Composable () ->
     var loadRequest by remember { mutableStateOf(0L) }
 
     val msgUpdated = stringResource(R.string.core_updated)
+    val msgCreated = stringResource(R.string.core_created)
     val msgRestarted = stringResource(R.string.core_restarted)
     val msgDeleted = stringResource(R.string.core_deleted)
 
@@ -133,7 +142,7 @@ private fun CoresSectionContent(session: Session, sectionTabs: @Composable () ->
 
     LaunchedEffect(saveNotice) {
         saveNotice?.let {
-            toast = msgUpdated
+            toast = if (it.created) msgCreated else msgUpdated
             load()
             editor.consumeNotice(it.requestId)
         }
@@ -152,6 +161,7 @@ private fun CoresSectionContent(session: Session, sectionTabs: @Composable () ->
         else cores.filter { it.name.contains(q, ignoreCase = true) }
     }
     val canUpdate = canRead && com.mrm.pgmanager.data.AdminAccess.can("cores", "update")
+    val canCreate = canRead && com.mrm.pgmanager.data.AdminAccess.can("cores", "create")
     val canDelete = canRead && com.mrm.pgmanager.data.AdminAccess.can("cores", "delete")
 
     val intro = if (filtered.isNotEmpty()) rememberListIntro() else null
@@ -165,9 +175,8 @@ private fun CoresSectionContent(session: Session, sectionTabs: @Composable () ->
                     subtitle = stringResource(R.string.cores_subtitle),
                     count = if (canRead) cores.size else null,
                     onRefresh = { if (canRead) scope.launch { loading = cores.isEmpty(); load() } },
-                    // ساخت از گوشی ممکن نیست (کانفیگِ JSON کامل لازم است) — توضیحش در حالتِ خالی است.
-                    onAdd = null,
-                    addLabel = ""
+                    onAdd = if (canCreate) ({ editor.openCreate(session, newCoreSeed()) }) else null,
+                    addLabel = stringResource(R.string.core_create_title)
                 )
                 if (toast != null) InfraBanner(text = toast.orEmpty(), success = true)
                 banner?.let { InfraBanner(text = it, success = false) { banner = null } }
@@ -226,6 +235,11 @@ private fun CoresSectionContent(session: Session, sectionTabs: @Composable () ->
                         core = core,
                         busy = busyId == core.id,
                         onEdit = if (canUpdate && busyId == null) ({ editor.open(session, core) }) else null,
+                        onDuplicate = if (canCreate && busyId == null) ({
+                            editor.openCreate(session, core.copy(
+                                id = 0, name = context.getString(R.string.core_duplicate_name, core.name), sortOrder = 0
+                            ))
+                        }) else null,
                         onRestart = if (canUpdate && busyId == null) ({ restarting = core }) else null,
                         onDelete = if (canDelete && core.id > 1 && busyId == null) ({ deleting = core }) else null
                     )
@@ -234,13 +248,15 @@ private fun CoresSectionContent(session: Session, sectionTabs: @Composable () ->
         }
     }
 
-    activeEditor?.takeIf { canUpdate }?.let { current ->
+    activeEditor?.takeIf { if (it.initial.id == 0) canCreate else canUpdate }?.let { current ->
         val target = current.initial
         var tagsLoading by remember(target) { mutableStateOf(true) }
         var availableTags by remember(target) { mutableStateOf<List<String>?>(null) }
-        LaunchedEffect(target) {
+        // Tags come from the configuration being edited, so a config edit refreshes the pickers.
+        LaunchedEffect(target, current.draft.config, current.draft.type) {
+            tagsLoading = true
             availableTags = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
-                com.mrm.pgmanager.data.api.coreConfigInboundTags(target.config, target.type)
+                com.mrm.pgmanager.data.api.coreConfigInboundTags(current.draft.config, current.draft.type.ifBlank { target.type })
             }
             tagsLoading = false
         }
@@ -259,12 +275,23 @@ private fun CoresSectionContent(session: Session, sectionTabs: @Composable () ->
                 editorModel.viewModelScope.launch {
                     try {
                         val draft = operation.draft
-                        PanelApi.modifyCore(
-                            session = operation.session, core = operation.initial,
-                            name = draft.name, type = draft.type.ifBlank { null },
-                            excludeInboundTags = draft.exclude.toList(), fallbacksInboundTags = draft.fallbacks.toList(),
-                            restartNodes = draft.restartNodes
-                        )
+                        if (operation.initial.id == 0) {
+                            PanelApi.createCore(
+                                session = operation.session,
+                                name = draft.name, type = draft.type.ifBlank { null },
+                                configJson = draft.config,
+                                excludeInboundTags = draft.exclude.toList(),
+                                fallbacksInboundTags = draft.fallbacks.toList()
+                            )
+                        } else {
+                            PanelApi.modifyCore(
+                                session = operation.session, core = operation.initial,
+                                name = draft.name, type = draft.type.ifBlank { null },
+                                excludeInboundTags = draft.exclude.toList(), fallbacksInboundTags = draft.fallbacks.toList(),
+                                restartNodes = draft.restartNodes,
+                                editedConfig = if (draft.configChanged(operation.initial)) draft.config else null
+                            )
+                        }
                         editor.finishSave(operation.requestId)
                     } catch (e: kotlinx.coroutines.CancellationException) {
                         throw e
@@ -345,6 +372,7 @@ private fun CoreRow(
     core: PanelCore,
     busy: Boolean,
     onEdit: (() -> Unit)?,
+    onDuplicate: (() -> Unit)?,
     onRestart: (() -> Unit)?,
     onDelete: (() -> Unit)?
 ) {
@@ -363,6 +391,7 @@ private fun CoreRow(
         busy = busy,
         actions = buildList {
             if (onEdit != null) add(InfraRowAction(R.string.qa_edit) { onEdit() })
+            if (onDuplicate != null) add(InfraRowAction(R.string.core_duplicate) { onDuplicate() })
             if (onRestart != null) add(InfraRowAction(R.string.core_restart) { onRestart() })
             if (onDelete != null) add(InfraRowAction(R.string.delete_core, danger = true) { onDelete() })
         },

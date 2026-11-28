@@ -23,8 +23,8 @@ internal data class ActiveCoreEditor(
     override fun toString(): String = "ActiveCoreEditor(requestId=$requestId, saving=$saving)"
 }
 
-internal data class CoreSaveNotice(val requestId: Long, val session: Session) {
-    override fun toString(): String = "CoreSaveNotice(requestId=$requestId)"
+internal data class CoreSaveNotice(val requestId: Long, val session: Session, val created: Boolean = false) {
+    override fun toString(): String = "CoreSaveNotice(requestId=$requestId, created=$created)"
 }
 internal data class CoreEditorSnapshot(val active: ActiveCoreEditor? = null, val notice: CoreSaveNotice? = null)
 
@@ -47,6 +47,14 @@ internal class CoreEditorState {
     fun open(session: Session, core: PanelCore) {
         if (active?.session == session && active?.saving == true) return
         val editor = ActiveCoreEditor(++nextRequestId, session, core, CoreEditorDraft.from(core))
+        mutableSnapshot.value = CoreEditorSnapshot(editor, notice?.takeIf { it.session == session })
+    }
+
+    /** Creation reuses the editor with a seed core whose id is 0 (never a real panel id). */
+    fun openCreate(session: Session, seed: PanelCore) {
+        if (active?.session == session && active?.saving == true) return
+        require(seed.id == 0) { "Create seed must not be a persisted core" }
+        val editor = ActiveCoreEditor(++nextRequestId, session, seed, CoreEditorDraft.from(seed))
         mutableSnapshot.value = CoreEditorSnapshot(editor, notice?.takeIf { it.session == session })
     }
 
@@ -75,7 +83,9 @@ internal class CoreEditorState {
     fun finishSave(requestId: Long) {
         val current = active ?: return
         if (current.requestId != requestId || !current.saving) return
-        mutableSnapshot.value = CoreEditorSnapshot(notice = CoreSaveNotice(requestId, current.session))
+        mutableSnapshot.value = CoreEditorSnapshot(
+            notice = CoreSaveNotice(requestId, current.session, created = current.initial.id == 0)
+        )
     }
 
     fun dismiss(requestId: Long) {

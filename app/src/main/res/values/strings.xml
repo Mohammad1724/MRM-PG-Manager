@@ -1389,7 +1389,7 @@
     <string name="cores_title">Cores</string>
     <string name="cores_subtitle">Configs the nodes run</string>
     <string name="no_cores">No cores yet</string>
-    <string name="no_cores_hint">A core is created from a full JSON config — do that in the web panel, then edit it here.</string>
+    <string name="no_cores_hint">Create the first core here — start from the built-in template, or duplicate an existing core and adjust its JSON config.</string>
     <string name="core_edit_title">Edit core</string>
     <string name="core_name">Name</string>
     <string name="core_name_hint">Core name</string>
@@ -1405,6 +1405,15 @@
     <string name="core_restart_nodes">Also restart the nodes</string>
     <string name="core_restart_nodes_hint">Needed for routing and outbound changes; connections blip for a moment.</string>
     <string name="core_updated">Core updated</string>
+    <string name="core_created">Core created</string>
+    <string name="core_create_title">New core</string>
+    <string name="core_duplicate">Duplicate</string>
+    <string name="core_duplicate_name">%1$s copy</string>
+    <string name="core_config_label">Configuration (JSON)</string>
+    <string name="core_config_hint">The full core configuration as JSON. It is validated by the panel when saved.</string>
+    <string name="core_config_summary">%1$d inbounds · %2$d outbounds · %3$d routing rules</string>
+    <string name="core_config_invalid">The configuration is not valid JSON.</string>
+    <string name="core_config_empty">The configuration cannot be empty.</string>
     <string name="core_restarted">Nodes restarted</string>
     <string name="core_deleted">Core deleted</string>
     <string name="core_restart">Restart nodes</string>
@@ -1427,7 +1436,7 @@
     <string name="core_search_tags">Search this core’s inbound tags</string>
     <string name="core_tags_loading">Loading inbound tags from this core…</string>
     <string name="core_tags_unavailable">Could not read inbound tags from this core. Existing selections can be removed; refresh the list before adding tags.</string>
-    <string name="core_editor_scope_hint">Only name, type and inbound tags can be edited here. The latest configuration is kept from the panel.</string>
+    <string name="core_editor_scope_hint">Name, type, tags and the full JSON configuration are edited here. If the configuration changes on the server while you edit, saving stops with a conflict instead of overwriting it.</string>
     <string name="core_editor_discard_message">Your unsaved core edits will be lost.</string>
     <string name="core_edit_rejected">This core update could not be saved. Check that the type and tags match its configuration in the web panel.</string>
     <string name="core_update_unconfirmed">The server may have saved this change, but the result could not be confirmed. Close the editor and refresh the core list before retrying.</string>

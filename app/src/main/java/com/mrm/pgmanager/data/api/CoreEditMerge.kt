@@ -5,6 +5,37 @@ import com.mrm.pgmanager.data.model.PanelCore
 /** The panel stores tag sets as comma-separated strings and drops empty entries. */
 internal fun coreTagCanRoundTrip(tag: String): Boolean = tag.isNotEmpty() && ',' !in tag
 
+/** Canonical form (object keys sorted recursively) so two configs compare by content, not formatting. */
+internal fun canonicalCoreConfig(json: String): String? = runCatching {
+    canonicalJsonValue(org.json.JSONObject(json)).toString()
+}.getOrNull()
+
+private fun canonicalJsonValue(value: Any?): Any? = when (value) {
+    is org.json.JSONObject -> {
+        val sorted = org.json.JSONObject()
+        value.keys().asSequence().sorted().forEach { key -> sorted.put(key, canonicalJsonValue(value.opt(key))) }
+        sorted
+    }
+    is org.json.JSONArray -> {
+        val copy = org.json.JSONArray()
+        for (index in 0 until value.length()) copy.put(canonicalJsonValue(value.opt(index)))
+        copy
+    }
+    else -> value
+}
+
+/** Section sizes of a core config for the editor summary; null when the JSON is not an object. */
+internal data class CoreConfigCounts(val inbounds: Int, val outbounds: Int, val routingRules: Int)
+
+internal fun coreConfigCounts(configJson: String): CoreConfigCounts? = runCatching {
+    val root = org.json.JSONObject(configJson)
+    CoreConfigCounts(
+        inbounds = root.optJSONArray("inbounds")?.length() ?: 0,
+        outbounds = root.optJSONArray("outbounds")?.length() ?: 0,
+        routingRules = root.optJSONObject("routing")?.optJSONArray("rules")?.length() ?: 0
+    )
+}.getOrNull()
+
 /** The core API accepts the whole configuration even when only a label is edited. */
 internal data class CoreEditValues(
     val name: String,

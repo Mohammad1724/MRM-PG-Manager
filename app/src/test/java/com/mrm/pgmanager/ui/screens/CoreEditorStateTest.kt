@@ -57,4 +57,21 @@ class CoreEditorStateTest {
         assertTrue(draft.copy(fallbacks = setOf("a".repeat(2048), "b")).tagsTooLong())
         assertFalse(draft.copy(exclude = setOf("😀".repeat(2048))).tagsTooLong())
     }
+
+    @Test fun `config edits are dirty by content not by formatting`() {
+        val withConfig = core.copy(config = "{\"log\":{\"loglevel\":\"warning\"},\"inbounds\":[]}")
+        val fromServer = CoreEditorDraft.from(withConfig)
+        assertFalse(fromServer.isDirty(withConfig))
+        val reformatted = fromServer.copy(config = "{ \"inbounds\": [], \"log\": { \"loglevel\": \"warning\" } }")
+        assertFalse(reformatted.isDirty(withConfig))
+        val changed = fromServer.copy(config = "{\"log\":{\"loglevel\":\"debug\"},\"inbounds\":[]}")
+        assertTrue(changed.isDirty(withConfig))
+        assertTrue(changed.configChanged(withConfig))
+    }
+
+    @Test fun `config validation separates invalid from empty`() {
+        assertEquals(CoreConfigError.INVALID, draft.copy(config = "not json").configError())
+        assertEquals(CoreConfigError.EMPTY, draft.copy(config = "{}").configError())
+        assertNull(draft.copy(config = "{\"log\":{}}").configError())
+    }
 }

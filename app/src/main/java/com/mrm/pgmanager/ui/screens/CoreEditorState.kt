@@ -1,24 +1,43 @@
 package com.mrm.pgmanager.ui.screens
 
+import com.mrm.pgmanager.data.api.canonicalCoreConfig
 import com.mrm.pgmanager.data.api.coreTagCanRoundTrip
 import com.mrm.pgmanager.data.model.CoreType
 import com.mrm.pgmanager.data.model.PanelCore
+
+/** Pretty-print for the editor; unparseable text is shown as-is so nothing is lost. */
+internal fun prettyCoreConfig(raw: String): String =
+    runCatching { org.json.JSONObject(raw).toString(2) }.getOrDefault(raw)
 
 internal data class CoreEditorDraft(
     val name: String,
     val type: String,
     val exclude: Set<String>,
     val fallbacks: Set<String>,
-    val restartNodes: Boolean = false
+    val restartNodes: Boolean = false,
+    val config: String = ""
 ) {
+    fun configChanged(initial: PanelCore): Boolean =
+        canonicalCoreConfig(config) != canonicalCoreConfig(initial.config)
+
     fun isDirty(initial: PanelCore): Boolean =
         name != initial.name || type.ifBlank { null } != initial.type ||
-            exclude != initial.excludeInboundTags.toSet() || fallbacks != initial.fallbacksInboundTags.toSet() || restartNodes
+            exclude != initial.excludeInboundTags.toSet() || fallbacks != initial.fallbacksInboundTags.toSet() ||
+            restartNodes || configChanged(initial)
 
     fun nameError(): CoreNameError? = when {
         name.isBlank() -> CoreNameError.EMPTY
         name.trim().codePointCount(0, name.trim().length) > 256 -> CoreNameError.TOO_LONG
         else -> null
+    }
+
+    fun configError(): CoreConfigError? {
+        val parsed = runCatching { org.json.JSONObject(config) }.getOrNull()
+        return when {
+            parsed == null -> CoreConfigError.INVALID
+            parsed.length() == 0 -> CoreConfigError.EMPTY
+            else -> null
+        }
     }
 
     fun hasUnstorableTags(): Boolean = (exclude + fallbacks).any { !coreTagCanRoundTrip(it) }
@@ -33,9 +52,11 @@ internal data class CoreEditorDraft(
     companion object {
         fun from(core: PanelCore) = CoreEditorDraft(
             name = core.name, type = core.type.orEmpty(), exclude = core.excludeInboundTags.toSet(),
-            fallbacks = core.fallbacksInboundTags.toSet()
+            fallbacks = core.fallbacksInboundTags.toSet(), config = prettyCoreConfig(core.config)
         )
     }
 }
 
 internal enum class CoreNameError { EMPTY, TOO_LONG }
+
+internal enum class CoreConfigError { INVALID, EMPTY }

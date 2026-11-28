@@ -1388,7 +1388,7 @@
     <string name="cores_title">کورها</string>
     <string name="cores_subtitle">کانفیگ‌هایی که نودها اجرا می‌کنند</string>
     <string name="no_cores">هنوز کوری نیست</string>
-    <string name="no_cores_hint">کور از یک کانفیگِ کاملِ JSON ساخته می‌شود؛ ساختش را در پنلِ وب انجام دهید و اینجا ویرایشش کنید.</string>
+    <string name="no_cores_hint">اولین کور را همین‌جا بسازید — از قالب آماده شروع کنید، یا یک کور موجود را تکثیر کنید و کانفیگ JSON آن را تنظیم کنید.</string>
     <string name="core_edit_title">ویرایشِ کور</string>
     <string name="core_name">نام</string>
     <string name="core_name_hint">نامِ کور</string>
@@ -1404,6 +1404,15 @@
     <string name="core_restart_nodes">نودها هم ری‌استارت شوند</string>
     <string name="core_restart_nodes_hint">برای تغییراتِ routing و outbound لازم است؛ اتصال لحظه‌ای قطع می‌شود.</string>
     <string name="core_updated">کور به‌روزرسانی شد</string>
+    <string name="core_created">کور ساخته شد</string>
+    <string name="core_create_title">کور جدید</string>
+    <string name="core_duplicate">تکثیر</string>
+    <string name="core_duplicate_name">%1$s کپی</string>
+    <string name="core_config_label">پیکربندی (JSON)</string>
+    <string name="core_config_hint">پیکربندی کامل کور به‌صورت JSON. هنگام ذخیره توسط پنل اعتبارسنجی می‌شود.</string>
+    <string name="core_config_summary">%1$d اینباند · %2$d اوت‌باند · %3$d قانون روتینگ</string>
+    <string name="core_config_invalid">پیکربندی JSON معتبر نیست.</string>
+    <string name="core_config_empty">پیکربندی نمی‌تواند خالی باشد.</string>
     <string name="core_restarted">نودها ری‌استارت شدند</string>
     <string name="core_deleted">کور حذف شد</string>
     <string name="core_restart">ری‌استارتِ نودها</string>
@@ -1426,7 +1435,7 @@
     <string name="core_search_tags">جست‌وجوی تگ‌های ورودی این کور</string>
     <string name="core_tags_loading">در حال خواندن تگ‌های ورودی این کور…</string>
     <string name="core_tags_unavailable">خواندن تگ‌های ورودی این کور ممکن نشد. می‌توانید انتخاب‌های قبلی را بردارید؛ پیش از افزودن تگ فهرست را تازه‌سازی کنید.</string>
-    <string name="core_editor_scope_hint">در اینجا فقط نام، نوع و تگ‌های ورودی ویرایش می‌شوند. آخرین پیکربندی از پنل حفظ می‌شود.</string>
+    <string name="core_editor_scope_hint">نام، نوع، تگ‌ها و کل پیکربندی JSON همین‌جا ویرایش می‌شود. اگر پیکربندی هنگام ویرایش روی سرور عوض شود، ذخیره با خطای تداخل متوقف می‌شود و روی آن نوشته نمی‌شود.</string>
     <string name="core_editor_discard_message">تغییرات ذخیره‌نشدهٔ کور از دست می‌روند.</string>
     <string name="core_edit_rejected">ذخیرهٔ تغییرات کور ممکن نشد. بررسی کنید نوع و تگ‌های انتخاب‌شده با پیکربندی کور در پنل وب سازگار باشند.</string>
     <string name="core_update_unconfirmed">ممکن است سرور تغییر را ذخیره کرده باشد، اما نتیجه تأیید نشد. پیش از تلاش دوباره، ویرایشگر را ببندید و فهرست کورها را تازه‌سازی کنید.</string>

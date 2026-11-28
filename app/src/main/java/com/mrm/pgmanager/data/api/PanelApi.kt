@@ -2270,21 +2270,32 @@ object PanelApi {
         type: String?,
         excludeInboundTags: List<String>,
         fallbacksInboundTags: List<String>,
-        restartNodes: Boolean
+        restartNodes: Boolean,
+        editedConfig: String? = null
     ): PanelCore = withContext(Dispatchers.IO) {
         require(name.isNotBlank()) { "Core name cannot be empty" }
         val requestedType = type?.takeIf { it.isNotBlank() }
         // CoreCreate is dumped with exclude_none=True; null cannot clear an existing type.
         require(core.type == null || requestedType != null) { "The panel cannot clear an existing core type" }
         val latest = core(session, core.id)
+        if (editedConfig != null) {
+            // The user edited the config they were shown; refuse to overwrite a server-side change.
+            val edited = runCatching { JSONObject(editedConfig) }.getOrNull()
+            require(edited != null && edited.length() > 0) { "Core config cannot be empty" }
+            if (canonicalCoreConfig(latest.config) != canonicalCoreConfig(core.config)) {
+                throw CoreEditConflictException(listOf("config"))
+            }
+        }
         val addedTags = (excludeInboundTags.toSet() - core.excludeInboundTags.toSet()) +
             (fallbacksInboundTags.toSet() - core.fallbacksInboundTags.toSet())
         if (addedTags.isNotEmpty()) {
             val previousTags = coreConfigInboundTags(core.config, core.type)
-            val currentTags = coreConfigInboundTags(latest.config, latest.type)
-            if (previousTags == null || currentTags == null || previousTags.toSet() != currentTags.toSet()) {
+            val currentTags = coreConfigInboundTags(editedConfig ?: latest.config, latest.type)
+            if (editedConfig == null &&
+                (previousTags == null || currentTags == null || previousTags.toSet() != currentTags.toSet())) {
                 throw CoreEditConflictException(listOf("inbounds"))
             }
+            if (currentTags == null) throw CoreEditConflictException(listOf("inbounds"))
             val offeredTags = currentTags.toSet() + core.excludeInboundTags + core.fallbacksInboundTags
             require(addedTags.all { it in offeredTags }) { "Core tag is not available" }
         }
@@ -2313,8 +2324,9 @@ object PanelApi {
             .put("exclude_inbound_tags", org.json.JSONArray(merged.excludeInboundTags))
             .put("fallbacks_inbound_tags", org.json.JSONArray(merged.fallbacksInboundTags))
         if (merged.type.isNullOrBlank()) metadata.put("type", JSONObject.NULL) else metadata.put("type", merged.type)
-        // JSON number parsing can lose precision. Embed the freshly read config verbatim.
-        val body = metadata.toString().dropLast(1) + ",\"config\":" + latest.config + "}"
+        // JSON number parsing can lose precision. Embed the config verbatim — the user's
+        // edited text when they changed it, otherwise the freshly read server config.
+        val body = metadata.toString().dropLast(1) + ",\"config\":" + (editedConfig ?: latest.config) + "}"
         val url = "${session.baseUrl}/api/core/${core.id}?restart_nodes=$restartNodes"
         val updated = try {
             val request = requestBuilder(session, url).tag(CoreWriteMarker::class.java, CoreWriteMarker)
@@ -2326,6 +2338,50 @@ object PanelApi {
         }
         try {
             parseCompleteCore(updated, core.id)
+        } catch (_: IllegalArgumentException) {
+            throw CoreUpdateUnconfirmedException()
+        }
+    }
+
+    /**
+     * Create a core: POST /api/core (cores.create). The panel validates the config
+     * server-side; the config text is embedded verbatim like modifyCore does.
+     */
+    suspend fun createCore(
+        session: Session,
+        name: String,
+        type: String?,
+        configJson: String,
+        excludeInboundTags: List<String>,
+        fallbacksInboundTags: List<String>
+    ): PanelCore = withContext(Dispatchers.IO) {
+        require(name.isNotBlank()) { "Core name cannot be empty" }
+        val config = runCatching { JSONObject(configJson) }.getOrNull()
+        require(config != null && config.length() > 0) { "Core config cannot be empty" }
+        for (tags in listOf(excludeInboundTags, fallbacksInboundTags)) {
+            val serialized = tags.joinToString(",")
+            require(tags.all(::coreTagCanRoundTrip) && serialized.codePointCount(0, serialized.length) <= 2048) {
+                "Core tags cannot be stored by the panel"
+            }
+        }
+        val metadata = JSONObject()
+            .put("name", name.trim())
+            .put("exclude_inbound_tags", org.json.JSONArray(excludeInboundTags))
+            .put("fallbacks_inbound_tags", org.json.JSONArray(fallbacksInboundTags))
+        if (type.isNullOrBlank()) metadata.put("type", JSONObject.NULL) else metadata.put("type", type)
+        val body = metadata.toString().dropLast(1) + ",\"config\":" + configJson + "}"
+        val created = try {
+            val request = requestBuilder(session, "${session.baseUrl}/api/core")
+                .tag(CoreWriteMarker::class.java, CoreWriteMarker)
+                .post(oneShot(body.toRequestBody(jsonType))).build()
+            executeCoreForBody(request, infrastructureWriteClient, unconfirmedOnServerError = true)
+        } catch (_: java.io.IOException) {
+            throw CoreUpdateUnconfirmedException()
+        }
+        val newId = created.json.optInt("id", -1)
+        require(newId > 0) { "Invalid core response" }
+        try {
+            parseCompleteCore(created, newId)
         } catch (_: IllegalArgumentException) {
             throw CoreUpdateUnconfirmedException()
         }
