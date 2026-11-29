@@ -234,6 +234,9 @@ object PanelApi {
     /** جدول‌های مصرفی که پنل اجازهٔ پاک‌کردنشان را می‌دهد (`UsageTable`). */
     internal val USAGE_TABLES = listOf("node_user_usages", "node_usages")
 
+    /** اکشن‌های مجازِ `POST /api/nodes/bulk/{action}` — همان شش‌تای پنل. */
+    internal val BULK_NODE_ACTIONS = listOf("delete", "disable", "enable", "reset", "reconnect", "update")
+
     /** مقادیرِ مجازِ `on_hold_timeout_action` در پنل (`OnHoldTimeoutAction`، v5.5). */
     internal val ON_HOLD_ACTIONS = listOf(OnHoldAction.ACTIVATE, OnHoldAction.DISABLE, OnHoldAction.DELETE)
 
@@ -672,7 +675,11 @@ object PanelApi {
                     nodeVersion = if (n.isNull("node_version")) null else n.optString("node_version").takeIf { it.isNotBlank() },
                     sortOrder = n.optInt("sort_order", 0),
                     uplink = n.optLong("uplink", 0L),
-                    downlink = n.optLong("downlink", 0L)
+                    downlink = n.optLong("downlink", 0L),
+                    dataLimit = n.optLong("data_limit", 0L),
+                    coreConfigId = if (n.isNull("core_config_id")) null else n.optInt("core_config_id").takeIf { it > 0 },
+                    lifetimeUplink = if (n.isNull("lifetime_uplink")) 0L else n.optLong("lifetime_uplink", 0L),
+                    lifetimeDownlink = if (n.isNull("lifetime_downlink")) 0L else n.optLong("lifetime_downlink", 0L)
                 )
             }.sortedBy { it.sortOrder }
         }
@@ -821,6 +828,56 @@ object PanelApi {
         val request = requestBuilder(session, "${session.baseUrl}/api/nodes/reconnect")
             .tag(NodeWriteMarker::class.java, NodeWriteMarker).post(oneShot("".toRequestBody(jsonType))).build()
         executeNodeWrite(request)
+    }
+
+    /**
+     * فعال/غیرفعال‌کردنِ یک نود، همان‌طور که پنل انجام می‌دهد: PUT کامل با
+     * `status` برگردانده. از همان ماشینِ ادیتِ ویرایشگر می‌رود (اسنپ‌شات ←
+     * درفت با [NodeStatusEdit] ← [modifyNode]) تا چکِ تداخل و قواعدِ نوشتن
+     * دقیقاً یکی باشد.
+     */
+    internal suspend fun setNodeEnabled(session: Session, nodeId: Int, enabled: Boolean) {
+        val snapshot = nodeSnapshot(session, nodeId)
+        val draft = NodeDraft.from(snapshot).copy(
+            statusEdit = if (enabled) NodeStatusEdit.ENABLE else NodeStatusEdit.DISABLE
+        )
+        modifyNode(session, snapshot, draft)
+    }
+
+    /** عملیاتِ گروهیِ نودها — `POST /api/nodes/bulk/{action}` با بدنهٔ `{"ids":[…]}` (مجوزها per-action در پنل). */
+    internal suspend fun bulkNodes(session: Session, action: String, ids: List<Int>) = withContext(Dispatchers.IO) {
+        require(action in BULK_NODE_ACTIONS) { "Unknown bulk node action" }
+        require(ids.isNotEmpty()) { "No nodes selected" }
+        val body = JSONObject().put("ids", org.json.JSONArray(ids.distinct())).toString().toRequestBody(jsonType)
+        val request = requestBuilder(session, "${session.baseUrl}/api/nodes/bulk/$action")
+            .tag(NodeWriteMarker::class.java, NodeWriteMarker).post(oneShot(body)).build()
+        executeNodeWrite(request)
+    }
+
+    /**
+     * آمارِ آنلاینِ یک کاربر روی یک نود — `GET /api/node/{node_id}/online_stats/{user_id}`
+     * (مجوزِ `nodes.stats`). پاسخ نقشهٔ «پروتکل/اینباند ← تعداد اتصال» است.
+     */
+    suspend fun nodeOnlineStats(session: Session, nodeId: Int, userId: Long): Map<String, Int> = withContext(Dispatchers.IO) {
+        val request = requestBuilder(session, "${session.baseUrl}/api/node/$nodeId/online_stats/$userId").get().build()
+        client.newCall(request).execute().use { response ->
+            if (!response.isSuccessful) error("Node online stats failed: ${response.code}")
+            val root = JSONObject(response.body?.string() ?: "{}")
+            buildMap {
+                root.keys().forEach { key -> put(key, root.optInt(key)) }
+            }
+        }
+    }
+
+    /** IPهای فعالِ یک کاربر روی یک نود — `GET /api/node/{node_id}/online_stats/{user_id}/ip` → `{"ips": {ip: count}}`. */
+    suspend fun nodeOnlineIps(session: Session, nodeId: Int, userId: Long): List<OnlineIp> = withContext(Dispatchers.IO) {
+        val request = requestBuilder(session, "${session.baseUrl}/api/node/$nodeId/online_stats/$userId/ip").get().build()
+        client.newCall(request).execute().use { response ->
+            if (!response.isSuccessful) error("Node online IPs failed: ${response.code}")
+            val ips = JSONObject(response.body?.string() ?: "{}").optJSONObject("ips") ?: return@use emptyList()
+            ips.keys().asSequence().map { ip -> OnlineIp(nodeId, ip, ips.optInt(ip)) }
+                .sortedWith(compareByDescending<OnlineIp> { it.connections }.thenBy { it.ip }).toList()
+        }
     }
 
     /** Cleanup preview: usernames a delete-by-target would remove. GET /api/users/expired. */

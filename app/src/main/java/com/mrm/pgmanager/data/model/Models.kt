@@ -335,7 +335,14 @@ data class PanelNode(
      */
     val sortOrder: Int = 0,
     val uplink: Long = 0L,
-    val downlink: Long = 0L
+    val downlink: Long = 0L,
+    /** سقفِ مصرفِ نود (بایت)؛ ۰ یعنی نامحدود — برای ستونِ «مصرف» پنل. */
+    val dataLimit: Long = 0L,
+    /** کورِ متصل (`core_config_id`)؛ برای فیلترِ کور و نمایشِ نامِ کور. */
+    val coreConfigId: Int? = null,
+    /** مصرفِ کلِ عمرِ نود (از `lifetime_uplink/downlink` پاسخِ پنل). */
+    val lifetimeUplink: Long = 0L,
+    val lifetimeDownlink: Long = 0L
 ) {
     val isConnected: Boolean get() = status == "connected"
     val isDisabled: Boolean get() = status == "disabled"

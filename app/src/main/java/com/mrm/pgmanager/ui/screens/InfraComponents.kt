@@ -290,46 +290,72 @@ internal fun InfraTableRow(
     muted: Boolean = false,
     busy: Boolean = false,
     actions: List<InfraRowAction> = emptyList(),
-    onEdit: (() -> Unit)? = null
+    onEdit: (() -> Unit)? = null,
+    // محتوای غنیِ زیرِ ردیف (مثلاً نسخه/مصرفِ نود) — داخلِ همان کارت می‌نشیند.
+    footer: (@Composable () -> Unit)? = null,
+    // حالتِ انتخابِ گروهی: وقتی non-null است، جایِ نقطه چک‌باکس می‌آید و کلیکِ
+    // ردیف انتخاب را عوض می‌کند، نه ویرایش را.
+    selected: Boolean? = null,
+    onToggleSelect: (() -> Unit)? = null
 ) {
     val theme = LocalThemeState.current
-    Row(
+    val rowClick: (() -> Unit)? = if (selected != null) onToggleSelect else onEdit
+    Column(
         Modifier.fillMaxWidth().clip(DsRadius.Lg).background(theme.cardSurfaceColor)
             .border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Lg)
-            .then(if (onEdit != null) Modifier.clickable { onEdit() } else Modifier)
-            .heightIn(min = 44.dp)
-            .padding(horizontal = DsSpacing.Card, vertical = DsSpacing.Xxs),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)
+            .then(if (rowClick != null) Modifier.clickable { rowClick() } else Modifier)
+            .padding(horizontal = DsSpacing.Card, vertical = DsSpacing.Xxs)
     ) {
-        Box(Modifier.size(InfraDotSlot), contentAlignment = Alignment.Center) {
-            if (dot != null) Box(Modifier.size(7.dp).clip(DsRadius.Full).background(dot))
-        }
-        Text(
-            name,
-            fontSize = 13.sp,
-            fontWeight = FontWeight.SemiBold,
-            color = if (muted) theme.mutedColor else theme.inkColor,
-            // نام‌های بلندِ پنل (قالب‌ها و تگ‌های اینباند) در یک خط جا نمی‌شدند و
-            // همه با «…» بریده می‌شدند؛ دو خط، ردیف را فقط برای همان‌ها بلند می‌کند.
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-            textAlign = PGStartAlign(),
-            modifier = Modifier.weight(columns.first().weight)
-        )
-        // ستونِ کم‌مقدار «—» می‌گیرد، نه خطا: تعدادِ cells کارِ فراخوان است.
-        columns.drop(1).forEachIndexed { i, c ->
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = 44.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)
+        ) {
+            Box(Modifier.size(InfraDotSlot), contentAlignment = Alignment.Center) {
+                if (selected != null) {
+                    Box(
+                        Modifier.size(12.dp).clip(DsRadius.Sm)
+                            .background(if (selected) theme.accentPrimary else Color.Transparent)
+                            .border(BorderStroke(1.dp, if (selected) theme.accentPrimary else theme.mutedColor), DsRadius.Sm),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        if (selected) RoundedAppIcon(AppIcon.Check, tint = theme.onAccent, size = 9.dp)
+                    }
+                } else if (dot != null) {
+                    Box(Modifier.size(7.dp).clip(DsRadius.Full).background(dot))
+                }
+            }
             Text(
-                cells.getOrElse(i) { "—" },
-                fontSize = 11.sp,
-                color = theme.mutedColor,
-                maxLines = 1,
+                name,
+                fontSize = 13.sp,
+                fontWeight = FontWeight.SemiBold,
+                color = if (muted) theme.mutedColor else theme.inkColor,
+                // نام‌های بلندِ پنل (قالب‌ها و تگ‌های اینباند) در یک خط جا نمی‌شدند و
+                // همه با «…» بریده می‌شدند؛ دو خط، ردیف را فقط برای همان‌ها بلند می‌کند.
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
                 textAlign = PGStartAlign(),
-                modifier = Modifier.weight(c.weight)
+                modifier = Modifier.weight(columns.first().weight)
             )
+            // ستونِ کم‌مقدار «—» می‌گیرد، نه خطا: تعدادِ cells کارِ فراخوان است.
+            columns.drop(1).forEachIndexed { i, c ->
+                Text(
+                    cells.getOrElse(i) { "—" },
+                    fontSize = 11.sp,
+                    color = theme.mutedColor,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    textAlign = PGStartAlign(),
+                    modifier = Modifier.weight(c.weight)
+                )
+            }
+            InfraRowActions(busy = busy, actions = actions)
         }
-        InfraRowActions(busy = busy, actions = actions)
+        if (footer != null) {
+            Box(Modifier.fillMaxWidth().padding(start = InfraDotSlot + DsSpacing.Sm, bottom = DsSpacing.Xs)) {
+                footer()
+            }
+        }
     }
 }
 

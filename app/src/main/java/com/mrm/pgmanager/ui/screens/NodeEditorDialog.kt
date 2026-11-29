@@ -1,6 +1,7 @@
 package com.mrm.pgmanager.ui.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -34,6 +35,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.onSizeChanged
@@ -81,7 +83,11 @@ internal fun NodeEditorDialog(
     onDraftChange: (NodeDraft) -> Unit,
     onRetry: () -> Unit,
     onDismiss: () -> Unit,
-    onSave: () -> Unit
+    onSave: () -> Unit,
+    coreOptions: List<Pair<String, String>> = emptyList(),
+    onCheckStatus: (() -> Unit)? = null,
+    statusCheckBusy: Boolean = false,
+    statusCheckResult: String? = null
 ) {
     val theme = LocalThemeState.current
     val title = stringResource(if (editor.nodeId == null) R.string.node_create_title else R.string.node_edit_title)
@@ -159,7 +165,9 @@ internal fun NodeEditorDialog(
                                 draft == null -> PGSecondaryButton(stringResource(R.string.retry), onClick = onRetry)
                                 else -> NodeEditorFields(
                                     draft = draft, initial = editor.initial, enabled = !editor.saving && !editor.blocked,
-                                    picker = picker, onPickerChange = { picker = it }, onDraftChange = onDraftChange
+                                    picker = picker, onPickerChange = { picker = it }, onDraftChange = onDraftChange,
+                                    coreOptions = coreOptions, onCheckStatus = onCheckStatus,
+                                    statusCheckBusy = statusCheckBusy, statusCheckResult = statusCheckResult
                                 )
                             }
                         }
@@ -207,7 +215,11 @@ internal fun NodeEditorFields(
     enabled: Boolean,
     picker: String?,
     onPickerChange: (String?) -> Unit,
-    onDraftChange: (NodeDraft) -> Unit
+    onDraftChange: (NodeDraft) -> Unit,
+    coreOptions: List<Pair<String, String>> = emptyList(),
+    onCheckStatus: (() -> Unit)? = null,
+    statusCheckBusy: Boolean = false,
+    statusCheckResult: String? = null
 ) {
     val theme = LocalThemeState.current
     val existing = initial != null
@@ -217,8 +229,18 @@ internal fun NodeEditorFields(
     NodeField(R.string.node_address, draft.address, { onDraftChange(draft.copy(address = it)) }, enabled, "node_editor_address", technical = true)
     NodeField(R.string.node_port, draft.port, { onDraftChange(draft.copy(port = it)) }, enabled, "node_editor_port", KeyboardType.Number)
     NodeField(R.string.node_api_port, draft.apiPort, { onDraftChange(draft.copy(apiPort = it)) }, enabled, "node_editor_api_port", KeyboardType.Number)
-    NodeField(R.string.node_core_id, draft.coreId, { onDraftChange(draft.copy(coreId = it)) }, enabled, "node_editor_core", KeyboardType.Number)
-    Text(stringResource(R.string.node_core_id_hint), fontSize = 12.sp, color = theme.mutedColor)
+    if (coreOptions.isNotEmpty()) {
+        // پنل کور را از فهرست انتخاب می‌کند، نه با تایپِ عدد — همان فهرست، از کشِ کورها.
+        val coreChoices = (listOf("" to "—") + coreOptions +
+            listOf(draft.coreId to draft.coreId).filter { it.first.isNotBlank() && coreOptions.none { o -> o.first == it.first } })
+            .distinctBy { it.first }
+        NodeEditorChoice(R.string.node_core_id, "core", draft.coreId, coreChoices, enabled, picker, onPickerChange) {
+            onDraftChange(draft.copy(coreId = it))
+        }
+    } else {
+        NodeField(R.string.node_core_id, draft.coreId, { onDraftChange(draft.copy(coreId = it)) }, enabled, "node_editor_core", KeyboardType.Number)
+        Text(stringResource(R.string.node_core_id_hint), fontSize = 12.sp, color = theme.mutedColor)
+    }
     NodeField(R.string.node_coefficient, draft.coefficient, { onDraftChange(draft.copy(coefficient = it)) }, enabled, "node_editor_coefficient", KeyboardType.Decimal)
     NodeEditorChoice(R.string.node_connection, "connection", draft.connectionType,
         (listOf("grpc" to "gRPC", "rest" to "REST") + listOf(draft.connectionType to draft.connectionType)).distinctBy { it.first },
@@ -228,7 +250,13 @@ internal fun NodeEditorFields(
     Text(stringResource(R.string.node_certificate_hint), fontSize = 12.sp, color = theme.mutedColor)
     NodeField(R.string.node_api_key, draft.apiKey, { onDraftChange(draft.copy(apiKey = it)) }, enabled,
         "node_editor_api_key", KeyboardType.Password, secret = true)
-    NodeField(R.string.node_keep_alive, draft.keepAlive, { onDraftChange(draft.copy(keepAlive = it)) }, enabled, "node_editor_keep_alive", KeyboardType.Number)
+    // دکمهٔ «ساخت کلید» پنل: یک UUID تازه در فیلد می‌نشیند (جایگزینِ مقدارِ قبلی).
+    PGSecondaryButton(
+        stringResource(R.string.node_generate_api_key),
+        onClick = { onDraftChange(draft.copy(apiKey = java.util.UUID.randomUUID().toString())) },
+        enabled = enabled
+    )
+    NodeKeepAliveField(draft = draft, enabled = enabled, onDraftChange = onDraftChange)
     NodeField(R.string.node_data_limit, draft.dataLimit, { onDraftChange(draft.copy(dataLimit = it)) }, enabled, "node_editor_data_limit", KeyboardType.Number)
     Text(stringResource(R.string.node_data_limit_hint), fontSize = 12.sp, color = theme.mutedColor)
     val resetChoices = listOf(
@@ -269,6 +297,60 @@ internal fun NodeEditorFields(
         )
         NodeEditorChoice(R.string.node_status_action, "status", draft.statusEdit.name, statusChoices, enabled, picker, onPickerChange) {
             onDraftChange(draft.copy(statusEdit = NodeStatusEdit.valueOf(it)))
+        }
+    }
+    if (existing && onCheckStatus != null) {
+        // «بررسی وضعیت» پنل: وضعیتِ زندهٔ نود را دوباره از پنل می‌خواند و همین‌جا نشان می‌دهد.
+        PGSecondaryButton(
+            stringResource(R.string.node_check_status),
+            onClick = onCheckStatus,
+            enabled = enabled && !statusCheckBusy,
+            loading = statusCheckBusy
+        )
+        statusCheckResult?.let {
+            Text(it, fontSize = 12.sp, color = theme.mutedColor)
+        }
+    }
+}
+
+/**
+ * Keep Alive مثلِ پنل: مقدار + واحد (ثانیه/دقیقه/ساعت)؛ در درفت همیشه ثانیه
+ * نگه داشته می‌شود تا اعتبارسنجی و ذخیره دست نخورد.
+ */
+@Composable
+private fun NodeKeepAliveField(
+    draft: NodeDraft,
+    enabled: Boolean,
+    onDraftChange: (NodeDraft) -> Unit
+) {
+    val theme = LocalThemeState.current
+    var unit by remember { mutableStateOf(1L) }
+    val seconds = draft.keepAlive.toLongOrNull() ?: 0L
+    val display = if (unit == 1L) draft.keepAlive else (seconds / unit).toString()
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        NodeField(R.string.node_keep_alive, display, { text ->
+            val parsed = text.toLongOrNull()
+            onDraftChange(draft.copy(keepAlive = if (parsed == null) text else (parsed * unit).toString()))
+        }, enabled, "node_editor_keep_alive", KeyboardType.Number)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf(
+                1L to R.string.node_unit_seconds,
+                60L to R.string.node_unit_minutes,
+                3600L to R.string.node_unit_hours
+            ).forEach { (factor, labelRes) ->
+                val selectedUnit = unit == factor
+                Box(
+                    Modifier.clip(RoundedCornerShape(50))
+                        .background(if (selectedUnit) theme.accentPrimary else theme.cardSurfaceColor)
+                        .then(if (enabled) Modifier.clickable { unit = factor } else Modifier)
+                        .padding(horizontal = 10.dp, vertical = 5.dp)
+                ) {
+                    Text(
+                        stringResource(labelRes), fontSize = 11.sp,
+                        color = if (selectedUnit) theme.onAccent else theme.mutedColor
+                    )
+                }
+            }
         }
     }
 }
