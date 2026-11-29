@@ -63,6 +63,7 @@ import com.mrm.pgmanager.ui.components.PGPrimaryButton
 import com.mrm.pgmanager.ui.components.PGSecondaryButton
 import com.mrm.pgmanager.ui.components.PGSingleChoiceDialog
 import com.mrm.pgmanager.ui.components.PGStartAlign
+import com.mrm.pgmanager.ui.designsystem.DsRadius
 import com.mrm.pgmanager.ui.designsystem.AppModalBottomSheet
 import com.mrm.pgmanager.ui.designsystem.DsSemantic
 import com.mrm.pgmanager.ui.designsystem.WcagContrast
@@ -149,7 +150,7 @@ internal fun CoreEditorDialog(
         containerColor = theme.dialogBgColor,
         contentColor = theme.inkColor,
         tonalElevation = 0.dp,
-        shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+        shape = DsRadius.SheetTop,
         dragHandle = {
             Box(Modifier.fillMaxWidth().heightIn(min = 24.dp), contentAlignment = Alignment.Center) {
                 Box(Modifier.size(width = 36.dp, height = 4.dp)

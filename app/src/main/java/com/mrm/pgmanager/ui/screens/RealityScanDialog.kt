@@ -104,7 +104,7 @@ internal fun RealityScanDialog(session: Session, onDismiss: () -> Unit) {
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = theme.dialogBgColor, contentColor = theme.inkColor,
-        tonalElevation = 0.dp, shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+        tonalElevation = 0.dp, shape = DsRadius.SheetTop,
         dragHandle = null
     ) {
         Column(

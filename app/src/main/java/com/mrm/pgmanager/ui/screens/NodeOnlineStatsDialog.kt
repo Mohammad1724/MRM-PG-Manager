@@ -34,6 +34,7 @@ import com.mrm.pgmanager.data.model.Session
 import com.mrm.pgmanager.ui.components.PGFormInput
 import com.mrm.pgmanager.ui.components.PGPrimaryButton
 import com.mrm.pgmanager.ui.components.PGSecondaryButton
+import com.mrm.pgmanager.ui.designsystem.DsRadius
 import com.mrm.pgmanager.ui.designsystem.AppModalBottomSheet
 import com.mrm.pgmanager.ui.designsystem.DsSemantic
 import com.mrm.pgmanager.ui.designsystem.MrmBusyIndicator
@@ -116,7 +117,7 @@ internal fun NodeOnlineStatsDialog(session: Session, node: PanelNode, onDismiss:
         onDismissRequest = onDismiss,
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         containerColor = theme.dialogBgColor, contentColor = theme.inkColor,
-        tonalElevation = 0.dp, shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+        tonalElevation = 0.dp, shape = DsRadius.SheetTop,
         dragHandle = null
     ) {
         Column(

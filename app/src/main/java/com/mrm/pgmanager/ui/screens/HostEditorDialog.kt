@@ -62,6 +62,7 @@ import com.mrm.pgmanager.data.model.Session
 import com.mrm.pgmanager.ui.components.AppIcon
 import com.mrm.pgmanager.ui.components.PGPrimaryButton
 import com.mrm.pgmanager.ui.components.PGSecondaryButton
+import com.mrm.pgmanager.ui.designsystem.DsRadius
 import com.mrm.pgmanager.ui.designsystem.AppModalBottomSheet
 import com.mrm.pgmanager.ui.designsystem.DsSemantic
 import com.mrm.pgmanager.ui.designsystem.WcagContrast
@@ -240,7 +241,7 @@ internal fun HostEditorContent(
             containerColor = theme.dialogBgColor,
             contentColor = theme.inkColor,
             tonalElevation = 0.dp,
-            shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+            shape = DsRadius.SheetTop,
             dragHandle = {
                 Box(
                     Modifier.fillMaxWidth().heightIn(min = 24.dp).testTag("host_editor_drag_handle"),

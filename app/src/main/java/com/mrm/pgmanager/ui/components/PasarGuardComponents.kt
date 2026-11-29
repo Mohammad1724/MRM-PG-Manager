@@ -267,7 +267,8 @@ fun PGTabBar(
                 ) {
                     Box(
                         Modifier.padding(vertical = DsSpacing.Xs).heightIn(min = 40.dp)
-                            .clip(DsRadius.Md).primarySurface(theme, selected, DsRadius.Md, idle = Color.Transparent)
+                            // هم‌مرکز با کانتینر: شعاعِ کانتینر Lg (۱۲) منهای پدینگِ Xs (۴) = ۸
+                            .clip(DsRadius.concentric(12.dp, DsSpacing.Xs)).primarySurface(theme, selected, DsRadius.concentric(12.dp, DsSpacing.Xs), idle = Color.Transparent)
                             .indication(interaction, LocalIndication.current).testTag("pg_tab_visual_$index")
                             .padding(horizontal = DsSpacing.Lg, vertical = DsSpacing.Md),
                         contentAlignment = Alignment.Center
@@ -326,7 +327,7 @@ fun PGTabBar(
                 ) {
                     Box(
                         Modifier.padding(vertical = DsSpacing.Xs).heightIn(min = 40.dp)
-                            .clip(DsRadius.Md).primarySurface(theme, selected, DsRadius.Md, idle = Color.Transparent)
+                            .clip(DsRadius.concentric(12.dp, DsSpacing.Xs)).primarySurface(theme, selected, DsRadius.concentric(12.dp, DsSpacing.Xs), idle = Color.Transparent)
                             .indication(interaction, LocalIndication.current).testTag("pg_tab_visual_$index")
                             .padding(horizontal = DsSpacing.Lg, vertical = DsSpacing.Md),
                         contentAlignment = Alignment.Center
@@ -335,7 +336,7 @@ fun PGTabBar(
             } else {
                 Box(
                     Modifier.bringIntoViewRequester(bringIntoView).heightIn(min = DsComponent.MinTouchTarget)
-                        .clip(DsRadius.Md).primarySurface(theme, selected, DsRadius.Md, idle = Color.Transparent)
+                        .clip(DsRadius.concentric(12.dp, DsSpacing.Xs)).primarySurface(theme, selected, DsRadius.concentric(12.dp, DsSpacing.Xs), idle = Color.Transparent)
                         .selectable(selected = selected, role = Role.Tab, onClick = { onSelect(index) })
                         .padding(horizontal = DsSpacing.Lg, vertical = DsSpacing.Md),
                     contentAlignment = Alignment.Center
@@ -413,8 +414,8 @@ fun PGBadge(text: String, color: Color = Color.Unspecified) {
         Color(WcagContrast.forTextOn(resolvedColor.toArgb(), badgeBackground.toArgb()))
     }
     Box(
-        Modifier.clip(RoundedCornerShape(6.dp)).background(badgeBackground)
-            .border(BorderStroke(0.5.dp, resolvedColor.copy(0.18f)), RoundedCornerShape(6.dp))
+        Modifier.clip(DsRadius.Xs).background(badgeBackground)
+            .border(BorderStroke(0.5.dp, resolvedColor.copy(0.18f)), DsRadius.Xs)
             .padding(horizontal = DsSpacing.Sm, vertical = DsSpacing.Xxs)
     ) {
         Text(
@@ -542,7 +543,7 @@ fun PGSectionHeader(title: String, icon: AppIcon? = null, action: @Composable ((
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)) {
             if (icon != null) {
-                RoundedAppIcon(icon, tint = DsAccent.GoldDeep, size = 14.dp)
+                RoundedAppIcon(icon, tint = t.accentTextColor, size = 14.dp)
             }
             Text(title, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = t.inkColor)
         }

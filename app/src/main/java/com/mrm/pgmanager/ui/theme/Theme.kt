@@ -128,10 +128,21 @@ data class ThemeState(
     val accentSpotHigh: Color get() = customColor?.copy(alpha = 0.34f) ?: lamp.spotHigh
     val accentSpotLow: Color get() = customColor?.copy(alpha = 0.08f) ?: lamp.spotLow
 
-    /** Accessible content color for the selected opaque accent, including custom colors. */
-    val onAccent: Color get() = Color(
-        WcagContrast.contentOnAccent(accentPrimary.toArgb(), DsAccent.OnAccentWarm.toArgb())
-    )
+    /**
+     * رنگِ محتوا روی اکسنت.
+     *
+     * **قانونِ بصری (مرحلهٔ ۱ پولیش):** روی اکسنتِ اشباع متن **سفید** است —
+     * آستانهٔ ۳:۱ (متنِ درشت/بولدِ دکمه و تب) کافی است تا سفید انتخاب شود.
+     * قانونِ قبلی (اول تیره، بعد سفید با آستانهٔ ۴٫۵) برای سبزِ زمردی به مشکی
+     * می‌رسید و «متنِ تیره روی سبز» کدر دیده می‌شد. فقط اکسنت‌های خیلی روشن
+     * (طلایی و رنگ‌های سفارشیِ روشن) متنِ تیرهٔ گرم می‌گیرند.
+     */
+    val onAccent: Color
+        get() {
+            val bg = accentPrimary.toArgb()
+            return if (WcagContrast.ratio(0xFFFFFFFF.toInt(), bg) >= 3.0) Color.White
+            else Color(WcagContrast.contentOnAccent(bg, DsAccent.OnAccentWarm.toArgb()))
+        }
 
     /**
      * ابتدا/انتهای گرادیانِ سطوحِ اصلی (دکمهٔ اصلی، FAB، تبِ فعال، چیپ‌های انتخاب‌شده).

@@ -259,13 +259,20 @@ fun MrmButton(
         animationSpec = DsAnim.snappy(),
         label = "btnScale"
     )
-    val contentAlpha by animateFloatAsState(targetValue = if (enabled) 1f else DsGlass.DisabledAlpha, label = "btnAlpha")
 
     val shape = DsRadius.Full
     val isPrimary = style == MrmButtonStyle.Primary
     val dangerSurface = remember(theme.cardSurfaceColor) { GlassRed.copy(alpha = 0.12f).compositeOver(theme.cardSurfaceColor) }
     val dangerContent = remember(dangerSurface) { Color(WcagContrast.forTextOn(GlassRed.toArgb(), dangerSurface.toArgb())) }
-    val (backgroundBrush, contentColor, borderStroke) = when (style) {
+    // حالتِ غیرفعالِ «عمدی» (مرحلهٔ ۱ پولیش): سطحِ خنثی + متنِ muted + بوردرِ مویی،
+    // با آلفای کامل. قانونِ قبلی کلِ دکمه را با آلفای ۵۰٪ محو می‌کرد و روی تمِ
+    // روشن «سبزِ نعناییِ مرده» می‌ساخت — شبیهِ رندرِ خراب، نه غیرفعال.
+    val disabledTriple = Triple(
+        Brush.verticalGradient(listOf(theme.searchBgColor, theme.searchBgColor)),
+        theme.mutedColor,
+        BorderStroke(DsBorder.Hairline, theme.borderColor)
+    )
+    val (backgroundBrush, contentColor, borderStroke) = if (!enabled) disabledTriple else when (style) {
         MrmButtonStyle.Primary -> Triple(
             theme.primaryBrush,
             theme.onPrimary,
@@ -294,7 +301,7 @@ fun MrmButton(
     val showCoin = isPrimary && (icon != null || loading)
     Box(
         modifier = modifier
-            .graphicsLayer(scaleX = scale, scaleY = scale, alpha = contentAlpha)
+            .graphicsLayer(scaleX = scale, scaleY = scale)
             .heightIn(min = height)
             .clip(shape)
             .background(backgroundBrush)
