@@ -191,7 +191,9 @@ private fun <T> InfraReadSection(
 internal fun WireGuardSubnetCard(item: WireGuardSubnet, query: String = "") {
     val theme = LocalThemeState.current
     var showFree by remember(item.subnet) { mutableStateOf(false) }
-    val percent = if (item.capacity > 0) (item.used.toDouble() / item.capacity * 100).coerceIn(0.0, 100.0) else 0.0
+    val percent = if (item.capacity.signum() > 0) {
+        (item.used.toDouble() / item.capacity.toDouble() * 100).coerceIn(0.0, 100.0)
+    } else 0.0
     val percentLabel = when {
         percent > 0 && percent < 1 -> "<1%"
         else -> "${percent.toInt()}%"
@@ -305,7 +307,7 @@ private fun WireGuardChip(text: String) {
 }
 
 @Composable
-private fun WireGuardMetricTile(label: String, value: Int, modifier: Modifier = Modifier) {
+private fun WireGuardMetricTile(label: String, value: java.math.BigInteger, modifier: Modifier = Modifier) {
     val theme = LocalThemeState.current
     Column(
         modifier.clip(DsRadius.Sm).background(theme.searchBgColor)
