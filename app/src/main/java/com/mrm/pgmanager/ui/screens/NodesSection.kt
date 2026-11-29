@@ -134,6 +134,33 @@ private fun NodesSectionContent(session: Session, sectionTabs: @Composable () ->
     var statusCheck by remember(session) { mutableStateOf<Triple<Long, Boolean, String?>?>(null) }
     val canStats = AdminAccess.can("nodes", "stats")
 
+    suspend fun load() {
+        val request = ++loadRequest
+        if (!canRead) {
+            nodes = emptyList(); loading = false; loadError = null
+            return
+        }
+        try {
+            val result = PanelApi.nodesStrict(session)
+            kotlinx.coroutines.currentCoroutineContext().ensureActive()
+            if (request == loadRequest) {
+                nodes = result; loadError = null
+                PanelCache.put(PanelCache.nodesKey(session), result)
+            }
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            kotlinx.coroutines.currentCoroutineContext().ensureActive()
+            if (request == loadRequest) {
+                val kind = ApiErrorMapper.kindOf(error)
+                if (kind == ApiErrorKind.FORBIDDEN || kind == ApiErrorKind.UNAUTHORIZED) nodes = emptyList()
+                loadError = ApiErrorMapper.friendly(context, error)
+            }
+        } finally {
+            if (request == loadRequest) loading = false
+        }
+    }
+
     fun toggleNode(target: PanelNode) {
         if (togglingId != null || action != null) return
         togglingId = target.id
@@ -179,33 +206,6 @@ private fun NodesSectionContent(session: Session, sectionTabs: @Composable () ->
                 bulkBusy = false
                 load()
             }
-        }
-    }
-
-    suspend fun load() {
-        val request = ++loadRequest
-        if (!canRead) {
-            nodes = emptyList(); loading = false; loadError = null
-            return
-        }
-        try {
-            val result = PanelApi.nodesStrict(session)
-            kotlinx.coroutines.currentCoroutineContext().ensureActive()
-            if (request == loadRequest) {
-                nodes = result; loadError = null
-                PanelCache.put(PanelCache.nodesKey(session), result)
-            }
-        } catch (error: CancellationException) {
-            throw error
-        } catch (error: Exception) {
-            kotlinx.coroutines.currentCoroutineContext().ensureActive()
-            if (request == loadRequest) {
-                val kind = ApiErrorMapper.kindOf(error)
-                if (kind == ApiErrorKind.FORBIDDEN || kind == ApiErrorKind.UNAUTHORIZED) nodes = emptyList()
-                loadError = ApiErrorMapper.friendly(context, error)
-            }
-        } finally {
-            if (request == loadRequest) loading = false
         }
     }
 
