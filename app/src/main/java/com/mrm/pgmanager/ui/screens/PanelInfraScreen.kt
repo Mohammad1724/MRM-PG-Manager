@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -32,6 +33,9 @@ fun PanelInfraScreen(session: Session, onBack: () -> Unit) {
     // ایندکسِ تب با rememberSaveable نگه داشته می‌شود تا با چرخشِ صفحه یا
     // بازسازیِ activity (تغییرِ زبان) کاربر به تبِ اول برنگردد.
     var tab by rememberSaveable { mutableStateOf(0) }
+    // پرش از جزئیاتِ یک اینباند به ویرایشگرِ کورش: تبِ کورها باز می‌شود و
+    // CoresSection به‌محضِ آماده‌شدنِ فهرست، ویرایشگرِ همان کور را باز می‌کند.
+    var pendingCoreEditId by remember { mutableStateOf<Int?>(null) }
     // ترتیبِ تب‌ها عینِ پنلِ وب است: Nodes ← Core Configs ← WireGuard؛
     // سه تبِ اضافهٔ اپ (Hosts ،Inbounds ،Client Templates) بعد از آن‌ها.
     val tabs = listOf(
@@ -70,10 +74,17 @@ fun PanelInfraScreen(session: Session, onBack: () -> Unit) {
         Box(Modifier.fillMaxWidth().weight(1f)) {
             when (tab) {
                 0 -> NodesSection(session, sectionTabs)
-                1 -> CoresSection(session, sectionTabs)
+                1 -> CoresSection(
+                    session, sectionTabs,
+                    pendingEditCoreId = pendingCoreEditId,
+                    onPendingEditConsumed = { pendingCoreEditId = null }
+                )
                 2 -> WireGuardSection(session, sectionTabs)
                 3 -> HostsSection(session, sectionTabs)
-                4 -> InboundsSection(session, sectionTabs)
+                4 -> InboundsSection(session, sectionTabs, onOpenCore = { coreId ->
+                    pendingCoreEditId = coreId
+                    tab = 1
+                })
                 5 -> ClientTemplatesSection(session, sectionTabs)
                 else -> NodesSection(session, sectionTabs)
             }

@@ -63,14 +63,24 @@ private fun newCoreSeed() = PanelCore(id = 0, name = "", type = CoreType.XRAY, c
 
 /** Core listing, creation, duplication and full editing (metadata + JSON config). */
 @Composable
-internal fun CoresSection(session: Session, sectionTabs: @Composable () -> Unit) {
+internal fun CoresSection(
+    session: Session,
+    sectionTabs: @Composable () -> Unit,
+    pendingEditCoreId: Int? = null,
+    onPendingEditConsumed: () -> Unit = {}
+) {
     androidx.compose.runtime.key(session) {
-        CoresSectionContent(session, sectionTabs)
+        CoresSectionContent(session, sectionTabs, pendingEditCoreId, onPendingEditConsumed)
     }
 }
 
 @Composable
-private fun CoresSectionContent(session: Session, sectionTabs: @Composable () -> Unit) {
+private fun CoresSectionContent(
+    session: Session,
+    sectionTabs: @Composable () -> Unit,
+    pendingEditCoreId: Int? = null,
+    onPendingEditConsumed: () -> Unit = {}
+) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val theme = LocalThemeState.current
     val scope = rememberCoroutineScope()
@@ -104,6 +114,15 @@ private fun CoresSectionContent(session: Session, sectionTabs: @Composable () ->
     val msgCreated = stringResource(R.string.core_created)
     val msgRestarted = stringResource(R.string.core_restarted)
     val msgDeleted = stringResource(R.string.core_deleted)
+
+    // پرش از تبِ Inbounds: وقتی فهرست آماده شد ویرایشگرِ کورِ خواسته‌شده باز
+    // می‌شود و درخواست مصرف می‌شود تا با هر بازترکیب دوباره باز نشود.
+    LaunchedEffect(pendingEditCoreId, cores) {
+        val targetId = pendingEditCoreId ?: return@LaunchedEffect
+        val target = cores.firstOrNull { it.id == targetId } ?: return@LaunchedEffect
+        if (AdminAccess.can("cores", "update")) editor.open(session, target)
+        onPendingEditConsumed()
+    }
 
     suspend fun load() {
         val request = ++loadRequest

@@ -38,6 +38,7 @@ import com.mrm.pgmanager.data.model.Session
 import com.mrm.pgmanager.ui.components.AppIcon
 import com.mrm.pgmanager.ui.components.MrmEmptyState
 import com.mrm.pgmanager.ui.components.MrmErrorState
+import com.mrm.pgmanager.ui.components.PGPrimaryButton
 import com.mrm.pgmanager.ui.components.PGSearchBar
 import com.mrm.pgmanager.ui.components.PGSecondaryButton
 import com.mrm.pgmanager.ui.designsystem.DsBorder
@@ -60,7 +61,12 @@ private val INBOUND_COLUMNS = listOf(
 )
 
 @Composable
-internal fun InboundsSection(session: Session, sectionTabs: @Composable () -> Unit) {
+internal fun InboundsSection(
+    session: Session,
+    sectionTabs: @Composable () -> Unit,
+    onOpenCore: (Int) -> Unit = {}
+) {
+    var selected by remember(session) { mutableStateOf<InboundDetail?>(null) }
     InfraReadSection(
         session = session, sectionTabs = sectionTabs, listTag = "infra_inbounds_list",
         title = stringResource(R.string.inbounds_title), subtitle = stringResource(R.string.inbounds_subtitle),
@@ -98,7 +104,90 @@ internal fun InboundsSection(session: Session, sectionTabs: @Composable () -> Un
                         )
                     }
                 }
-            } else null)
+            } else null,
+            onEdit = { selected = item })
+    }
+    selected?.let { item ->
+        InboundDetailSheet(
+            item = item,
+            onDismiss = { selected = null },
+            onOpenCore = item.coreId?.let { coreId ->
+                {
+                    selected = null
+                    onOpenCore(coreId)
+                }
+            }
+        )
+    }
+}
+
+/** جزئیاتِ یک اینباند؛ ویرایش از داخلِ ویرایشگرِ همان کور انجام می‌شود. */
+@Composable
+private fun InboundDetailSheet(
+    item: InboundDetail,
+    onDismiss: () -> Unit,
+    onOpenCore: (() -> Unit)?
+) {
+    val theme = LocalThemeState.current
+    com.mrm.pgmanager.ui.designsystem.AppModalBottomSheet(
+        onDismissRequest = onDismiss,
+        containerColor = theme.dialogBgColor,
+        dragHandle = null
+    ) {
+        Column(
+            Modifier.fillMaxWidth().padding(horizontal = DsSpacing.Screen, vertical = DsSpacing.Lg),
+            verticalArrangement = Arrangement.spacedBy(DsSpacing.Md)
+        ) {
+            Text(
+                item.tag, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = theme.inkColor,
+                style = TextStyle(textDirection = TextDirection.Ltr)
+            )
+            InboundDetailLine(stringResource(R.string.inbound_protocol), item.protocol)
+            InboundDetailLine(
+                stringResource(R.string.inbound_network),
+                item.network?.takeIf { it.isNotBlank() } ?: "—"
+            )
+            InboundDetailLine(
+                stringResource(R.string.inbound_security),
+                item.security?.takeIf { it.isNotBlank() } ?: "—"
+            )
+            InboundDetailLine(
+                stringResource(R.string.inbound_fingerprint),
+                item.fingerprint?.takeIf { it.isNotBlank() } ?: "—"
+            )
+            InboundDetailLine(
+                stringResource(R.string.inbound_port),
+                item.port?.toString() ?: "—"
+            )
+            item.coreName?.takeIf { it.isNotBlank() }?.let { coreName ->
+                InboundDetailLine(stringResource(R.string.infra_tab_cores), coreName)
+            }
+            Text(stringResource(R.string.inbound_details_hint), fontSize = 11.sp, color = theme.mutedColor)
+            if (onOpenCore != null) {
+                PGPrimaryButton(
+                    stringResource(R.string.inbound_open_in_core),
+                    onClick = onOpenCore,
+                    modifier = Modifier.fillMaxWidth()
+                )
+            }
+            PGSecondaryButton(
+                stringResource(R.string.cd_close),
+                onClick = onDismiss,
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+    }
+}
+
+@Composable
+private fun InboundDetailLine(label: String, value: String) {
+    val theme = LocalThemeState.current
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(DsSpacing.Mid)) {
+        Text(label, fontSize = 12.sp, color = theme.mutedColor, modifier = Modifier.weight(0.4f))
+        Text(
+            value, fontSize = 12.sp, color = theme.inkColor, modifier = Modifier.weight(0.6f),
+            style = TextStyle(textDirection = TextDirection.Ltr)
+        )
     }
 }
 

@@ -736,7 +736,7 @@ object PanelApi {
         val fromCores = try {
             cores(session)
                 .filter { it.type == null || it.type == com.mrm.pgmanager.data.model.CoreType.XRAY }
-                .flatMap { parseCoreInbounds(it.config) }
+                .flatMap { parseCoreInbounds(it.config, it.id, it.name) }
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (_: Exception) {

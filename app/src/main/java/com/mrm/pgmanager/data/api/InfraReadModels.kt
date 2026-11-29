@@ -14,7 +14,10 @@ internal data class InboundDetail(
     /** امنیتِ استریم (`tls`/`reality`/`none`) — از details، وگرنه از کانفیگِ کور. */
     val security: String? = null,
     /** فینگرپرینتِ TLS — فقط اندپوینتِ details می‌دهد (`fp` در خروجیِ کور). */
-    val fingerprint: String? = null
+    val fingerprint: String? = null,
+    /** کوری که این اینباند در کانفیگش است؛ برای اینباندهایِ فقط-details تهی است. */
+    val coreId: Int? = null,
+    val coreName: String? = null
 )
 
 /**
@@ -24,7 +27,11 @@ internal data class InboundDetail(
  * پورت هم ندارد؛ موجودیِ کامل فقط از کانفیگِ کورهاست. کانفیگِ خراب یا بدونِ
  * اینباند، لیستِ خالی می‌دهد تا ادغام به دادهٔ اندپوینت برگردد.
  */
-internal fun parseCoreInbounds(configJson: String): List<InboundDetail> = runCatching {
+internal fun parseCoreInbounds(
+    configJson: String,
+    coreId: Int? = null,
+    coreName: String? = null
+): List<InboundDetail> = runCatching {
     val inbounds = org.json.JSONObject(configJson).optJSONArray("inbounds") ?: return emptyList()
     val result = mutableListOf<InboundDetail>()
     for (i in 0 until inbounds.length()) {
@@ -34,7 +41,7 @@ internal fun parseCoreInbounds(configJson: String): List<InboundDetail> = runCat
         val network = stream?.optString("network")?.takeIf { it.isNotBlank() }
         val security = stream?.optString("security")?.takeIf { it.isNotBlank() }
         val port = item.optInt("port", 0).takeIf { it > 0 }
-        result += InboundDetail(tag, item.optString("protocol"), network, port, security)
+        result += InboundDetail(tag, item.optString("protocol"), network, port, security, coreId = coreId, coreName = coreName)
     }
     result
 }.getOrDefault(emptyList())
@@ -58,7 +65,9 @@ internal fun mergeInboundInventory(
             detail.copy(
                 network = detail.network ?: core.network,
                 port = core.port,
-                security = detail.security ?: core.security
+                security = detail.security ?: core.security,
+                coreId = core.coreId,
+                coreName = core.coreName
             )
         } else core
     }
