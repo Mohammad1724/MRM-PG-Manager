@@ -52,10 +52,11 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 
 private val INBOUND_COLUMNS = listOf(
-    InfraColumn(R.string.inbound_tag, 1.5f),
-    InfraColumn(R.string.inbound_protocol, 0.7f),
-    InfraColumn(R.string.inbound_network, 0.55f),
-    InfraColumn(R.string.inbound_port, 0.45f)
+    InfraColumn(R.string.inbound_tag, 1.35f),
+    InfraColumn(R.string.inbound_protocol, 0.65f),
+    InfraColumn(R.string.inbound_network, 0.5f),
+    InfraColumn(R.string.inbound_security, 0.5f),
+    InfraColumn(R.string.inbound_port, 0.4f)
 )
 
 @Composable
@@ -68,16 +69,36 @@ internal fun InboundsSection(session: Session, sectionTabs: @Composable () -> Un
         fetch = { PanelApi.inboundInventory(session) },
         matches = { item: InboundDetail, query ->
             item.tag.contains(query, true) || item.protocol.contains(query, true) ||
-                item.network.orEmpty().contains(query, true) || item.port?.toString() == query
+                item.network.orEmpty().contains(query, true) || item.port?.toString() == query ||
+                item.security.orEmpty().contains(query, true) ||
+                item.fingerprint.orEmpty().contains(query, true)
         },
         tableHeader = { InfraTableHeader(INBOUND_COLUMNS) }
     ) { item, _ ->
+        val fingerprint = item.fingerprint?.takeIf { it.isNotBlank() }
         InfraTableRow(columns = INBOUND_COLUMNS, name = item.tag,
             cells = listOf(
                 item.protocol,
                 item.network?.takeIf { it.isNotBlank() } ?: "—",
+                item.security?.takeIf { it.isNotBlank() } ?: "—",
                 item.port?.toString() ?: "—"
-            ))
+            ),
+            footer = if (fingerprint != null) {
+                {
+                    val theme = LocalThemeState.current
+                    Row(Modifier.fillMaxWidth()) {
+                        Text(
+                            stringResource(R.string.inbound_fingerprint) + ": ",
+                            fontSize = 10.sp, color = theme.mutedColor
+                        )
+                        Text(
+                            fingerprint,
+                            fontSize = 10.sp, color = theme.inkColor,
+                            style = TextStyle(textDirection = TextDirection.Ltr)
+                        )
+                    }
+                }
+            } else null)
     }
 }
 

@@ -1845,6 +1845,8 @@
     <string name="inbound_protocol">پروتکل</string>
     <string name="inbound_network">شبکه</string>
     <string name="inbound_port">پورت</string>
+    <string name="inbound_security">امنیت</string>
+    <string name="inbound_fingerprint">فینگرپرینت</string>
     <string name="wireguard_title">WireGuard</string>
     <string name="wireguard_subtitle">استخر IP همتا برای هسته‌های WireGuard — مصرف، آدرس‌های آزاد و تگ اینترفیس</string>
     <string name="wireguard_search">جست‌وجوی زیرشبکه، تگ یا IP</string>

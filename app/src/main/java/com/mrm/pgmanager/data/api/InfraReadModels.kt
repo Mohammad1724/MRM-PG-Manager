@@ -10,7 +10,11 @@ internal data class InboundDetail(
     val protocol: String,
     val network: String?,
     /** پورتِ گوش‌دادن — فقط از کانفیگِ کور می‌آید؛ اندپوینتِ details آن را ندارد. */
-    val port: Int? = null
+    val port: Int? = null,
+    /** امنیتِ استریم (`tls`/`reality`/`none`) — از details، وگرنه از کانفیگِ کور. */
+    val security: String? = null,
+    /** فینگرپرینتِ TLS — فقط اندپوینتِ details می‌دهد (`fp` در خروجیِ کور). */
+    val fingerprint: String? = null
 )
 
 /**
@@ -26,9 +30,11 @@ internal fun parseCoreInbounds(configJson: String): List<InboundDetail> = runCat
     for (i in 0 until inbounds.length()) {
         val item = inbounds.optJSONObject(i) ?: continue
         val tag = item.optString("tag").takeIf { it.isNotBlank() } ?: continue
-        val network = item.optJSONObject("streamSettings")?.optString("network")?.takeIf { it.isNotBlank() }
+        val stream = item.optJSONObject("streamSettings")
+        val network = stream?.optString("network")?.takeIf { it.isNotBlank() }
+        val security = stream?.optString("security")?.takeIf { it.isNotBlank() }
         val port = item.optInt("port", 0).takeIf { it > 0 }
-        result += InboundDetail(tag, item.optString("protocol"), network, port)
+        result += InboundDetail(tag, item.optString("protocol"), network, port, security)
     }
     result
 }.getOrDefault(emptyList())
@@ -49,7 +55,11 @@ internal fun mergeInboundInventory(
         if (!seen.add(core.tag)) continue
         val detail = byTag[core.tag]
         merged += if (detail != null) {
-            detail.copy(network = detail.network ?: core.network, port = core.port)
+            detail.copy(
+                network = detail.network ?: core.network,
+                port = core.port,
+                security = detail.security ?: core.security
+            )
         } else core
     }
     for (detail in details) if (seen.add(detail.tag)) merged += detail
@@ -106,6 +116,8 @@ internal fun parseInboundDetails(raw: String): List<InboundDetail> = readInfraAr
     var tag: String? = null
     var protocol: String? = null
     var network: String? = null
+    var security: String? = null
+    var fingerprint: String? = null
     val seen = mutableSetOf<String>()
     reader.beginObject()
     while (reader.hasNext()) {
@@ -115,11 +127,13 @@ internal fun parseInboundDetails(raw: String): List<InboundDetail> = readInfraAr
             "tag" -> tag = reader.stringValue()
             "protocol" -> protocol = reader.stringValue()
             "network" -> network = if (reader.peek() == JsonToken.NULL) { reader.nextNull(); null } else reader.stringValue()
+            "security" -> security = if (reader.peek() == JsonToken.NULL) { reader.nextNull(); null } else reader.stringValue()
+            "fingerprint" -> fingerprint = if (reader.peek() == JsonToken.NULL) { reader.nextNull(); null } else reader.stringValue()
             else -> reader.skipValue()
         }
     }
     reader.endObject()
-    InboundDetail(requireNotNull(tag), requireNotNull(protocol), network)
+    InboundDetail(requireNotNull(tag), requireNotNull(protocol), network, security = security, fingerprint = fingerprint)
 }
 
 internal fun parseWireGuardSubnets(raw: String): List<WireGuardSubnet> = readInfraArray(raw) { reader ->

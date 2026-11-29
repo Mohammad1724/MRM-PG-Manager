@@ -1846,6 +1846,8 @@
     <string name="inbound_protocol">Protocol</string>
     <string name="inbound_network">Network</string>
     <string name="inbound_port">Port</string>
+    <string name="inbound_security">Security</string>
+    <string name="inbound_fingerprint">Fingerprint</string>
     <string name="wireguard_title">WireGuard</string>
     <string name="wireguard_subtitle">Peer IP pools for WireGuard cores — usage, free addresses, and interface tags</string>
     <string name="wireguard_search">Search subnets, tags or IPs</string>
