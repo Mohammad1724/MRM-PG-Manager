@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.material3.Text
@@ -293,17 +294,18 @@ internal fun InfraTableRow(
     onEdit: (() -> Unit)? = null,
     // محتوای غنیِ زیرِ ردیف (مثلاً نسخه/مصرفِ نود) — داخلِ همان کارت می‌نشیند.
     footer: (@Composable () -> Unit)? = null,
-    // حالتِ انتخابِ گروهی: وقتی non-null است، جایِ نقطه چک‌باکس می‌آید و کلیکِ
-    // ردیف انتخاب را عوض می‌کند، نه ویرایش را.
+    // انتخابِ گروهی، هم‌الگوی فهرستِ کاربران: مربعِ تیک همیشه کنارِ ردیف است و
+    // فقط خودش انتخاب را عوض می‌کند؛ کلیکِ ردیف همچنان ویرایش را باز می‌کند.
     selected: Boolean? = null,
     onToggleSelect: (() -> Unit)? = null
 ) {
     val theme = LocalThemeState.current
-    val rowClick: (() -> Unit)? = if (selected != null) onToggleSelect else onEdit
+    val slotWidth = if (onToggleSelect != null) 30.dp else InfraDotSlot
     Column(
-        Modifier.fillMaxWidth().clip(DsRadius.Lg).background(theme.cardSurfaceColor)
+        Modifier.fillMaxWidth().clip(DsRadius.Lg)
+            .background(if (selected == true) theme.accentPrimary.copy(alpha = 0.12f) else theme.cardSurfaceColor)
             .border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Lg)
-            .then(if (rowClick != null) Modifier.clickable { rowClick() } else Modifier)
+            .then(if (onEdit != null) Modifier.clickable { onEdit() } else Modifier)
             .padding(horizontal = DsSpacing.Card, vertical = DsSpacing.Xxs)
     ) {
         Row(
@@ -311,16 +313,12 @@ internal fun InfraTableRow(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)
         ) {
-            Box(Modifier.size(InfraDotSlot), contentAlignment = Alignment.Center) {
-                if (selected != null) {
-                    Box(
-                        Modifier.size(12.dp).clip(DsRadius.Sm)
-                            .background(if (selected) theme.accentPrimary else Color.Transparent)
-                            .border(BorderStroke(1.dp, if (selected) theme.accentPrimary else theme.mutedColor), DsRadius.Sm),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        if (selected) RoundedAppIcon(AppIcon.Check, tint = theme.onAccent, size = 9.dp)
-                    }
+            Box(Modifier.width(slotWidth), contentAlignment = Alignment.Center) {
+                if (onToggleSelect != null) {
+                    com.mrm.pgmanager.ui.dialogs.CheckboxIcon(
+                        selected = selected == true,
+                        onToggle = onToggleSelect
+                    )
                 } else if (dot != null) {
                     Box(Modifier.size(7.dp).clip(DsRadius.Full).background(dot))
                 }
@@ -352,7 +350,7 @@ internal fun InfraTableRow(
             InfraRowActions(busy = busy, actions = actions)
         }
         if (footer != null) {
-            Box(Modifier.fillMaxWidth().padding(start = InfraDotSlot + DsSpacing.Sm, bottom = DsSpacing.Xs)) {
+            Box(Modifier.fillMaxWidth().padding(start = slotWidth + DsSpacing.Sm, bottom = DsSpacing.Xs)) {
                 footer()
             }
         }

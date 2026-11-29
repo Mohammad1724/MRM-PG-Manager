@@ -102,7 +102,6 @@ internal fun HostsSection(session: Session, sectionTabs: @Composable () -> Unit)
     var tagFilters by remember(session) { mutableStateOf<Set<String>>(emptySet()) }
     var securityFilter by remember(session) { mutableStateOf<String?>(null) }
     var disabledFilter by remember(session) { mutableStateOf<Boolean?>(null) }
-    var selecting by remember(session) { mutableStateOf(false) }
     var selectedIds by remember(session) { mutableStateOf<Set<Int>>(emptySet()) }
     var bulkConfirm by remember(session) { mutableStateOf<String?>(null) }
     var bulkBusy by remember(session) { mutableStateOf(false) }
@@ -193,7 +192,6 @@ internal fun HostsSection(session: Session, sectionTabs: @Composable () -> Unit)
                         toast = context.getString(R.string.host_bulk_deleted_fmt, count)
                     }
                 }
-                selecting = false
                 selectedIds = emptySet()
                 load()
             } catch (e: kotlinx.coroutines.CancellationException) {
@@ -230,31 +228,20 @@ internal fun HostsSection(session: Session, sectionTabs: @Composable () -> Unit)
                             placeholder = stringResource(R.string.search_hosts)
                         )
                     }
-                    if (hosts.isNotEmpty() && !selecting) {
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)) {
-                            if (canUpdate && hosts.size > 1) {
-                                PGSecondaryButton(
-                                    stringResource(R.string.host_order_title),
-                                    onClick = { orderOpen = true },
-                                    modifier = Modifier.weight(1f)
-                                )
-                            }
-                            if (canUpdate) {
-                                PGSecondaryButton(
-                                    stringResource(R.string.node_select),
-                                    onClick = { selecting = true; selectedIds = emptySet() },
-                                    modifier = Modifier.weight(1f)
-                                )
-                            }
-                        }
+                    if (hosts.isNotEmpty() && canUpdate && hosts.size > 1 && selectedIds.isEmpty()) {
+                        PGSecondaryButton(
+                            stringResource(R.string.host_order_title),
+                            onClick = { orderOpen = true },
+                            modifier = Modifier.fillMaxWidth()
+                        )
                     }
-                    if (selecting) {
+                    if (selectedIds.isNotEmpty()) {
                         HostBulkBar(
                             count = selectedIds.size,
                             busy = bulkBusy,
                             canDelete = canDeleteHosts,
                             onAction = { bulkConfirm = it },
-                            onClose = { selecting = false; selectedIds = emptySet() }
+                            onClose = { selectedIds = emptySet() }
                         )
                     }
                     if (hosts.isNotEmpty()) {
@@ -323,12 +310,12 @@ internal fun HostsSection(session: Session, sectionTabs: @Composable () -> Unit)
                             host = host,
                             readable = readableRows,
                             busy = busyId == host.id,
-                            selected = if (selecting) host.id in selectedIds else null,
-                            onToggleSelect = {
+                            selected = host.id in selectedIds,
+                            onToggleSelect = if (canUpdate || canDeleteHosts) ({
                                 selectedIds = if (host.id in selectedIds) selectedIds - host.id else selectedIds + host.id
-                            },
-                            onEdit = if (canUpdate && !selecting) ({ editor.open(session, host) }) else null,
-                            onToggle = if (canUpdate && !selecting) ({
+                            }) else null,
+                            onEdit = if (canUpdate) ({ editor.open(session, host) }) else null,
+                            onToggle = if (canUpdate) ({
                                 busyId = host.id
                                 scope.launch {
                                     runCatching {
@@ -343,7 +330,7 @@ internal fun HostsSection(session: Session, sectionTabs: @Composable () -> Unit)
                                     busyId = null
                                 }
                             }) else null,
-                            onDelete = if (canUpdate && !selecting) ({ deleting = host }) else null
+                            onDelete = if (canUpdate) ({ deleting = host }) else null
                         )
                     }
                 }
@@ -648,14 +635,11 @@ private fun HostReadableRow(
 ) {
     val theme = LocalThemeState.current
     val statusLabel = stringResource(if (disabled) R.string.host_disabled_badge else R.string.active)
-    val rowClick = when {
-        selected != null && onToggleSelect != null -> Modifier.clickable { onToggleSelect() }
-        onEdit != null -> Modifier.clickable { onEdit() }
-        else -> Modifier
-    }
+    val rowClick = if (onEdit != null) Modifier.clickable { onEdit() } else Modifier
     Column(
         Modifier.fillMaxWidth().testTag("host_readable_row")
-            .clip(DsRadius.Lg).background(theme.cardSurfaceColor)
+            .clip(DsRadius.Lg)
+            .background(if (selected == true) theme.accentPrimary.copy(alpha = 0.12f) else theme.cardSurfaceColor)
             .border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Lg)
             .then(rowClick)
             .padding(start = DsSpacing.Card, end = DsSpacing.Card, top = DsSpacing.Xxs, bottom = DsSpacing.Sm),
@@ -665,17 +649,11 @@ private fun HostReadableRow(
             Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)
         ) {
-            if (selected != null) {
-                Box(
-                    Modifier.size(12.dp).clip(DsRadius.Xs)
-                        .background(if (selected) theme.accentPrimary else theme.cardSurfaceColor)
-                        .border(BorderStroke(DsBorder.Hairline, if (selected) theme.accentPrimary else theme.mutedColor), DsRadius.Xs),
-                    contentAlignment = Alignment.Center
-                ) {
-                    if (selected) {
-                        RoundedAppIcon(AppIcon.Check, contentDescription = null, tint = theme.onAccent, size = 9.dp)
-                    }
-                }
+            if (onToggleSelect != null) {
+                com.mrm.pgmanager.ui.dialogs.CheckboxIcon(
+                    selected = selected == true,
+                    onToggle = onToggleSelect
+                )
             } else {
                 Box(
                     Modifier.size(12.dp).semantics { contentDescription = statusLabel },
@@ -696,7 +674,7 @@ private fun HostReadableRow(
             InfraRowActions(busy = busy, actions = actions)
         }
         Column(
-            Modifier.fillMaxWidth().padding(start = 18.dp, end = DsSpacing.Xs),
+            Modifier.fillMaxWidth().padding(start = if (onToggleSelect != null) 36.dp else 18.dp, end = DsSpacing.Xs),
             verticalArrangement = Arrangement.spacedBy(DsSpacing.Xxs)
         ) {
             HostInfoLine(stringResource(R.string.col_address), address, "host_readable_address")

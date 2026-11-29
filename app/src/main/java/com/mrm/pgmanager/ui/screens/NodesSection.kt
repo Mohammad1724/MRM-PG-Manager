@@ -122,8 +122,7 @@ private fun NodesSectionContent(session: Session, sectionTabs: @Composable () ->
     var statusFilters by remember(session) { mutableStateOf<Set<String>>(emptySet()) }
     var coreFilter by remember(session) { mutableStateOf<Int?>(null) }
     val cores = PanelCache.get<List<com.mrm.pgmanager.data.model.PanelCore>>(PanelCache.coresKey(session)) ?: emptyList()
-    // انتخابِ گروهی و عملیاتِ bulk.
-    var selecting by remember(session) { mutableStateOf(false) }
+    // انتخابِ گروهی و عملیاتِ bulk — مربعِ تیک همیشه کنارِ هر ردیف است.
     var selectedIds by remember(session) { mutableStateOf<Set<Int>>(emptySet()) }
     var bulkConfirm by remember(session) { mutableStateOf<String?>(null) }
     var bulkBusy by remember(session) { mutableStateOf(false) }
@@ -193,7 +192,6 @@ private fun NodesSectionContent(session: Session, sectionTabs: @Composable () ->
                 PanelApi.bulkNodes(session, actionName, ids)
                 kotlinx.coroutines.currentCoroutineContext().ensureActive()
                 toast = bulkSuccessMessage
-                selecting = false
                 selectedIds = emptySet()
             } catch (error: CancellationException) {
                 throw error
@@ -308,34 +306,23 @@ private fun NodesSectionContent(session: Session, sectionTabs: @Composable () ->
                     enabled = !reconnectAllBusy && action == null
                 )
             }
-            if (nodes.isNotEmpty() && !selecting) {
-                androidx.compose.foundation.layout.Row(
-                    Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)
-                ) {
-                    if (canUpdate && nodes.size > 1 && com.mrm.pgmanager.data.PanelSupport.supportsNodeOrder) {
-                        PGSecondaryButton(
-                            stringResource(R.string.st_node_order_title),
-                            onClick = { orderOpen = true },
-                            enabled = action == null,
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
-                    PGSecondaryButton(
-                        stringResource(R.string.node_select),
-                        onClick = { selecting = true; selectedIds = emptySet() },
-                        enabled = action == null,
-                        modifier = Modifier.weight(1f)
-                    )
-                }
+            if (nodes.isNotEmpty() && canUpdate && nodes.size > 1 &&
+                com.mrm.pgmanager.data.PanelSupport.supportsNodeOrder && selectedIds.isEmpty()
+            ) {
+                PGSecondaryButton(
+                    stringResource(R.string.st_node_order_title),
+                    onClick = { orderOpen = true },
+                    enabled = action == null,
+                    modifier = Modifier.fillMaxWidth()
+                )
             }
-            if (selecting) {
+            if (selectedIds.isNotEmpty()) {
                 NodeBulkBar(
                     count = selectedIds.size,
                     busy = bulkBusy,
                     canUpdate = canUpdate, canDelete = canDelete, canReconnect = canReconnect,
                     onAction = { bulkConfirm = it },
-                    onClose = { selecting = false; selectedIds = emptySet() }
+                    onClose = { selectedIds = emptySet() }
                 )
             }
             toast?.let { InfraBanner(it, success = true) }
@@ -395,17 +382,17 @@ private fun NodesSectionContent(session: Session, sectionTabs: @Composable () ->
                     "error" -> stringResource(R.string.node_status_error)
                     else -> node.status.ifBlank { "—" }
                 }
-                val onEdit: (() -> Unit)? = if (canUpdate && action == null && !selecting) ({ state.open(session, node.id)?.let(::loadEditor) }) else null
+                val onEdit: (() -> Unit)? = if (canUpdate && action == null) ({ state.open(session, node.id)?.let(::loadEditor) }) else null
                 InfraTableRow(
                     columns = NODE_COLUMNS, name = node.name, cells = listOf(node.address.ifBlank { "—" }, status),
                     dot = if (node.isConnected) DsSemantic.Success else if (node.status == "error") DsSemantic.Danger else null,
                     muted = node.isDisabled,
                     busy = action?.nodeId == node.id || togglingId == node.id,
                     footer = { NodeVersionUsageFooter(node) },
-                    selected = if (selecting) node.id in selectedIds else null,
-                    onToggleSelect = {
+                    selected = node.id in selectedIds,
+                    onToggleSelect = if (canUpdate || canDelete || canReconnect) ({
                         selectedIds = if (node.id in selectedIds) selectedIds - node.id else selectedIds + node.id
-                    },
+                    }) else null,
                     actions = buildList {
                         if (onEdit != null) add(InfraRowAction(R.string.qa_edit) { onEdit() })
                         if (canUpdate && action == null) {

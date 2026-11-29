@@ -103,7 +103,6 @@ private fun CoresSectionContent(
     var restarting by remember { mutableStateOf<PanelCore?>(null) }
     var busyId by remember { mutableStateOf<Int?>(null) }
     var loadRequest by remember { mutableStateOf(0L) }
-    var selecting by remember(session) { mutableStateOf(false) }
     var selectedIds by remember(session) { mutableStateOf<Set<Int>>(emptySet()) }
     var bulkConfirm by remember(session) { mutableStateOf(false) }
     var bulkBusy by remember(session) { mutableStateOf(false) }
@@ -221,36 +220,22 @@ private fun CoresSectionContent(
                     PGSecondaryButton(
                         stringResource(R.string.core_reality_scan),
                         onClick = { scanOpen = true },
-                        enabled = busyId == null && !selecting
+                        enabled = busyId == null
                     )
                 }
-                if (cores.isNotEmpty() && !selecting) {
-                    androidx.compose.foundation.layout.Row(
-                        Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)
-                    ) {
-                        if (canUpdate && cores.size > 1) {
-                            PGSecondaryButton(
-                                stringResource(R.string.core_order_title),
-                                onClick = { orderOpen = true },
-                                modifier = Modifier.weight(1f)
-                            )
-                        }
-                        if (canDelete) {
-                            PGSecondaryButton(
-                                stringResource(R.string.node_select),
-                                onClick = { selecting = true; selectedIds = emptySet() },
-                                modifier = Modifier.weight(1f)
-                            )
-                        }
-                    }
+                if (cores.isNotEmpty() && canUpdate && cores.size > 1 && selectedIds.isEmpty()) {
+                    PGSecondaryButton(
+                        stringResource(R.string.core_order_title),
+                        onClick = { orderOpen = true },
+                        modifier = Modifier.fillMaxWidth()
+                    )
                 }
-                if (selecting) {
+                if (selectedIds.isNotEmpty()) {
                     CoreBulkBar(
                         count = selectedIds.size,
                         busy = bulkBusy,
                         onDelete = { bulkConfirm = true },
-                        onClose = { selecting = false; selectedIds = emptySet() }
+                        onClose = { selectedIds = emptySet() }
                     )
                 }
                 if (cores.isNotEmpty() && filtered.isNotEmpty()) InfraTableHeader(CORE_COLUMNS)
@@ -300,11 +285,11 @@ private fun CoresSectionContent(
                     CoreRow(
                         core = core,
                         busy = busyId == core.id,
-                        selected = if (selecting) core.id in selectedIds else null,
-                        onToggleSelect = {
+                        selected = core.id in selectedIds,
+                        onToggleSelect = if (canDelete) ({
                             selectedIds = if (core.id in selectedIds) selectedIds - core.id else selectedIds + core.id
-                        },
-                        onEdit = if (canUpdate && busyId == null && !selecting) ({ editor.open(session, core) }) else null,
+                        }) else null,
+                        onEdit = if (canUpdate && busyId == null) ({ editor.open(session, core) }) else null,
                         onDuplicate = if (canCreate && busyId == null) ({
                             editor.openCreate(session, core.copy(
                                 id = 0, name = context.getString(R.string.core_duplicate_name, core.name), sortOrder = 0
@@ -452,7 +437,6 @@ private fun CoresSectionContent(
                         val count = PanelApi.bulkDeleteCores(session, ids)
                         kotlinx.coroutines.currentCoroutineContext().ensureActive()
                         toast = context.getString(R.string.core_bulk_deleted_fmt, count)
-                        selecting = false
                         selectedIds = emptySet()
                         load()
                     } catch (e: kotlinx.coroutines.CancellationException) {
