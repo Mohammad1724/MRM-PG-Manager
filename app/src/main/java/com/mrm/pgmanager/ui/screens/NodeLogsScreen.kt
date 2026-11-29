@@ -188,6 +188,7 @@ fun NodeLogsScreen(session: Session, nodeId: Int? = null, onBack: () -> Unit) {
     var query by remember { mutableStateOf("") }
     var levels by remember { mutableStateOf(emptySet<NodeLogLevel>()) }
     var windowMs by remember { mutableStateOf<Long?>(null) }
+    var showTimestamps by remember { mutableStateOf(true) }
     var filterNow by remember { mutableStateOf(System.currentTimeMillis()) }
     var restartToken by remember { mutableStateOf(0) }
 
@@ -372,7 +373,9 @@ fun NodeLogsScreen(session: Session, nodeId: Int? = null, onBack: () -> Unit) {
             clipboard.setPrimaryClip(android.content.ClipData.newPlainText(context.getString(R.string.nl_title), formatLogRows(rows)))
             com.mrm.pgmanager.ui.feedback.AppFeedback.success(context.getString(R.string.copied))
         },
-        onExport = { rows -> confirmExport = rows.toList() }
+        onExport = { rows -> confirmExport = rows.toList() },
+        showTimestamps = showTimestamps,
+        onToggleTimestamps = { showTimestamps = it }
     )
     confirmExport?.let { rows ->
         ConfirmActionDialog(
@@ -424,7 +427,9 @@ internal fun NodeLogsContent(
     onToggleLevel: (NodeLogLevel) -> Unit,
     onWindowChange: (String) -> Unit,
     onCopy: (List<NodeLogLine>) -> Unit,
-    onExport: (List<NodeLogLine>) -> Unit = {}
+    onExport: (List<NodeLogLine>) -> Unit = {},
+    showTimestamps: Boolean = true,
+    onToggleTimestamps: (Boolean) -> Unit = {}
 ) {
     val theme = LocalThemeState.current
 
@@ -622,14 +627,41 @@ internal fun NodeLogsContent(
                                 labels = listOf(
                                     stringResource(R.string.nl_time_all),
                                     stringResource(R.string.nl_time_1m),
+                                    stringResource(R.string.nl_time_5m),
                                     stringResource(R.string.nl_time_15m),
+                                    stringResource(R.string.nl_time_30m),
                                     stringResource(R.string.nl_time_1h),
-                                    stringResource(R.string.nl_time_6h),
-                                    stringResource(R.string.nl_time_24h)
+                                    stringResource(R.string.nl_time_2h)
                                 ),
                                 selected = NodeLogFilter.keyOf(filter.windowMs),
                                 onSelect = onWindowChange
                             )
+                            // سوییچِ «زمان» عینِ پنل: ساعتِ خط‌ها دیده شود یا نه.
+                            com.mrm.pgmanager.ui.dialogs.SettingsSwitchRow(
+                                title = stringResource(R.string.nl_timestamps),
+                                checked = showTimestamps,
+                                onChange = onToggleTimestamps
+                            )
+                            // شمارشِ خط‌ها همیشه دیده می‌شود (پنل: «خطوط: N خط»).
+                            if (total > 0) Row(
+                                Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(DsSpacing.Xs)
+                            ) {
+                                Text(
+                                    stringResource(R.string.nl_lines_label),
+                                    fontSize = 11.sp, color = theme.mutedColor
+                                )
+                                Text(
+                                    stringResource(R.string.nl_lines_count, visible.size),
+                                    fontSize = 11.sp, fontWeight = FontWeight.SemiBold,
+                                    color = theme.inkColor
+                                )
+                                if (hidden > 0) Text(
+                                    stringResource(R.string.nl_filtered_count, hidden.toString(), total.toString()),
+                                    fontSize = 10.sp, color = theme.tertiaryColor
+                                )
+                            }
 
 
 
@@ -686,6 +718,7 @@ internal fun NodeLogsContent(
                                                     NodeLogRow(
                                                         line = line,
                                                         expanded = expandedId == line.id,
+                                                        showTimestamp = showTimestamps,
                                                         onClick = {
                                                             expandedId = if (expandedId == line.id) null else line.id
                                                         }
@@ -729,7 +762,7 @@ internal fun NodeLogsContent(
 
 /** A log entry shows its severity in text as well as color and can be expanded. */
 @Composable
-private fun NodeLogRow(line: NodeLogLine, expanded: Boolean, onClick: () -> Unit) {
+private fun NodeLogRow(line: NodeLogLine, expanded: Boolean, onClick: () -> Unit, showTimestamp: Boolean = true) {
     val theme = LocalThemeState.current
     // نود ساعتِ UTC می‌نویسد؛ روی صفحه باید ساعتِ محلیِ گوشی دیده شود، پس اول
     // epoch فرمت می‌شود و متنِ خام فقط وقتی می‌آید که تاریخ parse نشده باشد.
@@ -753,9 +786,10 @@ private fun NodeLogRow(line: NodeLogLine, expanded: Boolean, onClick: () -> Unit
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)) {
             Box(Modifier.size(6.dp).clip(RoundedCornerShape(50)).background(logColor(line.level)))
             Text(levelLabel, fontSize = 11.sp, color = theme.inkColor, fontWeight = FontWeight.SemiBold)
-            // خطِ بی‌مهرِ زمانی هم جایِ ساعت را خالی نمی‌گذارد تا سرخطِ همهٔ
-            // ردیف‌ها یک شکل بماند و خطِ اول «یتیم» به نظر نرسد.
-            Text(
+            // سوییچِ «زمان» خاموش باشد، ساعت اصلاً رندر نمی‌شود (رفتارِ پنل)؛
+            // روشن باشد، خطِ بی‌مهرِ زمانی هم جایِ ساعت را خالی نمی‌گذارد تا
+            // سرخطِ همهٔ ردیف‌ها یک شکل بماند و خطِ اول «یتیم» به نظر نرسد.
+            if (showTimestamp) Text(
                 stamp?.takeIf { it.isNotBlank() } ?: "—", fontSize = 11.sp, color = theme.mutedColor,
                 maxLines = 1, overflow = TextOverflow.Ellipsis
             )
