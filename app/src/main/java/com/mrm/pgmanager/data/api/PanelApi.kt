@@ -2707,6 +2707,21 @@ object PanelApi {
         )
     }
 
+    /**
+     * حذفِ گروهیِ قالب‌های کلاینت — `POST /api/client_templates/bulk/delete`
+     * (مجوزِ `client_templates.delete`)؛ پاسخ `count` دارد.
+     */
+    suspend fun bulkDeleteClientTemplates(session: Session, ids: Set<Int>): Int =
+        withContext(Dispatchers.IO) {
+            require(ids.isNotEmpty()) { "No templates selected" }
+            val body = JSONObject().put("ids", org.json.JSONArray(ids.toList()))
+            val response = executeJsonForBody(
+                requestBuilder(session, "${session.baseUrl}/api/client_templates/bulk/delete")
+                    .post(body.toString().toRequestBody(jsonType)).build()
+            )
+            if (response.isNull("count")) ids.size else response.optInt("count", ids.size)
+        }
+
     // ═══════════════════ کلیدهای API (فازِ ۵.۲) ═══════════════════
     //
     // مسیرها (PasarGuard 5.5.1): `GET /api/api_keys`، `POST /api/api_key`،

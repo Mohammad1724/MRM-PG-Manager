@@ -1948,6 +1948,10 @@
     <string name="node_stats_back">Back to Stats</string>
     <string name="node_stats_error">Error loading user stats</string>
     <string name="node_stats_ips_error">Error loading user IP addresses</string>
+    <string name="ct_invalid_json">Invalid JSON</string>
+    <string name="ct_bulk_title">Delete Selected Client Templates</string>
+    <string name="ct_bulk_confirm">Are you sure you want to delete %1$d selected client templates? This action cannot be undone.</string>
+    <string name="ct_bulk_deleted_fmt">%1$d client templates deleted successfully.</string>
     <string name="host_order_title">Host display order</string>
     <string name="host_order_desc">This order is saved on the panel as host priorities and used everywhere hosts are listed.</string>
     <string name="host_order_saved">Host order saved</string>

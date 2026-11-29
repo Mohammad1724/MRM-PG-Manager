@@ -114,6 +114,9 @@ internal fun ClientTemplatesSection(session: Session, sectionTabs: @Composable (
     // null = بسته، ClientTemplate با id = 0 = «ساختِ جدید».
     var editing by remember { mutableStateOf<ClientTemplate?>(null) }
     var deleting by remember { mutableStateOf<ClientTemplate?>(null) }
+    var selectedIds by remember(session) { mutableStateOf<Set<Int>>(emptySet()) }
+    var bulkConfirm by remember(session) { mutableStateOf(false) }
+    var bulkBusy by remember(session) { mutableStateOf(false) }
 
     val msgCreated = stringResource(R.string.ct_created)
     val msgUpdated = stringResource(R.string.ct_updated)
@@ -171,6 +174,14 @@ internal fun ClientTemplatesSection(session: Session, sectionTabs: @Composable (
                 )
                 if (toast != null) InfraBanner(text = toast.orEmpty(), success = true)
                 banner?.let { InfraBanner(text = it, success = false) { banner = null } }
+                if (selectedIds.isNotEmpty()) {
+                    ClientTemplateBulkBar(
+                        count = selectedIds.size,
+                        busy = bulkBusy,
+                        onDelete = { bulkConfirm = true },
+                        onClose = { selectedIds = emptySet() }
+                    )
+                }
                 if (templates.isNotEmpty()) {
                     PGSearchBar(
                         query = query, onQueryChange = { query = it },
@@ -260,6 +271,10 @@ internal fun ClientTemplatesSection(session: Session, sectionTabs: @Composable (
                 Box(Modifier.animateItem().listIntro(requireNotNull(intro), index)) {
                     ClientTemplateRow(
                         template = template,
+                        selected = template.id in selectedIds,
+                        onToggleSelect = if (canDelete && !template.isSystem) ({
+                            selectedIds = if (template.id in selectedIds) selectedIds - template.id else selectedIds + template.id
+                        }) else null,
                         onEdit = if (canUpdate) ({ editing = template }) else null,
                         onDelete = if (canDelete && !template.isSystem) ({ deleting = template }) else null
                     )
@@ -308,6 +323,68 @@ internal fun ClientTemplatesSection(session: Session, sectionTabs: @Composable (
             }
         )
     }
+
+    if (bulkConfirm && selectedIds.isNotEmpty()) {
+        ConfirmActionDialog(
+            title = stringResource(R.string.ct_bulk_title),
+            message = stringResource(R.string.ct_bulk_confirm, selectedIds.size),
+            confirmLabel = stringResource(R.string.delete_ct),
+            danger = true,
+            onDismiss = { bulkConfirm = false },
+            onConfirm = {
+                bulkConfirm = false
+                if (!bulkBusy) {
+                    bulkBusy = true
+                    val ids = selectedIds
+                    scope.launch {
+                        runCatching { PanelApi.bulkDeleteClientTemplates(session, ids) }
+                            .onSuccess { count ->
+                                toast = context.getString(R.string.ct_bulk_deleted_fmt, count)
+                                selectedIds = emptySet()
+                                load()
+                            }
+                            .onFailure { banner = com.mrm.pgmanager.utils.ApiErrorMapper.friendly(context, it) }
+                        bulkBusy = false
+                    }
+                }
+            }
+        )
+    }
+}
+
+/** نوارِ حذفِ گروهیِ قالب‌ها — قالب‌های سیستمی اصلاً مربعِ تیک نمی‌گیرند. */
+@Composable
+private fun ClientTemplateBulkBar(
+    count: Int,
+    busy: Boolean,
+    onDelete: () -> Unit,
+    onClose: () -> Unit
+) {
+    val theme = LocalThemeState.current
+    Column(
+        Modifier.fillMaxWidth().clip(DsRadius.Lg).background(theme.cardSurfaceColor)
+            .border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Lg)
+            .padding(horizontal = DsSpacing.Card, vertical = DsSpacing.Sm),
+        verticalArrangement = Arrangement.spacedBy(DsSpacing.Sm)
+    ) {
+        Row(
+            Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)
+        ) {
+            Text(
+                stringResource(R.string.node_selected_fmt, count),
+                fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+                color = theme.inkColor, modifier = Modifier.weight(1f)
+            )
+            InfraIconButton(icon = AppIcon.Close, description = stringResource(R.string.cd_close), tint = theme.inkColor, onClick = onClose)
+        }
+        PGSecondaryButton(
+            stringResource(R.string.delete_ct),
+            onClick = { if (!busy) onDelete() },
+            modifier = Modifier.fillMaxWidth()
+        )
+    }
 }
 
 /** یک ردیفِ قالب: نام، نوع، و بج‌های پیش‌فرض/سیستمی. */
@@ -315,7 +392,9 @@ internal fun ClientTemplatesSection(session: Session, sectionTabs: @Composable (
 private fun ClientTemplateRow(
     template: ClientTemplate,
     onEdit: (() -> Unit)?,
-    onDelete: (() -> Unit)?
+    onDelete: (() -> Unit)?,
+    selected: Boolean = false,
+    onToggleSelect: (() -> Unit)? = null
 ) {
     val flags = listOfNotNull(
         if (template.isDefault) stringResource(R.string.ct_default_badge) else null,
@@ -333,7 +412,9 @@ private fun ClientTemplateRow(
             if (onEdit != null) add(InfraRowAction(R.string.qa_edit) { onEdit() })
             if (onDelete != null) add(InfraRowAction(R.string.delete_ct, danger = true) { onDelete() })
         },
-        onEdit = onEdit
+        onEdit = onEdit,
+        selected = selected,
+        onToggleSelect = onToggleSelect
     )
 }
 
@@ -372,7 +453,15 @@ private fun ClientTemplateEditorDialog(
     val theme = LocalThemeState.current
     var name by remember(initial.id) { mutableStateOf(initial.name) }
     var type by remember(initial.id) { mutableStateOf(initial.templateType) }
-    var content by remember(initial.id) { mutableStateOf(initial.content) }
+    // در حالتِ ساخت، پنل برای هر نوع یک محتوای پیش‌فرضِ آماده می‌گذارد؛ اپ هم
+    // با همان متن‌ها شروع می‌کند و با عوض‌شدنِ نوع، محتوا هم عوض می‌شود.
+    var content by remember(initial.id) {
+        mutableStateOf(
+            if (isCreate && initial.content.isBlank()) {
+                com.mrm.pgmanager.data.model.ClientTemplateDefaults.contentFor(initial.templateType)
+            } else initial.content
+        )
+    }
     var isDefault by remember(initial.id) { mutableStateOf(initial.isDefault) }
     var saving by remember { mutableStateOf(false) }
     var touched by remember { mutableStateOf(false) }
@@ -382,15 +471,18 @@ private fun ClientTemplateEditorDialog(
     val contentLabel = stringResource(R.string.ct_content)
 
     val errorKey = ClientTemplateValidation.validate(name, content)
+        ?: ClientTemplateValidation.validateContent(type, content)
     val errName = stringResource(R.string.err_ct_name)
     val errNameLong = stringResource(R.string.err_ct_name_long)
     val errContent = stringResource(R.string.err_ct_content)
+    val errContentJson = stringResource(R.string.ct_invalid_json)
     val errorText = when {
         serverError != null -> serverError
         !touched -> null
         errorKey == ClientTemplateValidation.ERR_NAME -> errName
         errorKey == ClientTemplateValidation.ERR_NAME_LONG -> errNameLong
         errorKey == ClientTemplateValidation.ERR_CONTENT -> errContent
+        errorKey == ClientTemplateValidation.ERR_CONTENT_JSON -> errContentJson
         else -> null
     }
     val canSave = errorKey == null && !saving
@@ -425,7 +517,11 @@ private fun ClientTemplateEditorDialog(
                     values = ClientTemplateType.ALL,
                     labels = ClientTemplateType.ALL.map { templateTypeLabel(it) },
                     selected = type,
-                    onSelect = { type = it; serverError = null }
+                    onSelect = {
+                        type = it
+                        content = com.mrm.pgmanager.data.model.ClientTemplateDefaults.contentFor(it)
+                        serverError = null
+                    }
                 )
             } else {
                 // نوع پس از ساخت تغییر نمی‌کند؛ به‌جای چیپِ غیرفعال، متنِ ثابت + دلیل.
@@ -501,7 +597,12 @@ private fun ClientTemplateEditorDialog(
                         if (canSave) {
                             saving = true
                             serverError = null
-                            onSave(name.trim(), type, content, isDefault) { err ->
+                            // مثلِ پنل: JSON موقعِ ذخیره مرتب (pretty) می‌شود.
+                            onSave(
+                                name.trim(), type,
+                                ClientTemplateValidation.normalizeContent(type, content),
+                                isDefault
+                            ) { err ->
                                 saving = false
                                 serverError = err
                             }

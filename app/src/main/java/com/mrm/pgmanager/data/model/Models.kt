@@ -896,6 +896,7 @@ object ClientTemplateValidation {
     const val ERR_NAME = "name"
     const val ERR_NAME_LONG = "name_long"
     const val ERR_CONTENT = "content"
+    const val ERR_CONTENT_JSON = "content_json"
 
     fun validate(name: String, content: String): String? {
         val n = name.trim()
@@ -904,4 +905,30 @@ object ClientTemplateValidation {
         if (content.isBlank()) return ERR_CONTENT
         return null
     }
+
+    /** فقط نوعِ Clash محتوای YAML دارد؛ بقیه JSON‌اند (قاعدهٔ مودالِ پنل). */
+    fun isYamlType(type: String): Boolean = type == ClientTemplateType.CLASH
+
+    /**
+     * اعتبارسنجیِ محتوا مثلِ پنل: برای نوع‌های JSON، محتوا باید JSONِ معتبر
+     * باشد؛ YAML فقط غیرخالی‌بودنش بررسی می‌شود.
+     */
+    fun validateContent(type: String, content: String): String? {
+        if (content.isBlank()) return ERR_CONTENT
+        if (!isYamlType(type) && prettyJson(content) == null) return ERR_CONTENT_JSON
+        return null
+    }
+
+    /** پنل هنگامِ ذخیره، JSON را با تورفتگیِ ۲تایی مرتب می‌کند؛ YAML دست نمی‌خورد. */
+    fun normalizeContent(type: String, content: String): String =
+        if (isYamlType(type)) content else prettyJson(content) ?: content
+
+    private fun prettyJson(content: String): String? = runCatching {
+        val trimmed = content.trim()
+        when {
+            trimmed.startsWith("{") -> org.json.JSONObject(trimmed).toString(2)
+            trimmed.startsWith("[") -> org.json.JSONArray(trimmed).toString(2)
+            else -> null
+        }
+    }.getOrNull()
 }

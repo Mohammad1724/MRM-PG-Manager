@@ -1947,6 +1947,10 @@
     <string name="node_stats_back">بازگشت به آمار</string>
     <string name="node_stats_error">خطا در بارگذاری آمار کاربر</string>
     <string name="node_stats_ips_error">خطا در بارگذاری آدرس‌های IP کاربر</string>
+    <string name="ct_invalid_json">JSON نامعتبر است</string>
+    <string name="ct_bulk_title">حذف قالب‌های کلاینت انتخاب‌شده</string>
+    <string name="ct_bulk_confirm">آیا مطمئن هستید که می‌خواهید %1$d قالب کلاینت انتخاب‌شده را حذف کنید؟ این عمل قابل بازگشت نیست.</string>
+    <string name="ct_bulk_deleted_fmt">%1$d قالب کلاینت با موفقیت حذف شد.</string>
     <string name="host_order_title">ترتیب نمایش هاست‌ها</string>
     <string name="host_order_desc">این ترتیب به‌صورت اولویت هاست‌ها روی پنل ذخیره می‌شود و هر جا هاست‌ها فهرست شوند همان است.</string>
     <string name="host_order_saved">ترتیب هاست‌ها ذخیره شد</string>
