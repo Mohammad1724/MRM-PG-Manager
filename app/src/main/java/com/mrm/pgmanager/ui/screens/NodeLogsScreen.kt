@@ -657,10 +657,9 @@ internal fun NodeLogsContent(
                                     fontSize = 11.sp, fontWeight = FontWeight.SemiBold,
                                     color = theme.inkColor
                                 )
-                                if (hidden > 0) Text(
-                                    stringResource(R.string.nl_filtered_count, hidden.toString(), total.toString()),
-                                    fontSize = 10.sp, color = theme.tertiaryColor
-                                )
+                                // یادداشتِ «چند خط پشتِ فیلتر مانده» فقط در حالتِ
+                                // خالیِ فیلترشده می‌آید (همان‌جا که قبلاً بود) تا
+                                // متن دوبار روی صفحه تکرار نشود.
                             }
 
 
