@@ -136,7 +136,8 @@ class PanelInfraScrollTest {
     /** تبِ قالب‌ها آخرین تب است و بیرون از قابِ ردیفِ تب‌هاست؛ اول ردیف را می‌لغزانیم. */
     private fun openTemplates(rtl: Boolean = false) {
         rule.onNodeWithTag("infra_scrollable_tabs", useUnmergedTree = true).performTouchInput {
-            if (rtl) swipeRight() else swipeLeft()
+            if (rtl) swipeRight(startX = width * 0.15f, endX = width * 0.85f, durationMillis = 300)
+            else swipeLeft(startX = width * 0.85f, endX = width * 0.15f, durationMillis = 300)
         }
         rule.onNodeWithText(str(R.string.infra_tab_templates)).performClick()
     }
