@@ -218,7 +218,10 @@ fun PGPageHeader(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md)
     ) {
-        PGHeaderAction(AppIcon.Prev, stringResource(R.string.cd_back), onBack, compact = compact)
+        // دکمهٔ برگشت همیشه با همان چهرهٔ فشردهٔ بقیهٔ دکمه‌های هدر (کاشیِ ۳۶dp در
+        // هدفِ لمسیِ ۴۸dp) — نسخهٔ تمام‌اندازه کنارِ کاشی‌های ورودی‌ها «بزرگ و
+        // ناهماهنگ» دیده می‌شد (بازخوردِ کاربر).
+        PGHeaderAction(AppIcon.Prev, stringResource(R.string.cd_back), onBack, compact = true)
         Column(Modifier.weight(1f)) {
             Text(
                 title, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = theme.inkColor,
