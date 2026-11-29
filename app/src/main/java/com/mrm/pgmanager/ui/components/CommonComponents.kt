@@ -296,7 +296,8 @@ fun MrmButton(
     }
 
     val height = if (compact) DsComponent.ButtonCompact else DsComponent.Button
-    val coinSize = if (compact) 22.dp else 28.dp
+    // سکه باید با قدِ دکمه متناسب باشد؛ ۲۲/۲۸ قبلی روی دکمهٔ ۴۸dp گم می‌شد (بازخوردِ کاربر).
+    val coinSize = if (compact) 26.dp else 34.dp
     val chevronSize = if (compact) 14.dp else 18.dp
     val showCoin = isPrimary && (icon != null || loading)
     Box(
@@ -327,7 +328,7 @@ fun MrmButton(
                 if (loading) {
                     MrmBusyIndicator(color = contentColor, size = coinSize - 9.dp, strokeWidth = 2.dp)
                 } else if (icon != null) {
-                    RoundedAppIcon(icon, tint = contentColor, size = if (compact) DsComponent.IconXs else DsComponent.IconSm)
+                    RoundedAppIcon(icon, tint = contentColor, size = if (compact) DsComponent.IconSm else DsComponent.IconMd)
                 }
             }
             Text(

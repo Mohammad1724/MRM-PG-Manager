@@ -475,6 +475,7 @@
     <!-- دیالوگ جزئیات کاربر (بازطراحی) -->
     <string name="ud_used">مصرف‌شده</string>
     <string name="ud_remaining_time">زمان مانده</string>
+    <string name="ud_of_total_days_fmt">از %1$s روز</string>
     <string name="ud_remaining_data">حجم مانده</string>
     <string name="ud_note">توضیحات</string>
     <string name="ud_subscription">لینک اشتراک</string>
