@@ -358,9 +358,7 @@ fun UserDetailsDialog(
                             MrmText(lastSeenText(currentUser.onlineAt, currentUser.isOnline), fontSize = 11.sp, color = theme.mutedColor, maxLines = 1, isTechnical = true)
                         }
                     }
-                    Box(Modifier.size(48.dp).clip(CircleShape).clickable(onClick = onDismiss).background(theme.searchBgColor).semantics { contentDescription = closeLabel }.pressScale(0.9f), contentAlignment = Alignment.Center) {
-                        Text("×", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = theme.mutedColor)
-                    }
+                    com.mrm.pgmanager.ui.components.PGCloseButton(onClick = onDismiss)
                 }
                 Box(Modifier.fillMaxWidth().height(DsBorder.Hairline).background(theme.borderColor))
 

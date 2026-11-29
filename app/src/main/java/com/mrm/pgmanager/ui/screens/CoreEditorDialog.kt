@@ -231,18 +231,11 @@ internal fun CoreEditorDialog(
                             )
                         }
                         var visualMode by rememberSaveable(initial.id) { mutableStateOf(false) }
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            PGSecondaryButton(
-                                stringResource(R.string.core_editor_visual),
-                                onClick = { visualMode = true },
-                                modifier = Modifier.weight(1f), enabled = !saving && !visualMode
-                            )
-                            PGSecondaryButton(
-                                "JSON",
-                                onClick = { visualMode = false },
-                                modifier = Modifier.weight(1f), enabled = !saving && visualMode
-                            )
-                        }
+                        com.mrm.pgmanager.ui.components.PGSegmentedControl(
+                            labels = listOf(stringResource(R.string.core_editor_visual), "JSON"),
+                            selectedIndex = if (visualMode) 0 else 1,
+                            onSelect = { if (!saving) visualMode = it == 0 }
+                        )
                         if (visualMode) {
                             CoreVisualEditor(
                                 configJson = draft.config,

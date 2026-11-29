@@ -58,6 +58,7 @@ import com.mrm.pgmanager.ui.components.PGStartAlign
 import com.mrm.pgmanager.ui.components.PGSecondaryButton
 import com.mrm.pgmanager.ui.components.RoundedAppIcon
 import com.mrm.pgmanager.ui.designsystem.DsBorder
+import com.mrm.pgmanager.ui.designsystem.DsComponent
 import com.mrm.pgmanager.ui.designsystem.DsRadius
 import com.mrm.pgmanager.ui.designsystem.pgFieldSurface
 import com.mrm.pgmanager.ui.theme.LocalThemeState
@@ -82,7 +83,7 @@ internal fun HostEditorSmallIconButton(
         contentAlignment = Alignment.Center
     ) {
         Box(
-            Modifier.size(32.dp).testTag("${tag}_visual").clip(DsRadius.Md)
+            Modifier.size(36.dp).testTag("${tag}_visual").clip(DsRadius.Md)
                 .background(theme.searchBgColor)
                 .border(BorderStroke(DsBorder.Hairline, theme.controlBorderColor), DsRadius.Md)
                 .indication(interaction, LocalIndication.current),
@@ -149,7 +150,7 @@ internal fun HostEditorPickerField(
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         HostEditorLabel(label, tag, help)
         Row(
-            Modifier.fillMaxWidth().heightIn(min = 52.dp).pgFieldSurface(theme)
+            Modifier.fillMaxWidth().heightIn(min = DsComponent.Field).pgFieldSurface(theme)
                 .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
                 .semantics(mergeDescendants = true) {
                     contentDescription = "$label: $value"
@@ -314,7 +315,7 @@ internal fun HostEditorSection(
             .border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Lg)
     ) {
         Row(
-            Modifier.fillMaxWidth().heightIn(min = 52.dp)
+            Modifier.fillMaxWidth().heightIn(min = DsComponent.Field)
                 .clickable(enabled = enabled, role = Role.Button) { expanded = !expanded }
                 .semantics { stateDescription = state }.testTag("host_editor_section_$tag")
                 .padding(horizontal = 12.dp, vertical = 8.dp),

@@ -434,6 +434,105 @@ fun PGBadge(text: String, color: Color = Color.Unspecified) {
     }
 }
 
+/**
+ * سگمنت‌کنترلِ واقعی (مرحلهٔ ۲ پولیش): کانتینرِ واحد با کپسولِ انتخابِ هم‌مرکز —
+ * جایگزینِ الگوی «دو دکمه که فعالش غیرفعال می‌شود» (تاگلِ Visual/JSON و مانندش)
+ * که در آن انتخاب عملاً دیده نمی‌شد.
+ */
+@Composable
+fun PGSegmentedControl(
+    labels: List<String>,
+    selectedIndex: Int,
+    onSelect: (Int) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val theme = LocalThemeState.current
+    val segmentShape = DsRadius.concentric(12.dp, DsSpacing.Xs)
+    Row(
+        modifier.fillMaxWidth().clip(DsRadius.Lg).background(theme.searchBgColor)
+            .border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Lg)
+            .padding(DsSpacing.Xs).selectableGroup(),
+        horizontalArrangement = Arrangement.spacedBy(DsSpacing.Xs)
+    ) {
+        labels.forEachIndexed { index, label ->
+            val selected = index == selectedIndex
+            val interaction = remember { MutableInteractionSource() }
+            Box(
+                Modifier.weight(1f).heightIn(min = 40.dp)
+                    .clip(segmentShape).primarySurface(theme, selected, segmentShape, idle = Color.Transparent)
+                    .selectable(selected = selected, interactionSource = interaction, indication = null, role = Role.Tab, onClick = { onSelect(index) }),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    label, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+                    color = if (selected) theme.onPrimary else theme.mutedColor,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+    }
+}
+
+/**
+ * چیپِ فیلترِ واحدِ اپ (مرحلهٔ ۲ پولیش): کپسول، انتخابِ توپر با رنگِ چراغ و متنِ
+ * رویِ آن، حالتِ عادی سطحِ جستجو با بوردرِ مویی. پیش‌تر سه پیاده‌سازیِ جدا در
+ * Nodes و Hosts و قالب‌ها بود با پدینگ و فونت و ارتفاعِ متفاوت.
+ */
+@Composable
+fun PGFilterChip(
+    label: String,
+    selected: Boolean,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
+    val theme = LocalThemeState.current
+    Box(
+        modifier.heightIn(min = 36.dp).clip(DsRadius.Full)
+            .background(if (selected) theme.accentPrimary else theme.searchBgColor)
+            .border(
+                BorderStroke(DsBorder.Hairline, if (selected) theme.accentPrimary else theme.borderColor),
+                DsRadius.Full
+            )
+            .clickable(onClick = onClick)
+            .padding(horizontal = DsSpacing.Lg, vertical = DsSpacing.Sm),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            label, fontSize = 12.sp,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+            color = if (selected) theme.onPrimary else theme.mutedColor,
+            maxLines = 1, overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
+/**
+ * دکمهٔ بستنِ واحدِ شیت‌ها و دیالوگ‌ها (مرحلهٔ ۲ پولیش): همان کاشیِ ۳۶dp دکمه‌های
+ * هدر در هدفِ لمسیِ ۴۸dp — جایگزینِ دایرهٔ ۴۸تاییِ جزئیاتِ کاربر و مربع‌های پراکنده.
+ */
+@Composable
+fun PGCloseButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val theme = LocalThemeState.current
+    val interaction = remember { MutableInteractionSource() }
+    val label = stringResource(R.string.cd_close)
+    Box(
+        modifier.size(DsComponent.MinTouchTarget)
+            .semantics { contentDescription = label }
+            .clickable(interactionSource = interaction, indication = null, onClick = onClick)
+            .pressScale(0.92f),
+        contentAlignment = Alignment.Center
+    ) {
+        Box(
+            Modifier.size(36.dp).clip(DsRadius.Md).background(theme.searchBgColor)
+                .border(BorderStroke(DsBorder.Hairline, theme.controlBorderColor), DsRadius.Md)
+                .indication(interaction, LocalIndication.current),
+            contentAlignment = Alignment.Center
+        ) {
+            RoundedAppIcon(AppIcon.Close, tint = theme.mutedColor, size = 16.dp)
+        }
+    }
+}
+
 /** شکستِ خط (با فاصله‌های دور آن) که پنل وسطِ مقدارِ برچسب می‌فرستد. */
 private val BADGE_LINE_BREAK = Regex("[ \\t]*\\R[ \\t]*")
 
@@ -561,8 +660,8 @@ fun PGSectionHeader(title: String, icon: AppIcon? = null, action: @Composable ((
 //  (tools/kt-family.py در CI اجبار می‌کند).
 // ─────────────────────────────────────────────────────────────
 @Composable
-fun PGPrimaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, icon: AppIcon? = AppIcon.Check, enabled: Boolean = true, loading: Boolean = false, compact: Boolean = true) {
-    MrmButton(text = text, onClick = onClick, modifier = modifier, enabled = enabled, loading = loading, icon = icon, style = MrmButtonStyle.Primary, compact = compact)
+fun PGPrimaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, icon: AppIcon? = AppIcon.Check, enabled: Boolean = true, loading: Boolean = false, compact: Boolean = true, adorned: Boolean = true) {
+    MrmButton(text = text, onClick = onClick, modifier = modifier, enabled = enabled, loading = loading, icon = icon, style = MrmButtonStyle.Primary, compact = compact, adorned = adorned)
 }
 
 @Composable

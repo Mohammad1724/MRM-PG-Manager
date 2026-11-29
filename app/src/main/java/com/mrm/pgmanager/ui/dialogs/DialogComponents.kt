@@ -58,7 +58,42 @@ import com.mrm.pgmanager.ui.designsystem.DsRadius
 fun tileBorderColor(isDark: Boolean): Color =
     if (isDark) Color(0xFF606068) else Color(0xFF9C978C)
 
-/** ردیف سوئیچ استاندارد تنظیمات: عنوان + توضیح اختیاری + Switch. */
+/**
+ * سوییچِ هم‌زبان با تم (مرحلهٔ ۲ پولیش) — جایگزینِ Switch استاکِ متریال که هیچ
+ * نسبتی با زبانِ بصریِ اپ نداشت. ترک ۴۶×۲۶ با رنگِ چراغ در حالتِ روشن، دستگیرهٔ
+ * ۲۰dp با فاصلهٔ هم‌مرکزِ ۳dp از دو سر؛ حرکتِ دستگیره با همان ریتمِ حرکتیِ اپ.
+ * فقط چهره است — کلیک و semantics روی ردیفِ والد (toggleable) می‌ماند.
+ */
+@Composable
+fun PGSwitch(checked: Boolean, enabled: Boolean = true) {
+    val theme = LocalThemeState.current
+    val thumbStart by androidx.compose.animation.core.animateDpAsState(
+        targetValue = if (checked) 23.dp else 3.dp,
+        animationSpec = com.mrm.pgmanager.ui.designsystem.DsAnim.fast(),
+        label = "pgSwitchThumb"
+    )
+    Box(
+        Modifier.width(46.dp).height(26.dp)
+            .graphicsLayer { alpha = if (enabled) 1f else com.mrm.pgmanager.ui.designsystem.DsGlass.DisabledAlpha }
+            .clip(DsRadius.Full)
+            .background(if (checked) theme.accentPrimary else theme.searchBgColor)
+            .border(
+                BorderStroke(
+                    DsBorder.Hairline,
+                    if (checked) theme.accentPrimary else theme.controlBorderColor
+                ),
+                DsRadius.Full
+            )
+    ) {
+        Box(
+            Modifier.align(Alignment.CenterStart).padding(start = thumbStart)
+                .size(20.dp).clip(androidx.compose.foundation.shape.CircleShape)
+                .background(if (checked) Color.White else theme.mutedColor)
+        )
+    }
+}
+
+/** ردیف سوئیچ استاندارد تنظیمات: عنوان + توضیح اختیاری + سوییچ. */
 @Composable
 fun SettingsSwitchRow(
     title: String,
@@ -81,7 +116,7 @@ fun SettingsSwitchRow(
             Text(title, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = if (enabled) theme.inkColor else theme.mutedColor)
             if (subtitle != null) Text(subtitle, fontSize = 11.sp, color = theme.mutedColor)
         }
-        Switch(checked = checked, onCheckedChange = null, enabled = enabled)
+        PGSwitch(checked = checked, enabled = enabled)
     }
 }
 

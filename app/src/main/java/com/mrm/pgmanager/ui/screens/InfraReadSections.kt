@@ -171,7 +171,8 @@ private fun InboundDetailSheet(
                 PGPrimaryButton(
                     stringResource(R.string.inbound_open_in_core),
                     onClick = onOpenCore,
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier.fillMaxWidth(),
+                    icon = null, adorned = false
                 )
             }
             PGSecondaryButton(

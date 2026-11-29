@@ -199,29 +199,11 @@ internal fun ClientTemplatesSection(session: Session, sectionTabs: @Composable (
                         val chips = listOf("" to stringResource(R.string.ct_filter_all)) +
                             ClientTemplateType.ALL.map { it to templateTypeLabel(it) }
                         chips.forEach { (value, label) ->
-                            val active = typeFilter == value
-                            Box(
-                                Modifier.heightIn(min = 40.dp).clip(DsRadius.Full)
-                                    .testTag("infra_template_filter_${value.ifEmpty { "all" }}")
-                                    .clickable { typeFilter = value }
-                                    .background(if (active) theme.accentPrimary.copy(0.16f) else theme.searchBgColor)
-                                    .border(
-                                        BorderStroke(
-                                            DsBorder.Hairline,
-                                            if (active) theme.accentPrimary.copy(0.45f) else theme.borderColor
-                                        ),
-                                        DsRadius.Full
-                                    )
-                                    .padding(horizontal = DsSpacing.Mid),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                    label, fontSize = 11.sp,
-                                    fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-                                    color = if (active) theme.accentPrimary else theme.mutedColor,
-                                    maxLines = 1
-                                )
-                            }
+                            com.mrm.pgmanager.ui.components.PGFilterChip(
+                                label = label,
+                                selected = typeFilter == value,
+                                modifier = Modifier.testTag("infra_template_filter_${value.ifEmpty { "all" }}")
+                            ) { typeFilter = value }
                         }
                     }
                 }

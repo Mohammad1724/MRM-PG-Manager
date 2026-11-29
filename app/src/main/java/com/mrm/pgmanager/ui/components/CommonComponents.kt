@@ -247,7 +247,8 @@ fun MrmButton(
     loading: Boolean = false,
     icon: AppIcon? = null,
     style: MrmButtonStyle = MrmButtonStyle.Primary,
-    compact: Boolean = false
+    compact: Boolean = false,
+    adorned: Boolean = true
 ) {
     val theme = LocalThemeState.current
     val interactionSource = remember { MutableInteractionSource() }
@@ -299,7 +300,10 @@ fun MrmButton(
     // سکه باید با قدِ دکمه متناسب باشد؛ ۲۲/۲۸ قبلی روی دکمهٔ ۴۸dp گم می‌شد (بازخوردِ کاربر).
     val coinSize = if (compact) 26.dp else 34.dp
     val chevronSize = if (compact) 14.dp else 18.dp
-    val showCoin = isPrimary && (icon != null || loading)
+    // واریانتِ «ساده» (adorned = false) برای اکشن‌های فرمی (ذخیره/تأیید): بدونِ سکه
+    // و شورون — آن زبان برای اکشن‌های اصلی/ناوبری است؛ روی دکمهٔ فرم، سکهٔ تیک
+    // معنای غلط می‌داد و متن را از مرکزِ اپتیکال دور می‌کرد (ممیزیِ مرحلهٔ ۲).
+    val showCoin = isPrimary && adorned && (icon != null || loading)
     Box(
         modifier = modifier
             .graphicsLayer(scaleX = scale, scaleY = scale)

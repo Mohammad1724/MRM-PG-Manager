@@ -50,6 +50,7 @@ import com.mrm.pgmanager.ui.components.AppIcon
 import com.mrm.pgmanager.ui.components.MrmEmptyState
 import com.mrm.pgmanager.ui.components.MrmErrorState
 import com.mrm.pgmanager.ui.components.PGPrimaryButton
+import com.mrm.pgmanager.ui.components.PGFilterChip
 import com.mrm.pgmanager.ui.components.PGSearchBar
 import com.mrm.pgmanager.ui.components.PGSecondaryButton
 import com.mrm.pgmanager.ui.components.RoundedAppIcon
@@ -469,35 +470,19 @@ private fun HostFilterRow(
             "expired" to stringResource(R.string.expired),
             "on_hold" to stringResource(R.string.on_hold)
         ).forEach { (value, label) ->
-            HostFilterChip(label, value in statusFilters) { onStatusToggle(value) }
+            PGFilterChip(label, value in statusFilters) { onStatusToggle(value) }
         }
         HostSecurity.ALL.forEach { value ->
-            HostFilterChip(securityLabel(value), securityFilter == value) { onSecuritySelect(value) }
+            PGFilterChip(securityLabel(value), securityFilter == value) { onSecuritySelect(value) }
         }
-        HostFilterChip(stringResource(R.string.host_toggle_enable), disabledFilter == false) { onDisabledSelect(false) }
-        HostFilterChip(stringResource(R.string.host_toggle_disable), disabledFilter == true) { onDisabledSelect(true) }
+        PGFilterChip(stringResource(R.string.host_toggle_enable), disabledFilter == false) { onDisabledSelect(false) }
+        PGFilterChip(stringResource(R.string.host_toggle_disable), disabledFilter == true) { onDisabledSelect(true) }
         allTags.forEach { tag ->
-            HostFilterChip(tag, tag in tagFilters) { onTagToggle(tag) }
+            PGFilterChip(tag, tag in tagFilters) { onTagToggle(tag) }
         }
     }
 }
 
-@Composable
-private fun HostFilterChip(label: String, selected: Boolean, onClick: () -> Unit) {
-    val theme = LocalThemeState.current
-    Box(
-        Modifier.clip(DsRadius.Full)
-            .background(if (selected) theme.accentPrimary else theme.cardSurfaceColor)
-            .border(
-                BorderStroke(DsBorder.Hairline, if (selected) theme.accentPrimary else theme.borderColor),
-                DsRadius.Full
-            )
-            .clickable { onClick() }
-            .padding(horizontal = 10.dp, vertical = 5.dp)
-    ) {
-        Text(label, fontSize = 11.sp, color = if (selected) theme.onAccent else theme.mutedColor)
-    }
-}
 
 /** نوارِ عملیاتِ گروهیِ هاست‌ها: فعال‌کردن، غیرفعال‌کردن، حذف — مثلِ پنل. */
 @Composable
@@ -532,10 +517,10 @@ private fun HostBulkBar(
                 Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)
             ) {
-                HostFilterChip(stringResource(R.string.host_toggle_enable), false) { if (!busy) onAction("enable") }
-                HostFilterChip(stringResource(R.string.host_toggle_disable), false) { if (!busy) onAction("disable") }
+                PGFilterChip(stringResource(R.string.host_toggle_enable), false) { if (!busy) onAction("enable") }
+                PGFilterChip(stringResource(R.string.host_toggle_disable), false) { if (!busy) onAction("disable") }
                 if (canDelete) {
-                    HostFilterChip(stringResource(R.string.delete_host), false) { if (!busy) onAction("delete") }
+                    PGFilterChip(stringResource(R.string.delete_host), false) { if (!busy) onAction("delete") }
                 }
             }
         }

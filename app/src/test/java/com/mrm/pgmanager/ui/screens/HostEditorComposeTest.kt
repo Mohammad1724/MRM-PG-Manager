@@ -335,7 +335,7 @@ class HostEditorComposeTest {
         rule.onNodeWithTag("host_editor_drag_handle", useUnmergedTree = true).assertIsDisplayed()
         rule.onNodeWithTag("host_editor_close").assertWidthIsEqualTo(48.dp).assertHeightIsEqualTo(48.dp)
         rule.onNodeWithTag("host_editor_close_visual", useUnmergedTree = true)
-            .assertWidthIsEqualTo(32.dp).assertHeightIsEqualTo(32.dp)
+            .assertWidthIsEqualTo(36.dp).assertHeightIsEqualTo(36.dp)
         rule.onNodeWithTag("host_editor_close_icon", useUnmergedTree = true)
             .assertWidthIsEqualTo(18.dp).assertHeightIsEqualTo(18.dp)
         assertActionsWithinEditor()

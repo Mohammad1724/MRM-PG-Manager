@@ -41,6 +41,7 @@ import com.mrm.pgmanager.data.model.Session
 import com.mrm.pgmanager.ui.components.AppIcon
 import com.mrm.pgmanager.ui.components.MrmEmptyState
 import com.mrm.pgmanager.ui.components.MrmErrorState
+import com.mrm.pgmanager.ui.components.PGFilterChip
 import com.mrm.pgmanager.ui.components.PGSearchBar
 import com.mrm.pgmanager.ui.components.PGSecondaryButton
 import com.mrm.pgmanager.ui.designsystem.DsBorder
@@ -645,7 +646,7 @@ private fun NodeFilterRow(
         verticalAlignment = Alignment.CenterVertically
     ) {
         statuses.forEach { (value, labelRes) ->
-            NodeFilterChip(
+            PGFilterChip(
                 label = stringResource(labelRes),
                 selected = value in statusFilters,
                 onClick = { onToggleStatus(value) }
@@ -654,7 +655,7 @@ private fun NodeFilterRow(
         if (cores.isNotEmpty()) {
             var menuOpen by remember { mutableStateOf(false) }
             Box {
-                NodeFilterChip(
+                PGFilterChip(
                     label = coreFilter?.let { id -> cores.firstOrNull { it.id == id }?.name } ?: stringResource(R.string.node_filter_all_cores),
                     selected = coreFilter != null,
                     onClick = { menuOpen = true }
@@ -676,22 +677,6 @@ private fun NodeFilterRow(
     }
 }
 
-@Composable
-private fun NodeFilterChip(label: String, selected: Boolean, onClick: () -> Unit) {
-    val theme = LocalThemeState.current
-    Box(
-        Modifier.clip(DsRadius.Full)
-            .background(if (selected) theme.accentPrimary else theme.cardSurfaceColor)
-            .border(BorderStroke(DsBorder.Hairline, if (selected) theme.accentPrimary else theme.borderColor), DsRadius.Full)
-            .clickable { onClick() }
-            .padding(horizontal = 10.dp, vertical = 5.dp)
-    ) {
-        androidx.compose.material3.Text(
-            label, fontSize = 11.sp,
-            color = if (selected) theme.onAccent else theme.mutedColor
-        )
-    }
-}
 
 /** نوارِ عملیاتِ گروهی وقتی حالتِ انتخاب فعال است. */
 @Composable
@@ -728,12 +713,12 @@ private fun NodeBulkBar(
                 Modifier.fillMaxWidth().horizontalScroll(androidx.compose.foundation.rememberScrollState()),
                 horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)
             ) {
-                if (canUpdate) NodeFilterChip(stringResource(R.string.node_enable), selected = false) { if (!busy) onAction("enable") }
-                if (canUpdate) NodeFilterChip(stringResource(R.string.node_disable), selected = false) { if (!busy) onAction("disable") }
-                if (canReconnect) NodeFilterChip(stringResource(R.string.node_reconnect), selected = false) { if (!busy) onAction("reconnect") }
-                if (canUpdate) NodeFilterChip(stringResource(R.string.node_reset_usage), selected = false) { if (!busy) onAction("reset") }
-                if (canUpdate) NodeFilterChip(stringResource(R.string.node_update_software), selected = false) { if (!busy) onAction("update") }
-                if (canDelete) NodeFilterChip(stringResource(R.string.node_delete), selected = false) { if (!busy) onAction("delete") }
+                if (canUpdate) PGFilterChip(stringResource(R.string.node_enable), selected = false) { if (!busy) onAction("enable") }
+                if (canUpdate) PGFilterChip(stringResource(R.string.node_disable), selected = false) { if (!busy) onAction("disable") }
+                if (canReconnect) PGFilterChip(stringResource(R.string.node_reconnect), selected = false) { if (!busy) onAction("reconnect") }
+                if (canUpdate) PGFilterChip(stringResource(R.string.node_reset_usage), selected = false) { if (!busy) onAction("reset") }
+                if (canUpdate) PGFilterChip(stringResource(R.string.node_update_software), selected = false) { if (!busy) onAction("update") }
+                if (canDelete) PGFilterChip(stringResource(R.string.node_delete), selected = false) { if (!busy) onAction("delete") }
             }
         }
     }

@@ -495,7 +495,7 @@ fun UserEditorDialog(
                     PGSecondaryButton(text = stringResource(R.string.ue_cancel), onClick = onDismiss, modifier = Modifier.weight(0.35f))
                     PGPrimaryButton(
                         text = stringResource(if (isCreating) R.string.ue_create else R.string.ue_save), modifier = Modifier.weight(0.65f),
-                        icon = if (isCreating) AppIcon.UserAdd else AppIcon.Check,
+                        icon = if (isCreating) AppIcon.UserAdd else AppIcon.Check, adorned = false,
                         enabled = !(isCreating && usernameErrorKey != null) && !unsupportedHoldActivation &&
                             (!isOnHold || (durationSeconds != null && durationSeconds in 1L..UserEditorFields.MaxDurationSeconds &&
                                 (!onHoldTimeoutDirty || timeoutSeconds != null) && !unsupportedTimeoutClear)) &&
