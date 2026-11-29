@@ -125,6 +125,10 @@ class PanelInfraScrollTest {
         }
     }
 
+    /** تب‌ها حالا با ترتیبِ پنل باز می‌شوند (اول Nodes)؛ تست‌های هاست اول تبش را باز می‌کنند. */
+    private fun openHosts() =
+        rule.onNodeWithText(str(R.string.infra_tab_hosts)).performClick()
+
     private fun titleBounds(): Rect =
         rule.onNodeWithTag("infra_page_header", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
 
@@ -153,6 +157,7 @@ class PanelInfraScrollTest {
         rule.onNodeWithContentDescription(str(R.string.cd_back))
             .assertWidthIsEqualTo(48.dp).assertHeightIsEqualTo(48.dp)
         rule.onNodeWithText(str(R.string.infra_tab_hosts)).assertWidthIsAtLeast(48.dp).assertHeightIsAtLeast(48.dp)
+        openHosts()
         checkSectionScroll("infra_hosts_list", "Host 19", R.string.search_hosts)
         rule.onNodeWithText(str(R.string.infra_tab_cores)).performClick()
         checkSectionScroll("infra_cores_list", "Core 19", R.string.search_cores)
@@ -164,6 +169,7 @@ class PanelInfraScrollTest {
 
     @Test fun `swiping on the tabs moves the list without moving the page header`() {
         render()
+        openHosts()
         val headerBefore = titleBounds()
         val tabsBefore = rule.onNodeWithTag("infra_scrollable_tabs", useUnmergedTree = true)
             .fetchSemanticsNode().boundsInRoot
@@ -178,6 +184,7 @@ class PanelInfraScrollTest {
 
     @Test fun `back remains interactive while the list is scrolled`() {
         render()
+        openHosts()
         rule.onNodeWithTag("infra_hosts_list").performScrollToIndex(20)
         rule.onNodeWithContentDescription(str(R.string.cd_back))
             .assertIsDisplayed().assertWidthIsEqualTo(48.dp).assertHeightIsEqualTo(48.dp).performClick()
@@ -186,6 +193,7 @@ class PanelInfraScrollTest {
 
     @Test fun `search and clear still update the real host list`() {
         render()
+        openHosts()
         val search = rule.onNodeWithContentDescription(str(R.string.search_hosts))
         search.performSemanticsAction(SemanticsActions.SetText) { it(AnnotatedString("not-a-host")) }
         rule.onNodeWithText(str(R.string.no_results)).assertExists()
@@ -212,6 +220,7 @@ class PanelInfraScrollTest {
     @Test fun `empty sections retain navigation and their empty states`() {
         seed(session, count = 0)
         render()
+        openHosts()
         rule.onNodeWithTag("infra_hosts_list").performScrollToIndex(1)
         rule.onNodeWithText(str(R.string.no_hosts)).assertExists()
         rule.onNodeWithTag("infra_hosts_list").performScrollToIndex(0)
@@ -228,6 +237,7 @@ class PanelInfraScrollTest {
     @Config(qualifiers = "fa-rIR-w320dp-h800dp")
     fun `RTL with large text keeps the header fixed while section content scrolls`() {
         render(direction = LayoutDirection.Rtl, fontScale = 2f)
+        openHosts()
         checkSectionScroll("infra_hosts_list", "Host 19", R.string.search_hosts)
         rule.onNodeWithText(str(R.string.infra_tab_cores)).performClick()
         checkSectionScroll("infra_cores_list", "Core 19", R.string.search_cores)
@@ -241,6 +251,7 @@ class PanelInfraScrollTest {
     @Config(qualifiers = "fa-rIR-w320dp-h800dp")
     fun `short RTL viewport keeps navigation and scrolled content reachable at large text`() {
         render(height = 320.dp, direction = LayoutDirection.Rtl, fontScale = 2f)
+        openHosts()
         val before = titleBounds()
         rule.onNodeWithTag("infra_hosts_list").performScrollToIndex(20)
         rule.onNodeWithContentDescription(str(R.string.cd_back))
@@ -260,6 +271,7 @@ class PanelInfraScrollTest {
                 Box(Modifier.size(800.dp, 640.dp)) { PanelInfraScreen(session, onBack = {}) }
             }
         }
+        openHosts()
         assertEquals(0, rule.onAllNodesWithTag("host_readable_row", useUnmergedTree = true).fetchSemanticsNodes().size)
         rule.onNodeWithText(str(R.string.col_address)).assertExists()
         rule.runOnIdle { scale = 2f }
@@ -284,6 +296,7 @@ class PanelInfraScrollTest {
             runBlocking { AdminAccess.refresh(readOnly) }
             seed(readOnly)
             render(target = readOnly)
+            openHosts()
             rule.onNodeWithContentDescription(str(R.string.add_host)).assertDoesNotExist()
             rule.onNodeWithContentDescription(str(R.string.act_more)).assertDoesNotExist()
             rule.onAllNodesWithTag("host_readable_row")[0].assertHasNoClickAction()
@@ -301,11 +314,13 @@ class PanelInfraScrollTest {
         try {
             PanelApi.allowCleartextLoopbackForTests = true
             val target = Session(server.url("/").toString().trimEnd('/'), "test-token", "test-admin")
+            server.enqueue(MockResponse().setBody("[]"))
             server.enqueue(MockResponse().setResponseCode(503))
             server.enqueue(MockResponse().setBody("[]"))
             server.enqueue(MockResponse().setBody("[]"))
             server.enqueue(MockResponse().setBody("[]"))
             render(target = target)
+            openHosts()
             rule.waitUntil(15_000) { PanelCache.get<List<String>>(PanelCache.inboundsKey(target)) != null }
             rule.onNodeWithTag("infra_hosts_list").performScrollToIndex(1)
             rule.onNodeWithText(str(R.string.load_failed)).assertExists()
@@ -319,7 +334,7 @@ class PanelInfraScrollTest {
             rule.onNodeWithTag("infra_hosts_list").performScrollToIndex(0)
             rule.onNodeWithContentDescription(str(R.string.cd_back)).performClick()
             rule.runOnIdle { assertEquals(1, backs) }
-            assertEquals(4, server.requestCount)
+            assertEquals(5, server.requestCount)
         } finally {
             server.shutdown()
         }
