@@ -4,6 +4,8 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -96,6 +98,15 @@ internal fun HostsSection(session: Session, sectionTabs: @Composable () -> Unit)
     var banner by remember { mutableStateOf<String?>(null) }
     var deleting by remember { mutableStateOf<PanelHost?>(null) }
     var busyId by remember { mutableStateOf<Int?>(null) }
+    var statusFilters by remember(session) { mutableStateOf<Set<String>>(emptySet()) }
+    var tagFilters by remember(session) { mutableStateOf<Set<String>>(emptySet()) }
+    var securityFilter by remember(session) { mutableStateOf<String?>(null) }
+    var disabledFilter by remember(session) { mutableStateOf<Boolean?>(null) }
+    var selecting by remember(session) { mutableStateOf(false) }
+    var selectedIds by remember(session) { mutableStateOf<Set<Int>>(emptySet()) }
+    var bulkConfirm by remember(session) { mutableStateOf<String?>(null) }
+    var bulkBusy by remember(session) { mutableStateOf(false) }
+    var orderOpen by remember(session) { mutableStateOf(false) }
 
     val msgCreated = stringResource(R.string.host_created)
     val msgUpdated = stringResource(R.string.host_updated)
@@ -144,18 +155,55 @@ internal fun HostsSection(session: Session, sectionTabs: @Composable () -> Unit)
         }
     }
 
-    val filtered = remember(hosts, query) {
+    val filtered = remember(hosts, query, statusFilters, tagFilters, securityFilter, disabledFilter) {
         val q = query.trim()
-        if (q.isEmpty()) hosts
-        else hosts.filter { h ->
-            h.remark.contains(q, ignoreCase = true) ||
+        hosts.filter { h ->
+            (q.isEmpty() || h.remark.contains(q, ignoreCase = true) ||
                 h.addresses.any { it.contains(q, ignoreCase = true) } ||
-                h.inboundTag?.contains(q, ignoreCase = true) == true
+                h.inboundTag?.contains(q, ignoreCase = true) == true) &&
+                (statusFilters.isEmpty() || h.status.any { it in statusFilters }) &&
+                (tagFilters.isEmpty() || h.inboundTag in tagFilters) &&
+                (securityFilter == null || h.security == securityFilter) &&
+                (disabledFilter == null || h.isDisabled == disabledFilter)
         }
     }
+    val allTags = remember(hosts) { hosts.mapNotNull { it.inboundTag }.filter { it.isNotBlank() }.distinct().sorted() }
 
     val canCreate = com.mrm.pgmanager.data.AdminAccess.can("hosts", "create")
     val canUpdate = com.mrm.pgmanager.data.AdminAccess.can("hosts", "update")
+    val canDeleteHosts = com.mrm.pgmanager.data.AdminAccess.can("hosts", "delete")
+
+    fun runBulk(actionName: String) {
+        if (bulkBusy || selectedIds.isEmpty()) return
+        bulkBusy = true
+        val ids = selectedIds
+        scope.launch {
+            try {
+                when (actionName) {
+                    "enable" -> {
+                        val count = PanelApi.setHostsDisabled(session, ids, false)
+                        toast = String.format(msgEnabledFmt, count)
+                    }
+                    "disable" -> {
+                        val count = PanelApi.setHostsDisabled(session, ids, true)
+                        toast = String.format(msgDisabledFmt, count)
+                    }
+                    else -> {
+                        val count = PanelApi.bulkDeleteHosts(session, ids)
+                        toast = context.getString(R.string.host_bulk_deleted_fmt, count)
+                    }
+                }
+                selecting = false
+                selectedIds = emptySet()
+                load()
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                banner = com.mrm.pgmanager.utils.ApiErrorMapper.friendly(context, e)
+            }
+            bulkBusy = false
+        }
+    }
 
     BoxWithConstraints(Modifier.fillMaxSize()) {
         // A phone or large text needs more room per value than a four-column table.
@@ -180,6 +228,50 @@ internal fun HostsSection(session: Session, sectionTabs: @Composable () -> Unit)
                         PGSearchBar(
                             query = query, onQueryChange = { query = it },
                             placeholder = stringResource(R.string.search_hosts)
+                        )
+                    }
+                    if (hosts.isNotEmpty() && !selecting) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)) {
+                            if (canUpdate && hosts.size > 1) {
+                                PGSecondaryButton(
+                                    stringResource(R.string.host_order_title),
+                                    onClick = { orderOpen = true },
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                            if (canUpdate) {
+                                PGSecondaryButton(
+                                    stringResource(R.string.node_select),
+                                    onClick = { selecting = true; selectedIds = emptySet() },
+                                    modifier = Modifier.weight(1f)
+                                )
+                            }
+                        }
+                    }
+                    if (selecting) {
+                        HostBulkBar(
+                            count = selectedIds.size,
+                            busy = bulkBusy,
+                            canDelete = canDeleteHosts,
+                            onAction = { bulkConfirm = it },
+                            onClose = { selecting = false; selectedIds = emptySet() }
+                        )
+                    }
+                    if (hosts.isNotEmpty()) {
+                        HostFilterRow(
+                            statusFilters = statusFilters,
+                            onStatusToggle = { value ->
+                                statusFilters = if (value in statusFilters) statusFilters - value else statusFilters + value
+                            },
+                            tagFilters = tagFilters,
+                            allTags = allTags,
+                            onTagToggle = { value ->
+                                tagFilters = if (value in tagFilters) tagFilters - value else tagFilters + value
+                            },
+                            securityFilter = securityFilter,
+                            onSecuritySelect = { securityFilter = if (securityFilter == it) null else it },
+                            disabledFilter = disabledFilter,
+                            onDisabledSelect = { disabledFilter = if (disabledFilter == it) null else it }
                         )
                     }
                     if (hosts.isNotEmpty() && filtered.isNotEmpty() && !readableRows) {
@@ -231,8 +323,12 @@ internal fun HostsSection(session: Session, sectionTabs: @Composable () -> Unit)
                             host = host,
                             readable = readableRows,
                             busy = busyId == host.id,
-                            onEdit = if (canUpdate) ({ editor.open(session, host) }) else null,
-                            onToggle = if (canUpdate) ({
+                            selected = if (selecting) host.id in selectedIds else null,
+                            onToggleSelect = {
+                                selectedIds = if (host.id in selectedIds) selectedIds - host.id else selectedIds + host.id
+                            },
+                            onEdit = if (canUpdate && !selecting) ({ editor.open(session, host) }) else null,
+                            onToggle = if (canUpdate && !selecting) ({
                                 busyId = host.id
                                 scope.launch {
                                     runCatching {
@@ -247,7 +343,7 @@ internal fun HostsSection(session: Session, sectionTabs: @Composable () -> Unit)
                                     busyId = null
                                 }
                             }) else null,
-                            onDelete = if (canUpdate) ({ deleting = host }) else null
+                            onDelete = if (canUpdate && !selecting) ({ deleting = host }) else null
                         )
                     }
                 }
@@ -322,6 +418,141 @@ internal fun HostsSection(session: Session, sectionTabs: @Composable () -> Unit)
             }
         )
     }
+
+    bulkConfirm?.takeIf { selectedIds.isNotEmpty() }?.let { actionName ->
+        val labelRes = when (actionName) {
+            "enable" -> R.string.host_toggle_enable
+            "disable" -> R.string.host_toggle_disable
+            else -> R.string.delete_host
+        }
+        ConfirmActionDialog(
+            title = stringResource(labelRes),
+            message = stringResource(R.string.host_bulk_confirm, selectedIds.size),
+            confirmLabel = stringResource(labelRes),
+            danger = actionName == "delete",
+            onDismiss = { bulkConfirm = null },
+            onConfirm = { bulkConfirm = null; runBulk(actionName) }
+        )
+    }
+    if (orderOpen && canUpdate && hosts.size > 1) {
+        com.mrm.pgmanager.ui.dialogs.HostOrderDialog(
+            hosts = hosts,
+            onDismiss = { orderOpen = false },
+            onSave = { ordered ->
+                orderOpen = false
+                scope.launch {
+                    try {
+                        PanelApi.reorderHosts(session, ordered)
+                        toast = context.getString(R.string.host_order_saved)
+                    } catch (e: kotlinx.coroutines.CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        banner = com.mrm.pgmanager.utils.ApiErrorMapper.friendly(context, e)
+                    } finally {
+                        PanelCache.invalidate(hostsKey)
+                        load()
+                    }
+                }
+            }
+        )
+    }
+}
+
+/** فیلترهای پیشرفتهٔ پنل برای هاست‌ها: وضعیتِ کاربر، تگِ اینباند، امنیت، فعال/غیرفعال. */
+@Composable
+private fun HostFilterRow(
+    statusFilters: Set<String>,
+    onStatusToggle: (String) -> Unit,
+    tagFilters: Set<String>,
+    allTags: List<String>,
+    onTagToggle: (String) -> Unit,
+    securityFilter: String?,
+    onSecuritySelect: (String) -> Unit,
+    disabledFilter: Boolean?,
+    onDisabledSelect: (Boolean) -> Unit
+) {
+    Row(
+        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+        horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)
+    ) {
+        listOf(
+            "active" to stringResource(R.string.active),
+            "disabled" to stringResource(R.string.disabled),
+            "limited" to stringResource(R.string.limited),
+            "expired" to stringResource(R.string.expired),
+            "on_hold" to stringResource(R.string.on_hold)
+        ).forEach { (value, label) ->
+            HostFilterChip(label, value in statusFilters) { onStatusToggle(value) }
+        }
+        HostSecurity.ALL.forEach { value ->
+            HostFilterChip(securityLabel(value), securityFilter == value) { onSecuritySelect(value) }
+        }
+        HostFilterChip(stringResource(R.string.host_toggle_enable), disabledFilter == false) { onDisabledSelect(false) }
+        HostFilterChip(stringResource(R.string.host_toggle_disable), disabledFilter == true) { onDisabledSelect(true) }
+        allTags.forEach { tag ->
+            HostFilterChip(tag, tag in tagFilters) { onTagToggle(tag) }
+        }
+    }
+}
+
+@Composable
+private fun HostFilterChip(label: String, selected: Boolean, onClick: () -> Unit) {
+    val theme = LocalThemeState.current
+    Box(
+        Modifier.clip(DsRadius.Full)
+            .background(if (selected) theme.accentPrimary else theme.cardSurfaceColor)
+            .border(
+                BorderStroke(DsBorder.Hairline, if (selected) theme.accentPrimary else theme.borderColor),
+                DsRadius.Full
+            )
+            .clickable { onClick() }
+            .padding(horizontal = 10.dp, vertical = 5.dp)
+    ) {
+        Text(label, fontSize = 11.sp, color = if (selected) theme.onAccent else theme.mutedColor)
+    }
+}
+
+/** نوارِ عملیاتِ گروهیِ هاست‌ها: فعال‌کردن، غیرفعال‌کردن، حذف — مثلِ پنل. */
+@Composable
+private fun HostBulkBar(
+    count: Int,
+    busy: Boolean,
+    canDelete: Boolean,
+    onAction: (String) -> Unit,
+    onClose: () -> Unit
+) {
+    val theme = LocalThemeState.current
+    Column(
+        Modifier.fillMaxWidth().clip(DsRadius.Lg).background(theme.cardSurfaceColor)
+            .border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Lg)
+            .padding(horizontal = DsSpacing.Card, vertical = DsSpacing.Sm),
+        verticalArrangement = Arrangement.spacedBy(DsSpacing.Sm)
+    ) {
+        Row(
+            Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)
+        ) {
+            Text(
+                stringResource(R.string.node_selected_fmt, count),
+                fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+                color = theme.inkColor, modifier = Modifier.weight(1f)
+            )
+            InfraIconButton(icon = AppIcon.Close, description = stringResource(R.string.cd_close), tint = theme.inkColor, onClick = onClose)
+        }
+        if (count > 0) {
+            Row(
+                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)
+            ) {
+                HostFilterChip(stringResource(R.string.host_toggle_enable), false) { if (!busy) onAction("enable") }
+                HostFilterChip(stringResource(R.string.host_toggle_disable), false) { if (!busy) onAction("disable") }
+                if (canDelete) {
+                    HostFilterChip(stringResource(R.string.delete_host), false) { if (!busy) onAction("delete") }
+                }
+            }
+        }
+    }
 }
 
 /** A host keeps the same actions in both the wide table and narrow list. */
@@ -332,7 +563,9 @@ internal fun HostRow(
     busy: Boolean,
     onEdit: (() -> Unit)?,
     onToggle: (() -> Unit)?,
-    onDelete: (() -> Unit)?
+    onDelete: (() -> Unit)?,
+    selected: Boolean? = null,
+    onToggleSelect: (() -> Unit)? = null
 ) {
     val theme = LocalThemeState.current
     val explicitSecurity = when (host.security) {
@@ -366,7 +599,8 @@ internal fun HostRow(
         HostReadableRow(
             name = host.remark, address = address, inbound = inbound, priority = priority,
             statuses = statuses,
-            disabled = host.isDisabled, busy = busy, actions = actions, onEdit = onEdit
+            disabled = host.isDisabled, busy = busy, actions = actions, onEdit = onEdit,
+            selected = selected, onToggleSelect = onToggleSelect
         )
     } else {
         InfraTableRow(
@@ -377,7 +611,9 @@ internal fun HostRow(
             muted = host.isDisabled,
             busy = busy,
             actions = actions,
-            onEdit = onEdit
+            onEdit = onEdit,
+            selected = selected,
+            onToggleSelect = onToggleSelect
         )
     }
 }
@@ -406,15 +642,22 @@ private fun HostReadableRow(
     disabled: Boolean,
     busy: Boolean,
     actions: List<InfraRowAction>,
-    onEdit: (() -> Unit)?
+    onEdit: (() -> Unit)?,
+    selected: Boolean? = null,
+    onToggleSelect: (() -> Unit)? = null
 ) {
     val theme = LocalThemeState.current
     val statusLabel = stringResource(if (disabled) R.string.host_disabled_badge else R.string.active)
+    val rowClick = when {
+        selected != null && onToggleSelect != null -> Modifier.clickable { onToggleSelect() }
+        onEdit != null -> Modifier.clickable { onEdit() }
+        else -> Modifier
+    }
     Column(
         Modifier.fillMaxWidth().testTag("host_readable_row")
             .clip(DsRadius.Lg).background(theme.cardSurfaceColor)
             .border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Lg)
-            .then(if (onEdit != null) Modifier.clickable { onEdit() } else Modifier)
+            .then(rowClick)
             .padding(start = DsSpacing.Card, end = DsSpacing.Card, top = DsSpacing.Xxs, bottom = DsSpacing.Sm),
         verticalArrangement = Arrangement.spacedBy(DsSpacing.Xxs)
     ) {
@@ -422,14 +665,27 @@ private fun HostReadableRow(
             Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)
         ) {
-            Box(
-                Modifier.size(12.dp).semantics { contentDescription = statusLabel },
-                contentAlignment = Alignment.Center
-            ) {
+            if (selected != null) {
                 Box(
-                    Modifier.size(7.dp).clip(DsRadius.Full)
-                        .background(if (disabled) theme.mutedColor else DsSemantic.Success)
-                )
+                    Modifier.size(12.dp).clip(DsRadius.Xs)
+                        .background(if (selected) theme.accentPrimary else theme.cardSurfaceColor)
+                        .border(BorderStroke(DsBorder.Hairline, if (selected) theme.accentPrimary else theme.mutedColor), DsRadius.Xs),
+                    contentAlignment = Alignment.Center
+                ) {
+                    if (selected) {
+                        RoundedAppIcon(AppIcon.Check, contentDescription = null, tint = theme.onAccent, size = 9.dp)
+                    }
+                }
+            } else {
+                Box(
+                    Modifier.size(12.dp).semantics { contentDescription = statusLabel },
+                    contentAlignment = Alignment.Center
+                ) {
+                    Box(
+                        Modifier.size(7.dp).clip(DsRadius.Full)
+                            .background(if (disabled) theme.mutedColor else DsSemantic.Success)
+                    )
+                }
             }
             Text(
                 name, modifier = Modifier.weight(1f).testTag("host_readable_name"),

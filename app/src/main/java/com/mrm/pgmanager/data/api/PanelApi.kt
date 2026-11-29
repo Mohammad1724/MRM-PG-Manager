@@ -2373,6 +2373,40 @@ object PanelApi {
             if (response.isNull("count")) ids.size else response.optInt("count", ids.size)
         }
 
+    /** حذفِ گروهیِ هاست‌ها — `POST /api/hosts/bulk/delete` (مجوزِ `hosts.delete`). */
+    suspend fun bulkDeleteHosts(session: Session, ids: Set<Int>): Int =
+        withContext(Dispatchers.IO) {
+            require(ids.isNotEmpty()) { "No hosts selected" }
+            val body = JSONObject().put("ids", org.json.JSONArray(ids.toList()))
+            val response = executeJsonForBody(
+                requestBuilder(session, "${session.baseUrl}/api/hosts/bulk/delete")
+                    .post(body.toString().toRequestBody(jsonType)).build()
+            )
+            if (response.isNull("count")) ids.size else response.optInt("count", ids.size)
+        }
+
+    /**
+     * ذخیرهٔ ترتیبِ هاست‌ها — `PUT /api/hosts` با کلِ فهرست و `priority` صفرمبنا
+     * برای هر هاست، دقیقاً همان کاری که کشیدنِ ردیف در پنل می‌کند. بدنهٔ هر هاست
+     * از `raw` خودش ساخته می‌شود تا هیچ تنظیمی گم نشود.
+     */
+    suspend fun reorderHosts(session: Session, ordered: List<PanelHost>) = withContext(Dispatchers.IO) {
+        require(ordered.size >= 2) { "Reordering needs at least two hosts" }
+        val array = org.json.JSONArray()
+        ordered.forEachIndexed { index, host ->
+            val body = runCatching { JSONObject(host.raw) }.getOrElse { JSONObject() }
+            body.put("id", host.id)
+            body.put("priority", index)
+            array.put(body)
+        }
+        val request = requestBuilder(session, "${session.baseUrl}/api/hosts")
+            .put(array.toString().toRequestBody(jsonType)).build()
+        client.newCall(request).execute().use { response ->
+            val raw = response.body?.string().orEmpty()
+            if (!response.isSuccessful) error("Reorder hosts failed: ${response.code} ${errorDetail(raw)}".trim())
+        }
+    }
+
     /**
      * فهرستِ کورها — `GET /api/cores` (مجوزِ `cores.read`).
      * بدونِ `limit` همه برمی‌گردند (`CoreListQuery.limit = None`).

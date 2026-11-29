@@ -1944,6 +1944,11 @@
     <string name="node_stats_back">Back to Stats</string>
     <string name="node_stats_error">Error loading user stats</string>
     <string name="node_stats_ips_error">Error loading user IP addresses</string>
+    <string name="host_order_title">Host display order</string>
+    <string name="host_order_desc">This order is saved on the panel as host priorities and used everywhere hosts are listed.</string>
+    <string name="host_order_saved">Host order saved</string>
+    <string name="host_bulk_confirm">This action will be applied to %1$d selected hosts.</string>
+    <string name="host_bulk_deleted_fmt">%1$d hosts deleted</string>
     <string name="core_order_title">Core display order</string>
     <string name="core_order_desc">This order is saved on the panel and used everywhere cores are listed.</string>
     <string name="core_order_saved">Core order saved</string>

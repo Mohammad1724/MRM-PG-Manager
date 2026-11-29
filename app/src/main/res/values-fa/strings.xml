@@ -1943,6 +1943,11 @@
     <string name="node_stats_back">بازگشت به آمار</string>
     <string name="node_stats_error">خطا در بارگذاری آمار کاربر</string>
     <string name="node_stats_ips_error">خطا در بارگذاری آدرس‌های IP کاربر</string>
+    <string name="host_order_title">ترتیب نمایش هاست‌ها</string>
+    <string name="host_order_desc">این ترتیب به‌صورت اولویت هاست‌ها روی پنل ذخیره می‌شود و هر جا هاست‌ها فهرست شوند همان است.</string>
+    <string name="host_order_saved">ترتیب هاست‌ها ذخیره شد</string>
+    <string name="host_bulk_confirm">این عملیات روی %1$d هاست انتخاب‌شده اعمال می‌شود.</string>
+    <string name="host_bulk_deleted_fmt">%1$d هاست حذف شد</string>
     <string name="core_order_title">ترتیب نمایش کورها</string>
     <string name="core_order_desc">این ترتیب روی پنل ذخیره می‌شود و هر جا کورها فهرست شوند همان است.</string>
     <string name="core_order_saved">ترتیب کورها ذخیره شد</string>
