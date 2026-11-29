@@ -73,6 +73,7 @@ import com.mrm.pgmanager.ui.components.TAB_COUNT
 import com.mrm.pgmanager.ui.components.MrmFloatingNav
 import com.mrm.pgmanager.ui.components.TAB_DASHBOARD
 import com.mrm.pgmanager.ui.components.TAB_GROUPS
+import com.mrm.pgmanager.ui.components.TAB_PANEL
 import com.mrm.pgmanager.ui.components.TAB_STATISTICS
 import com.mrm.pgmanager.ui.components.TAB_TEMPLATES
 import com.mrm.pgmanager.ui.components.TAB_USERS
@@ -254,7 +255,6 @@ fun MRMApp() {
     var showDashboardSettings by rememberSaveable { mutableStateOf(false) }
     // صفحهٔ «پنلِ من» — سرور/نسخه/نقش/حساب‌ها/زیرساخت. از ورقهٔ حساب باز می‌شود
     // و کاملاً مستقل از تنظیماتِ اپ است (نسخهٔ ۰٫۱۲: جداسازیِ این دو).
-    var showPanelScreen by rememberSaveable { mutableStateOf(false) }
     // صفحهٔ «زیرساختِ پنل» (فاز ۲) — روی «پنلِ من» باز می‌شود.
     var showPanelInfra by rememberSaveable { mutableStateOf(false) }
     // صفحهٔ «تنظیماتِ پنل» (فاز ۵) — چهار بخشِ SettingsSchema که در گوشی معنا دارند.
@@ -375,7 +375,7 @@ fun MRMApp() {
             com.mrm.pgmanager.data.cache.PanelCache.clear()
             com.mrm.pgmanager.data.AdminAccess.reset()
             com.mrm.pgmanager.data.PanelSupport.reset()
-            store.setActive(acc); session = acc; isUnlocked = false; addingAccount = false; showDashboardSettings = false; showPanelScreen = false; showPanelInfra = false; showPanelSettings = false; showApiKeys = false; showAdminsRoles = false; showNodeLogs = false
+            store.setActive(acc); session = acc; isUnlocked = false; addingAccount = false; showDashboardSettings = false; showPanelInfra = false; showPanelSettings = false; showApiKeys = false; showAdminsRoles = false; showNodeLogs = false
         }
         // انقضای نشست (۴۰۱): برخلافِ خروجِ دستی، حساب در لیستِ چندحسابی می‌ماند و
         // صفحهٔ ورود با آدرس/نامِ کاربریِ همان حساب پیش‌پر می‌شود.
@@ -389,7 +389,7 @@ fun MRMApp() {
                     com.mrm.pgmanager.data.cache.PanelCache.clear()
                     com.mrm.pgmanager.data.AdminAccess.reset()
                     com.mrm.pgmanager.data.PanelSupport.reset()
-                    session = null; isUnlocked = false; showDashboardSettings = false; showPanelScreen = false; showPanelInfra = false; showPanelSettings = false; showApiKeys = false; showAdminsRoles = false; showNodeLogs = false
+                    session = null; isUnlocked = false; showDashboardSettings = false; showPanelInfra = false; showPanelSettings = false; showApiKeys = false; showAdminsRoles = false; showNodeLogs = false
                 }
             }
         }
@@ -478,21 +478,19 @@ fun MRMApp() {
             val exitHint = stringResource(R.string.back_exit_hint)
             androidx.activity.compose.BackHandler {
                 when {
-                    // ۰. زیرساختِ پنل روی «پنلِ من» باز است → اول خودش
+                    // ۰. صفحه‌های روییِ تبِ پنل بازند → اول خودشان
                     showNodeLogs -> showNodeLogs = false
                     showAdminsRoles -> showAdminsRoles = false
                     showApiKeys -> showApiKeys = false
                     showPanelSettings -> showPanelSettings = false
                     showPanelInfra -> showPanelInfra = false
-                    // ۱. «پنلِ من» باز است → ببند
-                    showPanelScreen -> showPanelScreen = false
-                    // ۲. تنظیماتِ اپ باز است → ببند
+                    // ۱. تنظیماتِ اپ باز است → ببند
                     showDashboardSettings -> showDashboardSettings = false
-                    // ۳. ورقهٔ حساب باز است → ببند
+                    // ۲. ورقهٔ حساب باز است → ببند
                     showAccountSheet -> showAccountSheet = false
-                    // ۴. در بخشی غیر از داشبورد → برگرد به داشبورد
+                    // ۳. در بخشی غیر از داشبورد → برگرد به داشبورد
                     selectedTab != TAB_DASHBOARD -> selectedTab = TAB_DASHBOARD
-                    // ۵. روی داشبورد → دو بار پشت‌سرهم برای خروج، تا با یک لمسِ
+                    // ۴. روی داشبورد → دو بار پشت‌سرهم برای خروج، تا با یک لمسِ
                     //    اتفاقی کلِ اپ بسته نشود.
                     else -> {
                         val now = System.currentTimeMillis()
@@ -590,6 +588,18 @@ fun MRMApp() {
                             )
                             TAB_GROUPS -> GroupsScreen(pageSession, onOpenSettings = { showDashboardSettings = true })
                             TAB_TEMPLATES -> TemplatesScreen(pageSession, onOpenSettings = { showDashboardSettings = true })
+                            TAB_PANEL -> PanelScreen(
+                                session = pageSession,
+                                store = store,
+                                onBack = { selectedTab = TAB_DASHBOARD },
+                                onOpenInfra = { showPanelInfra = true },
+                                onOpenPanelSettings = { showPanelSettings = true },
+                                onOpenApiKeys = { showApiKeys = true },
+                                onOpenAdmins = { showAdminsRoles = true },
+                                onOpenNodeLogs = { nodeLogsId = null; showNodeLogs = true },
+                                onSwitchAccount = switchAccount,
+                                onAddAccount = { addingAccount = true }
+                            )
                             else -> UsersScreen(
                                 session = pageSession,
                                 onSessionExpired = { onSessionExpired(pageSession) },
@@ -676,28 +686,7 @@ fun MRMApp() {
                         )
                     }
                 }
-                // «پنلِ من»: صفحهٔ کاملِ رویی. از ورقهٔ حساب باز می‌شود و
-                // تنظیماتِ اپ را لمس نمی‌کند — دو مسیرِ مستقل با دو مسئولیت.
-                androidx.compose.animation.AnimatedVisibility(
-                    visible = showPanelScreen,
-                    enter = com.mrm.pgmanager.ui.designsystem.DsTransition.screenEnter,
-                    exit = com.mrm.pgmanager.ui.designsystem.DsTransition.screenExit
-                ) {
-                    Box(Modifier.fillMaxSize().background(effectiveTheme.backgroundColor)) {
-                        PanelScreen(
-                            session = session,
-                            store = store,
-                            onBack = { showPanelScreen = false },
-                            onOpenInfra = { showPanelInfra = true },
-                            onOpenPanelSettings = { showPanelSettings = true },
-                            onOpenApiKeys = { showApiKeys = true },
-                            onOpenAdmins = { showAdminsRoles = true },
-                            onOpenNodeLogs = { nodeLogsId = null; showNodeLogs = true },
-                            onSwitchAccount = switchAccount,
-                            onAddAccount = { showPanelScreen = false; addingAccount = true }
-                        )
-                    }
-                }
+                // «مدیریتِ پنل» دیگر صفحهٔ رویی نیست: تبِ TAB_PANEL در پیجر است.
                 // زیرساختِ پنل: صفحهٔ کاملِ رویی (هم‌سبکِ تنظیمات). بدونِ حساب
                 // هرگز باز نمی‌شود؛ در غیرِ این صورت هر درخواستش ۴۰۱ می‌گرفت.
                 androidx.compose.animation.AnimatedVisibility(
@@ -792,13 +781,11 @@ fun MRMApp() {
                 accounts = store.readAccounts(),
                 onSwitch = { acc -> showAccountSheet = false; switchAccount(acc) },
                 onAddAccount = { showAccountSheet = false; showDashboardSettings = false; addingAccount = true },
-                onOpenSettings = { showAccountSheet = false; showPanelScreen = false; showDashboardSettings = true },
-                onOpenPanel = { showAccountSheet = false; showDashboardSettings = false; showPanelScreen = true },
+                onOpenSettings = { showAccountSheet = false; showDashboardSettings = true },
                 onLogout = {
                     showAccountSheet = false
                     // خروج از حساب باید هر دو صفحهٔ وابسته به نشست را هم ببندد،
                     // وگرنه صفحهٔ «پنلِ من» با session=null روی صفحه می‌ماند.
-                    showPanelScreen = false
                     showPanelInfra = false
                     showPanelSettings = false
                     showApiKeys = false

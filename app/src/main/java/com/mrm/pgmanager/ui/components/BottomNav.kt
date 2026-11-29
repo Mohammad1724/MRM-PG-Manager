@@ -61,7 +61,7 @@ import com.mrm.pgmanager.ui.theme.LocalThemeState
  *
  * سه بخشِ پرکاربرد مستقیم اینجا هستند و بقیه در شیتِ «بیشتر»:
  * ایندکس‌ها عمداً با شاخه‌های `when(selectedTab)` در MainActivity یکی است
- * (۰ داشبورد، ۱ کاربران، ۲ آمار، ۳ گروه‌ها، ۴ تمپلت‌ها) و با `TAB_COUNT`
+ * (۰ داشبورد، ۱ کاربران، ۲ آمار، ۳ گروه‌ها، ۴ تمپلت‌ها، ۵ مدیریتِ پنل) و با `TAB_COUNT`
  * به پیجر می‌رود. چیپِ حساب (آواتار) سمتِ راستِ کپسول اولین آیتم است و
  * در ایندکس‌ها حساب نشده — اسکرولِ خودکار با `selectedTab + 1` جلو می‌رود.
  */
@@ -70,6 +70,7 @@ const val TAB_USERS = 1
 const val TAB_STATISTICS = 2
 const val TAB_GROUPS = 3
 const val TAB_TEMPLATES = 4
+const val TAB_PANEL = 5
 
 /** بخش‌های روی کپسول، به همان ترتیبِ صفحه‌های Pager. */
 private val NAV_ITEMS = listOf(
@@ -77,7 +78,8 @@ private val NAV_ITEMS = listOf(
     TAB_USERS to AppIcon.Users,
     TAB_STATISTICS to AppIcon.Timer,
     TAB_GROUPS to AppIcon.Folder,
-    TAB_TEMPLATES to AppIcon.Template
+    TAB_TEMPLATES to AppIcon.Template,
+    TAB_PANEL to AppIcon.Storage
 )
 
 /** تعداد کل تب‌ها — `pageCount` پیجر در MainActivity از همین‌جا می‌خواند. */
@@ -89,6 +91,7 @@ private fun navLabel(tab: Int): String = when (tab) {
     TAB_USERS -> stringResource(R.string.users)
     TAB_STATISTICS -> stringResource(R.string.statistics)
     TAB_GROUPS -> stringResource(R.string.groups_title)
+    TAB_PANEL -> stringResource(R.string.acct_open_panel)
     else -> stringResource(R.string.templates_title)
 }
 
