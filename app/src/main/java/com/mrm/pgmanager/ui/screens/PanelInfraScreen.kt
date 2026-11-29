@@ -32,13 +32,15 @@ fun PanelInfraScreen(session: Session, onBack: () -> Unit) {
     // ایندکسِ تب با rememberSaveable نگه داشته می‌شود تا با چرخشِ صفحه یا
     // بازسازیِ activity (تغییرِ زبان) کاربر به تبِ اول برنگردد.
     var tab by rememberSaveable { mutableStateOf(0) }
+    // ترتیبِ تب‌ها عینِ پنلِ وب است: Nodes ← Core Configs ← WireGuard؛
+    // سه تبِ اضافهٔ اپ (Hosts ،Inbounds ،Client Templates) بعد از آن‌ها.
     val tabs = listOf(
-        R.string.infra_tab_hosts,
-        R.string.infra_tab_cores,
-        R.string.infra_tab_templates,
         R.string.infra_tab_nodes,
+        R.string.infra_tab_cores,
+        R.string.infra_tab_wireguard,
+        R.string.infra_tab_hosts,
         R.string.infra_tab_inbounds,
-        R.string.infra_tab_wireguard
+        R.string.infra_tab_templates
     )
 
     // Tabs and section controls share the section's scroll viewport; the page header does not.
@@ -67,13 +69,13 @@ fun PanelInfraScreen(session: Session, onBack: () -> Unit) {
         }
         Box(Modifier.fillMaxWidth().weight(1f)) {
             when (tab) {
-                0 -> HostsSection(session, sectionTabs)
+                0 -> NodesSection(session, sectionTabs)
                 1 -> CoresSection(session, sectionTabs)
-                2 -> ClientTemplatesSection(session, sectionTabs)
-                3 -> NodesSection(session, sectionTabs)
+                2 -> WireGuardSection(session, sectionTabs)
+                3 -> HostsSection(session, sectionTabs)
                 4 -> InboundsSection(session, sectionTabs)
-                5 -> WireGuardSection(session, sectionTabs)
-                else -> HostsSection(session, sectionTabs)
+                5 -> ClientTemplatesSection(session, sectionTabs)
+                else -> NodesSection(session, sectionTabs)
             }
         }
     }
