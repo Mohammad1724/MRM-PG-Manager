@@ -77,8 +77,14 @@ private fun NodesSectionContent(session: Session, sectionTabs: @Composable () ->
     val canDelete = AdminAccess.can("nodes", "delete")
     val canReconnect = AdminAccess.can("nodes", "reconnect")
     val canUpdateCore = AdminAccess.can("nodes", "update_core")
-    var nodes by remember(session) { mutableStateOf(emptyList<PanelNode>()) }
-    var loading by remember(session) { mutableStateOf(true) }
+    // کش‌اول، هم‌الگو با بقیهٔ بخش‌های زیرساخت (هاست/کور): اگر کشِ تازه هست
+    // همان را نشان بده و شبکه را فقط وقتی صدا بزن که کش کهنه/غایب است.
+    var nodes by remember(session) {
+        mutableStateOf(PanelCache.get<List<PanelNode>>(PanelCache.nodesKey(session)) ?: emptyList())
+    }
+    var loading by remember(session) {
+        mutableStateOf(PanelCache.get<List<PanelNode>>(PanelCache.nodesKey(session)) == null)
+    }
     var loadError by remember(session) { mutableStateOf<String?>(null) }
     var query by remember(session) { mutableStateOf("") }
     var banner by remember(session) { mutableStateOf<String?>(null) }
@@ -168,8 +174,12 @@ private fun NodesSectionContent(session: Session, sectionTabs: @Composable () ->
 
     LaunchedEffect(session, canRead) {
         state.bind(session)
-        loading = canRead
-        load()
+        if (!PanelCache.isFresh(PanelCache.nodesKey(session))) {
+            loading = canRead
+            load()
+        } else {
+            loading = false
+        }
     }
     LaunchedEffect(notice) {
         notice?.let {

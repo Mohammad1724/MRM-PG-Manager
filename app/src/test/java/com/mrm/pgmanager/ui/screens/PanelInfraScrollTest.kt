@@ -41,6 +41,7 @@ import com.mrm.pgmanager.data.model.ClientTemplate
 import com.mrm.pgmanager.data.model.ClientTemplateType
 import com.mrm.pgmanager.data.model.PanelCore
 import com.mrm.pgmanager.data.model.PanelHost
+import com.mrm.pgmanager.data.model.PanelNode
 import com.mrm.pgmanager.data.model.Session
 import com.mrm.pgmanager.ui.designsystem.MotionPrefs
 import kotlinx.coroutines.runBlocking
@@ -95,6 +96,9 @@ class PanelInfraScrollTest {
         PanelCache.put(PanelCache.coresKey(target), (0 until count).map { index ->
             PanelCore(id = index + 1, name = "Core $index", type = "xray")
         })
+        PanelCache.put(PanelCache.nodesKey(target), (0 until count).map { index ->
+            PanelNode(id = index + 1, name = "Node $index", address = "node-$index.example.test")
+        })
         PanelCache.put(PanelCache.clientTemplatesKey(target), (0 until count).map { index ->
             ClientTemplate(
                 id = index + 1,
@@ -129,6 +133,14 @@ class PanelInfraScrollTest {
     private fun openHosts() =
         rule.onNodeWithText(str(R.string.infra_tab_hosts)).performClick()
 
+    /** تبِ قالب‌ها آخرین تب است و بیرون از قابِ ردیفِ تب‌هاست؛ اول ردیف را می‌لغزانیم. */
+    private fun openTemplates(rtl: Boolean = false) {
+        rule.onNodeWithTag("infra_scrollable_tabs", useUnmergedTree = true).performTouchInput {
+            if (rtl) swipeRight() else swipeLeft()
+        }
+        rule.onNodeWithText(str(R.string.infra_tab_templates)).performClick()
+    }
+
     private fun titleBounds(): Rect =
         rule.onNodeWithTag("infra_page_header", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
 
@@ -161,7 +173,7 @@ class PanelInfraScrollTest {
         checkSectionScroll("infra_hosts_list", "Host 19", R.string.search_hosts)
         rule.onNodeWithText(str(R.string.infra_tab_cores)).performClick()
         checkSectionScroll("infra_cores_list", "Core 19", R.string.search_cores)
-        rule.onNodeWithText(str(R.string.infra_tab_templates)).performClick()
+        openTemplates()
         checkSectionScroll("infra_templates_list", "Template 19", R.string.search_ct)
         rule.onNodeWithContentDescription(str(R.string.cd_back)).performClick()
         rule.runOnIdle { assertEquals(1, backs) }
@@ -206,7 +218,7 @@ class PanelInfraScrollTest {
 
     @Test fun `template type filter remains interactive inside the scrolling header`() {
         render()
-        rule.onNodeWithText(str(R.string.infra_tab_templates)).performClick()
+        openTemplates()
         rule.onNodeWithTag("infra_template_filter_${ClientTemplateType.XRAY}", useUnmergedTree = true).performClick()
         rule.onNodeWithTag("infra_templates_list").performScrollToIndex(1)
         rule.onNodeWithText("Template 1").assertExists()
@@ -228,7 +240,7 @@ class PanelInfraScrollTest {
         rule.onNodeWithTag("infra_cores_list").performScrollToIndex(1)
         rule.onNodeWithText(str(R.string.no_cores)).assertExists()
         rule.onNodeWithTag("infra_cores_list").performScrollToIndex(0)
-        rule.onNodeWithText(str(R.string.infra_tab_templates)).performClick()
+        openTemplates()
         rule.onNodeWithTag("infra_templates_list").performScrollToIndex(1)
         rule.onNodeWithText(str(R.string.no_ct)).assertExists()
     }
@@ -241,7 +253,7 @@ class PanelInfraScrollTest {
         checkSectionScroll("infra_hosts_list", "Host 19", R.string.search_hosts)
         rule.onNodeWithText(str(R.string.infra_tab_cores)).performClick()
         checkSectionScroll("infra_cores_list", "Core 19", R.string.search_cores)
-        rule.onNodeWithText(str(R.string.infra_tab_templates)).performClick()
+        openTemplates(rtl = true)
         checkSectionScroll("infra_templates_list", "Template 19", R.string.search_ct)
         rule.onNodeWithContentDescription(str(R.string.cd_back))
             .assertWidthIsEqualTo(48.dp).assertHeightIsEqualTo(48.dp)
@@ -300,7 +312,7 @@ class PanelInfraScrollTest {
             rule.onNodeWithContentDescription(str(R.string.add_host)).assertDoesNotExist()
             rule.onNodeWithContentDescription(str(R.string.act_more)).assertDoesNotExist()
             rule.onAllNodesWithTag("host_readable_row")[0].assertHasNoClickAction()
-            rule.onNodeWithText(str(R.string.infra_tab_templates)).performClick()
+            openTemplates()
             rule.onNodeWithContentDescription(str(R.string.ct_create)).assertDoesNotExist()
             rule.onNodeWithContentDescription(str(R.string.act_more)).assertDoesNotExist()
         } finally {
