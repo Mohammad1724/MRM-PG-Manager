@@ -590,15 +590,12 @@ fun MRMApp() {
                             TAB_TEMPLATES -> TemplatesScreen(pageSession, onOpenSettings = { showDashboardSettings = true })
                             TAB_PANEL -> PanelScreen(
                                 session = pageSession,
-                                store = store,
                                 onBack = { selectedTab = TAB_DASHBOARD },
                                 onOpenInfra = { showPanelInfra = true },
                                 onOpenPanelSettings = { showPanelSettings = true },
                                 onOpenApiKeys = { showApiKeys = true },
                                 onOpenAdmins = { showAdminsRoles = true },
-                                onOpenNodeLogs = { nodeLogsId = null; showNodeLogs = true },
-                                onSwitchAccount = switchAccount,
-                                onAddAccount = { addingAccount = true }
+                                onOpenNodeLogs = { nodeLogsId = null; showNodeLogs = true }
                             )
                             else -> UsersScreen(
                                 session = pageSession,
@@ -652,6 +649,9 @@ fun MRMApp() {
                             appVersion = "${BuildConfig.VERSION_NAME} · ${BuildConfig.BUILD_SHA}",
                             session = session,
                             store = store,
+                            // بخشِ «اتصال» در تنظیمات: سوئیچ/افزودنِ حسابِ پنل.
+                            onSwitchAccount = switchAccount,
+                            onAddAccount = { addingAccount = true },
                             // ساخت گروهی در صفحهٔ کاربران باز می‌شود تا بعد از پایان،
                             // لیستِ کاربران خودش رفرش شود.
                             onBulkCreate = {

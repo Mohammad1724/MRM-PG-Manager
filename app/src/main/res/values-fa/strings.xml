@@ -1583,7 +1583,7 @@
     <string name="set_tab_security">قفلِ برنامه</string>
     <string name="panel_title">پنلِ من</string>
     <string name="panel_entries_label">مدیریتِ پنل</string>
-    <string name="panel_subtitle">سرور، دسترسی و زیرساخت</string>
+    <string name="panel_subtitle">نودها، تنظیمات، کلیدهای API، اپراتورها و لاگ‌ها</string>
     <string name="acct_open_panel">مدیریتِ پنل</string>
 
     <!-- Host editor -->

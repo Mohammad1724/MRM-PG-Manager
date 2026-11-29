@@ -1584,7 +1584,7 @@
     <string name="set_tab_security">App lock</string>
     <string name="panel_title">My panel</string>
     <string name="panel_entries_label">Panel management</string>
-    <string name="panel_subtitle">Server, access and infrastructure</string>
+    <string name="panel_subtitle">Nodes, settings, API keys, operators and logs</string>
     <string name="acct_open_panel">Manage panel</string>
 
     <!-- Host editor -->

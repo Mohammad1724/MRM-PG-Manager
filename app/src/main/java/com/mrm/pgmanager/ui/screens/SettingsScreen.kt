@@ -73,7 +73,7 @@ import com.mrm.pgmanager.ui.theme.ThemeState
 //     قفلِ برنامه اینجا ماند؛
 //   • «پیشرفته» شکست: چهار قابلیت زیرِ یک نامِ مبهم پنهان بود. حالا دو تبِ روشن
 //     دارد: «پیش‌فرض‌های کاربر» (کاربران) و «داده و پشتیبان» (فاکتور + پشتیبان).
-enum class SettingsSection { APPEARANCE, MONITORING, USERS, DATA, SECURITY }
+enum class SettingsSection { CONNECTION, APPEARANCE, MONITORING, USERS, DATA, SECURITY }
 
 /**
  * صفحهٔ تنظیمات — بازطراحی‌شده به‌صورتِ صفحهٔ کامل، هم‌سبک با بقیهٔ صفحه‌ها.
@@ -109,18 +109,21 @@ fun SettingsScreen(
     onLanguageChange: (String) -> Unit = {},
     appVersion: String = "",
     // ── وابستگی‌های بخشِ «پیشرفته» (کاربران/فاکتور/پشتیبان)
-    //  نکته: `session`/`store` هنوز لازم‌اند چون پیش‌فرض‌های فرم (گروه/تمپلت)،
-    //  فاکتور و پشتیبان‌گیری از دادهٔ پنل/دیسک می‌خوانند — ولی هویتِ سرور،
-    //  سوئیچِ حساب و زیرساخت به `PanelScreen` منتقل شده‌اند.
+    //  نکته: `session`/`store` لازم‌اند چون بخشِ «اتصال» (هویتِ سرور و حساب‌ها)،
+    //  پیش‌فرض‌های فرم (گروه/تمپلت)، فاکتور و پشتیبان‌گیری از دادهٔ پنل/دیسک
+    //  می‌خوانند.
     session: Session? = null,
     store: SessionStore? = null,
     onBulkCreate: () -> Unit = {},
     /** پس از بازیابیِ موفقِ پشتیبان، stateهای درون‌حافظه‌ای از روی prefs تازه شوند. */
-    onDataRestored: () -> Unit = {}
+    onDataRestored: () -> Unit = {},
+    // ── بخشِ «اتصال»: سوئیچ/افزودنِ حسابِ پنل (از صفحهٔ «مدیریتِ پنل» آمد).
+    onSwitchAccount: (Session) -> Unit = {},
+    onAddAccount: () -> Unit = {}
 ) {
     val theme = LocalThemeState.current
-    // چهار بخش: «ظاهر ← اعلان‌ها و مانیتورینگ ← پیشرفته ← قفلِ برنامه».
-    // «اتصال و حساب‌ها» در نسخهٔ ۰٫۱۲ به صفحهٔ «پنلِ من» منتقل شد.
+    // بخش‌ها: «اتصال ← ظاهر ← اعلان‌ها و مانیتورینگ ← پیشرفته ← قفلِ برنامه».
+    // «اتصال و حساب‌ها» اول در «پنلِ من» بود و به خواستِ کاربر برگشت اینجا.
     var section by rememberSaveable { mutableStateOf(SettingsSection.APPEARANCE) }
     val sections = SettingsSection.entries
     val scope = rememberCoroutineScope()
@@ -146,6 +149,7 @@ fun SettingsScreen(
 
         // ── نوار بخش‌ها
         val tabs = listOf(
+            SettingsSection.CONNECTION to stringResource(R.string.set_tab_connection),
             SettingsSection.APPEARANCE to stringResource(R.string.appearance),
             SettingsSection.MONITORING to stringResource(R.string.set_tab_monitoring),
             SettingsSection.USERS to stringResource(R.string.set_tab_users),
@@ -173,6 +177,18 @@ fun SettingsScreen(
             verticalArrangement = Arrangement.spacedBy(DsSpacing.SectionGap)
         ) {
             when (sections[page]) {
+                // «اتصال و حساب‌ها»: هویتِ سرور، حساب‌های پنل و تستِ اتصال —
+                // به خواستِ کاربر از تبِ «مدیریتِ پنل» به تنظیماتِ اپ آمد.
+                SettingsSection.CONNECTION -> if (store != null) {
+                    ConnectionSection(
+                        session = session,
+                        store = store,
+                        scope = scope,
+                        onSwitchAccount = onSwitchAccount,
+                        onAddAccount = onAddAccount
+                    )
+                }
+
                 SettingsSection.APPEARANCE -> AppearanceSection(
                     themeState = themeState,
                     onThemeChange = onThemeChange,
