@@ -348,6 +348,32 @@ data class PanelNode(
     val isDisabled: Boolean get() = status == "disabled"
 }
 
+/** نتیجهٔ اسکنِ یک هدفِ Reality — `POST /api/core/reality-scan` (مدلِ `RealityScanResult` پنل). */
+data class RealityScanResult(
+    val target: String,
+    val host: String = "",
+    val ip: String? = null,
+    val port: Int = 443,
+    val sni: String? = null,
+    val sniDiscovered: Boolean = false,
+    val feasible: Boolean = false,
+    val tls13: Boolean = false,
+    val tlsVersion: String? = null,
+    val h2: Boolean = false,
+    val alpn: String? = null,
+    val x25519: Boolean? = null,
+    val postQuantum: Boolean? = null,
+    val curve: String? = null,
+    val h3: Boolean = false,
+    val certValid: Boolean = false,
+    val certSubject: String? = null,
+    val certIssuer: String? = null,
+    val notAfter: String? = null,
+    val serverNames: List<String> = emptyList(),
+    val latencyMs: Int? = null,
+    val reason: String? = null
+)
+
 /** آمارِ لحظه‌ایِ یک نود — `GET /api/nodes/realtime_stats`. */
 data class NodeRealtime(
     val memTotal: Long = 0L,

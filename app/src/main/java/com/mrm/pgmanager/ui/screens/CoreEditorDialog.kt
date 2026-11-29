@@ -229,25 +229,47 @@ internal fun CoreEditorDialog(
                                 onChange = { onDraftChange(draft.copy(restartNodes = it)) }
                             )
                         }
-                        val configCounts = remember(draft.config) {
-                            com.mrm.pgmanager.data.api.coreConfigCounts(draft.config)
-                        }
-                        if (configCounts != null) {
-                            Text(
-                                stringResource(R.string.core_config_summary,
-                                    configCounts.inbounds, configCounts.outbounds, configCounts.routingRules),
-                                fontSize = 12.sp, color = theme.mutedColor,
-                                modifier = Modifier.testTag("core_editor_config_summary")
+                        var visualMode by rememberSaveable(initial.id) { mutableStateOf(false) }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            PGSecondaryButton(
+                                stringResource(R.string.core_editor_visual),
+                                onClick = { visualMode = true },
+                                modifier = Modifier.weight(1f), enabled = !saving && !visualMode
+                            )
+                            PGSecondaryButton(
+                                "JSON",
+                                onClick = { visualMode = false },
+                                modifier = Modifier.weight(1f), enabled = !saving && visualMode
                             )
                         }
-                        HostEditorTextField(
-                            label = stringResource(R.string.core_config_label), value = draft.config,
-                            onChange = { onDraftChange(draft.copy(config = it)) }, enabled = !saving,
-                            hint = stringResource(R.string.core_config_hint), singleLine = false,
-                            technical = true, tag = "core_editor_config"
-                        )
-                        Text(stringResource(R.string.core_editor_scope_hint), fontSize = 12.sp, color = theme.mutedColor,
-                            modifier = Modifier.testTag("core_editor_scope_hint"))
+                        if (visualMode) {
+                            CoreVisualEditor(
+                                configJson = draft.config,
+                                isWireGuard = wireGuard,
+                                enabled = !saving,
+                                onChange = { onDraftChange(draft.copy(config = it)) }
+                            )
+                        } else {
+                            val configCounts = remember(draft.config) {
+                                com.mrm.pgmanager.data.api.coreConfigCounts(draft.config)
+                            }
+                            if (configCounts != null) {
+                                Text(
+                                    stringResource(R.string.core_config_summary,
+                                        configCounts.inbounds, configCounts.outbounds, configCounts.routingRules),
+                                    fontSize = 12.sp, color = theme.mutedColor,
+                                    modifier = Modifier.testTag("core_editor_config_summary")
+                                )
+                            }
+                            HostEditorTextField(
+                                label = stringResource(R.string.core_config_label), value = draft.config,
+                                onChange = { onDraftChange(draft.copy(config = it)) }, enabled = !saving,
+                                hint = stringResource(R.string.core_config_hint), singleLine = false,
+                                technical = true, tag = "core_editor_config"
+                            )
+                            Text(stringResource(R.string.core_editor_scope_hint), fontSize = 12.sp, color = theme.mutedColor,
+                                modifier = Modifier.testTag("core_editor_scope_hint"))
+                        }
                     }
                     Spacer(Modifier.height(footerHeight))
                 }

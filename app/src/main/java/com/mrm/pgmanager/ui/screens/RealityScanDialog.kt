@@ -1,0 +1,230 @@
+package com.mrm.pgmanager.ui.screens
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.mrm.pgmanager.R
+import com.mrm.pgmanager.data.api.PanelApi
+import com.mrm.pgmanager.data.model.RealityScanResult
+import com.mrm.pgmanager.data.model.Session
+import com.mrm.pgmanager.ui.components.PGFormInput
+import com.mrm.pgmanager.ui.components.PGPrimaryButton
+import com.mrm.pgmanager.ui.designsystem.AppModalBottomSheet
+import com.mrm.pgmanager.ui.designsystem.DsBorder
+import com.mrm.pgmanager.ui.designsystem.DsRadius
+import com.mrm.pgmanager.ui.designsystem.DsSemantic
+import com.mrm.pgmanager.ui.designsystem.DsSpacing
+import com.mrm.pgmanager.ui.designsystem.MrmBusyIndicator
+import com.mrm.pgmanager.ui.theme.LocalThemeState
+import com.mrm.pgmanager.utils.ApiErrorMapper
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.launch
+
+private sealed interface ScanRow {
+    data class Done(val result: RealityScanResult) : ScanRow
+    data class Failed(val target: String) : ScanRow
+}
+
+/**
+ * اسکنِ هدفِ Reality پنل (`POST /api/core/reality-scan`): هر خط یک هدف؛
+ * نتیجه برای هر هدف کارتِ جدا با چک‌های TLS 1.3 / H2 / X25519 / گواهی.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun RealityScanDialog(session: Session, onDismiss: () -> Unit) {
+    val theme = LocalThemeState.current
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var targetsText by remember { mutableStateOf("") }
+    var timeoutText by remember { mutableStateOf("10") }
+    var scanning by remember { mutableStateOf(false) }
+    var rows by remember { mutableStateOf<List<ScanRow>>(emptyList()) }
+    var error by remember { mutableStateOf<String?>(null) }
+
+    fun scan() {
+        val targets = targetsText.lines().map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+        if (targets.isEmpty() || scanning) return
+        scanning = true; error = null; rows = emptyList()
+        val timeout = timeoutText.toIntOrNull()?.coerceIn(1, 20)
+        scope.launch {
+            val out = mutableListOf<ScanRow>()
+            try {
+                for (target in targets) {
+                    try {
+                        out += ScanRow.Done(PanelApi.realityScan(session, target, timeout))
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        out += ScanRow.Failed(target)
+                    }
+                    rows = out.toList()
+                    currentCoroutineContext().ensureActive()
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                currentCoroutineContext().ensureActive()
+                error = ApiErrorMapper.friendly(context, e)
+            } finally {
+                scanning = false
+            }
+        }
+    }
+
+    AppModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = theme.dialogBgColor, contentColor = theme.inkColor,
+        tonalElevation = 0.dp, shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
+        dragHandle = null
+    ) {
+        Column(
+            Modifier.fillMaxWidth().heightIn(max = 620.dp).verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Text(stringResource(R.string.rs_title), fontSize = 16.sp, fontWeight = FontWeight.Bold, color = theme.inkColor)
+            Text(stringResource(R.string.rs_description), fontSize = 12.sp, color = theme.mutedColor)
+            PGFormInput(
+                value = targetsText, onValueChange = { targetsText = it },
+                label = stringResource(R.string.rs_targets), placeholder = stringResource(R.string.rs_target_hint),
+                enabled = !scanning, singleLine = false
+            )
+            PGFormInput(
+                value = timeoutText, onValueChange = { timeoutText = it.filter { c -> c.isDigit() }.take(2) },
+                label = stringResource(R.string.rs_timeout), placeholder = "",
+                enabled = !scanning, singleLine = true
+            )
+            PGPrimaryButton(
+                stringResource(R.string.rs_scan), onClick = { scan() },
+                enabled = targetsText.isNotBlank() && !scanning, loading = scanning, icon = null
+            )
+            error?.let { Text(it, fontSize = 12.sp, color = DsSemantic.Danger) }
+            if (scanning) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    MrmBusyIndicator(color = theme.accentPrimary, size = 16.dp, strokeWidth = 2.dp)
+                    Text(stringResource(R.string.rs_scanning), fontSize = 12.sp, color = theme.mutedColor)
+                }
+            }
+            if (!scanning && rows.isEmpty()) {
+                Text(stringResource(R.string.rs_empty), fontSize = 12.sp, color = theme.mutedColor)
+            }
+            if (rows.isNotEmpty()) {
+                val feasibleCount = rows.count { it is ScanRow.Done && it.result.feasible }
+                Text(
+                    stringResource(R.string.rs_summary_fmt, feasibleCount, rows.size),
+                    fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = theme.inkColor
+                )
+                rows.forEach { row ->
+                    when (row) {
+                        is ScanRow.Failed -> RealityScanCardShell(target = row.target, feasible = false) {
+                            Text(stringResource(R.string.rs_failed), fontSize = 12.sp, color = DsSemantic.Danger)
+                        }
+                        is ScanRow.Done -> RealityScanResultCard(row.result)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun RealityScanCardShell(target: String, feasible: Boolean, content: @Composable () -> Unit) {
+    val theme = LocalThemeState.current
+    Column(
+        Modifier.fillMaxWidth().clip(DsRadius.Lg).background(theme.cardSurfaceColor)
+            .border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Lg)
+            .padding(horizontal = DsSpacing.Card, vertical = DsSpacing.Sm),
+        verticalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Box(
+                Modifier.padding(0.dp).clip(DsRadius.Full)
+                    .background(if (feasible) DsSemantic.Success else DsSemantic.Danger)
+                    .padding(horizontal = 8.dp, vertical = 2.dp)
+            ) {
+                Text(
+                    stringResource(if (feasible) R.string.rs_feasible else R.string.rs_not_feasible),
+                    fontSize = 10.sp, color = theme.onAccent
+                )
+            }
+            Text(target, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = theme.inkColor, modifier = Modifier.weight(1f))
+        }
+        content()
+    }
+}
+
+@Composable
+private fun RealityScanResultCard(result: RealityScanResult) {
+    val theme = LocalThemeState.current
+    RealityScanCardShell(target = result.target, feasible = result.feasible) {
+        RealityCheckRow(stringResource(R.string.rs_tls13), result.tls13)
+        RealityCheckRow(stringResource(R.string.rs_h2), result.h2)
+        result.x25519?.let { RealityCheckRow(stringResource(R.string.rs_key_exchange), it) }
+        result.postQuantum?.let { RealityCheckRow(stringResource(R.string.rs_post_quantum), it) }
+        RealityCheckRow(stringResource(R.string.rs_h3), result.h3)
+        RealityCheckRow(stringResource(R.string.rs_certificate), result.certValid)
+        result.certSubject?.let {
+            Text(stringResource(R.string.rs_subject) + ": " + it, fontSize = 11.sp, color = theme.mutedColor)
+        }
+        result.notAfter?.let {
+            Text(stringResource(R.string.rs_expires) + ": " + it, fontSize = 11.sp, color = theme.mutedColor)
+        }
+        result.sni?.let {
+            Text("SNI: " + it + (result.tlsVersion?.let { v -> "  ·  $v" } ?: ""), fontSize = 11.sp, color = theme.mutedColor)
+        }
+        if (result.serverNames.isNotEmpty()) {
+            Text(stringResource(R.string.rs_server_names), fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = theme.inkColor)
+            result.serverNames.forEach { name ->
+                Text(name, fontSize = 11.sp, color = theme.mutedColor)
+            }
+        }
+        result.reason?.let {
+            Text(it, fontSize = 11.sp, color = theme.mutedColor)
+        }
+        result.latencyMs?.let {
+            Text("$it ms", fontSize = 11.sp, color = theme.mutedColor)
+        }
+    }
+}
+
+@Composable
+private fun RealityCheckRow(label: String, ok: Boolean) {
+    val theme = LocalThemeState.current
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        Text(label, fontSize = 11.sp, color = theme.inkColor)
+        Text(
+            if (ok) "✓" else "✗", fontSize = 11.sp,
+            color = if (ok) DsSemantic.Success else DsSemantic.Danger
+        )
+    }
+}

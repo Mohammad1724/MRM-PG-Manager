@@ -2107,6 +2107,68 @@ object PanelApi {
         )
     }
 
+    /** ذخیرهٔ ترتیبِ نمایشِ کورها — `PUT /api/cores/order` (مجوزِ `cores.update`، همان `ReorderRequest` نودها). */
+    suspend fun reorderCores(session: Session, orderedIds: List<Int>) = withContext(Dispatchers.IO) {
+        require(orderedIds.size >= 2) { "Reordering needs at least two cores" }
+        require(orderedIds.size == orderedIds.distinct().size) { "Core ids must be unique" }
+        val body = JSONObject().put("ordered_ids", org.json.JSONArray(orderedIds))
+        executeJson(
+            requestBuilder(session, "${session.baseUrl}/api/cores/order")
+                .put(body.toString().toRequestBody(jsonType)).build()
+        )
+    }
+
+    /**
+     * حذفِ گروهیِ کورها — `POST /api/cores/bulk/delete` با بدنهٔ `{"ids":[…]}`.
+     * خودِ پنل نودهای کورهای حذف‌شده را سمتِ سرور ریستارت می‌کند.
+     * پاسخ `RemoveCoresResponse` است؛ تعدادِ حذف‌شده‌ها برگردانده می‌شود.
+     */
+    suspend fun bulkDeleteCores(session: Session, ids: List<Int>): Int = withContext(Dispatchers.IO) {
+        require(ids.isNotEmpty()) { "No cores selected" }
+        val body = JSONObject().put("ids", org.json.JSONArray(ids.distinct())).toString().toRequestBody(jsonType)
+        val request = requestBuilder(session, "${session.baseUrl}/api/cores/bulk/delete")
+            .tag(CoreWriteMarker::class.java, CoreWriteMarker).post(oneShot(body)).build()
+        val responseBody = executeCoreForBody(request, infrastructureWriteClient, unconfirmedOnServerError = true)
+        responseBody.json.optInt("count", ids.distinct().size)
+    }
+
+    /** اسکنِ یک هدفِ Reality — `POST /api/core/reality-scan` (مجوزِ `cores.read`). */
+    suspend fun realityScan(session: Session, target: String, timeoutSeconds: Int? = null): com.mrm.pgmanager.data.model.RealityScanResult =
+        withContext(Dispatchers.IO) {
+            val payload = JSONObject().put("target", target)
+            if (timeoutSeconds != null) payload.put("timeout", timeoutSeconds)
+            val request = requestBuilder(session, "${session.baseUrl}/api/core/reality-scan")
+                .post(payload.toString().toRequestBody(jsonType)).build()
+            val body = executeCoreForBody(request, client)
+            val o = body.json
+            com.mrm.pgmanager.data.model.RealityScanResult(
+                target = o.optString("target", target),
+                host = o.optString("host", ""),
+                ip = if (o.isNull("ip")) null else o.optString("ip").takeIf { it.isNotBlank() },
+                port = o.optInt("port", 443),
+                sni = if (o.isNull("sni")) null else o.optString("sni").takeIf { it.isNotBlank() },
+                sniDiscovered = o.optBoolean("sni_discovered", false),
+                feasible = o.optBoolean("feasible", false),
+                tls13 = o.optBoolean("tls13", false),
+                tlsVersion = if (o.isNull("tls_version")) null else o.optString("tls_version").takeIf { it.isNotBlank() },
+                h2 = o.optBoolean("h2", false),
+                alpn = if (o.isNull("alpn")) null else o.optString("alpn").takeIf { it.isNotBlank() },
+                x25519 = if (o.isNull("x25519")) null else o.optBoolean("x25519"),
+                postQuantum = if (o.isNull("post_quantum")) null else o.optBoolean("post_quantum"),
+                curve = if (o.isNull("curve")) null else o.optString("curve").takeIf { it.isNotBlank() },
+                h3 = o.optBoolean("h3", false),
+                certValid = o.optBoolean("cert_valid", false),
+                certSubject = if (o.isNull("cert_subject")) null else o.optString("cert_subject").takeIf { it.isNotBlank() },
+                certIssuer = if (o.isNull("cert_issuer")) null else o.optString("cert_issuer").takeIf { it.isNotBlank() },
+                notAfter = if (o.isNull("not_after")) null else o.optString("not_after").takeIf { it.isNotBlank() },
+                serverNames = o.optJSONArray("server_names")?.let { arr ->
+                    List(arr.length()) { i -> arr.optString(i) }.filter { it.isNotBlank() }
+                } ?: emptyList(),
+                latencyMs = if (o.isNull("latency_ms")) null else o.optInt("latency_ms"),
+                reason = if (o.isNull("reason")) null else o.optString("reason").takeIf { it.isNotBlank() }
+            )
+        }
+
     /**
      * تنظیماتِ عمومیِ پنل — `GET /api/settings/general` (مجوزِ `settings.read_general`).
      * فقط برای خواندنِ `on_hold_timeout_action` استفاده می‌شود (v5.5)؛ اگر نقش مجوز

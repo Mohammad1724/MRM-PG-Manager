@@ -1,10 +1,13 @@
 package com.mrm.pgmanager.ui.screens
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -16,8 +19,10 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.mrm.pgmanager.R
@@ -88,6 +93,12 @@ private fun CoresSectionContent(session: Session, sectionTabs: @Composable () ->
     var restarting by remember { mutableStateOf<PanelCore?>(null) }
     var busyId by remember { mutableStateOf<Int?>(null) }
     var loadRequest by remember { mutableStateOf(0L) }
+    var selecting by remember(session) { mutableStateOf(false) }
+    var selectedIds by remember(session) { mutableStateOf<Set<Int>>(emptySet()) }
+    var bulkConfirm by remember(session) { mutableStateOf(false) }
+    var bulkBusy by remember(session) { mutableStateOf(false) }
+    var orderOpen by remember(session) { mutableStateOf(false) }
+    var scanOpen by remember(session) { mutableStateOf(false) }
 
     val msgUpdated = stringResource(R.string.core_updated)
     val msgCreated = stringResource(R.string.core_created)
@@ -187,6 +198,42 @@ private fun CoresSectionContent(session: Session, sectionTabs: @Composable () ->
                         placeholder = stringResource(R.string.search_cores)
                     )
                 }
+                if (canRead) {
+                    PGSecondaryButton(
+                        stringResource(R.string.core_reality_scan),
+                        onClick = { scanOpen = true },
+                        enabled = busyId == null && !selecting
+                    )
+                }
+                if (cores.isNotEmpty() && !selecting) {
+                    androidx.compose.foundation.layout.Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)
+                    ) {
+                        if (canUpdate && cores.size > 1) {
+                            PGSecondaryButton(
+                                stringResource(R.string.core_order_title),
+                                onClick = { orderOpen = true },
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                        if (canDelete) {
+                            PGSecondaryButton(
+                                stringResource(R.string.node_select),
+                                onClick = { selecting = true; selectedIds = emptySet() },
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                    }
+                }
+                if (selecting) {
+                    CoreBulkBar(
+                        count = selectedIds.size,
+                        busy = bulkBusy,
+                        onDelete = { bulkConfirm = true },
+                        onClose = { selecting = false; selectedIds = emptySet() }
+                    )
+                }
                 if (cores.isNotEmpty() && filtered.isNotEmpty()) InfraTableHeader(CORE_COLUMNS)
             }
         }
@@ -234,7 +281,11 @@ private fun CoresSectionContent(session: Session, sectionTabs: @Composable () ->
                     CoreRow(
                         core = core,
                         busy = busyId == core.id,
-                        onEdit = if (canUpdate && busyId == null) ({ editor.open(session, core) }) else null,
+                        selected = if (selecting) core.id in selectedIds else null,
+                        onToggleSelect = {
+                            selectedIds = if (core.id in selectedIds) selectedIds - core.id else selectedIds + core.id
+                        },
+                        onEdit = if (canUpdate && busyId == null && !selecting) ({ editor.open(session, core) }) else null,
                         onDuplicate = if (canCreate && busyId == null) ({
                             editor.openCreate(session, core.copy(
                                 id = 0, name = context.getString(R.string.core_duplicate_name, core.name), sortOrder = 0
@@ -349,7 +400,8 @@ private fun CoresSectionContent(session: Session, sectionTabs: @Composable () ->
                 deleting = null
                 scope.launch {
                     try {
-                        PanelApi.deleteCore(session, target.id)
+                        // پنل حذفِ تکی را همیشه با ریستارتِ نودهای آن کور انجام می‌دهد.
+                        PanelApi.deleteCore(session, target.id, restartNodes = true)
                         kotlinx.coroutines.currentCoroutineContext().ensureActive()
                         toast = msgDeleted
                         load()
@@ -364,6 +416,108 @@ private fun CoresSectionContent(session: Session, sectionTabs: @Composable () ->
             }
         )
     }
+
+    if (bulkConfirm && canDelete && selectedIds.isNotEmpty()) {
+        ConfirmActionDialog(
+            title = stringResource(R.string.delete_core),
+            message = stringResource(R.string.core_bulk_confirm, selectedIds.size),
+            confirmLabel = stringResource(R.string.delete_core),
+            danger = true,
+            onDismiss = { bulkConfirm = false },
+            onConfirm = {
+                bulkConfirm = false
+                bulkBusy = true
+                val ids = selectedIds.toList()
+                scope.launch {
+                    try {
+                        val count = PanelApi.bulkDeleteCores(session, ids)
+                        kotlinx.coroutines.currentCoroutineContext().ensureActive()
+                        toast = context.getString(R.string.core_bulk_deleted_fmt, count)
+                        selecting = false
+                        selectedIds = emptySet()
+                        load()
+                    } catch (e: kotlinx.coroutines.CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        kotlinx.coroutines.currentCoroutineContext().ensureActive()
+                        banner = com.mrm.pgmanager.utils.ApiErrorMapper.friendly(context, e)
+                    }
+                    bulkBusy = false
+                }
+            }
+        )
+    }
+    if (orderOpen && canUpdate && cores.size > 1) {
+        com.mrm.pgmanager.ui.dialogs.CoreOrderDialog(
+            cores = cores,
+            onDismiss = { orderOpen = false },
+            onSave = { ordered ->
+                orderOpen = false
+                scope.launch {
+                    try {
+                        PanelApi.reorderCores(session, ordered)
+                        kotlinx.coroutines.currentCoroutineContext().ensureActive()
+                        toast = context.getString(R.string.core_order_saved)
+                    } catch (e: kotlinx.coroutines.CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        kotlinx.coroutines.currentCoroutineContext().ensureActive()
+                        banner = com.mrm.pgmanager.utils.ApiErrorMapper.friendly(context, e)
+                    } finally {
+                        PanelCache.invalidate(coresKey)
+                        load()
+                    }
+                }
+            }
+        )
+    }
+    if (scanOpen && canRead) {
+        RealityScanDialog(session = session, onDismiss = { scanOpen = false })
+    }
+}
+
+/** نوارِ حذفِ گروهیِ کورها وقتی حالتِ انتخاب فعال است (پنل فقط حذفِ گروهی دارد). */
+@Composable
+private fun CoreBulkBar(
+    count: Int,
+    busy: Boolean,
+    onDelete: () -> Unit,
+    onClose: () -> Unit
+) {
+    val theme = LocalThemeState.current
+    Column(
+        Modifier.fillMaxWidth()
+            .clip(com.mrm.pgmanager.ui.designsystem.DsRadius.Lg)
+            .background(theme.cardSurfaceColor)
+            .border(
+                androidx.compose.foundation.BorderStroke(
+                    com.mrm.pgmanager.ui.designsystem.DsBorder.Hairline, theme.borderColor
+                ),
+                com.mrm.pgmanager.ui.designsystem.DsRadius.Lg
+            )
+            .padding(horizontal = DsSpacing.Card, vertical = DsSpacing.Sm),
+        verticalArrangement = Arrangement.spacedBy(DsSpacing.Sm)
+    ) {
+        androidx.compose.foundation.layout.Row(
+            Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)
+        ) {
+            androidx.compose.material3.Text(
+                stringResource(R.string.node_selected_fmt, count),
+                fontSize = 12.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
+                color = theme.inkColor, modifier = Modifier.weight(1f)
+            )
+            InfraIconButton(icon = AppIcon.Close, description = stringResource(R.string.cd_close), tint = theme.inkColor, onClick = onClose)
+        }
+        if (count > 0) {
+            PGSecondaryButton(
+                stringResource(R.string.delete_core),
+                onClick = onDelete,
+                enabled = !busy, loading = busy
+            )
+        }
+    }
 }
 
 /** یک ردیفِ کور: نام، نوع، ترتیب و تعدادِ تگ‌های استثنا/فالبک. */
@@ -374,7 +528,9 @@ private fun CoreRow(
     onEdit: (() -> Unit)?,
     onDuplicate: (() -> Unit)?,
     onRestart: (() -> Unit)?,
-    onDelete: (() -> Unit)?
+    onDelete: (() -> Unit)?,
+    selected: Boolean? = null,
+    onToggleSelect: (() -> Unit)? = null
 ) {
     val tagCount = core.excludeInboundTags.size + core.fallbacksInboundTags.size
     InfraTableRow(
@@ -389,6 +545,8 @@ private fun CoreRow(
         // می‌ماند تا ستونِ نامِ سه جدول هم‌عرض بماند.
         dot = null,
         busy = busy,
+        selected = selected,
+        onToggleSelect = onToggleSelect,
         actions = buildList {
             if (onEdit != null) add(InfraRowAction(R.string.qa_edit) { onEdit() })
             if (onDuplicate != null) add(InfraRowAction(R.string.core_duplicate) { onDuplicate() })
