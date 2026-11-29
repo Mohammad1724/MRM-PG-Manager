@@ -190,32 +190,130 @@ private fun <T> InfraReadSection(
 @Composable
 internal fun WireGuardSubnetCard(item: WireGuardSubnet, query: String = "") {
     val theme = LocalThemeState.current
-    var requestedPage by remember(item.subnet, query) { mutableIntStateOf(0) }
-    val page = remember(item, query, requestedPage) { pageWireGuardIps(item.freeIps, query, requestedPage) }
+    var showFree by remember(item.subnet) { mutableStateOf(false) }
+    val percent = if (item.capacity > 0) (item.used.toDouble() / item.capacity * 100).coerceIn(0.0, 100.0) else 0.0
+    val percentLabel = when {
+        percent > 0 && percent < 1 -> "<1%"
+        else -> "${percent.toInt()}%"
+    }
+    val barColor = when {
+        percent >= 90 -> com.mrm.pgmanager.ui.designsystem.DsSemantic.Danger
+        percent >= 70 -> com.mrm.pgmanager.ui.designsystem.DsSemantic.Warning
+        else -> theme.accentPrimary
+    }
     Column(
         Modifier.fillMaxWidth().clip(DsRadius.Lg).background(theme.cardSurfaceColor)
             .border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Lg).padding(DsSpacing.Card),
         verticalArrangement = Arrangement.spacedBy(DsSpacing.Sm)
     ) {
-        Text(item.subnet, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = theme.inkColor,
-            style = TextStyle(textDirection = TextDirection.Ltr))
-        Text(stringResource(R.string.wireguard_counts, item.used.toString(), item.free.toString(), item.capacity.toString()),
-            fontSize = 12.sp, color = theme.inkColor)
-        Text(stringResource(R.string.wireguard_tags, item.interfaceTags.joinToString(", ").ifBlank { "—" }),
-            fontSize = 12.sp, color = theme.mutedColor)
-        Text(stringResource(R.string.wireguard_free_ips), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = theme.inkColor)
-        Text(page.ips.joinToString("\n").ifBlank { "—" }, fontSize = 12.sp, color = theme.mutedColor,
-            style = TextStyle(textDirection = TextDirection.Ltr))
-        if (page.total > 0) {
-            Text(stringResource(R.string.wireguard_ip_page, page.start + 1, page.end, page.total), fontSize = 12.sp, color = theme.mutedColor)
-        }
-        if (page.lastPage > 0) {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)) {
-                PGSecondaryButton(stringResource(R.string.wireguard_previous_ips), onClick = { requestedPage = page.page - 1 },
-                    modifier = Modifier.weight(1f), enabled = page.page > 0)
-                PGSecondaryButton(stringResource(R.string.wireguard_next_ips), onClick = { requestedPage = page.page + 1 },
-                    modifier = Modifier.weight(1f), enabled = page.page < page.lastPage)
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)) {
+            Text(item.subnet, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = theme.inkColor,
+                style = TextStyle(textDirection = TextDirection.Ltr), modifier = Modifier.weight(1f))
+            Box(
+                Modifier.clip(DsRadius.Full)
+                    .border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Full)
+                    .padding(horizontal = 8.dp, vertical = 2.dp)
+            ) {
+                Text(percentLabel, fontSize = 11.sp, color = theme.inkColor,
+                    style = TextStyle(textDirection = TextDirection.Ltr))
             }
         }
+        if (item.interfaceTags.isEmpty()) {
+            Text(stringResource(R.string.wg_no_tags), fontSize = 12.sp, color = theme.mutedColor)
+        } else {
+            com.mrm.pgmanager.ui.components.PGWrapRow {
+                item.interfaceTags.take(4).forEach { tag ->
+                    WireGuardChip(text = tag)
+                }
+                if (item.interfaceTags.size > 4) {
+                    WireGuardChip(text = "+${item.interfaceTags.size - 4}")
+                }
+            }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)) {
+            WireGuardMetricTile(stringResource(R.string.wg_used), item.used, Modifier.weight(1f))
+            WireGuardMetricTile(stringResource(R.string.wg_free), item.free, Modifier.weight(1f))
+            WireGuardMetricTile(stringResource(R.string.wg_capacity), item.capacity, Modifier.weight(1f))
+        }
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(stringResource(R.string.wg_usage), fontSize = 12.sp, color = theme.mutedColor, modifier = Modifier.weight(1f))
+            Text(percentLabel, fontSize = 12.sp, color = theme.inkColor, style = TextStyle(textDirection = TextDirection.Ltr))
+            Text(" / ", fontSize = 12.sp, color = theme.mutedColor)
+            Text(stringResource(R.string.wg_used_count, item.used.toString()), fontSize = 12.sp, color = theme.mutedColor)
+        }
+        Box(
+            Modifier.fillMaxWidth().height(8.dp).clip(DsRadius.Full).background(theme.searchBgColor)
+        ) {
+            Box(
+                Modifier.fillMaxWidth(percent.toFloat() / 100f).height(8.dp).clip(DsRadius.Full).background(barColor)
+            )
+        }
+        if (item.freeIps.isEmpty()) {
+            Box(
+                Modifier.fillMaxWidth().clip(DsRadius.Lg)
+                    .background(com.mrm.pgmanager.ui.designsystem.DsSemantic.Danger.copy(alpha = 0.10f))
+                    .border(BorderStroke(DsBorder.Hairline, com.mrm.pgmanager.ui.designsystem.DsSemantic.Danger.copy(alpha = 0.35f)), DsRadius.Lg)
+                    .padding(horizontal = DsSpacing.Card, vertical = DsSpacing.Sm)
+            ) {
+                Text(stringResource(R.string.wg_no_free), fontSize = 12.sp,
+                    color = com.mrm.pgmanager.ui.designsystem.DsSemantic.Danger)
+            }
+        } else {
+            Column(
+                Modifier.fillMaxWidth().clip(DsRadius.Lg).background(theme.searchBgColor)
+                    .border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Lg)
+                    .padding(DsSpacing.Card),
+                verticalArrangement = Arrangement.spacedBy(DsSpacing.Sm)
+            ) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(stringResource(R.string.wg_free_ips_title, item.free.toString()),
+                            fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = theme.inkColor)
+                        Text(stringResource(R.string.wg_free_preview, minOf(10, item.freeIps.size)),
+                            fontSize = 11.sp, color = theme.mutedColor)
+                    }
+                    PGSecondaryButton(
+                        stringResource(if (showFree) R.string.wg_hide_preview else R.string.wg_show_preview),
+                        onClick = { showFree = !showFree }
+                    )
+                }
+                if (showFree) {
+                    com.mrm.pgmanager.ui.components.PGWrapRow {
+                        item.freeIps.take(10).forEach { ip ->
+                            WireGuardChip(text = ip)
+                        }
+                        if (item.freeIps.size > 10) {
+                            WireGuardChip(text = stringResource(R.string.wg_more_fmt, item.freeIps.size - 10))
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun WireGuardChip(text: String) {
+    val theme = LocalThemeState.current
+    Box(
+        Modifier.clip(DsRadius.Sm).background(theme.searchBgColor)
+            .border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Sm)
+            .padding(horizontal = 8.dp, vertical = 3.dp)
+    ) {
+        Text(text, fontSize = 11.sp, color = theme.inkColor, style = TextStyle(textDirection = TextDirection.Ltr))
+    }
+}
+
+@Composable
+private fun WireGuardMetricTile(label: String, value: Int, modifier: Modifier = Modifier) {
+    val theme = LocalThemeState.current
+    Column(
+        modifier.clip(DsRadius.Sm).background(theme.searchBgColor)
+            .border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Sm)
+            .padding(horizontal = DsSpacing.Mid, vertical = DsSpacing.Sm)
+    ) {
+        Text(label, fontSize = 10.sp, color = theme.mutedColor)
+        Text(value.toString(), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = theme.inkColor,
+            style = TextStyle(textDirection = TextDirection.Ltr))
     }
 }
