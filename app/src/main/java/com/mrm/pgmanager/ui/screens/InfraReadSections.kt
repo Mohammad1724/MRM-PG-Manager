@@ -122,6 +122,7 @@ internal fun InboundsSection(
 }
 
 /** جزئیاتِ یک اینباند؛ ویرایش از داخلِ ویرایشگرِ همان کور انجام می‌شود. */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 private fun InboundDetailSheet(
     item: InboundDetail,
@@ -131,7 +132,10 @@ private fun InboundDetailSheet(
     val theme = LocalThemeState.current
     com.mrm.pgmanager.ui.designsystem.AppModalBottomSheet(
         onDismissRequest = onDismiss,
-        containerColor = theme.dialogBgColor,
+        sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true),
+        containerColor = theme.dialogBgColor, contentColor = theme.inkColor,
+        tonalElevation = 0.dp,
+        shape = androidx.compose.foundation.shape.RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp),
         dragHandle = null
     ) {
         Column(

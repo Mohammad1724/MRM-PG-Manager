@@ -120,7 +120,7 @@ private fun CoresSectionContent(
     LaunchedEffect(pendingEditCoreId, cores) {
         val targetId = pendingEditCoreId ?: return@LaunchedEffect
         val target = cores.firstOrNull { it.id == targetId } ?: return@LaunchedEffect
-        if (AdminAccess.can("cores", "update")) editor.open(session, target)
+        if (com.mrm.pgmanager.data.AdminAccess.can("cores", "update")) editor.open(session, target)
         onPendingEditConsumed()
     }
 
