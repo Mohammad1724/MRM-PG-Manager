@@ -13,6 +13,8 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -137,7 +139,7 @@ internal fun CoreEditorDialog(
         LiquidGlassTheme(themeState = theme, drawBackground = false) {
             Box(
                 Modifier.fillMaxSize().background(theme.dialogBgColor)
-                    .windowInsetsPadding(androidx.compose.foundation.layout.WindowInsets.systemBars)
+                    .windowInsetsPadding(WindowInsets.systemBars)
                     .imePadding().paneTitle(title).testTag("core_editor_window")
             ) {
                 var footerHeightPx by remember { mutableIntStateOf(0) }
