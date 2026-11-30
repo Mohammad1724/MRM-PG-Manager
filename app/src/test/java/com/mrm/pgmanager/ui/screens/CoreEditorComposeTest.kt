@@ -171,7 +171,6 @@ class CoreEditorComposeTest {
         rule.onNodeWithTag("core_editor_save").performClick()
         rule.onNodeWithTag("core_editor_error").assertIsDisplayed()
         rule.runOnIdle { assertEquals(null, saved) }
-        openSection(R.string.ce_sec_bindings)
         rule.onNodeWithTag("core_editor_exclude").performScrollTo().performClick()
         rule.onNodeWithTag("core_editor_tag_option_saved-unknown").assertIsOn().performClick()
         rule.onNodeWithTag("core_editor_tag_picker_done").performClick()
