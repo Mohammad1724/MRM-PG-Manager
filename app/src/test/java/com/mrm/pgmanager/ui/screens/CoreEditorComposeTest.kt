@@ -134,7 +134,7 @@ class CoreEditorComposeTest {
 
     @Test fun `unknown core type remains visible and default is not offered as a clear action`() {
         render()
-        rule.onNodeWithTag("core_editor_type").performScrollTo().performClick()
+        rule.onNodeWithTag("core_editor_type").performClick()
         rule.onNodeWithTag("core_editor_type_picker_option_future-backend").assertIsDisplayed()
         rule.onNodeWithTag("core_editor_type_picker_option_").assertDoesNotExist()
         rule.runOnIdle { choiceWindow.dismiss() }
@@ -146,7 +146,7 @@ class CoreEditorComposeTest {
 
     @Test fun `unstorable tags cannot be added and existing ones require removal`() {
         render(editedCore = core.copy(excludeInboundTags = listOf("")), availableTags = listOf("a,b", "local-one"))
-        rule.onNodeWithTag("core_editor_name").performScrollTo().performTextClearance()
+        rule.onNodeWithTag("core_editor_name").performTextClearance()
         rule.onNodeWithTag("core_editor_name").performTextInput("Renamed")
         rule.onNodeWithTag("core_editor_save").performClick()
         rule.onNodeWithTag("core_editor_error").assertIsDisplayed()
@@ -162,7 +162,7 @@ class CoreEditorComposeTest {
 
     @Test fun `wireguard requires tags to be removed deliberately rather than clearing them`() {
         render()
-        rule.onNodeWithTag("core_editor_type").performScrollTo().performClick()
+        rule.onNodeWithTag("core_editor_type").performClick()
         rule.onNodeWithTag("core_editor_type_picker_option_wg").performClick()
         rule.runOnIdle {
             assertEquals("wg", current?.type)

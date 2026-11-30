@@ -52,21 +52,16 @@ fun PanelInfraScreen(session: Session, onBack: () -> Unit) {
     // پرش از جزئیاتِ یک اینباند به ویرایشگرِ کورش: تبِ کورها باز می‌شود و
     // CoresSection به‌محضِ آماده‌شدنِ فهرست، ویرایشگرِ همان کور را باز می‌کند.
     var pendingCoreEditId by remember { mutableStateOf<Int?>(null) }
-    // پرشِ عمیق از تبِ Inbounds: ویرایشگرِ کور با صفحهٔ ویرایشِ همان اینباند
-    // باز می‌شود (عینِ پنل)، نه فهرستِ کورها.
-    var pendingInboundTag by remember { mutableStateOf<String?>(null) }
     var coreScanOpen by remember { mutableStateOf(false) }
-    LaunchedEffect(editorSnapshot.active) {
-        if (editorSnapshot.active == null) pendingInboundTag = null
-    }
     // ترتیبِ تب‌ها عینِ پنلِ وب است: Nodes ← Core Configs ← WireGuard؛
-    // سه تبِ اضافهٔ اپ (Hosts ،Inbounds ،Client Templates) بعد از آن‌ها.
+    // دو تبِ اضافهٔ اپ (Hosts و Client Templates) بعد از آن‌ها. تبِ Inbounds
+    // حذف شد (۲۰۲۶-۱۱-۳۰، دستورِ کاربر): اینباندها داخلِ خودِ ویرایشگرِ کورن،
+    // عینِ پنل.
     val tabs = listOf(
         R.string.infra_tab_nodes,
         R.string.infra_tab_cores,
         R.string.infra_tab_wireguard,
         R.string.infra_tab_hosts,
-        R.string.infra_tab_inbounds,
         R.string.infra_tab_templates
     )
 
@@ -118,12 +113,7 @@ fun PanelInfraScreen(session: Session, onBack: () -> Unit) {
                     )
                     2 -> WireGuardSection(session, sectionTabs)
                     3 -> HostsSection(session, sectionTabs)
-                    4 -> InboundsSection(session, sectionTabs, onOpenCore = { coreId, tag ->
-                        pendingCoreEditId = coreId
-                        pendingInboundTag = tag
-                        tab = 1
-                    })
-                    5 -> ClientTemplatesSection(session, sectionTabs)
+                    4 -> ClientTemplatesSection(session, sectionTabs)
                     else -> NodesSection(session, sectionTabs)
                 }
             }
@@ -149,7 +139,6 @@ fun PanelInfraScreen(session: Session, onBack: () -> Unit) {
             error = current.error,
             availableTags = availableTags,
             tagsLoading = tagsLoading,
-            initialInboundTag = pendingInboundTag,
             onOpenRealityScan = { coreScanOpen = true },
             onDraftChange = { editor.update(current.requestId, it) },
             onDismiss = { editor.dismiss(current.requestId) },

@@ -170,8 +170,7 @@ internal fun CoreEditorDialog(
                         )
                     }
                     Column(
-                        Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())
-                            .testTag("core_editor_scroll").padding(horizontal = 16.dp, vertical = 12.dp),
+                        Modifier.fillMaxWidth().padding(horizontal = 16.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         // نام و نوع کنارِ هم — فرمِ کور کوتاه‌تر می‌شود (مرحلهٔ ۳).
@@ -189,23 +188,9 @@ internal fun CoreEditorDialog(
                             )
                         }
                         Text(stringResource(R.string.core_type_conversion_hint), fontSize = 12.sp, color = theme.mutedColor)
-                        // تب‌های ویرایشگر عینِ پنل (Inbounds اول)؛ «اتصال‌ها»
-                        // همان انتخابِ تگ‌های مستثنی/فالبکِ پنل است.
-                        if (wireGuard) {
-                            Text(stringResource(R.string.core_visual_wg_hint), fontSize = 12.sp, color = theme.mutedColor)
-                            CoreBindingsContent(
-                                draft = draft, saving = saving, tagsLoading = tagsLoading,
-                                availableTags = availableTags, picker = picker,
-                                onPickerChange = { picker = it }, wireGuard = true
-                            )
-                            CoreAdvancedContent(
-                                draft = draft, creating = creating, saving = saving,
-                                logLevel = currentLogLevel,
-                                onLogLevelClick = { logPicker = true },
-                                onDraftChange = onDraftChange,
-                                onOpenJson = { jsonOpen = true }
-                            )
-                        } else {
+                    }
+                    if (!wireGuard) {
+                        Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
                             PGTabBar(
                                 labels = listOf(
                                     stringResource(R.string.ce_sec_inbounds),
@@ -223,6 +208,30 @@ internal fun CoreEditorDialog(
                                 singleRow = true,
                                 modifier = Modifier.testTag("core_editor_tabs")
                             )
+                        }
+                    }
+                    Column(
+                        Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())
+                            .testTag("core_editor_scroll").padding(horizontal = 16.dp, vertical = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        // تب‌های ویرایشگر عینِ پنل (Inbounds اول)؛ «اتصال‌ها»
+                        // همان انتخابِ تگ‌های مستثنی/فالبکِ پنل است.
+                        if (wireGuard) {
+                            Text(stringResource(R.string.core_visual_wg_hint), fontSize = 12.sp, color = theme.mutedColor)
+                            CoreBindingsContent(
+                                draft = draft, saving = saving, tagsLoading = tagsLoading,
+                                availableTags = availableTags, picker = picker,
+                                onPickerChange = { picker = it }, wireGuard = true
+                            )
+                            CoreAdvancedContent(
+                                draft = draft, creating = creating, saving = saving,
+                                logLevel = currentLogLevel,
+                                onLogLevelClick = { logPicker = true },
+                                onDraftChange = onDraftChange,
+                                onOpenJson = { jsonOpen = true }
+                            )
+                        } else {
                             when (section) {
                                 0 -> CoreInboundsTab(
                                     configJson = draft.config, enabled = !saving,
@@ -310,7 +319,9 @@ internal fun CoreEditorDialog(
     // صفحهٔ ویرایشِ آیتمِ انتخاب‌شده — در سطحِ تابع رندر می‌شود تا تمام‌صفحه
     // روی خودِ ویرایشگر بنشیند، نه داخلِ ستونِ اسکرول.
     editingItem?.let { editing ->
-        val item = configItemAt(draft.config, editing.section, editing.index)
+        val item = remember(draft.config, editing.section, editing.index) {
+            configItemAt(draft.config, editing.section, editing.index)
+        }
         if (item != null) {
             val closeItem = { editingItem = null }
             val deleteItem = {
@@ -333,7 +344,7 @@ internal fun CoreEditorDialog(
             when (editing.section) {
                 0 -> CoreInboundEditorPage(item, name, !saving, editItem, deleteItem, closeItem)
                 1 -> CoreOutboundEditorPage(item, name, !saving, editItem, deleteItem, closeItem)
-                2 -> CoreRoutingRuleEditorPage(item, name, !saving, outboundTagsOf(draft.config), editItem, deleteItem, closeItem)
+                2 -> CoreRoutingRuleEditorPage(item, name, !saving, remember(draft.config) { outboundTagsOf(draft.config) }, editItem, deleteItem, closeItem)
                 3 -> CoreBalancerEditorPage(item, name, !saving, editItem, deleteItem, closeItem)
                 4 -> CoreDnsObjectEditorPage(item, name, !saving, editItem, deleteItem, closeItem)
             }
