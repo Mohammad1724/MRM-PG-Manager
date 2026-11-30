@@ -28,6 +28,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -282,6 +283,61 @@ internal fun InfraTableHeader(columns: List<InfraColumn>) {
  * جایِ عملگرها **ثابت** است (`InfraActionSlot`)؛ پس `busy` بودن هم دیگر عرضِ
  * متن را عوض نمی‌کند (قبلاً اسپینر جای دو دکمه می‌نشست و ستون ~۶۲dp می‌پرید).
  */
+@Composable
+/**
+ * اسکلتِ بارگذاریِ لیست‌های زیرساخت (مرحلهٔ ۴ پولیش) — جای اسپینرِ تنها وسطِ
+ * صفحه: ردیف‌های کارت‌مانند با همان هندسهٔ InfraTableRow و سوسوی هم‌ریتم با
+ * اسکلتِ صفحهٔ کاربران؛ با «کاهشِ حرکت» ساکن می‌ماند.
+ */
+@Composable
+internal fun InfraSkeletonRows(count: Int = 5) {
+    val theme = LocalThemeState.current
+    val infinite = androidx.compose.animation.core.rememberInfiniteTransition(label = "infraSkeleton")
+    val shimmerAlpha = if (com.mrm.pgmanager.ui.designsystem.MotionPrefs.reduceMotion) {
+        androidx.compose.runtime.remember { androidx.compose.runtime.mutableFloatStateOf(0.5f) }
+    } else {
+        infinite.animateFloat(
+            initialValue = 0.35f, targetValue = 0.65f,
+            animationSpec = androidx.compose.animation.core.infiniteRepeatable(
+                androidx.compose.animation.core.tween(com.mrm.pgmanager.ui.designsystem.DsDuration.Shimmer),
+                androidx.compose.animation.core.RepeatMode.Reverse
+            ),
+            label = "alpha"
+        )
+    }
+    val barColor = theme.searchBgColor
+    Column(verticalArrangement = Arrangement.spacedBy(DsSpacing.Xs)) {
+        repeat(count) {
+            Row(
+                Modifier.fillMaxWidth().clip(DsRadius.Lg).background(theme.cardSurfaceColor)
+                    .border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Lg)
+                    .padding(horizontal = DsSpacing.Card, vertical = DsSpacing.Mid),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md)
+            ) {
+                Box(
+                    Modifier.size(10.dp).clip(androidx.compose.foundation.shape.CircleShape)
+                        .drawBehind { drawRect(barColor.copy(alpha = shimmerAlpha.value)) }
+                )
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(DsSpacing.Xs)) {
+                    Box(
+                        Modifier.fillMaxWidth(0.45f).height(12.dp).clip(DsRadius.Xs)
+                            .drawBehind { drawRect(barColor.copy(alpha = shimmerAlpha.value)) }
+                    )
+                    Box(
+                        Modifier.fillMaxWidth(0.7f).height(10.dp).clip(DsRadius.Xs)
+                            .drawBehind { drawRect(barColor.copy(alpha = shimmerAlpha.value)) }
+                    )
+                }
+                Box(
+                    Modifier.size(24.dp).clip(DsRadius.Sm)
+                        .drawBehind { drawRect(barColor.copy(alpha = shimmerAlpha.value)) }
+                )
+            }
+        }
+    }
+}
+
 @Composable
 internal fun InfraTableRow(
     columns: List<InfraColumn>,

@@ -213,9 +213,7 @@ internal fun ClientTemplatesSection(session: Session, sectionTabs: @Composable (
     ) {
         when {
             loading && templates.isEmpty() -> item(key = "templates_loading") {
-                Box(Modifier.fillMaxWidth().height(160.dp), contentAlignment = Alignment.Center) {
-                    MrmBusyIndicator(color = theme.accentPrimary, size = 40.dp, strokeWidth = 2.5.dp)
-                }
+                InfraSkeletonRows()
             }
             loadError != null && templates.isEmpty() -> item(key = "templates_error") {
                 MrmErrorState(onRetry = { scope.launch { loading = true; load() } }, message = loadError)

@@ -292,9 +292,7 @@ private fun <T> InfraReadSection(
                     subtitle = stringResource(R.string.infra_read_permission_hint, permission), icon = AppIcon.Lock)
             }
             loading && items.isEmpty() -> item(key = "loading") {
-                Box(Modifier.fillMaxWidth().height(160.dp), contentAlignment = Alignment.Center) {
-                    MrmBusyIndicator(color = theme.accentPrimary, size = 40.dp, strokeWidth = 2.5.dp)
-                }
+                InfraSkeletonRows()
             }
             error != null && items.isEmpty() -> item(key = "error") {
                 MrmErrorState(onRetry = { scope.launch { loading = true; load() } }, message = error)

@@ -347,9 +347,7 @@ private fun NodesSectionContent(session: Session, sectionTabs: @Composable () ->
         when {
             accessState == com.mrm.pgmanager.data.AdminAccessState.Unknown ||
                 accessState == com.mrm.pgmanager.data.AdminAccessState.Loading -> item(key = "node_access_loading") {
-                Box(Modifier.fillMaxWidth().height(160.dp), contentAlignment = Alignment.Center) {
-                    MrmBusyIndicator(color = theme.accentPrimary, size = 40.dp, strokeWidth = 2.5.dp)
-                }
+                InfraSkeletonRows()
             }
             !canRead -> item(key = "node_permission") {
                 MrmEmptyState(
@@ -359,9 +357,7 @@ private fun NodesSectionContent(session: Session, sectionTabs: @Composable () ->
                 )
             }
             loading && nodes.isEmpty() -> item(key = "node_loading") {
-                Box(Modifier.fillMaxWidth().height(160.dp), contentAlignment = Alignment.Center) {
-                    MrmBusyIndicator(color = theme.accentPrimary, size = 40.dp, strokeWidth = 2.5.dp)
-                }
+                InfraSkeletonRows()
             }
             loadError != null && nodes.isEmpty() -> item(key = "node_error") {
                 MrmErrorState(onRetry = { scope.launch { loading = true; load() } }, message = loadError)

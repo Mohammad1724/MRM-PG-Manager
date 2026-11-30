@@ -278,9 +278,7 @@ internal fun HostsSection(session: Session, sectionTabs: @Composable () -> Unit)
         ) {
             when {
                 loading && hosts.isEmpty() -> item(key = "hosts_loading") {
-                    Box(Modifier.fillMaxWidth().height(160.dp), contentAlignment = Alignment.Center) {
-                        MrmBusyIndicator(color = theme.accentPrimary, size = 40.dp, strokeWidth = 2.5.dp)
-                    }
+                    InfraSkeletonRows()
                 }
                 loadError != null && hosts.isEmpty() -> item(key = "hosts_error") {
                     MrmErrorState(onRetry = { scope.launch { loading = true; load() } }, message = loadError)

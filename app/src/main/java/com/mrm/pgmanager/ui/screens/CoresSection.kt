@@ -245,9 +245,7 @@ private fun CoresSectionContent(
         when {
             accessState == com.mrm.pgmanager.data.AdminAccessState.Unknown ||
                 accessState == com.mrm.pgmanager.data.AdminAccessState.Loading -> item(key = "cores_access_loading") {
-                Box(Modifier.fillMaxWidth().height(160.dp), contentAlignment = Alignment.Center) {
-                    MrmBusyIndicator(color = theme.accentPrimary, size = 40.dp, strokeWidth = 2.5.dp)
-                }
+                InfraSkeletonRows()
             }
             !canRead -> item(key = "cores_permission") {
                 MrmEmptyState(
@@ -257,9 +255,7 @@ private fun CoresSectionContent(
                 )
             }
             loading && cores.isEmpty() -> item(key = "cores_loading") {
-                Box(Modifier.fillMaxWidth().height(160.dp), contentAlignment = Alignment.Center) {
-                    MrmBusyIndicator(color = theme.accentPrimary, size = 40.dp, strokeWidth = 2.5.dp)
-                }
+                InfraSkeletonRows()
             }
             loadError != null && cores.isEmpty() -> item(key = "cores_error") {
                 MrmErrorState(onRetry = { scope.launch { loading = true; load() } }, message = loadError)

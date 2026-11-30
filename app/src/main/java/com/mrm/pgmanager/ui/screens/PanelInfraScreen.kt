@@ -72,21 +72,35 @@ fun PanelInfraScreen(session: Session, onBack: () -> Unit) {
             )
         }
         Box(Modifier.fillMaxWidth().weight(1f)) {
-            when (tab) {
-                0 -> NodesSection(session, sectionTabs)
-                1 -> CoresSection(
-                    session, sectionTabs,
-                    pendingEditCoreId = pendingCoreEditId,
-                    onPendingEditConsumed = { pendingCoreEditId = null }
-                )
-                2 -> WireGuardSection(session, sectionTabs)
-                3 -> HostsSection(session, sectionTabs)
-                4 -> InboundsSection(session, sectionTabs, onOpenCore = { coreId ->
-                    pendingCoreEditId = coreId
-                    tab = 1
-                })
-                5 -> ClientTemplatesSection(session, sectionTabs)
-                else -> NodesSection(session, sectionTabs)
+            // جابه‌جاییِ تب‌ها با حرکتِ خودِ سیستم (محو + سُرِ کوتاه در جهتِ تبِ
+            // تازه) — پیش‌تر تعویض آنی و خشک بود (مرحلهٔ ۴). در چیدمانِ راست‌به‌چپ
+            // جهت برعکس می‌شود تا حرکت با جای واقعیِ تب‌ها بخواند.
+            val isRtl = androidx.compose.ui.platform.LocalLayoutDirection.current ==
+                androidx.compose.ui.unit.LayoutDirection.Rtl
+            androidx.compose.animation.AnimatedContent(
+                targetState = tab,
+                transitionSpec = {
+                    val forward = (targetState > initialState) != isRtl
+                    com.mrm.pgmanager.ui.designsystem.DsTransition.tabSwitch<Int>(forward)(this)
+                },
+                label = "infra_tabs"
+            ) { currentTab ->
+                when (currentTab) {
+                    0 -> NodesSection(session, sectionTabs)
+                    1 -> CoresSection(
+                        session, sectionTabs,
+                        pendingEditCoreId = pendingCoreEditId,
+                        onPendingEditConsumed = { pendingCoreEditId = null }
+                    )
+                    2 -> WireGuardSection(session, sectionTabs)
+                    3 -> HostsSection(session, sectionTabs)
+                    4 -> InboundsSection(session, sectionTabs, onOpenCore = { coreId ->
+                        pendingCoreEditId = coreId
+                        tab = 1
+                    })
+                    5 -> ClientTemplatesSection(session, sectionTabs)
+                    else -> NodesSection(session, sectionTabs)
+                }
             }
         }
     }
