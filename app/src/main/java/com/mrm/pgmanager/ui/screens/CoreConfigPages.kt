@@ -57,7 +57,7 @@ private fun CoreConfigPageFrame(
     windowTag: String,
     closeTag: String,
     onClose: () -> Unit,
-    footer: @Composable () -> Unit,
+    footer: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit,
     content: @Composable () -> Unit
 ) {
     val theme = LocalThemeState.current
