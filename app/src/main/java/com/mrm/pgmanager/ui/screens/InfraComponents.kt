@@ -14,6 +14,8 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -283,7 +285,6 @@ internal fun InfraTableHeader(columns: List<InfraColumn>) {
  * جایِ عملگرها **ثابت** است (`InfraActionSlot`)؛ پس `busy` بودن هم دیگر عرضِ
  * متن را عوض نمی‌کند (قبلاً اسپینر جای دو دکمه می‌نشست و ستون ~۶۲dp می‌پرید).
  */
-@Composable
 /**
  * اسکلتِ بارگذاریِ لیست‌های زیرساخت (مرحلهٔ ۴ پولیش) — جای اسپینرِ تنها وسطِ
  * صفحه: ردیف‌های کارت‌مانند با همان هندسهٔ InfraTableRow و سوسوی هم‌ریتم با
