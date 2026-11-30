@@ -157,7 +157,7 @@ internal fun NodeEditorDialog(
                         Column(
                             Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())
                                 .testTag("node_editor_scroll").padding(horizontal = 16.dp, vertical = 12.dp),
-                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             when {
                                 editor.loading -> Box(Modifier.fillMaxWidth().heightIn(min = 120.dp), contentAlignment = Alignment.Center) {
@@ -228,8 +228,11 @@ internal fun NodeEditorFields(
         fontSize = 12.sp, color = theme.mutedColor)
     NodeField(R.string.node_name, draft.name, { onDraftChange(draft.copy(name = it)) }, enabled, "node_editor_name", technical = false)
     NodeField(R.string.node_address, draft.address, { onDraftChange(draft.copy(address = it)) }, enabled, "node_editor_address", technical = true)
-    NodeField(R.string.node_port, draft.port, { onDraftChange(draft.copy(port = it)) }, enabled, "node_editor_port", KeyboardType.Number)
-    NodeField(R.string.node_api_port, draft.apiPort, { onDraftChange(draft.copy(apiPort = it)) }, enabled, "node_editor_api_port", KeyboardType.Number)
+    // پورت و پورتِ API کنارِ هم — دو فیلدِ عددیِ کوتاه نباید دو ردیفِ کامل بگیرند.
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        NodeField(R.string.node_port, draft.port, { onDraftChange(draft.copy(port = it)) }, enabled, "node_editor_port", KeyboardType.Number, modifier = Modifier.weight(1f))
+        NodeField(R.string.node_api_port, draft.apiPort, { onDraftChange(draft.copy(apiPort = it)) }, enabled, "node_editor_api_port", KeyboardType.Number, modifier = Modifier.weight(1f))
+    }
     if (coreOptions.isNotEmpty()) {
         // پنل کور را از فهرست انتخاب می‌کند، نه با تایپِ عدد — همان فهرست، از کشِ کورها.
         val coreChoices = (listOf("" to "—") + coreOptions +
@@ -366,10 +369,11 @@ private fun NodeField(
     keyboardType: KeyboardType = KeyboardType.Text,
     singleLine: Boolean = true,
     technical: Boolean = true,
-    secret: Boolean = false
+    secret: Boolean = false,
+    modifier: Modifier = Modifier.fillMaxWidth()
 ) {
     val label = stringResource(labelRes)
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
         HostEditorLabel(label, tag)
         PGFormInput(value = value, onValueChange = onChange, label = label, placeholder = "", enabled = enabled,
             singleLine = singleLine, keyboardOptions = KeyboardOptions(keyboardType = keyboardType,

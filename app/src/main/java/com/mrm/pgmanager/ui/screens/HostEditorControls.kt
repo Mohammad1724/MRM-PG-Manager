@@ -110,9 +110,10 @@ internal fun HostEditorTextField(
     technical: Boolean = false,
     help: String? = null,
     variablesHelp: Boolean = false,
-    customVariables: Boolean = false
+    customVariables: Boolean = false,
+    modifier: Modifier = Modifier.fillMaxWidth()
 ) {
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
         HostEditorLabel(label, tag, help, variablesHelp, customVariables)
         PGFormInput(
             value = value,
@@ -143,11 +144,12 @@ internal fun HostEditorPickerField(
     tag: String,
     expanded: Boolean? = null,
     help: String? = null,
+    modifier: Modifier = Modifier.fillMaxWidth(),
     onClick: () -> Unit
 ) {
     val theme = LocalThemeState.current
     val expandedState = expanded?.let { stringResource(if (it) R.string.host_editor_expanded else R.string.host_editor_collapsed) }
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
         HostEditorLabel(label, tag, help)
         Row(
             Modifier.fillMaxWidth().heightIn(min = DsComponent.Field).pgFieldSurface(theme)

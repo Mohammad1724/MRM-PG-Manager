@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.Text
@@ -52,12 +53,14 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 
+// وزن‌ها با محتوای واقعیِ ستون‌ها تنظیم شده‌اند (مرحلهٔ ۳): پروتکل‌هایی مثلِ
+// dokodemo-door بریده می‌شدند در حالی که ستونِ تگ فضای خالی داشت.
 private val INBOUND_COLUMNS = listOf(
-    InfraColumn(R.string.inbound_tag, 1.35f),
-    InfraColumn(R.string.inbound_protocol, 0.65f),
-    InfraColumn(R.string.inbound_network, 0.5f),
-    InfraColumn(R.string.inbound_security, 0.5f),
-    InfraColumn(R.string.inbound_port, 0.4f)
+    InfraColumn(R.string.inbound_tag, 1.05f),
+    InfraColumn(R.string.inbound_protocol, 0.85f),
+    InfraColumn(R.string.inbound_network, 0.55f),
+    InfraColumn(R.string.inbound_security, 0.55f),
+    InfraColumn(R.string.inbound_port, 0.45f)
 )
 
 @Composable
@@ -89,8 +92,10 @@ internal fun InboundsSection(
                 item.security?.takeIf { it.isNotBlank() } ?: "—",
                 item.port?.toString() ?: "—"
             ),
-            footer = if (fingerprint != null) {
-                {
+            // فوتر همیشه رندر می‌شود تا قدِ ردیف‌ها یکدست بماند؛ بدونِ فینگرپرینت
+            // یک جای خالیِ هم‌قد می‌نشیند (مرحلهٔ ۳).
+            footer = {
+                if (fingerprint != null) {
                     val theme = LocalThemeState.current
                     Row(Modifier.fillMaxWidth()) {
                         Text(
@@ -103,8 +108,10 @@ internal fun InboundsSection(
                             style = TextStyle(textDirection = TextDirection.Ltr)
                         )
                     }
+                } else {
+                    androidx.compose.foundation.layout.Spacer(Modifier.height(14.dp))
                 }
-            } else null,
+            },
             onEdit = { selected = item })
     }
     selected?.let { item ->
@@ -146,25 +153,21 @@ private fun InboundDetailSheet(
                 item.tag, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = theme.inkColor,
                 style = TextStyle(textDirection = TextDirection.Ltr)
             )
-            InboundDetailLine(stringResource(R.string.inbound_protocol), item.protocol)
-            InboundDetailLine(
-                stringResource(R.string.inbound_network),
-                item.network?.takeIf { it.isNotBlank() } ?: "—"
-            )
-            InboundDetailLine(
-                stringResource(R.string.inbound_security),
-                item.security?.takeIf { it.isNotBlank() } ?: "—"
-            )
-            InboundDetailLine(
-                stringResource(R.string.inbound_fingerprint),
-                item.fingerprint?.takeIf { it.isNotBlank() } ?: "—"
-            )
-            InboundDetailLine(
-                stringResource(R.string.inbound_port),
-                item.port?.toString() ?: "—"
-            )
-            item.coreName?.takeIf { it.isNotBlank() }?.let { coreName ->
-                InboundDetailLine(stringResource(R.string.infra_tab_cores), coreName)
+            val detailLines = buildList {
+                add(stringResource(R.string.inbound_protocol) to item.protocol)
+                add(stringResource(R.string.inbound_network) to (item.network?.takeIf { it.isNotBlank() } ?: "—"))
+                add(stringResource(R.string.inbound_security) to (item.security?.takeIf { it.isNotBlank() } ?: "—"))
+                add(stringResource(R.string.inbound_fingerprint) to (item.fingerprint?.takeIf { it.isNotBlank() } ?: "—"))
+                add(stringResource(R.string.inbound_port) to (item.port?.toString() ?: "—"))
+                item.coreName?.takeIf { it.isNotBlank() }?.let { add(stringResource(R.string.infra_tab_cores) to it) }
+            }
+            Column(Modifier.fillMaxWidth()) {
+                detailLines.forEachIndexed { index, (label, value) ->
+                    InboundDetailLine(label, value)
+                    if (index < detailLines.lastIndex) {
+                        Box(Modifier.fillMaxWidth().height(DsBorder.Hairline).background(theme.borderColor))
+                    }
+                }
             }
             Text(stringResource(R.string.inbound_details_hint), fontSize = 11.sp, color = theme.mutedColor)
             if (onOpenCore != null) {
@@ -187,10 +190,17 @@ private fun InboundDetailSheet(
 @Composable
 private fun InboundDetailLine(label: String, value: String) {
     val theme = LocalThemeState.current
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(DsSpacing.Mid)) {
-        Text(label, fontSize = 12.sp, color = theme.mutedColor, modifier = Modifier.weight(0.4f))
+    // ستونِ لیبلِ ثابت (۱۰۴dp) + مقدار در بقیهٔ عرض: پیش‌تر تقسیمِ ۴۰/۶۰ وسطِ شیت
+    // یک خلأ بزرگ می‌ساخت و مقدارها شناور دیده می‌شدند (ممیزیِ مرحلهٔ ۳).
+    Row(
+        Modifier.fillMaxWidth().padding(vertical = DsSpacing.Md),
+        horizontalArrangement = Arrangement.spacedBy(DsSpacing.Mid),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(label, fontSize = 12.sp, color = theme.mutedColor, modifier = Modifier.width(104.dp))
         Text(
-            value, fontSize = 12.sp, color = theme.inkColor, modifier = Modifier.weight(0.6f),
+            value, fontSize = 12.sp, fontWeight = FontWeight.Medium, color = theme.inkColor,
+            modifier = Modifier.weight(1f),
             style = TextStyle(textDirection = TextDirection.Ltr)
         )
     }
@@ -266,7 +276,7 @@ private fun <T> InfraReadSection(
         if (q.isEmpty()) items else items.filter { matches(it, q) }
     }
     InfraScrollableContent(listTag = listTag, header = {
-        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(DsSpacing.Mid)) {
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(DsSpacing.Sm)) {
             sectionTabs()
             InfraSectionHeader(title, subtitle, if (allowed) items.size else null,
                 onRefresh = { if (allowed) scope.launch { loading = items.isEmpty(); load() } },

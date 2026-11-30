@@ -183,17 +183,22 @@ internal fun CoreEditorDialog(
                     Column(
                         Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())
                             .testTag("core_editor_scroll").padding(horizontal = 16.dp, vertical = 12.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        HostEditorTextField(
-                            label = stringResource(R.string.core_name), value = name,
-                            onChange = { onDraftChange(draft.copy(name = it)) }, enabled = !saving,
-                            hint = stringResource(R.string.core_name_hint), tag = "core_editor_name"
-                        )
-                        HostEditorPickerField(
-                            label = stringResource(R.string.core_type), value = coreTypeLabel(type), enabled = !saving,
-                            tag = "core_editor_type", expanded = picker == "type", onClick = { picker = "type" }
-                        )
+                        // نام و نوع کنارِ هم — فرمِ کور کوتاه‌تر می‌شود (مرحلهٔ ۳).
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            HostEditorTextField(
+                                label = stringResource(R.string.core_name), value = name,
+                                onChange = { onDraftChange(draft.copy(name = it)) }, enabled = !saving,
+                                hint = stringResource(R.string.core_name_hint), tag = "core_editor_name",
+                                modifier = Modifier.weight(1f)
+                            )
+                            HostEditorPickerField(
+                                label = stringResource(R.string.core_type), value = coreTypeLabel(type), enabled = !saving,
+                                tag = "core_editor_type", expanded = picker == "type",
+                                modifier = Modifier.weight(1f), onClick = { picker = "type" }
+                            )
+                        }
                         Text(stringResource(R.string.core_type_conversion_hint), fontSize = 12.sp, color = theme.mutedColor)
                         HostEditorPickerField(
                             label = stringResource(R.string.core_exclude_tags),
