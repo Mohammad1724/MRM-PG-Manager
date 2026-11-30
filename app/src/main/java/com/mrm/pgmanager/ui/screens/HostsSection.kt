@@ -167,6 +167,11 @@ internal fun HostsSection(session: Session, sectionTabs: @Composable () -> Unit)
         }
     }
 
+    val allTags = remember(hosts) { hosts.mapNotNull { it.inboundTag }.filter { it.isNotBlank() }.distinct().sorted() }
+
+    val canCreate = com.mrm.pgmanager.data.AdminAccess.can("hosts", "create")
+    val canUpdate = com.mrm.pgmanager.data.AdminAccess.can("hosts", "update")
+
     // جابه‌جاییِ هاست‌ها با درگ از دستگیرهٔ ردیف (جایگزینِ دیالوگِ ترتیب)؛
     // فقط وقتی جست‌وجو و فیلترها خالی‌اند — قاعدهٔ خودِ پنل.
     val reorderActive = canUpdate && hosts.size > 1 && query.isBlank() && statusFilters.isEmpty() &&
@@ -194,10 +199,6 @@ internal fun HostsSection(session: Session, sectionTabs: @Composable () -> Unit)
             }
         }
     )
-    val allTags = remember(hosts) { hosts.mapNotNull { it.inboundTag }.filter { it.isNotBlank() }.distinct().sorted() }
-
-    val canCreate = com.mrm.pgmanager.data.AdminAccess.can("hosts", "create")
-    val canUpdate = com.mrm.pgmanager.data.AdminAccess.can("hosts", "update")
     val canDeleteHosts = com.mrm.pgmanager.data.AdminAccess.can("hosts", "delete")
 
     fun runBulk(actionName: String) {

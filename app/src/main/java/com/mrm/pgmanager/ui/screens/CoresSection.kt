@@ -188,6 +188,9 @@ private fun CoresSectionContent(
         else cores.filter { it.name.contains(q, ignoreCase = true) }
     }
 
+    val canUpdate = canRead && com.mrm.pgmanager.data.AdminAccess.can("cores", "update")
+    val canCreate = canRead && com.mrm.pgmanager.data.AdminAccess.can("cores", "create")
+
     // جابه‌جاییِ کورها با درگ از دستگیرهٔ ردیف (جایگزینِ دیالوگِ ترتیب)؛
     // فقط وقتی جست‌وجو خالی است تا ایندکس‌ها با فهرستِ کامل یکی بمانند.
     val reorderActive = canUpdate && cores.size > 1 && query.isBlank() && selectedIds.isEmpty()
@@ -216,8 +219,6 @@ private fun CoresSectionContent(
             }
         }
     )
-    val canUpdate = canRead && com.mrm.pgmanager.data.AdminAccess.can("cores", "update")
-    val canCreate = canRead && com.mrm.pgmanager.data.AdminAccess.can("cores", "create")
     val canDelete = canRead && com.mrm.pgmanager.data.AdminAccess.can("cores", "delete")
 
     val intro = if (filtered.isNotEmpty()) rememberListIntro() else null
