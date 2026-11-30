@@ -98,6 +98,34 @@ internal fun CoreConfigPageFrame(
     }
 }
 
+/** قالب‌بندیِ JSON با تورفتگیِ ۲تایی؛ اگر پارس نشد همان متنِ خام برمی‌گردد. */
+private fun prettyCoreJson(raw: String): String {
+    val trimmed = raw.trim()
+    return try {
+        when {
+            trimmed.startsWith("{") -> org.json.JSONObject(trimmed).toString(2)
+            trimmed.startsWith("[") -> org.json.JSONArray(trimmed).toString(2)
+            else -> raw
+        }
+    } catch (e: Exception) {
+        raw
+    }
+}
+
+private fun coreJsonValid(raw: String): Boolean {
+    val trimmed = raw.trim()
+    if (trimmed.isEmpty()) return false
+    return try {
+        when {
+            trimmed.startsWith("{") -> { org.json.JSONObject(trimmed); true }
+            trimmed.startsWith("[") -> { org.json.JSONArray(trimmed); true }
+            else -> false
+        }
+    } catch (e: Exception) {
+        false
+    }
+}
+
 @Composable
 internal fun CoreConfigJsonPage(
     coreName: String,

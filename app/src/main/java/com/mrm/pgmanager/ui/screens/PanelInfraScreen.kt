@@ -46,9 +46,6 @@ fun PanelInfraScreen(session: Session, onBack: () -> Unit) {
     val canReadCores = com.mrm.pgmanager.data.AdminAccess.can("cores", "read")
     val canCreateCore = canReadCores && com.mrm.pgmanager.data.AdminAccess.can("cores", "create")
     val canUpdateCore = canReadCores && com.mrm.pgmanager.data.AdminAccess.can("cores", "update")
-    LaunchedEffect(editorSnapshot.active) {
-        if (editorSnapshot.active == null) pendingInboundTag = null
-    }
     // ایندکسِ تب با rememberSaveable نگه داشته می‌شود تا با چرخشِ صفحه یا
     // بازسازیِ activity (تغییرِ زبان) کاربر به تبِ اول برنگردد.
     var tab by rememberSaveable { mutableStateOf(0) }
@@ -59,6 +56,9 @@ fun PanelInfraScreen(session: Session, onBack: () -> Unit) {
     // باز می‌شود (عینِ پنل)، نه فهرستِ کورها.
     var pendingInboundTag by remember { mutableStateOf<String?>(null) }
     var coreScanOpen by remember { mutableStateOf(false) }
+    LaunchedEffect(editorSnapshot.active) {
+        if (editorSnapshot.active == null) pendingInboundTag = null
+    }
     // ترتیبِ تب‌ها عینِ پنلِ وب است: Nodes ← Core Configs ← WireGuard؛
     // سه تبِ اضافهٔ اپ (Hosts ،Inbounds ،Client Templates) بعد از آن‌ها.
     val tabs = listOf(
