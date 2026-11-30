@@ -12,7 +12,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -127,12 +127,18 @@ internal fun CoreEditorDialog(
 
     androidx.compose.ui.window.Dialog(
         onDismissRequest = ::requestDismiss,
-        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)
+        // decorFitsSystemWindows = false: وگرنه پنجره از صفحه بلندتر می‌شود و
+        // فوتر زیرِ لبهٔ نمایش می‌افتد؛ اینست‌های واقعیِ سیستم را خودمان با
+        // windowInsetsPadding اعمال می‌کنیم (بازبینیِ کاربر، ۲۰۲۶-۱۱-۳۰).
+        properties = androidx.compose.ui.window.DialogProperties(
+            usePlatformDefaultWidth = false, decorFitsSystemWindows = false
+        )
     ) {
         LiquidGlassTheme(themeState = theme, drawBackground = false) {
             Box(
                 Modifier.fillMaxSize().background(theme.dialogBgColor)
-                    .navigationBarsPadding().imePadding().paneTitle(title).testTag("core_editor_window")
+                    .windowInsetsPadding(androidx.compose.foundation.layout.WindowInsets.systemBars)
+                    .imePadding().paneTitle(title).testTag("core_editor_window")
             ) {
                 var footerHeightPx by remember { mutableIntStateOf(0) }
                 val footerHeight = with(LocalDensity.current) { footerHeightPx.toDp() }
@@ -275,9 +281,7 @@ internal fun CoreEditorDialog(
                         )
                     }
                     Row(
-                        // پایین ۲۸dp: پنجرهٔ دیالوگ لبه‌به‌لبه زیرِ نوارِ اشاره
-                        // می‌رود و دکمه‌ها نصف زیرِ آن می‌ماندند (بازبینیِ کاربر).
-                        Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 28.dp),
+                        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         com.mrm.pgmanager.ui.components.PGTextButton(

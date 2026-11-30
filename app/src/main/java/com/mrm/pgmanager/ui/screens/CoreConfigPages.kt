@@ -9,7 +9,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicTextField
@@ -63,11 +63,15 @@ private fun CoreConfigPageFrame(
     val theme = LocalThemeState.current
     AppDialog(
         onDismissRequest = onClose,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
+        // decorFitsSystemWindows = false: وگرنه پنجرهٔ دیالوگ از صفحه بلندتر
+        // می‌شود و فوتر زیرِ لبهٔ نمایش می‌افتد؛ با این حالت اینست‌های واقعیِ
+        // سیستم به کامپوز می‌رسند و خودمان اعمالشان می‌کنیم (بازبینیِ کاربر).
+        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
     ) {
         Box(
             Modifier.fillMaxSize().background(theme.dialogBgColor)
-                .navigationBarsPadding().imePadding().testTag(windowTag)
+                .windowInsetsPadding(androidx.compose.foundation.layout.WindowInsets.systemBars)
+                .imePadding().testTag(windowTag)
         ) {
             Column(Modifier.fillMaxSize()) {
                 Row(
@@ -92,9 +96,7 @@ private fun CoreConfigPageFrame(
                 }
                 Box(Modifier.weight(1f).fillMaxWidth()) { content() }
                 Row(
-                    // پایین ۲۸dp: پنجرهٔ دیالوگ لبه‌به‌لبه زیرِ نوارِ اشاره
-                    // می‌رود و «تمام/لغو» نصف زیرِ آن می‌ماندند (بازبینیِ کاربر).
-                    Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 28.dp),
+                    Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) { footer() }
             }
@@ -127,7 +129,8 @@ internal fun CoreConfigVisualPage(
     ) {
         Column(
             Modifier.fillMaxSize().verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp, vertical = 12.dp)
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(DsSpacing.Md)
         ) {
             CoreVisualEditor(
                 configJson = configJson,

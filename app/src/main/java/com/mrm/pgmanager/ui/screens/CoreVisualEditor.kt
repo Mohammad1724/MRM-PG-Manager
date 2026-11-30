@@ -110,11 +110,17 @@ internal fun CoreVisualEditor(
         }
     }
 
-    Row(horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)) {
-        VisualSectionChip(stringResource(R.string.core_visual_inbounds) + " (${inbounds?.length() ?: 0})", section == 0) { section = 0 }
-        VisualSectionChip(stringResource(R.string.core_visual_outbounds) + " (${outbounds?.length() ?: 0})", section == 1) { section = 1 }
-        VisualSectionChip(stringResource(R.string.core_visual_routing) + " (${rules?.length() ?: 0})", section == 2) { section = 2 }
-    }
+    // سگمنتِ واقعیِ خودِ اپ (همان ماکاپِ تأییدشده) — قبلاً سه چیپِ ریزِ جدا
+    // بودند که به کارتِ اول چسبیده و کوچولو دیده می‌شدند (بازبینیِ کاربر).
+    com.mrm.pgmanager.ui.components.PGSegmentedControl(
+        labels = listOf(
+            stringResource(R.string.core_visual_inbounds) + " (${inbounds?.length() ?: 0})",
+            stringResource(R.string.core_visual_outbounds) + " (${outbounds?.length() ?: 0})",
+            stringResource(R.string.core_visual_routing) + " (${rules?.length() ?: 0})"
+        ),
+        selectedIndex = section,
+        onSelect = { section = it }
+    )
 
     when (section) {
         0 -> VisualItemList(
@@ -277,19 +283,7 @@ private data class VisualPicker(
     val onSelect: (String) -> Unit
 )
 
-@Composable
-private fun VisualSectionChip(label: String, selected: Boolean, onClick: () -> Unit) {
-    val theme = LocalThemeState.current
-    Box(
-        Modifier.clip(DsRadius.Full)
-            .background(if (selected) theme.accentPrimary else theme.cardSurfaceColor)
-            .border(BorderStroke(DsBorder.Hairline, if (selected) theme.accentPrimary else theme.borderColor), DsRadius.Full)
-            .clickable { onClick() }
-            .padding(horizontal = 10.dp, vertical = 5.dp)
-    ) {
-        Text(label, fontSize = 11.sp, color = if (selected) theme.onAccent else theme.mutedColor)
-    }
-}
+
 
 @Composable
 private fun VisualItemList(
