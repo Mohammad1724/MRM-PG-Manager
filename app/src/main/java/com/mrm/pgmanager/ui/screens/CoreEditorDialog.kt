@@ -239,10 +239,13 @@ internal fun CoreEditorDialog(
                                 )
                             }
                             Row(horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)) {
-                                PGPrimaryButton(
+                                // هر دو دکمه هم‌سبک‌اند: هیچ‌کدام «انتخاب‌شده» نیست؛
+                                // سبزِ اولیه القا می‌کرد بصری از قبل فعال است
+                                // (بازبینیِ کاربر، ۲۰۲۶-۱۱-۳۰).
+                                PGSecondaryButton(
                                     stringResource(R.string.core_open_visual),
                                     onClick = { configPage = "visual" },
-                                    modifier = Modifier.weight(1f), icon = null, adorned = false,
+                                    modifier = Modifier.weight(1f),
                                     enabled = !saving
                                 )
                                 PGSecondaryButton(
@@ -272,7 +275,9 @@ internal fun CoreEditorDialog(
                         )
                     }
                     Row(
-                        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                        // پایین ۲۸dp: پنجرهٔ دیالوگ لبه‌به‌لبه زیرِ نوارِ اشاره
+                        // می‌رود و دکمه‌ها نصف زیرِ آن می‌ماندند (بازبینیِ کاربر).
+                        Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 28.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         com.mrm.pgmanager.ui.components.PGTextButton(

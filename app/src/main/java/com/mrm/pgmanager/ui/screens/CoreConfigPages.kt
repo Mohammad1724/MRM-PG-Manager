@@ -92,7 +92,9 @@ private fun CoreConfigPageFrame(
                 }
                 Box(Modifier.weight(1f).fillMaxWidth()) { content() }
                 Row(
-                    Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                    // پایین ۲۸dp: پنجرهٔ دیالوگ لبه‌به‌لبه زیرِ نوارِ اشاره
+                    // می‌رود و «تمام/لغو» نصف زیرِ آن می‌ماندند (بازبینیِ کاربر).
+                    Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 28.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) { footer() }
             }
