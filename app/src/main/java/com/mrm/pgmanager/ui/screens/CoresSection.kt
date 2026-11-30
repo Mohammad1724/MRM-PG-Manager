@@ -230,15 +230,27 @@ private fun CoresSectionContent(
                         modifier = Modifier.fillMaxWidth()
                     )
                 }
-                if (selectedIds.isNotEmpty()) {
-                    CoreBulkBar(
-                        count = selectedIds.size,
-                        busy = bulkBusy,
-                        onDelete = { bulkConfirm = true },
-                        onClose = { selectedIds = emptySet() }
-                    )
-                }
                 if (cores.isNotEmpty() && filtered.isNotEmpty()) InfraTableHeader(CORE_COLUMNS)
+            }
+        },
+        overlay = {
+            androidx.compose.animation.AnimatedVisibility(
+                visible = selectedIds.isNotEmpty(),
+                modifier = Modifier.align(Alignment.TopCenter)
+                    .padding(horizontal = DsSpacing.Screen, vertical = DsSpacing.Xs),
+                enter = androidx.compose.animation.fadeIn() +
+                    androidx.compose.animation.slideInVertically { -it / 2 },
+                exit = androidx.compose.animation.fadeOut() +
+                    androidx.compose.animation.slideOutVertically { -it / 2 }
+            ) {
+                InfraBulkPopup(
+                    count = selectedIds.size,
+                    busy = bulkBusy,
+                    onClose = { selectedIds = emptySet() },
+                    actions = listOf(
+                        InfraBulkAction(stringResource(R.string.delete_core), danger = true) { bulkConfirm = true }
+                    )
+                )
             }
         }
     ) {
@@ -475,49 +487,7 @@ private fun CoresSectionContent(
     }
 }
 
-/** نوارِ حذفِ گروهیِ کورها وقتی حالتِ انتخاب فعال است (پنل فقط حذفِ گروهی دارد). */
-@Composable
-private fun CoreBulkBar(
-    count: Int,
-    busy: Boolean,
-    onDelete: () -> Unit,
-    onClose: () -> Unit
-) {
-    val theme = LocalThemeState.current
-    Column(
-        Modifier.fillMaxWidth()
-            .clip(com.mrm.pgmanager.ui.designsystem.DsRadius.Lg)
-            .background(theme.cardSurfaceColor)
-            .border(
-                androidx.compose.foundation.BorderStroke(
-                    com.mrm.pgmanager.ui.designsystem.DsBorder.Hairline, theme.borderColor
-                ),
-                com.mrm.pgmanager.ui.designsystem.DsRadius.Lg
-            )
-            .padding(horizontal = DsSpacing.Card, vertical = DsSpacing.Sm),
-        verticalArrangement = Arrangement.spacedBy(DsSpacing.Sm)
-    ) {
-        androidx.compose.foundation.layout.Row(
-            Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)
-        ) {
-            androidx.compose.material3.Text(
-                stringResource(R.string.node_selected_fmt, count),
-                fontSize = 12.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
-                color = theme.inkColor, modifier = Modifier.weight(1f)
-            )
-            InfraIconButton(icon = AppIcon.Close, description = stringResource(R.string.cd_close), tint = theme.inkColor, onClick = onClose)
-        }
-        if (count > 0) {
-            PGSecondaryButton(
-                stringResource(R.string.delete_core),
-                onClick = onDelete,
-                enabled = !busy, loading = busy
-            )
-        }
-    }
-}
+
 
 /** یک ردیفِ کور: نام، نوع، ترتیب و تعدادِ تگ‌های استثنا/فالبک. */
 @Composable

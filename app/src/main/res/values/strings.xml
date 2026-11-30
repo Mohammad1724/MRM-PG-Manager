@@ -1990,6 +1990,14 @@
     <string name="rs_failed">Failed</string>
     <string name="rs_empty">Enter one or more targets and run the scan.</string>
     <string name="core_editor_visual">Visual</string>
+    <string name="core_config_card_title">Configuration</string>
+    <string name="core_open_visual">Visual editor</string>
+    <string name="core_open_json">JSON editor</string>
+    <string name="core_visual_title">Visual editor</string>
+    <string name="core_json_title">JSON editor</string>
+    <string name="core_json_valid">Valid JSON</string>
+    <string name="core_json_invalid">Invalid JSON</string>
+    <string name="core_json_format">Format</string>
     <string name="core_visual_inbounds">Inbounds</string>
     <string name="core_visual_outbounds">Outbounds</string>
     <string name="core_visual_routing">Routing</string>

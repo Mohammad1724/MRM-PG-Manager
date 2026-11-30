@@ -317,15 +317,6 @@ private fun NodesSectionContent(session: Session, sectionTabs: @Composable () ->
                     modifier = Modifier.fillMaxWidth()
                 )
             }
-            if (selectedIds.isNotEmpty()) {
-                NodeBulkBar(
-                    count = selectedIds.size,
-                    busy = bulkBusy,
-                    canUpdate = canUpdate, canDelete = canDelete, canReconnect = canReconnect,
-                    onAction = { bulkConfirm = it },
-                    onClose = { selectedIds = emptySet() }
-                )
-            }
             toast?.let { InfraBanner(it, success = true) }
             banner?.let { InfraBanner(it, success = false) { banner = null } }
             if (nodes.isNotEmpty()) loadError?.let { InfraBanner(it, success = false) { loadError = null } }
@@ -343,7 +334,32 @@ private fun NodesSectionContent(session: Session, sectionTabs: @Composable () ->
             }
             if (filtered.isNotEmpty()) InfraTableHeader(NODE_COLUMNS)
         }
-    }) {
+    }, overlay = {
+            androidx.compose.animation.AnimatedVisibility(
+                visible = selectedIds.isNotEmpty(),
+                modifier = Modifier.align(Alignment.TopCenter)
+                    .padding(horizontal = DsSpacing.Screen, vertical = DsSpacing.Xs),
+                enter = androidx.compose.animation.fadeIn() +
+                    androidx.compose.animation.slideInVertically { -it / 2 },
+                exit = androidx.compose.animation.fadeOut() +
+                    androidx.compose.animation.slideOutVertically { -it / 2 }
+            ) {
+                InfraBulkPopup(
+                    count = selectedIds.size,
+                    busy = bulkBusy,
+                    onClose = { selectedIds = emptySet() },
+                    actions = buildList {
+                        if (canUpdate) add(InfraBulkAction(stringResource(R.string.node_enable)) { bulkConfirm = "enable" })
+                        if (canUpdate) add(InfraBulkAction(stringResource(R.string.node_disable)) { bulkConfirm = "disable" })
+                        if (canReconnect) add(InfraBulkAction(stringResource(R.string.node_reconnect)) { bulkConfirm = "reconnect" })
+                        if (canUpdate) add(InfraBulkAction(stringResource(R.string.node_reset_usage)) { bulkConfirm = "reset" })
+                        if (canUpdate) add(InfraBulkAction(stringResource(R.string.node_update_software)) { bulkConfirm = "update" })
+                        if (canDelete) add(InfraBulkAction(stringResource(R.string.node_delete), danger = true) { bulkConfirm = "delete" })
+                    }
+                )
+            }
+        }
+    ) {
         when {
             accessState == com.mrm.pgmanager.data.AdminAccessState.Unknown ||
                 accessState == com.mrm.pgmanager.data.AdminAccessState.Loading -> item(key = "node_access_loading") {
@@ -674,48 +690,3 @@ private fun NodeFilterRow(
 }
 
 
-/** نوارِ عملیاتِ گروهی وقتی حالتِ انتخاب فعال است. */
-@Composable
-private fun NodeBulkBar(
-    count: Int,
-    busy: Boolean,
-    canUpdate: Boolean,
-    canDelete: Boolean,
-    canReconnect: Boolean,
-    onAction: (String) -> Unit,
-    onClose: () -> Unit
-) {
-    val theme = LocalThemeState.current
-    Column(
-        Modifier.fillMaxWidth().clip(DsRadius.Lg).background(theme.cardSurfaceColor)
-            .border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Lg)
-            .padding(horizontal = DsSpacing.Card, vertical = DsSpacing.Sm),
-        verticalArrangement = Arrangement.spacedBy(DsSpacing.Sm)
-    ) {
-        androidx.compose.foundation.layout.Row(
-            Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)
-        ) {
-            androidx.compose.material3.Text(
-                stringResource(R.string.node_selected_fmt, count),
-                fontSize = 12.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold,
-                color = theme.inkColor, modifier = Modifier.weight(1f)
-            )
-            InfraIconButton(icon = AppIcon.Close, description = stringResource(R.string.cd_close), tint = theme.inkColor, onClick = onClose)
-        }
-        if (count > 0) {
-            androidx.compose.foundation.layout.Row(
-                Modifier.fillMaxWidth().horizontalScroll(androidx.compose.foundation.rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)
-            ) {
-                if (canUpdate) PGFilterChip(stringResource(R.string.node_enable), selected = false) { if (!busy) onAction("enable") }
-                if (canUpdate) PGFilterChip(stringResource(R.string.node_disable), selected = false) { if (!busy) onAction("disable") }
-                if (canReconnect) PGFilterChip(stringResource(R.string.node_reconnect), selected = false) { if (!busy) onAction("reconnect") }
-                if (canUpdate) PGFilterChip(stringResource(R.string.node_reset_usage), selected = false) { if (!busy) onAction("reset") }
-                if (canUpdate) PGFilterChip(stringResource(R.string.node_update_software), selected = false) { if (!busy) onAction("update") }
-                if (canDelete) PGFilterChip(stringResource(R.string.node_delete), selected = false) { if (!busy) onAction("delete") }
-            }
-        }
-    }
-}

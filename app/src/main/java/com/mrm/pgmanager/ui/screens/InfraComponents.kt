@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.animation.core.animateFloat
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -31,6 +32,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -66,27 +68,31 @@ import com.mrm.pgmanager.ui.theme.LocalThemeState
 internal fun InfraScrollableContent(
     listTag: String,
     header: @Composable () -> Unit,
+    overlay: @Composable androidx.compose.foundation.layout.BoxScope.() -> Unit = {},
     content: LazyListScope.() -> Unit
 ) {
-    LazyColumn(
-        modifier = Modifier.fillMaxSize().testTag(listTag),
-        contentPadding = PaddingValues(
-            start = DsSpacing.Screen, end = DsSpacing.Screen,
-            top = DsSpacing.Xs, bottom = DsSpacing.Xl
-        ),
-        verticalArrangement = Arrangement.spacedBy(DsSpacing.Xs)
-    ) {
-        item(key = "infra_header") {
-            Box(Modifier.fillMaxWidth().padding(bottom = DsSpacing.Xs)) { header() }
+    Box(Modifier.fillMaxSize()) {
+        LazyColumn(
+            modifier = Modifier.fillMaxSize().testTag(listTag),
+            contentPadding = PaddingValues(
+                start = DsSpacing.Screen, end = DsSpacing.Screen,
+                top = DsSpacing.Xs, bottom = DsSpacing.Xl
+            ),
+            verticalArrangement = Arrangement.spacedBy(DsSpacing.Xs)
+        ) {
+            item(key = "infra_header") {
+                Box(Modifier.fillMaxWidth().padding(bottom = DsSpacing.Xs)) { header() }
+            }
+            content()
         }
-        content()
+        overlay()
     }
 }
 
 /**
  * سرِبخشِ «زیرساختِ پنل»: عنوان + توضیح + شمارش + تازه‌سازی + ساخت.
  *
- * ناحیهٔ لمسیِ دکمه‌ها ۴۰dp است (کمینهٔ استانداردِ خودِ اپ) و برای صفحه‌خوان
+ * ناحیهٔ لمسیِ دکمه‌ها ۴۸dp است (کمینهٔ استانداردِ خودِ اپ) و برای صفحه‌خوان
  * `contentDescription` می‌گیرند — آیکونِ تنها بدونِ برچسب برای کاربرِ صفحه‌خوان
  * بی‌معناست.
  *
@@ -149,34 +155,98 @@ internal fun InfraIconButton(
 ) {
     val theme = LocalThemeState.current
     val iconTint = if (enabled) tint else theme.mutedColor.copy(0.5f)
-    if (icon == AppIcon.Refresh || icon == AppIcon.More) {
-        // Match compact header actions without shrinking the accessible target.
-        val interaction = remember { MutableInteractionSource() }
-        val visualTag = if (icon == AppIcon.Refresh) "infra_refresh_visual" else "infra_more_visual"
-        val iconTag = if (icon == AppIcon.Refresh) "infra_refresh_icon" else "infra_more_icon"
+    // همهٔ دکمه‌های آیکونیِ زیرساخت یک اندازه‌اند (بازبینیِ کاربر، ۲۰۲۶-۱۱-۳۰):
+    // کاشیِ بصریِ ۳۶dp داخلِ ناحیهٔ لمسِ ۴۸dp — قبلاً فقط رفرش/بیشتر این‌طور
+    // بودند و افزودن/بستن جعبهٔ پُرِ ۴۸dp می‌شدند و کنار هم ناهم‌اندازه دیده می‌شدند.
+    val interaction = remember { MutableInteractionSource() }
+    val visualTag = when (icon) {
+        AppIcon.Refresh -> "infra_refresh_visual"
+        AppIcon.More -> "infra_more_visual"
+        else -> null
+    }
+    val iconTag = when (icon) {
+        AppIcon.Refresh -> "infra_refresh_icon"
+        AppIcon.More -> "infra_more_icon"
+        else -> null
+    }
+    Box(
+        Modifier.size(48.dp)
+            .clickable(enabled = enabled, interactionSource = interaction, indication = null) { onClick() }
+            .semantics { contentDescription = description },
+        contentAlignment = Alignment.Center
+    ) {
         Box(
-            Modifier.size(48.dp)
-                .clickable(enabled = enabled, interactionSource = interaction, indication = null) { onClick() }
-                .semantics { contentDescription = description },
+            Modifier.size(36.dp).then(if (visualTag != null) Modifier.testTag(visualTag) else Modifier)
+                .clip(DsRadius.Sm).background(theme.searchBgColor)
+                .border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Sm)
+                .indication(interaction, LocalIndication.current),
             contentAlignment = Alignment.Center
         ) {
-            Box(
-                Modifier.size(36.dp).testTag(visualTag)
-                    .clip(DsRadius.Sm).background(theme.searchBgColor)
-                    .indication(interaction, LocalIndication.current),
-                contentAlignment = Alignment.Center
-            ) {
-                RoundedAppIcon(icon, tint = iconTint, size = 16.dp, modifier = Modifier.testTag(iconTag))
+            RoundedAppIcon(
+                icon, tint = iconTint, size = 16.dp,
+                modifier = if (iconTag != null) Modifier.testTag(iconTag) else Modifier
+            )
+        }
+    }
+}
+
+/** یک اکشنِ نوارِ گروهیِ شناور. */
+internal data class InfraBulkAction(
+    val label: String,
+    val danger: Boolean = false,
+    val onClick: () -> Unit
+)
+
+/**
+ * نوارِ عملیاتِ گروهیِ شناور (بازبینیِ کاربر، ۲۰۲۶-۱۱-۳۰) — مثلِ صفحهٔ کاربران:
+ * کپسولی بالای صفحه روی محتوا می‌نشیند، نه اینکه داخلِ چیدمانِ هدر جا باز کند و
+ * روی دکمه‌ها و جست‌وجو بیفتد. شمارش + اکشن‌های چیپیِ اسکرولی + بستن.
+ */
+@Composable
+internal fun InfraBulkPopup(
+    count: Int,
+    actions: List<InfraBulkAction>,
+    busy: Boolean,
+    onClose: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val theme = LocalThemeState.current
+    Row(
+        modifier
+            .shadow(8.dp, DsRadius.Full)
+            .clip(DsRadius.Full)
+            .background(theme.cardSurfaceColor)
+            .border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Full)
+            .padding(horizontal = DsSpacing.Md, vertical = DsSpacing.Xs),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)
+    ) {
+        Text(
+            stringResource(R.string.node_selected_fmt, count),
+            fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = theme.inkColor,
+            maxLines = 1
+        )
+        Box(Modifier.width(1.dp).height(16.dp).background(theme.borderColor))
+        Row(
+            Modifier.weight(1f, fill = false)
+                .horizontalScroll(androidx.compose.foundation.rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            actions.forEach { action ->
+                com.mrm.pgmanager.ui.components.PGFilterChip(
+                    label = action.label,
+                    selected = false,
+                    danger = action.danger
+                ) { if (!busy) action.onClick() }
             }
         }
-    } else {
-        Box(
-            Modifier.size(48.dp).clip(DsRadius.Sm)
-                .clickable(enabled = enabled) { onClick() }
-                .background(theme.searchBgColor)
-                .semantics { contentDescription = description },
-            contentAlignment = Alignment.Center
-        ) { RoundedAppIcon(icon, tint = iconTint, size = 16.dp) }
+        InfraIconButton(
+            icon = AppIcon.Close,
+            description = stringResource(R.string.cd_close),
+            tint = theme.inkColor,
+            onClick = onClose
+        )
     }
 }
 
@@ -440,7 +510,8 @@ internal fun InfraRowActions(busy: Boolean, actions: List<InfraRowAction>) {
                                     color = if (action.danger) DsSemantic.Danger else theme.inkColor
                                 )
                             },
-                            onClick = { menuOpen.value = false; action.run() }
+                            onClick = { menuOpen.value = false; action.run() },
+                            modifier = Modifier.heightIn(min = 40.dp)
                         )
                     }
                 }

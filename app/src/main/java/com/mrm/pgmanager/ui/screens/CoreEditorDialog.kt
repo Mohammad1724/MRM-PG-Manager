@@ -1,13 +1,12 @@
 package com.mrm.pgmanager.ui.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -15,29 +14,23 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Checkbox
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.layout.onSizeChanged
@@ -64,7 +57,7 @@ import com.mrm.pgmanager.ui.components.PGSecondaryButton
 import com.mrm.pgmanager.ui.components.PGSingleChoiceDialog
 import com.mrm.pgmanager.ui.components.PGStartAlign
 import com.mrm.pgmanager.ui.designsystem.DsRadius
-import com.mrm.pgmanager.ui.designsystem.AppModalBottomSheet
+import com.mrm.pgmanager.ui.designsystem.DsSpacing
 import com.mrm.pgmanager.ui.designsystem.DsSemantic
 import com.mrm.pgmanager.ui.designsystem.WcagContrast
 import com.mrm.pgmanager.ui.dialogs.ConfirmActionDialog
@@ -72,10 +65,13 @@ import com.mrm.pgmanager.ui.dialogs.SettingsSwitchRow
 import com.mrm.pgmanager.ui.dialogs.paneTitle
 import com.mrm.pgmanager.ui.theme.LiquidGlassTheme
 import com.mrm.pgmanager.ui.theme.LocalThemeState
-import kotlinx.coroutines.launch
 
-/** The title and actions stay fixed while the metadata form scrolls independently. */
-@OptIn(ExperimentalMaterial3Api::class)
+/**
+ * ویرایشگرِ کور — حالا صفحهٔ تمام‌صفحه است (ماکاپِ تأییدشدهٔ کاربر، ۲۰۲۶-۱۱-۳۰):
+ * فرمِ فراداده این‌جا می‌ماند و کانفیگ فقط یک کارتِ خلاصه است با دو دکمه که
+ * ویرایشگرِ بصری و ویرایشگرِ JSON را هر کدام در صفحهٔ تمام‌صفحهٔ خودشان باز
+ * می‌کنند (CoreConfigPages.kt). عنوان و فوتر ثابت‌اند و فرم مستقل اسکرول می‌شود.
+ */
 @Composable
 internal fun CoreEditorDialog(
     initial: PanelCore,
@@ -98,26 +94,11 @@ internal fun CoreEditorDialog(
     var attempted by rememberSaveable(initial.id) { mutableStateOf(false) }
     var discardConfirmation by rememberSaveable(initial.id) { mutableStateOf(false) }
     var picker by rememberSaveable(initial.id) { mutableStateOf<String?>(null) }
+    var configPage by rememberSaveable(initial.id) { mutableStateOf<String?>(null) }
     val dirty = draft.isDirty(initial)
-    val currentDirty by rememberUpdatedState(dirty)
-    val currentSaving by rememberUpdatedState(saving)
-    val currentOnDismiss by rememberUpdatedState(onDismiss)
-    val scope = rememberCoroutineScope()
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true) { target ->
-        when {
-            target != SheetValue.Hidden -> true
-            currentSaving -> false
-            currentDirty -> { discardConfirmation = true; false }
-            else -> true
-        }
-    }
     fun requestDismiss() {
-        if (currentSaving || currentDirty) {
-            if (currentDirty && !currentSaving) discardConfirmation = true
-            if (!sheetState.isVisible) scope.launch { sheetState.show() }
-        } else {
-            currentOnDismiss()
-        }
+        if (saving) return
+        if (dirty) discardConfirmation = true else onDismiss()
     }
 
     // An untouched config is the server's own — it never blocks a metadata-only save.
@@ -144,28 +125,17 @@ internal fun CoreEditorDialog(
             listOf(CoreType.XRAY, CoreType.WG) + listOfNotNull(initial.type)).distinct()
     val wireGuard = type == CoreType.WG
 
-    AppModalBottomSheet(
+    androidx.compose.ui.window.Dialog(
         onDismissRequest = ::requestDismiss,
-        sheetState = sheetState,
-        containerColor = theme.dialogBgColor,
-        contentColor = theme.inkColor,
-        tonalElevation = 0.dp,
-        shape = DsRadius.SheetTop,
-        dragHandle = {
-            Box(Modifier.fillMaxWidth().heightIn(min = 24.dp), contentAlignment = Alignment.Center) {
-                Box(Modifier.size(width = 36.dp, height = 4.dp)
-                    .background(theme.mutedColor.copy(alpha = 0.35f), RoundedCornerShape(50)))
-            }
-        }
+        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)
     ) {
         LiquidGlassTheme(themeState = theme, drawBackground = false) {
-            BoxWithConstraints(
-                Modifier.fillMaxWidth().heightIn(max = 800.dp).fillMaxHeight(0.94f)
+            Box(
+                Modifier.fillMaxSize().background(theme.dialogBgColor)
                     .navigationBarsPadding().imePadding().paneTitle(title).testTag("core_editor_window")
             ) {
                 var footerHeightPx by remember { mutableIntStateOf(0) }
                 val footerHeight = with(LocalDensity.current) { footerHeightPx.toDp() }
-                val maxErrorHeight = (maxHeight - 96.dp).coerceIn(0.dp, 80.dp)
                 Column(Modifier.fillMaxSize()) {
                     Row(
                         Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 16.dp, vertical = 4.dp)
@@ -235,40 +205,56 @@ internal fun CoreEditorDialog(
                                 onChange = { onDraftChange(draft.copy(restartNodes = it)) }
                             )
                         }
-                        var visualMode by rememberSaveable(initial.id) { mutableStateOf(false) }
-                        com.mrm.pgmanager.ui.components.PGSegmentedControl(
-                            labels = listOf(stringResource(R.string.core_editor_visual), "JSON"),
-                            selectedIndex = if (visualMode) 0 else 1,
-                            onSelect = { if (!saving) visualMode = it == 0 }
-                        )
-                        if (visualMode) {
-                            CoreVisualEditor(
-                                configJson = draft.config,
-                                isWireGuard = wireGuard,
-                                enabled = !saving,
-                                onChange = { onDraftChange(draft.copy(config = it)) }
+                        // کارتِ خلاصهٔ کانفیگ: خودِ کانفیگ دیگر این‌جا کادر ندارد؛
+                        // هر ویرایشگر صفحهٔ تمام‌صفحهٔ خودش را باز می‌کند.
+                        val configCounts = remember(draft.config) {
+                            com.mrm.pgmanager.data.api.coreConfigCounts(draft.config)
+                        }
+                        Column(
+                            Modifier.fillMaxWidth().clip(DsRadius.Lg)
+                                .background(theme.cardSurfaceColor)
+                                .border(
+                                    androidx.compose.foundation.BorderStroke(
+                                        com.mrm.pgmanager.ui.designsystem.DsBorder.Hairline, theme.borderColor
+                                    ),
+                                    DsRadius.Lg
+                                )
+                                .padding(DsSpacing.Card),
+                            verticalArrangement = Arrangement.spacedBy(DsSpacing.Sm)
+                        ) {
+                            Text(
+                                stringResource(R.string.core_config_card_title),
+                                fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = theme.inkColor
                             )
-                        } else {
-                            val configCounts = remember(draft.config) {
-                                com.mrm.pgmanager.data.api.coreConfigCounts(draft.config)
-                            }
                             if (configCounts != null) {
                                 Text(
-                                    stringResource(R.string.core_config_summary,
-                                        configCounts.inbounds, configCounts.outbounds, configCounts.routingRules),
+                                    stringResource(
+                                        R.string.core_config_summary,
+                                        configCounts.inbounds, configCounts.outbounds, configCounts.routingRules
+                                    ) + " · " + com.mrm.pgmanager.utils.formatBytes(
+                                        draft.config.toByteArray(Charsets.UTF_8).size.toLong()
+                                    ),
                                     fontSize = 12.sp, color = theme.mutedColor,
                                     modifier = Modifier.testTag("core_editor_config_summary")
                                 )
                             }
-                            HostEditorTextField(
-                                label = stringResource(R.string.core_config_label), value = draft.config,
-                                onChange = { onDraftChange(draft.copy(config = it)) }, enabled = !saving,
-                                hint = stringResource(R.string.core_config_hint), singleLine = false,
-                                technical = true, tag = "core_editor_config"
-                            )
-                            Text(stringResource(R.string.core_editor_scope_hint), fontSize = 12.sp, color = theme.mutedColor,
-                                modifier = Modifier.testTag("core_editor_scope_hint"))
+                            Row(horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)) {
+                                PGPrimaryButton(
+                                    stringResource(R.string.core_open_visual),
+                                    onClick = { configPage = "visual" },
+                                    modifier = Modifier.weight(1f), icon = null, adorned = false,
+                                    enabled = !saving
+                                )
+                                PGSecondaryButton(
+                                    stringResource(R.string.core_open_json),
+                                    onClick = { configPage = "json" },
+                                    modifier = Modifier.weight(1f),
+                                    enabled = !saving
+                                )
+                            }
                         }
+                        Text(stringResource(R.string.core_editor_scope_hint), fontSize = 12.sp, color = theme.mutedColor,
+                            modifier = Modifier.testTag("core_editor_scope_hint"))
                     }
                     Spacer(Modifier.height(footerHeight))
                 }
@@ -278,7 +264,7 @@ internal fun CoreEditorDialog(
                 ) {
                     displayedError?.let {
                         Text(
-                            it, modifier = Modifier.fillMaxWidth().heightIn(max = maxErrorHeight)
+                            it, modifier = Modifier.fillMaxWidth().heightIn(max = 80.dp)
                                 .verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 4.dp)
                                 .semantics { liveRegion = LiveRegionMode.Polite }.testTag("core_editor_error"),
                             fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
@@ -289,7 +275,7 @@ internal fun CoreEditorDialog(
                         Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        PGSecondaryButton(
+                        com.mrm.pgmanager.ui.components.PGTextButton(
                             stringResource(R.string.cancel), onClick = ::requestDismiss,
                             modifier = Modifier.weight(1f).testTag("core_editor_cancel"), enabled = !saving
                         )
@@ -310,6 +296,25 @@ internal fun CoreEditorDialog(
         }
     }
 
+    if (configPage == "visual") {
+        CoreConfigVisualPage(
+            coreName = name,
+            configJson = draft.config,
+            isWireGuard = wireGuard,
+            enabled = !saving,
+            onChange = { onDraftChange(draft.copy(config = it)) },
+            onClose = { configPage = null }
+        )
+    }
+    if (configPage == "json") {
+        CoreConfigJsonPage(
+            coreName = name,
+            configJson = draft.config,
+            enabled = !saving,
+            onApply = { onDraftChange(draft.copy(config = it)) },
+            onClose = { configPage = null }
+        )
+    }
     if (discardConfirmation) {
         ConfirmActionDialog(
             title = stringResource(R.string.host_editor_discard_title),
@@ -342,6 +347,7 @@ internal fun CoreEditorDialog(
         )
     }
 }
+
 
 /** Each checkbox has a single accessible 48dp target; selections apply immediately. */
 @Composable

@@ -187,7 +187,7 @@ internal fun NodeEditorDialog(
                         }
                         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
                             horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            PGSecondaryButton(stringResource(R.string.cancel), onClick = ::requestDismiss,
+                            com.mrm.pgmanager.ui.components.PGTextButton(stringResource(R.string.cancel), onClick = ::requestDismiss,
                                 modifier = Modifier.weight(1f).testTag("node_editor_cancel"), enabled = !editor.saving)
                             PGPrimaryButton(stringResource(R.string.save_changes), onClick = {
                                 attempted = true

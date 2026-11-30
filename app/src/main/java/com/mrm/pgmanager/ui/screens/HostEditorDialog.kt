@@ -392,7 +392,7 @@ internal fun HostEditorContent(
                                 .testTag("host_editor_actions"),
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            PGSecondaryButton(
+                            com.mrm.pgmanager.ui.components.PGTextButton(
                                 stringResource(R.string.cancel), onClick = ::requestDismiss,
                                 modifier = Modifier.weight(1f).testTag("host_editor_cancel"), enabled = !saving
                             )

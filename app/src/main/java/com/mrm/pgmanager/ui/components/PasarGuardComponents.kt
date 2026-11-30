@@ -483,6 +483,7 @@ fun PGFilterChip(
     label: String,
     selected: Boolean,
     modifier: Modifier = Modifier,
+    danger: Boolean = false,
     onClick: () -> Unit
 ) {
     val theme = LocalThemeState.current
@@ -490,7 +491,14 @@ fun PGFilterChip(
         modifier.heightIn(min = 36.dp).clip(DsRadius.Full)
             .background(if (selected) theme.accentPrimary else theme.searchBgColor)
             .border(
-                BorderStroke(DsBorder.Hairline, if (selected) theme.accentPrimary else theme.borderColor),
+                BorderStroke(
+                    DsBorder.Hairline,
+                    when {
+                        selected -> theme.accentPrimary
+                        danger -> com.mrm.pgmanager.ui.designsystem.DsSemantic.Danger.copy(alpha = 0.55f)
+                        else -> theme.borderColor
+                    }
+                ),
                 DsRadius.Full
             )
             .clickable(onClick = onClick)
@@ -500,7 +508,11 @@ fun PGFilterChip(
         Text(
             label, fontSize = 12.sp,
             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-            color = if (selected) theme.onPrimary else theme.mutedColor,
+            color = when {
+                selected -> theme.onPrimary
+                danger -> com.mrm.pgmanager.ui.designsystem.DsSemantic.Danger
+                else -> theme.mutedColor
+            },
             maxLines = 1, overflow = TextOverflow.Ellipsis
         )
     }
@@ -672,6 +684,29 @@ fun PGSecondaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Mo
 @Composable
 fun PGDangerButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, loading: Boolean = false, icon: AppIcon? = null, compact: Boolean = true) {
     MrmButton(text = text, onClick = onClick, modifier = modifier, enabled = enabled, loading = loading, icon = icon, style = MrmButtonStyle.Danger, compact = compact)
+}
+
+/**
+ * دکمهٔ متنیِ خنثی (بازبینیِ کاربر، ۲۰۲۶-۱۱-۳۰) — برای «لغو»ی فوترِ ویرایشگرها:
+ * بدونِ پس‌زمینه و حاشیه، تا کنارِ Saveِ غیرفعال (که سطحِ خنثیِ پُر دارد) اشتباه
+ * گرفته نشود؛ قبلاً هر دو خاکستریِ پُر بودند و معلوم نبود کدام اصلی است.
+ */
+@Composable
+fun PGTextButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
+    val theme = LocalThemeState.current
+    Box(
+        modifier.heightIn(min = com.mrm.pgmanager.ui.designsystem.DsComponent.ButtonCompact)
+            .clip(DsRadius.Full)
+            .clickable(enabled = enabled) { onClick() }
+            .padding(horizontal = DsSpacing.Xl),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+            color = if (enabled) theme.mutedColor else theme.mutedColor.copy(alpha = 0.5f),
+            maxLines = 1
+        )
+    }
 }
 
 /** دکمهٔ شناورِ ساخت — همان پیاده‌سازی `MrmFab` با نامِ خانوادهٔ PG. */

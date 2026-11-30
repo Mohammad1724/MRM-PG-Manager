@@ -1989,6 +1989,14 @@
     <string name="rs_failed">ناموفق</string>
     <string name="rs_empty">یک یا چند هدف وارد کنید و اسکن را اجرا کنید.</string>
     <string name="core_editor_visual">بصری</string>
+    <string name="core_config_card_title">پیکربندی</string>
+    <string name="core_open_visual">ویرایشگر بصری</string>
+    <string name="core_open_json">ویرایشگر JSON</string>
+    <string name="core_visual_title">ویرایشگر بصری</string>
+    <string name="core_json_title">ویرایشگر JSON</string>
+    <string name="core_json_valid">JSON معتبر است</string>
+    <string name="core_json_invalid">JSON نامعتبر است</string>
+    <string name="core_json_format">قالب‌بندی</string>
     <string name="core_visual_inbounds">اینباندها</string>
     <string name="core_visual_outbounds">اوتباندها</string>
     <string name="core_visual_routing">روتینگ</string>

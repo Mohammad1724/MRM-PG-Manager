@@ -92,10 +92,10 @@ internal fun InboundsSection(
                 item.security?.takeIf { it.isNotBlank() } ?: "—",
                 item.port?.toString() ?: "—"
             ),
-            // فوتر همیشه رندر می‌شود تا قدِ ردیف‌ها یکدست بماند؛ بدونِ فینگرپرینت
-            // یک جای خالیِ هم‌قد می‌نشیند (مرحلهٔ ۳).
-            footer = {
-                if (fingerprint != null) {
+            // فوتر فقط وقتی فینگرپرینت هست رندر می‌شود؛ جای خالیِ هم‌قدِ مرحلهٔ ۳
+            // ردیف‌ها را باد کرده بود (بازبینیِ کاربر، ۲۰۲۶-۱۱-۳۰) و حذف شد.
+            footer = if (fingerprint != null) {
+                {
                     val theme = LocalThemeState.current
                     Row(Modifier.fillMaxWidth()) {
                         Text(
@@ -108,10 +108,8 @@ internal fun InboundsSection(
                             style = TextStyle(textDirection = TextDirection.Ltr)
                         )
                     }
-                } else {
-                    androidx.compose.foundation.layout.Spacer(Modifier.height(14.dp))
                 }
-            },
+            } else null,
             onEdit = { selected = item })
     }
     selected?.let { item ->

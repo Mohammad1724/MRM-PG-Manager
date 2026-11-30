@@ -93,7 +93,15 @@ internal fun HostEditorLabel(
                         .semantics { contentDescription = description; stateDescription = state },
                     contentAlignment = Alignment.Center
                 ) {
-                    RoundedAppIcon(AppIcon.Info, tint = theme.mutedColor, size = 18.dp)
+                    // کاشیِ بصریِ ۲۸dpی هم‌زبان با دکمهٔ متغیرها — قبلاً آیکونِ لخت و
+                    // متنِ «{}» کنار هم شلوغ و ناهماهنگ دیده می‌شدند (بازبینیِ کاربر).
+                    Box(
+                        Modifier.size(28.dp).background(theme.searchBgColor, DsRadius.Sm)
+                            .border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Sm),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        RoundedAppIcon(AppIcon.Info, tint = theme.mutedColor, size = 15.dp)
+                    }
                 }
             }
             if (hasCustom) {
@@ -103,7 +111,13 @@ internal fun HostEditorLabel(
                         .semantics { contentDescription = customDescription; stateDescription = customState },
                     contentAlignment = Alignment.Center
                 ) {
-                    Text("{}", style = TextStyle(fontSize = 15.sp, textDirection = TextDirection.Ltr), color = theme.mutedColor)
+                    Box(
+                        Modifier.size(28.dp).background(theme.searchBgColor, DsRadius.Sm)
+                            .border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Sm),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text("{}", style = TextStyle(fontSize = 12.sp, textDirection = TextDirection.Ltr), color = theme.mutedColor)
+                    }
                 }
             }
         }

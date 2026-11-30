@@ -48,7 +48,7 @@ internal fun AppDropdownMenu(
         expanded = expanded,
         onDismissRequest = onDismissRequest,
         modifier = modifier,
-        shape = DsRadius.Xxl,
+        shape = DsRadius.Md,
         containerColor = theme.dialogBgColor,
         tonalElevation = 0.dp,
         border = BorderStroke(DsBorder.Hairline, theme.borderColor)

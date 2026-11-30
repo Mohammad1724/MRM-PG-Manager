@@ -335,12 +335,16 @@ private fun VisualItemList(
                     PGSecondaryButton(
                         stringResource(R.string.core_visual_delete_item),
                         onClick = { onDelete(i) },
-                        enabled = enabled
+                        enabled = enabled,
+                        modifier = Modifier.fillMaxWidth()
                     )
                 }
             }
         }
-        PGSecondaryButton(stringResource(R.string.core_visual_add), onClick = onAdd, enabled = enabled)
+        PGSecondaryButton(
+            stringResource(R.string.core_visual_add), onClick = onAdd, enabled = enabled,
+            modifier = Modifier.fillMaxWidth()
+        )
     }
 }
 
@@ -490,7 +494,8 @@ private fun RawItemEditor(item: JSONObject, enabled: Boolean, tagPrefix: String,
     PGSecondaryButton(
         stringResource(R.string.core_visual_raw_item),
         onClick = { showRaw = !showRaw },
-        enabled = enabled
+        enabled = enabled,
+        modifier = Modifier.fillMaxWidth()
     )
     if (showRaw) {
         HostEditorTextField(
@@ -501,6 +506,7 @@ private fun RawItemEditor(item: JSONObject, enabled: Boolean, tagPrefix: String,
         val parsed = remember(rawText) { runCatching { JSONObject(rawText) }.getOrNull() }
         PGSecondaryButton(
             stringResource(R.string.action_done),
+            modifier = Modifier.fillMaxWidth(),
             onClick = {
                 if (parsed != null) onEdit { target ->
                     // جایگزینیِ کاملِ محتوای آیتم با متنِ خامِ ویرایش‌شده.

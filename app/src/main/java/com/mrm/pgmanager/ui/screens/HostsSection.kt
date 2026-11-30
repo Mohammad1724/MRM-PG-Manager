@@ -236,15 +236,6 @@ internal fun HostsSection(session: Session, sectionTabs: @Composable () -> Unit)
                             modifier = Modifier.fillMaxWidth()
                         )
                     }
-                    if (selectedIds.isNotEmpty()) {
-                        HostBulkBar(
-                            count = selectedIds.size,
-                            busy = bulkBusy,
-                            canDelete = canDeleteHosts,
-                            onAction = { bulkConfirm = it },
-                            onClose = { selectedIds = emptySet() }
-                        )
-                    }
                     if (hosts.isNotEmpty()) {
                         HostFilterRow(
                             statusFilters = statusFilters,
@@ -273,6 +264,28 @@ internal fun HostsSection(session: Session, sectionTabs: @Composable () -> Unit)
                             fontSize = 10.sp, color = theme.mutedColor
                         )
                     }
+                }
+            },
+            overlay = {
+                androidx.compose.animation.AnimatedVisibility(
+                    visible = selectedIds.isNotEmpty(),
+                    modifier = Modifier.align(Alignment.TopCenter)
+                        .padding(horizontal = DsSpacing.Screen, vertical = DsSpacing.Xs),
+                    enter = androidx.compose.animation.fadeIn() +
+                        androidx.compose.animation.slideInVertically { -it / 2 },
+                    exit = androidx.compose.animation.fadeOut() +
+                        androidx.compose.animation.slideOutVertically { -it / 2 }
+                ) {
+                    InfraBulkPopup(
+                        count = selectedIds.size,
+                        busy = bulkBusy,
+                        onClose = { selectedIds = emptySet() },
+                        actions = buildList {
+                            add(InfraBulkAction(stringResource(R.string.host_toggle_enable)) { bulkConfirm = "enable" })
+                            add(InfraBulkAction(stringResource(R.string.host_toggle_disable)) { bulkConfirm = "disable" })
+                            if (canDeleteHosts) add(InfraBulkAction(stringResource(R.string.delete_host), danger = true) { bulkConfirm = "delete" })
+                        }
+                    )
                 }
             }
         ) {
@@ -482,48 +495,7 @@ private fun HostFilterRow(
 }
 
 
-/** نوارِ عملیاتِ گروهیِ هاست‌ها: فعال‌کردن، غیرفعال‌کردن، حذف — مثلِ پنل. */
-@Composable
-private fun HostBulkBar(
-    count: Int,
-    busy: Boolean,
-    canDelete: Boolean,
-    onAction: (String) -> Unit,
-    onClose: () -> Unit
-) {
-    val theme = LocalThemeState.current
-    Column(
-        Modifier.fillMaxWidth().clip(DsRadius.Lg).background(theme.cardSurfaceColor)
-            .border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Lg)
-            .padding(horizontal = DsSpacing.Card, vertical = DsSpacing.Sm),
-        verticalArrangement = Arrangement.spacedBy(DsSpacing.Sm)
-    ) {
-        Row(
-            Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)
-        ) {
-            Text(
-                stringResource(R.string.node_selected_fmt, count),
-                fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
-                color = theme.inkColor, modifier = Modifier.weight(1f)
-            )
-            InfraIconButton(icon = AppIcon.Close, description = stringResource(R.string.cd_close), tint = theme.inkColor, onClick = onClose)
-        }
-        if (count > 0) {
-            Row(
-                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)
-            ) {
-                PGFilterChip(stringResource(R.string.host_toggle_enable), false) { if (!busy) onAction("enable") }
-                PGFilterChip(stringResource(R.string.host_toggle_disable), false) { if (!busy) onAction("disable") }
-                if (canDelete) {
-                    PGFilterChip(stringResource(R.string.delete_host), false) { if (!busy) onAction("delete") }
-                }
-            }
-        }
-    }
-}
+
 
 /** A host keeps the same actions in both the wide table and narrow list. */
 @Composable

@@ -78,9 +78,9 @@ import kotlinx.coroutines.launch
 
 /** نام / نوع / پرچم‌ها («پیش‌فرض · سیستمی» به‌جای دو چیپ سبز و خاکستری). */
 private val CT_COLUMNS = listOf(
-    InfraColumn(R.string.col_name, 1.7f),
-    InfraColumn(R.string.col_type, 0.6f),
-    InfraColumn(R.string.col_flags, 0.7f)
+    InfraColumn(R.string.col_name, 1.25f),
+    InfraColumn(R.string.col_type, 0.9f),
+    InfraColumn(R.string.col_flags, 0.85f)
 )
 
 /**
@@ -174,14 +174,6 @@ internal fun ClientTemplatesSection(session: Session, sectionTabs: @Composable (
                 )
                 if (toast != null) InfraBanner(text = toast.orEmpty(), success = true)
                 banner?.let { InfraBanner(text = it, success = false) { banner = null } }
-                if (selectedIds.isNotEmpty()) {
-                    ClientTemplateBulkBar(
-                        count = selectedIds.size,
-                        busy = bulkBusy,
-                        onDelete = { bulkConfirm = true },
-                        onClose = { selectedIds = emptySet() }
-                    )
-                }
                 if (templates.isNotEmpty()) {
                     PGSearchBar(
                         query = query, onQueryChange = { query = it },
@@ -208,6 +200,26 @@ internal fun ClientTemplatesSection(session: Session, sectionTabs: @Composable (
                     }
                 }
                 if (templates.isNotEmpty() && filtered.isNotEmpty()) InfraTableHeader(CT_COLUMNS)
+            }
+        },
+        overlay = {
+            androidx.compose.animation.AnimatedVisibility(
+                visible = selectedIds.isNotEmpty(),
+                modifier = Modifier.align(Alignment.TopCenter)
+                    .padding(horizontal = DsSpacing.Screen, vertical = DsSpacing.Xs),
+                enter = androidx.compose.animation.fadeIn() +
+                    androidx.compose.animation.slideInVertically { -it / 2 },
+                exit = androidx.compose.animation.fadeOut() +
+                    androidx.compose.animation.slideOutVertically { -it / 2 }
+            ) {
+                InfraBulkPopup(
+                    count = selectedIds.size,
+                    busy = bulkBusy,
+                    onClose = { selectedIds = emptySet() },
+                    actions = listOf(
+                        InfraBulkAction(stringResource(R.string.delete_ct), danger = true) { bulkConfirm = true }
+                    )
+                )
             }
         }
     ) {
@@ -332,40 +344,7 @@ internal fun ClientTemplatesSection(session: Session, sectionTabs: @Composable (
     }
 }
 
-/** نوارِ حذفِ گروهیِ قالب‌ها — قالب‌های سیستمی اصلاً مربعِ تیک نمی‌گیرند. */
-@Composable
-private fun ClientTemplateBulkBar(
-    count: Int,
-    busy: Boolean,
-    onDelete: () -> Unit,
-    onClose: () -> Unit
-) {
-    val theme = LocalThemeState.current
-    Column(
-        Modifier.fillMaxWidth().clip(DsRadius.Lg).background(theme.cardSurfaceColor)
-            .border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Lg)
-            .padding(horizontal = DsSpacing.Card, vertical = DsSpacing.Sm),
-        verticalArrangement = Arrangement.spacedBy(DsSpacing.Sm)
-    ) {
-        Row(
-            Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)
-        ) {
-            Text(
-                stringResource(R.string.node_selected_fmt, count),
-                fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
-                color = theme.inkColor, modifier = Modifier.weight(1f)
-            )
-            InfraIconButton(icon = AppIcon.Close, description = stringResource(R.string.cd_close), tint = theme.inkColor, onClick = onClose)
-        }
-        PGSecondaryButton(
-            stringResource(R.string.delete_ct),
-            onClick = { if (!busy) onDelete() },
-            modifier = Modifier.fillMaxWidth()
-        )
-    }
-}
+
 
 /** یک ردیفِ قالب: نام، نوع، و بج‌های پیش‌فرض/سیستمی. */
 @Composable
