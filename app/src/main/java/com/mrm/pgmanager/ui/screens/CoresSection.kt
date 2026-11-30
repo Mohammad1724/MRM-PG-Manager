@@ -87,7 +87,6 @@ private fun CoresSectionContent(
     val editorModel: CoreEditorViewModel = viewModel()
     val editor = editorModel.state
     val editorSnapshot by editor.snapshot.collectAsState()
-    val activeEditor = editorSnapshot.active?.takeIf { it.session == session }
     val saveNotice = editorSnapshot.notice?.takeIf { it.session == session }
 
     val coresKey = PanelCache.coresKey(session)
@@ -309,69 +308,6 @@ private fun CoresSectionContent(
                 }
             }
         }
-    }
-
-    activeEditor?.takeIf { if (it.initial.id == 0) canCreate else canUpdate }?.let { current ->
-        val target = current.initial
-        var tagsLoading by remember(target) { mutableStateOf(true) }
-        var availableTags by remember(target) { mutableStateOf<List<String>?>(null) }
-        // Tags come from the configuration being edited, so a config edit refreshes the pickers.
-        LaunchedEffect(target, current.draft.config, current.draft.type) {
-            tagsLoading = true
-            availableTags = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
-                com.mrm.pgmanager.data.api.coreConfigInboundTags(current.draft.config, current.draft.type.ifBlank { target.type })
-            }
-            tagsLoading = false
-        }
-        CoreEditorDialog(
-            initial = target,
-            draft = current.draft,
-            saving = current.saving,
-            error = current.error,
-            availableTags = availableTags,
-            tagsLoading = tagsLoading,
-            onDraftChange = { editor.update(current.requestId, it) },
-            onDismiss = { editor.dismiss(current.requestId) },
-            onSave = save@ {
-                val operation = editor.beginSave(current.requestId) ?: return@save
-                val appContext = context.applicationContext.createConfigurationContext(context.resources.configuration)
-                editorModel.viewModelScope.launch {
-                    try {
-                        val draft = operation.draft
-                        if (operation.initial.id == 0) {
-                            PanelApi.createCore(
-                                session = operation.session,
-                                name = draft.name, type = draft.type.ifBlank { null },
-                                configJson = draft.config,
-                                excludeInboundTags = draft.exclude.toList(),
-                                fallbacksInboundTags = draft.fallbacks.toList()
-                            )
-                        } else {
-                            PanelApi.modifyCore(
-                                session = operation.session, core = operation.initial,
-                                name = draft.name, type = draft.type.ifBlank { null },
-                                excludeInboundTags = draft.exclude.toList(), fallbacksInboundTags = draft.fallbacks.toList(),
-                                restartNodes = draft.restartNodes,
-                                editedConfig = if (draft.configChanged(operation.initial)) draft.config else null
-                            )
-                        }
-                        editor.finishSave(operation.requestId)
-                    } catch (e: kotlinx.coroutines.CancellationException) {
-                        throw e
-                    } catch (e: Exception) {
-                        val message = when {
-                            e is com.mrm.pgmanager.data.api.CoreEditConflictException -> appContext.getString(R.string.core_edit_conflict)
-                            e is com.mrm.pgmanager.data.api.CoreUpdateUnconfirmedException -> appContext.getString(R.string.core_update_unconfirmed)
-                            e is IllegalArgumentException ||
-                                com.mrm.pgmanager.utils.ApiErrorMapper.kindOf(e) == com.mrm.pgmanager.utils.ApiErrorKind.VALIDATION ->
-                                appContext.getString(R.string.core_edit_rejected)
-                            else -> com.mrm.pgmanager.utils.ApiErrorMapper.friendly(appContext, e)
-                        }
-                        editor.failSave(operation.requestId, message)
-                    }
-                }
-            }
-        )
     }
 
     restarting?.takeIf { canUpdate }?.let { target ->

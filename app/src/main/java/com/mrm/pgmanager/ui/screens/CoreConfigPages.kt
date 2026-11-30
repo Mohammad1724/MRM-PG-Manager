@@ -9,10 +9,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
@@ -35,12 +34,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.DialogProperties
 import com.mrm.pgmanager.R
 import com.mrm.pgmanager.ui.components.AppIcon
 import com.mrm.pgmanager.ui.components.PGPrimaryButton
 import com.mrm.pgmanager.ui.components.PGSecondaryButton
-import com.mrm.pgmanager.ui.designsystem.AppDialog
 import com.mrm.pgmanager.ui.designsystem.DsRadius
 import com.mrm.pgmanager.ui.designsystem.DsSemantic
 import com.mrm.pgmanager.ui.designsystem.DsSpacing
@@ -63,18 +60,14 @@ private fun CoreConfigPageFrame(
     content: @Composable () -> Unit
 ) {
     val theme = LocalThemeState.current
-    AppDialog(
-        onDismissRequest = onClose,
-        // decorFitsSystemWindows = false: وگرنه پنجرهٔ دیالوگ از صفحه بلندتر
-        // می‌شود و فوتر زیرِ لبهٔ نمایش می‌افتد؛ با این حالت اینست‌های واقعیِ
-        // سیستم به کامپوز می‌رسند و خودمان اعمالشان می‌کنیم (بازبینیِ کاربر).
-        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)
+    // مثلِ صفحهٔ اصلیِ ویرایشگر: روییِ داخلِ درختِ اکتیویتی، نه پنجرهٔ
+    // دیالوگ — پنجره‌های تمام‌صفحه فوتر را زیرِ لبهٔ نمایش می‌انداختند.
+    androidx.activity.compose.BackHandler { onClose() }
+    Box(
+        Modifier.fillMaxSize().background(theme.dialogBgColor)
+            .statusBarsPadding().navigationBarsPadding()
+            .imePadding().testTag(windowTag)
     ) {
-        Box(
-            Modifier.fillMaxSize().background(theme.dialogBgColor)
-                .windowInsetsPadding(WindowInsets.systemBars)
-                .imePadding().testTag(windowTag)
-        ) {
             Column(Modifier.fillMaxSize()) {
                 Row(
                     Modifier.fillMaxWidth().heightIn(min = 56.dp)
@@ -102,7 +95,6 @@ private fun CoreConfigPageFrame(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) { footer() }
             }
-        }
     }
 }
 

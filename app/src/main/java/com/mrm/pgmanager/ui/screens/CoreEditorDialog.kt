@@ -12,10 +12,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -65,7 +64,6 @@ import com.mrm.pgmanager.ui.designsystem.WcagContrast
 import com.mrm.pgmanager.ui.dialogs.ConfirmActionDialog
 import com.mrm.pgmanager.ui.dialogs.SettingsSwitchRow
 import com.mrm.pgmanager.ui.dialogs.paneTitle
-import com.mrm.pgmanager.ui.theme.LiquidGlassTheme
 import com.mrm.pgmanager.ui.theme.LocalThemeState
 
 /**
@@ -127,21 +125,16 @@ internal fun CoreEditorDialog(
             listOf(CoreType.XRAY, CoreType.WG) + listOfNotNull(initial.type)).distinct()
     val wireGuard = type == CoreType.WG
 
-    androidx.compose.ui.window.Dialog(
-        onDismissRequest = ::requestDismiss,
-        // decorFitsSystemWindows = false: وگرنه پنجره از صفحه بلندتر می‌شود و
-        // فوتر زیرِ لبهٔ نمایش می‌افتد؛ اینست‌های واقعیِ سیستم را خودمان با
-        // windowInsetsPadding اعمال می‌کنیم (بازبینیِ کاربر، ۲۰۲۶-۱۱-۳۰).
-        properties = androidx.compose.ui.window.DialogProperties(
-            usePlatformDefaultWidth = false, decorFitsSystemWindows = false
-        )
+    // صفحهٔ رویی در درختِ خودِ اکتیویتی است، نه پنجرهٔ دیالوگ: پنجره‌های
+    // تمام‌صفحه روی گوشیِ کاربر از قابِ نمایش بلندتر می‌شدند و فوتر زیرِ لبه
+    // می‌افتاد (اینست و پدینگِ ثابت هم درستش نکرد)؛ صفحه‌های روییِ خودِ اپ
+    // (لاگ‌ها، تنظیماتِ پنل) همین الگو را دارند و درست‌اند (بازبینیِ کاربر).
+    androidx.activity.compose.BackHandler { requestDismiss() }
+    Box(
+        Modifier.fillMaxSize().background(theme.dialogBgColor)
+            .statusBarsPadding().navigationBarsPadding()
+            .imePadding().paneTitle(title).testTag("core_editor_window")
     ) {
-        LiquidGlassTheme(themeState = theme, drawBackground = false) {
-            Box(
-                Modifier.fillMaxSize().background(theme.dialogBgColor)
-                    .windowInsetsPadding(WindowInsets.systemBars)
-                    .imePadding().paneTitle(title).testTag("core_editor_window")
-            ) {
                 var footerHeightPx by remember { mutableIntStateOf(0) }
                 val footerHeight = with(LocalDensity.current) { footerHeightPx.toDp() }
                 Column(Modifier.fillMaxSize()) {
@@ -304,8 +297,6 @@ internal fun CoreEditorDialog(
                     }
                 }
             }
-        }
-    }
 
     if (configPage == "visual") {
         CoreConfigVisualPage(

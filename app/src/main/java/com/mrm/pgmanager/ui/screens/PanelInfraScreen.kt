@@ -9,6 +9,9 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.LaunchedEffect
+import com.mrm.pgmanager.data.api.PanelApi
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -30,6 +33,17 @@ import com.mrm.pgmanager.ui.theme.LocalThemeState
 @Composable
 fun PanelInfraScreen(session: Session, onBack: () -> Unit) {
     val theme = LocalThemeState.current
+    val context = androidx.compose.ui.platform.LocalContext.current
+    // ویرایشگرِ کور در ریشهٔ این صفحه رندر می‌شود (نه داخلِ تبِ کورها و نه
+    // پنجرهٔ دیالوگ) تا تمام‌صفحه و داخلِ قابِ واقعیِ نمایش باشد؛ مدلِ
+    // ویرایشگر همان نمونهٔ activity-scoped ای است که CoresSection بازش می‌کند.
+    val editorModel: CoreEditorViewModel = androidx.lifecycle.viewmodel.compose.viewModel()
+    val editor = editorModel.state
+    val editorSnapshot by editor.snapshot.collectAsState()
+    val accessState = com.mrm.pgmanager.data.AdminAccess.state
+    val canReadCores = com.mrm.pgmanager.data.AdminAccess.can("cores", "read")
+    val canCreateCore = canReadCores && com.mrm.pgmanager.data.AdminAccess.can("cores", "create")
+    val canUpdateCore = canReadCores && com.mrm.pgmanager.data.AdminAccess.can("cores", "update")
     // ایندکسِ تب با rememberSaveable نگه داشته می‌شود تا با چرخشِ صفحه یا
     // بازسازیِ activity (تغییرِ زبان) کاربر به تبِ اول برنگردد.
     var tab by rememberSaveable { mutableStateOf(0) }
@@ -61,6 +75,7 @@ fun PanelInfraScreen(session: Session, onBack: () -> Unit) {
     }
 
     // Consume system-bar insets once around the fixed header and section viewport.
+    Box(Modifier.fillMaxSize()) {
     Column(Modifier.fillMaxSize().background(theme.backgroundColor).statusBarsPadding().navigationBarsPadding()) {
         Box(Modifier.fillMaxWidth().padding(start = DsSpacing.Screen, end = DsSpacing.Screen, top = DsSpacing.Md)) {
             PGPageHeader(
@@ -103,5 +118,69 @@ fun PanelInfraScreen(session: Session, onBack: () -> Unit) {
                 }
             }
         }
+    }
+    editorSnapshot.active?.takeIf { it.session == session }
+        ?.takeIf { if (it.initial.id == 0) canCreateCore else canUpdateCore }?.let { current ->
+        val target = current.initial
+        var tagsLoading by remember(target) { mutableStateOf(true) }
+        var availableTags by remember(target) { mutableStateOf<List<String>?>(null) }
+        // Tags come from the configuration being edited, so a config edit refreshes the pickers.
+        LaunchedEffect(target, current.draft.config, current.draft.type) {
+            tagsLoading = true
+            availableTags = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                com.mrm.pgmanager.data.api.coreConfigInboundTags(current.draft.config, current.draft.type.ifBlank { target.type })
+            }
+            tagsLoading = false
+        }
+        CoreEditorDialog(
+            initial = target,
+            draft = current.draft,
+            saving = current.saving,
+            error = current.error,
+            availableTags = availableTags,
+            tagsLoading = tagsLoading,
+            onDraftChange = { editor.update(current.requestId, it) },
+            onDismiss = { editor.dismiss(current.requestId) },
+            onSave = save@ {
+                val operation = editor.beginSave(current.requestId) ?: return@save
+                val appContext = context.applicationContext.createConfigurationContext(context.resources.configuration)
+                editorModel.viewModelScope.launch {
+                    try {
+                        val draft = operation.draft
+                        if (operation.initial.id == 0) {
+                            PanelApi.createCore(
+                                session = operation.session,
+                                name = draft.name, type = draft.type.ifBlank { null },
+                                configJson = draft.config,
+                                excludeInboundTags = draft.exclude.toList(),
+                                fallbacksInboundTags = draft.fallbacks.toList()
+                            )
+                        } else {
+                            PanelApi.modifyCore(
+                                session = operation.session, core = operation.initial,
+                                name = draft.name, type = draft.type.ifBlank { null },
+                                excludeInboundTags = draft.exclude.toList(), fallbacksInboundTags = draft.fallbacks.toList(),
+                                restartNodes = draft.restartNodes,
+                                editedConfig = if (draft.configChanged(operation.initial)) draft.config else null
+                            )
+                        }
+                        editor.finishSave(operation.requestId)
+                    } catch (e: kotlinx.coroutines.CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        val message = when {
+                            e is com.mrm.pgmanager.data.api.CoreEditConflictException -> appContext.getString(R.string.core_edit_conflict)
+                            e is com.mrm.pgmanager.data.api.CoreUpdateUnconfirmedException -> appContext.getString(R.string.core_update_unconfirmed)
+                            e is IllegalArgumentException ||
+                                com.mrm.pgmanager.utils.ApiErrorMapper.kindOf(e) == com.mrm.pgmanager.utils.ApiErrorKind.VALIDATION ->
+                                appContext.getString(R.string.core_edit_rejected)
+                            else -> com.mrm.pgmanager.utils.ApiErrorMapper.friendly(appContext, e)
+                        }
+                        editor.failSave(operation.requestId, message)
+                    }
+                }
+            }
+        )
+    }
     }
 }
