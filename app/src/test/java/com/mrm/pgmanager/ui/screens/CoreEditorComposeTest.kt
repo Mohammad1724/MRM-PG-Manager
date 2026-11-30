@@ -110,8 +110,14 @@ class CoreEditorComposeTest {
         }
     }
 
+
+    private fun openSection(labelRes: Int) {
+        rule.onNodeWithText(str(labelRes)).performScrollTo().performClick()
+    }
+
     @Test fun `tag search keeps unknown selections and exposes 48dp targets`() {
         render()
+        openSection(R.string.ce_sec_bindings)
         rule.onNodeWithTag("core_editor_exclude").performScrollTo().performClick()
         rule.onNodeWithTag("core_editor_tag_option_saved-unknown").assertIsOn()
         val search = rule.onNodeWithContentDescription(str(R.string.core_search_tags))
@@ -145,6 +151,7 @@ class CoreEditorComposeTest {
         rule.onNodeWithTag("core_editor_save").performClick()
         rule.onNodeWithTag("core_editor_error").assertIsDisplayed()
         rule.runOnIdle { assertEquals(null, saved) }
+        openSection(R.string.ce_sec_bindings)
         rule.onNodeWithTag("core_editor_exclude").performScrollTo().performClick()
         rule.onNodeWithTag("core_editor_tag_option_").assertIsOn().performClick()
         rule.onNodeWithTag("core_editor_tag_option_a,b").assertIsNotEnabled()
@@ -164,6 +171,7 @@ class CoreEditorComposeTest {
         rule.onNodeWithTag("core_editor_save").performClick()
         rule.onNodeWithTag("core_editor_error").assertIsDisplayed()
         rule.runOnIdle { assertEquals(null, saved) }
+        openSection(R.string.ce_sec_bindings)
         rule.onNodeWithTag("core_editor_exclude").performScrollTo().performClick()
         rule.onNodeWithTag("core_editor_tag_option_saved-unknown").assertIsOn().performClick()
         rule.onNodeWithTag("core_editor_tag_picker_done").performClick()
@@ -196,6 +204,7 @@ class CoreEditorComposeTest {
 
     @Test fun `tag loading is distinct from a failed or empty list`() {
         render(availableTags = null, tagsLoading = true)
+        openSection(R.string.ce_sec_bindings)
         rule.onNodeWithTag("core_editor_tags_loading").performScrollTo().assertIsDisplayed()
         rule.onNodeWithTag("core_editor_tags_error").assertDoesNotExist()
         rule.onNodeWithTag("core_editor_exclude").performScrollTo().assertIsNotEnabled()
@@ -203,6 +212,7 @@ class CoreEditorComposeTest {
 
     @Test fun `unreadable tag options are visible without discarding the saved tags`() {
         render(availableTags = null)
+        openSection(R.string.ce_sec_bindings)
         rule.onNodeWithTag("core_editor_tags_error").performScrollTo().assertIsDisplayed()
         rule.onNodeWithTag("core_editor_exclude").performScrollTo().assertIsEnabled().performClick()
         rule.onNodeWithTag("core_editor_tag_option_saved-unknown").assertIsOn().performClick()
@@ -217,6 +227,7 @@ class CoreEditorComposeTest {
         rule.onNodeWithTag("core_editor_close").assertWidthIsEqualTo(48.dp).assertHeightIsAtLeast(48.dp)
         val beforeHeader = rule.onNodeWithTag("core_editor_header").fetchSemanticsNode().boundsInRoot
         val beforeFooter = rule.onNodeWithTag("core_editor_footer").fetchSemanticsNode().boundsInRoot
+        openSection(R.string.ce_sec_advanced)
         rule.onNodeWithTag("core_editor_scope_hint").performScrollTo()
         val afterHeader = rule.onNodeWithTag("core_editor_header").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
         val afterFooter = rule.onNodeWithTag("core_editor_footer").assertIsDisplayed().fetchSemanticsNode().boundsInRoot

@@ -46,12 +46,19 @@ fun PanelInfraScreen(session: Session, onBack: () -> Unit) {
     val canReadCores = com.mrm.pgmanager.data.AdminAccess.can("cores", "read")
     val canCreateCore = canReadCores && com.mrm.pgmanager.data.AdminAccess.can("cores", "create")
     val canUpdateCore = canReadCores && com.mrm.pgmanager.data.AdminAccess.can("cores", "update")
+    LaunchedEffect(editorSnapshot.active) {
+        if (editorSnapshot.active == null) pendingInboundTag = null
+    }
     // ایندکسِ تب با rememberSaveable نگه داشته می‌شود تا با چرخشِ صفحه یا
     // بازسازیِ activity (تغییرِ زبان) کاربر به تبِ اول برنگردد.
     var tab by rememberSaveable { mutableStateOf(0) }
     // پرش از جزئیاتِ یک اینباند به ویرایشگرِ کورش: تبِ کورها باز می‌شود و
     // CoresSection به‌محضِ آماده‌شدنِ فهرست، ویرایشگرِ همان کور را باز می‌کند.
     var pendingCoreEditId by remember { mutableStateOf<Int?>(null) }
+    // پرشِ عمیق از تبِ Inbounds: ویرایشگرِ کور با صفحهٔ ویرایشِ همان اینباند
+    // باز می‌شود (عینِ پنل)، نه فهرستِ کورها.
+    var pendingInboundTag by remember { mutableStateOf<String?>(null) }
+    var coreScanOpen by remember { mutableStateOf(false) }
     // ترتیبِ تب‌ها عینِ پنلِ وب است: Nodes ← Core Configs ← WireGuard؛
     // سه تبِ اضافهٔ اپ (Hosts ،Inbounds ،Client Templates) بعد از آن‌ها.
     val tabs = listOf(
@@ -111,8 +118,9 @@ fun PanelInfraScreen(session: Session, onBack: () -> Unit) {
                     )
                     2 -> WireGuardSection(session, sectionTabs)
                     3 -> HostsSection(session, sectionTabs)
-                    4 -> InboundsSection(session, sectionTabs, onOpenCore = { coreId ->
+                    4 -> InboundsSection(session, sectionTabs, onOpenCore = { coreId, tag ->
                         pendingCoreEditId = coreId
+                        pendingInboundTag = tag
                         tab = 1
                     })
                     5 -> ClientTemplatesSection(session, sectionTabs)
@@ -141,6 +149,8 @@ fun PanelInfraScreen(session: Session, onBack: () -> Unit) {
             error = current.error,
             availableTags = availableTags,
             tagsLoading = tagsLoading,
+            initialInboundTag = pendingInboundTag,
+            onOpenRealityScan = { coreScanOpen = true },
             onDraftChange = { editor.update(current.requestId, it) },
             onDismiss = { editor.dismiss(current.requestId) },
             onSave = save@ {
@@ -184,5 +194,9 @@ fun PanelInfraScreen(session: Session, onBack: () -> Unit) {
             }
         )
     }
+    if (coreScanOpen) {
+        RealityScanDialog(session = session, onDismiss = { coreScanOpen = false })
+    }
+
     }
 }

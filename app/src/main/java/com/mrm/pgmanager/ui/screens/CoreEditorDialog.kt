@@ -57,6 +57,8 @@ import com.mrm.pgmanager.ui.components.PGPrimaryButton
 import com.mrm.pgmanager.ui.components.PGSecondaryButton
 import com.mrm.pgmanager.ui.components.PGSingleChoiceDialog
 import com.mrm.pgmanager.ui.components.PGStartAlign
+import com.mrm.pgmanager.ui.components.PGTabBar
+import org.json.JSONObject
 import com.mrm.pgmanager.ui.designsystem.DsRadius
 import com.mrm.pgmanager.ui.designsystem.DsSpacing
 import com.mrm.pgmanager.ui.designsystem.DsSemantic
@@ -82,7 +84,9 @@ internal fun CoreEditorDialog(
     tagsLoading: Boolean = false,
     onDraftChange: (CoreEditorDraft) -> Unit,
     onDismiss: () -> Unit,
-    onSave: () -> Unit
+    onSave: () -> Unit,
+    initialInboundTag: String? = null,
+    onOpenRealityScan: () -> Unit = {}
 ) {
     val theme = LocalThemeState.current
     val creating = initial.id == 0
@@ -94,7 +98,17 @@ internal fun CoreEditorDialog(
     var attempted by rememberSaveable(initial.id) { mutableStateOf(false) }
     var discardConfirmation by rememberSaveable(initial.id) { mutableStateOf(false) }
     var picker by rememberSaveable(initial.id) { mutableStateOf<String?>(null) }
-    var configPage by rememberSaveable(initial.id) { mutableStateOf<String?>(null) }
+    var section by rememberSaveable(initial.id) { mutableStateOf(0) }
+    var editingItem by remember(initial.id) {
+        mutableStateOf(
+            initialInboundTag?.let { tag ->
+                val idx = inboundIndexOf(draft.config, tag)
+                if (idx >= 0) CoreEditingItem(0, idx) else null
+            }
+        )
+    }
+    var jsonOpen by rememberSaveable(initial.id) { mutableStateOf(false) }
+    var logPicker by rememberSaveable(initial.id) { mutableStateOf(false) }
     val dirty = draft.isDirty(initial)
     fun requestDismiss() {
         if (saving) return
@@ -124,6 +138,10 @@ internal fun CoreEditorDialog(
         else ((if (initial.type == null) listOf("") else emptyList()) +
             listOf(CoreType.XRAY, CoreType.WG) + listOfNotNull(initial.type)).distinct()
     val wireGuard = type == CoreType.WG
+    val currentLogLevel = remember(draft.config) {
+        runCatching { JSONObject(draft.config).optJSONObject("log")?.optString("loglevel") }
+            .getOrNull()?.ifBlank { "warning" } ?: "warning"
+    }
 
     // صفحهٔ رویی در درختِ خودِ اکتیویتی است، نه پنجرهٔ دیالوگ: پنجره‌های
     // تمام‌صفحه روی گوشیِ کاربر از قابِ نمایش بلندتر می‌شدند و فوتر زیرِ لبه
@@ -171,94 +189,85 @@ internal fun CoreEditorDialog(
                             )
                         }
                         Text(stringResource(R.string.core_type_conversion_hint), fontSize = 12.sp, color = theme.mutedColor)
-                        HostEditorPickerField(
-                            label = stringResource(R.string.core_exclude_tags),
-                            value = stringResource(R.string.selected_count, exclude.size),
-                            enabled = !saving && !tagsLoading && (availableTags != null || exclude.isNotEmpty()) &&
-                                (!wireGuard || exclude.isNotEmpty()),
-                            tag = "core_editor_exclude", expanded = picker == "exclude", onClick = { picker = "exclude" }
-                        )
-                        HostEditorPickerField(
-                            label = stringResource(R.string.core_fallback_tags),
-                            value = stringResource(R.string.selected_count, fallbacks.size),
-                            enabled = !saving && !tagsLoading && (availableTags != null || fallbacks.isNotEmpty()) &&
-                                (!wireGuard || fallbacks.isNotEmpty()),
-                            tag = "core_editor_fallbacks", expanded = picker == "fallbacks", onClick = { picker = "fallbacks" }
-                        )
-                        if (draft.hasUnstorableTags()) {
-                            Text(stringResource(R.string.err_core_tags_storage), fontSize = 12.sp, color = theme.mutedColor)
-                        }
+                        // تب‌های ویرایشگر عینِ پنل (Inbounds اول)؛ «اتصال‌ها»
+                        // همان انتخابِ تگ‌های مستثنی/فالبکِ پنل است.
                         if (wireGuard) {
-                            Text(stringResource(R.string.core_wg_tags_hint), fontSize = 12.sp, color = theme.mutedColor)
-                        }
-                        if (tagsLoading) {
-                            Text(stringResource(R.string.core_tags_loading), fontSize = 12.sp, color = theme.mutedColor,
-                                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }.testTag("core_editor_tags_loading"))
-                        } else if (availableTags == null) {
-                            Text(stringResource(R.string.core_tags_unavailable), fontSize = 12.sp, color = theme.mutedColor,
-                                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }.testTag("core_editor_tags_error"))
-                        }
-                        if (!creating) {
-                            SettingsSwitchRow(
-                                title = stringResource(R.string.core_restart_nodes),
-                                subtitle = stringResource(R.string.core_restart_nodes_hint),
-                                checked = draft.restartNodes, enabled = !saving,
-                                onChange = { onDraftChange(draft.copy(restartNodes = it)) }
+                            Text(stringResource(R.string.core_visual_wg_hint), fontSize = 12.sp, color = theme.mutedColor)
+                            CoreBindingsContent(
+                                draft = draft, saving = saving, tagsLoading = tagsLoading,
+                                availableTags = availableTags, picker = picker,
+                                onPickerChange = { picker = it }, wireGuard = true
                             )
-                        }
-                        // کارتِ خلاصهٔ کانفیگ: خودِ کانفیگ دیگر این‌جا کادر ندارد؛
-                        // هر ویرایشگر صفحهٔ تمام‌صفحهٔ خودش را باز می‌کند.
-                        val configCounts = remember(draft.config) {
-                            com.mrm.pgmanager.data.api.coreConfigCounts(draft.config)
-                        }
-                        Column(
-                            Modifier.fillMaxWidth().clip(DsRadius.Lg)
-                                .background(theme.cardSurfaceColor)
-                                .border(
-                                    androidx.compose.foundation.BorderStroke(
-                                        com.mrm.pgmanager.ui.designsystem.DsBorder.Hairline, theme.borderColor
-                                    ),
-                                    DsRadius.Lg
+                            CoreAdvancedContent(
+                                draft = draft, creating = creating, saving = saving,
+                                logLevel = currentLogLevel,
+                                onLogLevelClick = { logPicker = true },
+                                onDraftChange = onDraftChange,
+                                onOpenJson = { jsonOpen = true }
+                            )
+                        } else {
+                            PGTabBar(
+                                labels = listOf(
+                                    stringResource(R.string.ce_sec_inbounds),
+                                    stringResource(R.string.ce_sec_outbounds),
+                                    stringResource(R.string.ce_sec_routing),
+                                    stringResource(R.string.ce_sec_balancers),
+                                    stringResource(R.string.ce_sec_dns),
+                                    stringResource(R.string.ce_sec_bindings),
+                                    stringResource(R.string.ce_sec_api),
+                                    stringResource(R.string.ce_sec_advanced)
+                                ),
+                                selectedIndex = section,
+                                onSelect = { section = it },
+                                compact = true,
+                                singleRow = true,
+                                modifier = Modifier.testTag("core_editor_tabs")
+                            )
+                            when (section) {
+                                0 -> CoreInboundsTab(
+                                    configJson = draft.config, enabled = !saving,
+                                    onChange = { onDraftChange(draft.copy(config = it)) },
+                                    onEditItem = { editingItem = CoreEditingItem(0, it) },
+                                    onOpenScan = onOpenRealityScan
                                 )
-                                .padding(DsSpacing.Card),
-                            verticalArrangement = Arrangement.spacedBy(DsSpacing.Sm)
-                        ) {
-                            Text(
-                                stringResource(R.string.core_config_card_title),
-                                fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = theme.inkColor
-                            )
-                            if (configCounts != null) {
-                                Text(
-                                    stringResource(
-                                        R.string.core_config_summary,
-                                        configCounts.inbounds, configCounts.outbounds, configCounts.routingRules
-                                    ) + " · " + com.mrm.pgmanager.utils.formatBytes(
-                                        draft.config.toByteArray(Charsets.UTF_8).size.toLong()
-                                    ),
-                                    fontSize = 12.sp, color = theme.mutedColor,
-                                    modifier = Modifier.testTag("core_editor_config_summary")
+                                1 -> CoreOutboundsTab(
+                                    configJson = draft.config, enabled = !saving,
+                                    onChange = { onDraftChange(draft.copy(config = it)) },
+                                    onEditItem = { editingItem = CoreEditingItem(1, it) }
+                                )
+                                2 -> CoreRoutingTab(
+                                    configJson = draft.config, enabled = !saving,
+                                    onChange = { onDraftChange(draft.copy(config = it)) },
+                                    onEditItem = { editingItem = CoreEditingItem(2, it) }
+                                )
+                                3 -> CoreBalancersTab(
+                                    configJson = draft.config, enabled = !saving,
+                                    onChange = { onDraftChange(draft.copy(config = it)) },
+                                    onEditItem = { editingItem = CoreEditingItem(3, it) }
+                                )
+                                4 -> CoreDnsTab(
+                                    configJson = draft.config, enabled = !saving,
+                                    onChange = { onDraftChange(draft.copy(config = it)) },
+                                    onEditObject = { editingItem = CoreEditingItem(4, it) }
+                                )
+                                5 -> CoreBindingsContent(
+                                    draft = draft, saving = saving, tagsLoading = tagsLoading,
+                                    availableTags = availableTags, picker = picker,
+                                    onPickerChange = { picker = it }
+                                )
+                                6 -> CoreApiTab(
+                                    configJson = draft.config, enabled = !saving,
+                                    onChange = { onDraftChange(draft.copy(config = it)) }
+                                )
+                                else -> CoreAdvancedContent(
+                                    draft = draft, creating = creating, saving = saving,
+                                    logLevel = currentLogLevel,
+                                    onLogLevelClick = { logPicker = true },
+                                    onDraftChange = onDraftChange,
+                                    onOpenJson = { jsonOpen = true }
                                 )
                             }
-                            Row(horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)) {
-                                // هر دو دکمه هم‌سبک‌اند: هیچ‌کدام «انتخاب‌شده» نیست؛
-                                // سبزِ اولیه القا می‌کرد بصری از قبل فعال است
-                                // (بازبینیِ کاربر، ۲۰۲۶-۱۱-۳۰).
-                                PGSecondaryButton(
-                                    stringResource(R.string.core_open_visual),
-                                    onClick = { configPage = "visual" },
-                                    modifier = Modifier.weight(1f),
-                                    enabled = !saving
-                                )
-                                PGSecondaryButton(
-                                    stringResource(R.string.core_open_json),
-                                    onClick = { configPage = "json" },
-                                    modifier = Modifier.weight(1f),
-                                    enabled = !saving
-                                )
-                            }
                         }
-                        Text(stringResource(R.string.core_editor_scope_hint), fontSize = 12.sp, color = theme.mutedColor,
-                            modifier = Modifier.testTag("core_editor_scope_hint"))
                     }
                     Spacer(Modifier.height(footerHeight))
                 }
@@ -298,23 +307,62 @@ internal fun CoreEditorDialog(
                 }
             }
 
-    if (configPage == "visual") {
-        CoreConfigVisualPage(
-            coreName = name,
-            configJson = draft.config,
-            isWireGuard = wireGuard,
-            enabled = !saving,
-            onChange = { onDraftChange(draft.copy(config = it)) },
-            onClose = { configPage = null }
-        )
+    // صفحهٔ ویرایشِ آیتمِ انتخاب‌شده — در سطحِ تابع رندر می‌شود تا تمام‌صفحه
+    // روی خودِ ویرایشگر بنشیند، نه داخلِ ستونِ اسکرول.
+    editingItem?.let { editing ->
+        val item = configItemAt(draft.config, editing.section, editing.index)
+        if (item != null) {
+            val closeItem = { editingItem = null }
+            val deleteItem = {
+                onDraftChange(
+                    draft.copy(
+                        config = if (editing.section == 4) configRemoveDnsServer(draft.config, editing.index)
+                        else configRemoveItem(draft.config, editing.section, editing.index)
+                    )
+                )
+                editingItem = null
+            }
+            val editItem: ((JSONObject) -> Unit) -> Unit = { edit ->
+                onDraftChange(
+                    draft.copy(
+                        config = if (editing.section == 4) configEditDnsServer(draft.config, editing.index, edit)
+                        else configEditItem(draft.config, editing.section, editing.index, edit)
+                    )
+                )
+            }
+            when (editing.section) {
+                0 -> CoreInboundEditorPage(item, name, !saving, editItem, deleteItem, closeItem)
+                1 -> CoreOutboundEditorPage(item, name, !saving, editItem, deleteItem, closeItem)
+                2 -> CoreRoutingRuleEditorPage(item, name, !saving, outboundTagsOf(draft.config), editItem, deleteItem, closeItem)
+                3 -> CoreBalancerEditorPage(item, name, !saving, editItem, deleteItem, closeItem)
+                4 -> CoreDnsObjectEditorPage(item, name, !saving, editItem, deleteItem, closeItem)
+            }
+        }
     }
-    if (configPage == "json") {
+    if (jsonOpen) {
         CoreConfigJsonPage(
             coreName = name,
             configJson = draft.config,
             enabled = !saving,
             onApply = { onDraftChange(draft.copy(config = it)) },
-            onClose = { configPage = null }
+            onClose = { jsonOpen = false }
+        )
+    }
+    if (logPicker) {
+        PGSingleChoiceDialog(
+            title = stringResource(R.string.ce_log_level), searchLabel = stringResource(R.string.search),
+            choices = listOf("debug", "info", "warning", "error", "none").map { PGChoiceOption(it, it) },
+            selected = currentLogLevel,
+            onDismiss = { logPicker = false },
+            onSelect = { level ->
+                val copy = JSONObject(draft.config)
+                val log = copy.optJSONObject("log") ?: JSONObject()
+                log.put("loglevel", level)
+                copy.put("log", log)
+                onDraftChange(draft.copy(config = copy.toString(2)))
+                logPicker = false
+            },
+            tag = "core_editor_log_picker"
         )
     }
     if (discardConfirmation) {
@@ -405,5 +453,100 @@ internal fun CoreTagSelectorDialog(
         }
         PGSecondaryButton(stringResource(R.string.action_done), onClick = onDismiss,
             modifier = Modifier.fillMaxWidth().testTag("core_editor_tag_picker_done"))
+    }
+}
+
+/** تبِ «پیشرفته» عینِ پنل: سطحِ لاگ + حضورِ بخش‌های دیگر + JSONِ کامل + ری‌استارتِ نودها. */
+@Composable
+private fun CoreAdvancedContent(
+    draft: CoreEditorDraft,
+    creating: Boolean,
+    saving: Boolean,
+    logLevel: String,
+    onLogLevelClick: () -> Unit,
+    onDraftChange: (CoreEditorDraft) -> Unit,
+    onOpenJson: () -> Unit
+) {
+    val theme = LocalThemeState.current
+    HostEditorPickerField(
+        label = stringResource(R.string.ce_log_level), value = logLevel, enabled = !saving,
+        tag = "core_editor_log_level", expanded = false, onClick = onLogLevelClick
+    )
+    val topKeys = remember(draft.config) {
+        runCatching {
+            val obj = JSONObject(draft.config)
+            val keys = mutableListOf<String>()
+            val iter = obj.keys()
+            while (iter.hasNext()) keys.add(iter.next())
+            keys
+        }.getOrDefault(emptyList())
+    }
+    if (topKeys.isNotEmpty()) {
+        Text(
+            topKeys.joinToString(" · "),
+            fontSize = 11.sp, color = theme.mutedColor
+        )
+    }
+    if (!creating) {
+        SettingsSwitchRow(
+            title = stringResource(R.string.core_restart_nodes),
+            subtitle = stringResource(R.string.core_restart_nodes_hint),
+            checked = draft.restartNodes, enabled = !saving,
+            onChange = { onDraftChange(draft.copy(restartNodes = it)) }
+        )
+    }
+    PGSecondaryButton(
+        stringResource(R.string.core_open_json),
+        onClick = onOpenJson,
+        modifier = Modifier.fillMaxWidth(),
+        enabled = !saving
+    )
+    Text(
+        stringResource(R.string.core_editor_scope_hint), fontSize = 12.sp, color = theme.mutedColor,
+        modifier = Modifier.testTag("core_editor_scope_hint")
+    )
+}
+
+/** تبِ «اتصال‌ها» عینِ پنل: انتخابِ تگ‌های اینباندِ مستثنی و فالبک. */
+@Composable
+private fun CoreBindingsContent(
+    draft: CoreEditorDraft,
+    saving: Boolean,
+    tagsLoading: Boolean,
+    availableTags: List<String>?,
+    picker: String?,
+    onPickerChange: (String?) -> Unit,
+    wireGuard: Boolean = false
+) {
+    val theme = LocalThemeState.current
+    val exclude = draft.exclude
+    val fallbacks = draft.fallbacks
+    HostEditorPickerField(
+        label = stringResource(R.string.core_exclude_tags),
+        value = stringResource(R.string.selected_count, exclude.size),
+        enabled = !saving && !tagsLoading && (availableTags != null || exclude.isNotEmpty()) &&
+            (!wireGuard || exclude.isNotEmpty()),
+        tag = "core_editor_exclude", expanded = picker == "exclude", onClick = { onPickerChange("exclude") }
+    )
+    HostEditorPickerField(
+        label = stringResource(R.string.core_fallback_tags),
+        value = stringResource(R.string.selected_count, fallbacks.size),
+        enabled = !saving && !tagsLoading && (availableTags != null || fallbacks.isNotEmpty()) &&
+            (!wireGuard || fallbacks.isNotEmpty()),
+        tag = "core_editor_fallbacks", expanded = picker == "fallbacks", onClick = { onPickerChange("fallbacks") }
+    )
+    if (draft.hasUnstorableTags()) {
+        Text(stringResource(R.string.err_core_tags_storage), fontSize = 12.sp, color = theme.mutedColor)
+    }
+    if (tagsLoading) {
+        Text(
+            stringResource(R.string.core_tags_loading), fontSize = 12.sp, color = theme.mutedColor,
+            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }.testTag("core_editor_tags_loading")
+        )
+    } else if (availableTags == null) {
+        Text(
+            stringResource(R.string.core_tags_unavailable), fontSize = 12.sp, color = theme.mutedColor,
+            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }.testTag("core_editor_tags_error")
+        )
     }
 }

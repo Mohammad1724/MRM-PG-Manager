@@ -67,7 +67,7 @@ private val INBOUND_COLUMNS = listOf(
 internal fun InboundsSection(
     session: Session,
     sectionTabs: @Composable () -> Unit,
-    onOpenCore: (Int) -> Unit = {}
+    onOpenCore: (Int, String) -> Unit = { _, _ -> }
 ) {
     var selected by remember(session) { mutableStateOf<InboundDetail?>(null) }
     InfraReadSection(
@@ -119,7 +119,7 @@ internal fun InboundsSection(
             onOpenCore = item.coreId?.let { coreId ->
                 {
                     selected = null
-                    onOpenCore(coreId)
+                    onOpenCore(coreId, item.tag)
                 }
             }
         )

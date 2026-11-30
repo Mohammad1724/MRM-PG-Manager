@@ -9,6 +9,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -72,209 +75,6 @@ private fun arrayToCsv(array: JSONArray?): String {
     return (0 until array.length()).joinToString(", ") { array.optString(it) }
 }
 
-@Composable
-internal fun CoreVisualEditor(
-    configJson: String,
-    isWireGuard: Boolean,
-    enabled: Boolean,
-    onChange: (String) -> Unit
-) {
-    val theme = LocalThemeState.current
-    if (isWireGuard) {
-        Text(stringResource(R.string.core_visual_wg_hint), fontSize = 12.sp, color = theme.mutedColor)
-        return
-    }
-    val root = remember(configJson) { runCatching { JSONObject(configJson) }.getOrNull() }
-    if (root == null) {
-        Text(stringResource(R.string.core_visual_invalid), fontSize = 12.sp, color = theme.mutedColor)
-        return
-    }
-    var section by remember { mutableStateOf(0) }
-    var expandedKey by remember { mutableStateOf<String?>(null) }
-    var picker by remember { mutableStateOf<VisualPicker?>(null) }
-
-    fun mutate(block: (JSONObject) -> Unit) {
-        val copy = JSONObject(root.toString())
-        block(copy)
-        onChange(copy.toString(2))
-    }
-
-    val inbounds = root.arr("inbounds")
-    val outbounds = root.arr("outbounds")
-    val rules = root.obj("routing")?.arr("rules")
-    val outboundTags = remember(outbounds) {
-        buildList {
-            if (outbounds != null) for (i in 0 until outbounds.length()) {
-                outbounds.objAt(i)?.str("tag")?.takeIf { it.isNotBlank() }?.let { add(it) }
-            }
-        }
-    }
-
-    // سگمنتِ واقعیِ خودِ اپ (همان ماکاپِ تأییدشده) — قبلاً سه چیپِ ریزِ جدا
-    // بودند که به کارتِ اول چسبیده و کوچولو دیده می‌شدند (بازبینیِ کاربر).
-    com.mrm.pgmanager.ui.components.PGSegmentedControl(
-        labels = listOf(
-            stringResource(R.string.core_visual_inbounds) + " (${inbounds?.length() ?: 0})",
-            stringResource(R.string.core_visual_outbounds) + " (${outbounds?.length() ?: 0})",
-            stringResource(R.string.core_visual_routing) + " (${rules?.length() ?: 0})"
-        ),
-        selectedIndex = section,
-        onSelect = { section = it }
-    )
-
-    when (section) {
-        0 -> VisualItemList(
-            count = inbounds?.length() ?: 0,
-            enabled = enabled,
-            expandedKey = expandedKey,
-            keyPrefix = "in",
-            title = { i ->
-                val item = inbounds?.objAt(i)
-                (item?.str("tag")?.takeIf { it.isNotBlank() } ?: item?.str("protocol") ?: "—") +
-                    (item?.let { if (it.has("port")) " · ${it.optInt("port")}" else "" } ?: "")
-            },
-            subtitle = { i ->
-                val item = inbounds?.objAt(i)
-                listOfNotNull(
-                    item?.str("protocol")?.takeIf { it.isNotBlank() },
-                    item?.obj("streamSettings")?.str("network")?.takeIf { it.isNotBlank() },
-                    item?.obj("streamSettings")?.str("security")?.takeIf { it.isNotBlank() && it != "none" }
-                ).joinToString(" · ")
-            },
-            onToggle = { expandedKey = if (expandedKey == it) null else it },
-            onDelete = { i ->
-                mutate { copy ->
-                    copy.arr("inbounds")?.remove(i)
-                }
-                expandedKey = null
-            },
-            onAdd = {
-                mutate { copy ->
-                    copy.ensureArr("inbounds").put(
-                        JSONObject()
-                            .put("tag", "in-${(inbounds?.length() ?: 0) + 1}")
-                            .put("protocol", "vless")
-                            .put("port", 443)
-                            .put("settings", JSONObject().put("clients", JSONArray()).put("decryption", "none"))
-                            .put("streamSettings", JSONObject().put("network", "tcp").put("security", "none"))
-                    )
-                }
-            },
-            editor = { i ->
-                val item = inbounds?.objAt(i)
-                if (item != null) InboundItemEditor(
-                    item = item, enabled = enabled,
-                    onEdit = { edit -> mutate { copy -> copy.arr("inbounds")?.objAt(i)?.let(edit) } },
-                    openPicker = { picker = it }, picker = picker
-                )
-            }
-        )
-        1 -> VisualItemList(
-            count = outbounds?.length() ?: 0,
-            enabled = enabled,
-            expandedKey = expandedKey,
-            keyPrefix = "out",
-            title = { i ->
-                val item = outbounds?.objAt(i)
-                item?.str("tag")?.takeIf { it.isNotBlank() } ?: item?.str("protocol") ?: "—"
-            },
-            subtitle = { i ->
-                val item = outbounds?.objAt(i)
-                val vnext = item?.obj("settings")?.arr("vnext")?.objAt(0)
-                listOfNotNull(
-                    item?.str("protocol")?.takeIf { it.isNotBlank() },
-                    vnext?.let { "${it.str("address")}:${it.optInt("port")}".takeIf { s -> s.length > 1 } }
-                ).joinToString(" · ")
-            },
-            onToggle = { expandedKey = if (expandedKey == it) null else it },
-            onDelete = { i ->
-                mutate { copy -> copy.arr("outbounds")?.remove(i) }
-                expandedKey = null
-            },
-            onAdd = {
-                mutate { copy ->
-                    copy.ensureArr("outbounds").put(
-                        JSONObject().put("tag", "out-${(outbounds?.length() ?: 0) + 1}").put("protocol", "freedom")
-                    )
-                }
-            },
-            editor = { i ->
-                val item = outbounds?.objAt(i)
-                if (item != null) OutboundItemEditor(
-                    item = item, enabled = enabled,
-                    onEdit = { edit -> mutate { copy -> copy.arr("outbounds")?.objAt(i)?.let(edit) } },
-                    openPicker = { picker = it }, picker = picker
-                )
-            }
-        )
-        else -> VisualItemList(
-            count = rules?.length() ?: 0,
-            enabled = enabled,
-            expandedKey = expandedKey,
-            keyPrefix = "rule",
-            title = { i ->
-                val item = rules?.objAt(i)
-                "→ " + (item?.str("outboundTag")?.takeIf { it.isNotBlank() } ?: "—")
-            },
-            subtitle = { i ->
-                val item = rules?.objAt(i)
-                listOfNotNull(
-                    item?.arr("domain")?.length()?.let { "domain ×$it" },
-                    item?.arr("ip")?.length()?.let { "ip ×$it" },
-                    item?.arr("inboundTag")?.length()?.let { "inbound ×$it" },
-                    item?.str("port")?.takeIf { it.isNotBlank() }?.let { "port $it" }
-                ).joinToString(" · ")
-            },
-            onToggle = { expandedKey = if (expandedKey == it) null else it },
-            onDelete = { i ->
-                mutate { copy -> copy.obj("routing")?.arr("rules")?.remove(i) }
-                expandedKey = null
-            },
-            onMove = { i, delta ->
-                mutate { copy ->
-                    val arr = copy.obj("routing")?.arr("rules") ?: return@mutate
-                    val target = i + delta
-                    if (target in 0 until arr.length()) {
-                        val item = arr.get(i)
-                        arr.remove(i)
-                        // JSONArray has no insert; rebuild in the new order.
-                        val items = (0 until arr.length()).map { arr.get(it) }.toMutableList()
-                        items.add(target, item)
-                        val rebuilt = JSONArray().apply { items.forEach { put(it) } }
-                        copy.obj("routing")?.put("rules", rebuilt)
-                    }
-                }
-            },
-            onAdd = {
-                mutate { copy ->
-                    copy.ensureObj("routing").ensureArr("rules").put(
-                        JSONObject().put("type", "field").put("outboundTag", outboundTags.firstOrNull() ?: "direct")
-                    )
-                }
-            },
-            editor = { i ->
-                val item = rules?.objAt(i)
-                if (item != null) RoutingRuleEditor(
-                    item = item, enabled = enabled, outboundTags = outboundTags,
-                    onEdit = { edit -> mutate { copy -> copy.obj("routing")?.arr("rules")?.objAt(i)?.let(edit) } },
-                    openPicker = { picker = it }, picker = picker
-                )
-            }
-        )
-    }
-
-    picker?.let { active ->
-        HostEditorOptionsDialog(
-            title = active.title,
-            searchLabel = stringResource(R.string.search),
-            choices = active.options.map { HostEditorChoice(it, it) },
-            selected = active.selected,
-            onDismiss = { picker = null },
-            onSelect = { active.onSelect(it); picker = null }
-        )
-    }
-}
-
 private data class VisualPicker(
     val id: String,
     val title: String,
@@ -284,63 +84,6 @@ private data class VisualPicker(
 )
 
 
-
-@Composable
-private fun VisualItemList(
-    count: Int,
-    enabled: Boolean,
-    expandedKey: String?,
-    keyPrefix: String,
-    title: (Int) -> String,
-    subtitle: (Int) -> String,
-    onToggle: (String) -> Unit,
-    onDelete: (Int) -> Unit,
-    onAdd: () -> Unit,
-    onMove: ((Int, Int) -> Unit)? = null,
-    editor: @Composable (Int) -> Unit
-) {
-    val theme = LocalThemeState.current
-    Column(verticalArrangement = Arrangement.spacedBy(DsSpacing.Sm)) {
-        for (i in 0 until count) {
-            val key = "$keyPrefix-$i"
-            Column(
-                Modifier.fillMaxWidth().clip(DsRadius.Lg).background(theme.cardSurfaceColor)
-                    .border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Lg)
-                    .padding(horizontal = DsSpacing.Card, vertical = DsSpacing.Sm),
-                verticalArrangement = Arrangement.spacedBy(DsSpacing.Sm)
-            ) {
-                Row(
-                    Modifier.fillMaxWidth().clickable(enabled = enabled) { onToggle(key) },
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)
-                ) {
-                    Column(Modifier.weight(1f)) {
-                        Text(title(i), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = theme.inkColor)
-                        val sub = subtitle(i)
-                        if (sub.isNotBlank()) Text(sub, fontSize = 11.sp, color = theme.mutedColor)
-                    }
-                    if (onMove != null) {
-                        HostEditorSmallIconButton(AppIcon.Prev, stringResource(R.string.st_node_move_up), enabled && i > 0, "visual_up_$key") { onMove(i, -1) }
-                        HostEditorSmallIconButton(AppIcon.Next, stringResource(R.string.st_node_move_down), enabled && i < count - 1, "visual_down_$key") { onMove(i, 1) }
-                    }
-                }
-                if (expandedKey == key) {
-                    editor(i)
-                    PGSecondaryButton(
-                        stringResource(R.string.core_visual_delete_item),
-                        onClick = { onDelete(i) },
-                        enabled = enabled,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                }
-            }
-        }
-        PGSecondaryButton(
-            stringResource(R.string.core_visual_add), onClick = onAdd, enabled = enabled,
-            modifier = Modifier.fillMaxWidth()
-        )
-    }
-}
 
 @Composable
 private fun VText(
@@ -529,13 +272,25 @@ private fun InboundItemEditor(
     VChoice(R.string.core_visual_protocol, protocol, INBOUND_PROTOCOLS, enabled, "in_protocol", picker, openPicker) { value ->
         onEdit { it.put("protocol", value) }
     }
+    // پورت می‌تواند رشتهٔ چندپورتی هم باشد («443,2097,2098» عینِ پنل)؛ عددِ
+    // ساده عدد می‌ماند، رشته دست‌نخورده برمی‌گردد.
     VText(
-        R.string.core_visual_port, if (item.isNull("port")) "" else item.optInt("port").toString(),
-        enabled, "in_port", keyboardType = KeyboardType.Number
+        R.string.core_visual_port,
+        when (val raw = item.opt("port")) {
+            is String -> raw
+            is Number -> raw.toString()
+            else -> ""
+        },
+        enabled, "in_port"
     ) { value ->
         onEdit { target ->
-            val port = value.toIntOrNull()
-            if (port != null) target.put("port", port) else if (value.isBlank()) target.remove("port")
+            val trimmed = value.trim()
+            val port = trimmed.toIntOrNull()
+            when {
+                port != null -> target.put("port", port)
+                trimmed.isBlank() -> target.remove("port")
+                else -> target.put("port", trimmed)
+            }
         }
     }
     VText(R.string.core_visual_listen, item.str("listen"), enabled, "in_listen") { value ->
@@ -683,4 +438,761 @@ private fun RoutingRuleEditor(
 private fun JSONArray.ensureObjAt(index: Int): JSONObject {
     while (length() <= index) put(JSONObject())
     return getJSONObject(index)
+}
+
+// ---------------------------------------------------------------------------
+// بازطراحیِ ویرایشگرِ کور عینِ پنل (۲۰۲۶-۱۱-۳۰): تب‌های Inbounds/Outbounds/
+// Routing/Balancers/DNS/API با فهرستِ جدولی و صفحهٔ ویرایشِ جدا برای هر آیتم.
+// ویرایشِ آیتم‌ها در صفحهٔ اصلیِ ویرایشگر (CoreEditorDialog) رندر می‌شود تا
+// تمام‌صفحه باشد؛ این‌جا فقط فهرست‌ها و خودِ صفحه‌های آیتم‌اند.
+// ---------------------------------------------------------------------------
+
+/** آیتمی که صفحهٔ ویرایشش باز است: بخش (۰ اینباند، ۱ اوتباند، ۲ قانون، ۳ بالانسر، ۴ سرورِ DNS) + ایندکس. */
+internal data class CoreEditingItem(val section: Int, val index: Int)
+
+private fun parseRoot(configJson: String): JSONObject? =
+    runCatching { JSONObject(configJson) }.getOrNull()
+
+private fun sectionArray(root: JSONObject, section: Int): JSONArray? = when (section) {
+    0 -> root.arr("inbounds")
+    1 -> root.arr("outbounds")
+    2 -> root.obj("routing")?.arr("rules")
+    3 -> root.obj("routing")?.arr("balancers")
+    else -> null
+}
+
+private fun ensureSectionArray(root: JSONObject, section: Int): JSONArray = when (section) {
+    0 -> root.ensureArr("inbounds")
+    1 -> root.ensureArr("outbounds")
+    2 -> root.ensureObj("routing").ensureArr("rules")
+    3 -> root.ensureObj("routing").ensureArr("balancers")
+    else -> JSONArray()
+}
+
+internal fun configEditItem(configJson: String, section: Int, index: Int, edit: (JSONObject) -> Unit): String {
+    val root = parseRoot(configJson) ?: return configJson
+    val copy = JSONObject(root.toString())
+    sectionArray(copy, section)?.objAt(index)?.let(edit)
+    return copy.toString(2)
+}
+
+internal fun configRemoveItem(configJson: String, section: Int, index: Int): String {
+    val root = parseRoot(configJson) ?: return configJson
+    val copy = JSONObject(root.toString())
+    sectionArray(copy, section)?.remove(index)
+    return copy.toString(2)
+}
+
+internal fun configAddItem(configJson: String, section: Int, item: JSONObject): String {
+    val root = parseRoot(configJson) ?: return configJson
+    val copy = JSONObject(root.toString())
+    ensureSectionArray(copy, section).put(item)
+    return copy.toString(2)
+}
+
+internal fun configDuplicateItem(configJson: String, section: Int, index: Int): String {
+    val root = parseRoot(configJson) ?: return configJson
+    val copy = JSONObject(root.toString())
+    val arr = sectionArray(copy, section) ?: return configJson
+    val item = arr.objAt(index) ?: return configJson
+    val dup = JSONObject(item.toString())
+    val tag = dup.str("tag")
+    if (tag.isNotBlank()) dup.put("tag", "$tag-copy")
+    arr.put(dup)
+    return copy.toString(2)
+}
+
+internal fun configMoveRule(configJson: String, index: Int, delta: Int): String {
+    val root = parseRoot(configJson) ?: return configJson
+    val copy = JSONObject(root.toString())
+    val arr = copy.obj("routing")?.arr("rules") ?: return configJson
+    val target = index + delta
+    if (target !in 0 until arr.length()) return configJson
+    val item = arr.get(index)
+    arr.remove(index)
+    val items = (0 until arr.length()).map { arr.get(it) }.toMutableList()
+    items.add(target, item)
+    val rebuilt = JSONArray().apply { items.forEach { put(it) } }
+    copy.obj("routing")?.put("rules", rebuilt)
+    return copy.toString(2)
+}
+
+internal fun inboundIndexOf(configJson: String, tag: String): Int {
+    val root = parseRoot(configJson) ?: return -1
+    val arr = root.arr("inbounds") ?: return -1
+    for (i in 0 until arr.length()) {
+        if (arr.objAt(i)?.str("tag") == tag) return i
+    }
+    return -1
+}
+
+internal fun outboundTagsOf(configJson: String): List<String> {
+    val root = parseRoot(configJson) ?: return emptyList()
+    val arr = root.arr("outbounds") ?: return emptyList()
+    return buildList {
+        for (i in 0 until arr.length()) {
+            arr.objAt(i)?.str("tag")?.takeIf { it.isNotBlank() }?.let { add(it) }
+        }
+    }
+}
+
+/** ردیفِ جدولیِ شبیهِ پنل: عنوان + زیرنویس + مقدارِ سمتِ راست + منوی ⋮ (ویرایش/تکثیر/حذف). */
+@Composable
+private fun CoreItemRow(
+    title: String,
+    subtitle: String,
+    trailing: String?,
+    enabled: Boolean,
+    onClick: () -> Unit,
+    onDuplicate: (() -> Unit)?,
+    onDelete: (() -> Unit)?,
+    onMoveUp: (() -> Unit)? = null,
+    onMoveDown: (() -> Unit)? = null
+) {
+    val theme = LocalThemeState.current
+    var menuOpen by remember { mutableStateOf(false) }
+    Row(
+        Modifier.fillMaxWidth().clip(DsRadius.Lg).background(theme.cardSurfaceColor)
+            .border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Lg)
+            .clickable(enabled = enabled) { onClick() }
+            .padding(horizontal = DsSpacing.Card, vertical = DsSpacing.Mid),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(title, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = theme.inkColor)
+            if (subtitle.isNotBlank()) Text(subtitle, fontSize = 11.sp, color = theme.mutedColor)
+        }
+        if (!trailing.isNullOrBlank()) {
+            Text(trailing, fontSize = 12.sp, color = theme.inkColor)
+        }
+        if (onMoveUp != null || onMoveDown != null) {
+            HostEditorSmallIconButton(AppIcon.Prev, stringResource(R.string.st_node_move_up), enabled && onMoveUp != null, "") { onMoveUp?.invoke() }
+            HostEditorSmallIconButton(AppIcon.Next, stringResource(R.string.st_node_move_down), enabled && onMoveDown != null, "") { onMoveDown?.invoke() }
+        }
+        Box {
+            HostEditorSmallIconButton(AppIcon.More, stringResource(R.string.act_more), enabled, "") { menuOpen = true }
+            com.mrm.pgmanager.ui.designsystem.AppDropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                androidx.compose.material3.DropdownMenuItem(
+                    text = { Text(stringResource(R.string.ce_edit), fontSize = 12.sp, color = theme.inkColor) },
+                    onClick = { menuOpen = false; onClick() }
+                )
+                if (onDuplicate != null) {
+                    androidx.compose.material3.DropdownMenuItem(
+                        text = { Text(stringResource(R.string.ce_duplicate), fontSize = 12.sp, color = theme.inkColor) },
+                        onClick = { menuOpen = false; onDuplicate() }
+                    )
+                }
+                if (onDelete != null) {
+                    androidx.compose.material3.DropdownMenuItem(
+                        text = { Text(stringResource(R.string.core_visual_delete_item), fontSize = 12.sp, color = com.mrm.pgmanager.ui.designsystem.DsSemantic.Danger) },
+                        onClick = { menuOpen = false; onDelete() }
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** قابِ صفحهٔ ویرایشِ یک آیتم: فرمِ ساخت‌یافته + حذف در فوتر + «تمام». */
+@Composable
+private fun CoreItemEditorPage(
+    title: String,
+    subtitle: String?,
+    windowTag: String,
+    closeTag: String,
+    onClose: () -> Unit,
+    onDelete: () -> Unit,
+    content: @Composable () -> Unit
+) {
+    CoreConfigPageFrame(
+        title = title,
+        subtitle = subtitle,
+        windowTag = windowTag,
+        closeTag = closeTag,
+        onClose = onClose,
+        footer = {
+            com.mrm.pgmanager.ui.components.PGTextButton(
+                stringResource(R.string.core_visual_delete_item), onClick = onDelete,
+                modifier = Modifier.weight(1f)
+            )
+            com.mrm.pgmanager.ui.components.PGPrimaryButton(
+                stringResource(R.string.action_done), onClick = onClose,
+                modifier = Modifier.weight(1f), icon = null, adorned = false
+            )
+        }
+    ) {
+        Column(
+            Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(DsSpacing.Md)
+        ) { content() }
+    }
+}
+
+@Composable
+internal fun CoreInboundEditorPage(
+    item: JSONObject,
+    coreName: String,
+    enabled: Boolean,
+    onEdit: ((JSONObject) -> Unit) -> Unit,
+    onDelete: () -> Unit,
+    onClose: () -> Unit
+) {
+    var picker by remember { mutableStateOf<VisualPicker?>(null) }
+    CoreItemEditorPage(
+        title = stringResource(R.string.ce_edit_inbound),
+        subtitle = coreName,
+        windowTag = "core_inbound_window",
+        closeTag = "core_inbound_close",
+        onClose = onClose,
+        onDelete = onDelete
+    ) {
+        InboundItemEditor(item = item, enabled = enabled, onEdit = onEdit, openPicker = { picker = it }, picker = picker)
+    }
+    picker?.let { active ->
+        HostEditorOptionsDialog(
+            title = active.title,
+            searchLabel = stringResource(R.string.search),
+            choices = active.options.map { HostEditorChoice(it, it) },
+            selected = active.selected,
+            onDismiss = { picker = null },
+            onSelect = { active.onSelect(it); picker = null }
+        )
+    }
+}
+
+@Composable
+internal fun CoreOutboundEditorPage(
+    item: JSONObject,
+    coreName: String,
+    enabled: Boolean,
+    onEdit: ((JSONObject) -> Unit) -> Unit,
+    onDelete: () -> Unit,
+    onClose: () -> Unit
+) {
+    var picker by remember { mutableStateOf<VisualPicker?>(null) }
+    CoreItemEditorPage(
+        title = stringResource(R.string.ce_edit_outbound),
+        subtitle = coreName,
+        windowTag = "core_outbound_window",
+        closeTag = "core_outbound_close",
+        onClose = onClose,
+        onDelete = onDelete
+    ) {
+        OutboundItemEditor(item = item, enabled = enabled, onEdit = onEdit, openPicker = { picker = it }, picker = picker)
+    }
+    picker?.let { active ->
+        HostEditorOptionsDialog(
+            title = active.title,
+            searchLabel = stringResource(R.string.search),
+            choices = active.options.map { HostEditorChoice(it, it) },
+            selected = active.selected,
+            onDismiss = { picker = null },
+            onSelect = { active.onSelect(it); picker = null }
+        )
+    }
+}
+
+@Composable
+internal fun CoreRoutingRuleEditorPage(
+    item: JSONObject,
+    coreName: String,
+    enabled: Boolean,
+    outboundTags: List<String>,
+    onEdit: ((JSONObject) -> Unit) -> Unit,
+    onDelete: () -> Unit,
+    onClose: () -> Unit
+) {
+    var picker by remember { mutableStateOf<VisualPicker?>(null) }
+    CoreItemEditorPage(
+        title = stringResource(R.string.ce_edit_rule),
+        subtitle = coreName,
+        windowTag = "core_rule_window",
+        closeTag = "core_rule_close",
+        onClose = onClose,
+        onDelete = onDelete
+    ) {
+        RoutingRuleEditor(item = item, enabled = enabled, outboundTags = outboundTags, onEdit = onEdit, openPicker = { picker = it }, picker = picker)
+    }
+    picker?.let { active ->
+        HostEditorOptionsDialog(
+            title = active.title,
+            searchLabel = stringResource(R.string.search),
+            choices = active.options.map { HostEditorChoice(it, it) },
+            selected = active.selected,
+            onDismiss = { picker = null },
+            onSelect = { active.onSelect(it); picker = null }
+        )
+    }
+}
+
+private val BALANCER_STRATEGIES = listOf("random", "roundRobin", "leastPing", "leastLoad")
+
+@Composable
+internal fun CoreBalancerEditorPage(
+    item: JSONObject,
+    coreName: String,
+    enabled: Boolean,
+    onEdit: ((JSONObject) -> Unit) -> Unit,
+    onDelete: () -> Unit,
+    onClose: () -> Unit
+) {
+    var picker by remember { mutableStateOf<VisualPicker?>(null) }
+    CoreItemEditorPage(
+        title = stringResource(R.string.ce_edit_balancer),
+        subtitle = coreName,
+        windowTag = "core_balancer_window",
+        closeTag = "core_balancer_close",
+        onClose = onClose,
+        onDelete = onDelete
+    ) {
+        VText(R.string.core_visual_tag, item.str("tag"), enabled, "bal_tag") { value ->
+            onEdit { it.put("tag", value) }
+        }
+        VChoice(
+            R.string.ce_strategy, item.obj("strategy")?.str("type")?.ifBlank { "random" } ?: "random",
+            BALANCER_STRATEGIES, enabled, "bal_strategy", picker, { picker = it }
+        ) { value ->
+            onEdit { it.ensureObj("strategy").put("type", value) }
+        }
+        VText(R.string.ce_selector, arrayToLines(item.arr("selector")), enabled, "bal_selector", singleLine = false) { value ->
+            onEdit { target ->
+                val array = linesToArray(value)
+                if (array.length() == 0) target.remove("selector") else target.put("selector", array)
+            }
+        }
+        RawItemEditor(item, enabled, "bal", onEdit)
+    }
+    picker?.let { active ->
+        HostEditorOptionsDialog(
+            title = active.title,
+            searchLabel = stringResource(R.string.search),
+            choices = active.options.map { HostEditorChoice(it, it) },
+            selected = active.selected,
+            onDismiss = { picker = null },
+            onSelect = { active.onSelect(it); picker = null }
+        )
+    }
+}
+
+@Composable
+internal fun CoreDnsObjectEditorPage(
+    item: JSONObject,
+    coreName: String,
+    enabled: Boolean,
+    onEdit: ((JSONObject) -> Unit) -> Unit,
+    onDelete: () -> Unit,
+    onClose: () -> Unit
+) {
+    CoreItemEditorPage(
+        title = stringResource(R.string.ce_dns_obj),
+        subtitle = coreName,
+        windowTag = "core_dns_window",
+        closeTag = "core_dns_close",
+        onClose = onClose,
+        onDelete = onDelete
+    ) {
+        RawItemEditor(item, enabled, "dns", onEdit)
+    }
+}
+
+@Composable
+internal fun CoreInboundsTab(
+    configJson: String,
+    enabled: Boolean,
+    onChange: (String) -> Unit,
+    onEditItem: (Int) -> Unit,
+    onOpenScan: () -> Unit
+) {
+    val theme = LocalThemeState.current
+    val root = remember(configJson) { parseRoot(configJson) }
+    if (root == null) {
+        Text(stringResource(R.string.core_visual_invalid), fontSize = 12.sp, color = theme.mutedColor)
+        return
+    }
+    val inbounds = root.arr("inbounds")
+    var query by remember { mutableStateOf("") }
+    val visible = remember(inbounds, query) {
+        buildList {
+            if (inbounds != null) for (i in 0 until inbounds.length()) {
+                val item = inbounds.objAt(i) ?: continue
+                val hay = item.str("tag") + " " + item.str("protocol")
+                if (query.isBlank() || hay.contains(query.trim(), ignoreCase = true)) add(i to item)
+            }
+        }
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(DsSpacing.Sm)) {
+        com.mrm.pgmanager.ui.components.PGSearchBar(query, { query = it })
+        Row(horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)) {
+            com.mrm.pgmanager.ui.components.PGPrimaryButton(
+                stringResource(R.string.ce_add_inbound),
+                onClick = {
+                    val count = inbounds?.length() ?: 0
+                    onChange(
+                        configAddItem(
+                            configJson, 0,
+                            JSONObject()
+                                .put("tag", "in-${count + 1}")
+                                .put("protocol", "vless")
+                                .put("port", 443)
+                                .put("settings", JSONObject().put("clients", JSONArray()).put("decryption", "none"))
+                                .put("streamSettings", JSONObject().put("network", "tcp").put("security", "none"))
+                        )
+                    )
+                    onEditItem(count)
+                },
+                modifier = Modifier.weight(1f), icon = null, adorned = false, enabled = enabled
+            )
+            PGSecondaryButton(
+                stringResource(R.string.core_reality_scan),
+                onClick = onOpenScan,
+                modifier = Modifier.weight(1f), enabled = enabled
+            )
+        }
+        visible.forEach { (i, item) ->
+            CoreItemRow(
+                title = item.str("tag").ifBlank { item.str("protocol").ifBlank { "—" } },
+                subtitle = listOfNotNull(
+                    item.str("protocol").takeIf { it.isNotBlank() },
+                    item.obj("streamSettings")?.str("network")?.takeIf { it.isNotBlank() },
+                    item.obj("streamSettings")?.str("security")?.takeIf { it.isNotBlank() && it != "none" }
+                ).joinToString(" · "),
+                trailing = item.opt("port")?.toString(),
+                enabled = enabled,
+                onClick = { onEditItem(i) },
+                onDuplicate = { onChange(configDuplicateItem(configJson, 0, i)) },
+                onDelete = { onChange(configRemoveItem(configJson, 0, i)) }
+            )
+        }
+    }
+}
+
+@Composable
+internal fun CoreOutboundsTab(
+    configJson: String,
+    enabled: Boolean,
+    onChange: (String) -> Unit,
+    onEditItem: (Int) -> Unit
+) {
+    val theme = LocalThemeState.current
+    val root = remember(configJson) { parseRoot(configJson) }
+    if (root == null) {
+        Text(stringResource(R.string.core_visual_invalid), fontSize = 12.sp, color = theme.mutedColor)
+        return
+    }
+    val outbounds = root.arr("outbounds")
+    Column(verticalArrangement = Arrangement.spacedBy(DsSpacing.Sm)) {
+        com.mrm.pgmanager.ui.components.PGPrimaryButton(
+            stringResource(R.string.ce_add_outbound),
+            onClick = {
+                val count = outbounds?.length() ?: 0
+                onChange(
+                    configAddItem(
+                        configJson, 1,
+                        JSONObject().put("tag", "out-${count + 1}").put("protocol", "freedom")
+                    )
+                )
+                onEditItem(count)
+            },
+            modifier = Modifier.fillMaxWidth(), icon = null, adorned = false, enabled = enabled
+        )
+        if (outbounds != null) for (i in 0 until outbounds.length()) {
+            val item = outbounds.objAt(i) ?: continue
+            val vnext = item.obj("settings")?.arr("vnext")?.objAt(0)
+            CoreItemRow(
+                title = item.str("tag").ifBlank { item.str("protocol").ifBlank { "—" } },
+                subtitle = listOfNotNull(
+                    item.str("protocol").takeIf { it.isNotBlank() },
+                    vnext?.let { "${it.str("address")}:${it.optInt("port")}".takeIf { s -> s.length > 1 } }
+                ).joinToString(" · "),
+                trailing = null,
+                enabled = enabled,
+                onClick = { onEditItem(i) },
+                onDuplicate = { onChange(configDuplicateItem(configJson, 1, i)) },
+                onDelete = { onChange(configRemoveItem(configJson, 1, i)) }
+            )
+        }
+    }
+}
+
+@Composable
+internal fun CoreRoutingTab(
+    configJson: String,
+    enabled: Boolean,
+    onChange: (String) -> Unit,
+    onEditItem: (Int) -> Unit
+) {
+    val theme = LocalThemeState.current
+    val root = remember(configJson) { parseRoot(configJson) }
+    if (root == null) {
+        Text(stringResource(R.string.core_visual_invalid), fontSize = 12.sp, color = theme.mutedColor)
+        return
+    }
+    var picker by remember { mutableStateOf<VisualPicker?>(null) }
+    val routing = root.obj("routing")
+    val rules = routing?.arr("rules")
+    val outboundTags = remember(root) { outboundTagsOf(configJson) }
+    Column(verticalArrangement = Arrangement.spacedBy(DsSpacing.Sm)) {
+        VChoice(
+            R.string.ce_domain_strategy, routing?.str("domainStrategy")?.ifBlank { "AsIs" } ?: "AsIs",
+            listOf("AsIs", "IPIfNonMatch", "IPOnDemand"), enabled, "routing_strategy", picker, { picker = it }
+        ) { value ->
+            val copy = JSONObject(root.toString())
+            copy.ensureObj("routing").put("domainStrategy", value)
+            onChange(copy.toString(2))
+        }
+        com.mrm.pgmanager.ui.components.PGPrimaryButton(
+            stringResource(R.string.ce_add_rule),
+            onClick = {
+                val count = rules?.length() ?: 0
+                onChange(
+                    configAddItem(
+                        configJson, 2,
+                        JSONObject().put("type", "field").put("outboundTag", outboundTags.firstOrNull() ?: "direct")
+                    )
+                )
+                onEditItem(count)
+            },
+            modifier = Modifier.fillMaxWidth(), icon = null, adorned = false, enabled = enabled
+        )
+        if (rules != null) for (i in 0 until rules.length()) {
+            val item = rules.objAt(i) ?: continue
+            CoreItemRow(
+                title = "→ " + (item.str("outboundTag").ifBlank { item.str("balancerTag") }.ifBlank { "—" }),
+                subtitle = listOfNotNull(
+                    item.arr("domain")?.length()?.let { "domain ×$it" },
+                    item.arr("ip")?.length()?.let { "ip ×$it" },
+                    item.arr("inboundTag")?.length()?.let { "inbound ×$it" },
+                    item.str("port").takeIf { it.isNotBlank() }?.let { "port $it" }
+                ).joinToString(" · "),
+                trailing = null,
+                enabled = enabled,
+                onClick = { onEditItem(i) },
+                onDuplicate = { onChange(configDuplicateItem(configJson, 2, i)) },
+                onDelete = { onChange(configRemoveItem(configJson, 2, i)) },
+                onMoveUp = if (i > 0) ({ onChange(configMoveRule(configJson, i, -1)) }) else null,
+                onMoveDown = if (i < rules.length() - 1) ({ onChange(configMoveRule(configJson, i, 1)) }) else null
+            )
+        }
+    }
+    picker?.let { active ->
+        HostEditorOptionsDialog(
+            title = active.title,
+            searchLabel = stringResource(R.string.search),
+            choices = active.options.map { HostEditorChoice(it, it) },
+            selected = active.selected,
+            onDismiss = { picker = null },
+            onSelect = { active.onSelect(it); picker = null }
+        )
+    }
+}
+
+@Composable
+internal fun CoreBalancersTab(
+    configJson: String,
+    enabled: Boolean,
+    onChange: (String) -> Unit,
+    onEditItem: (Int) -> Unit
+) {
+    val theme = LocalThemeState.current
+    val root = remember(configJson) { parseRoot(configJson) }
+    if (root == null) {
+        Text(stringResource(R.string.core_visual_invalid), fontSize = 12.sp, color = theme.mutedColor)
+        return
+    }
+    val balancers = root.obj("routing")?.arr("balancers")
+    Column(verticalArrangement = Arrangement.spacedBy(DsSpacing.Sm)) {
+        com.mrm.pgmanager.ui.components.PGPrimaryButton(
+            stringResource(R.string.ce_add_balancer),
+            onClick = {
+                val count = balancers?.length() ?: 0
+                onChange(
+                    configAddItem(
+                        configJson, 3,
+                        JSONObject().put("tag", "balancer-${count + 1}")
+                            .put("selector", JSONArray())
+                            .put("strategy", JSONObject().put("type", "random"))
+                    )
+                )
+                onEditItem(count)
+            },
+            modifier = Modifier.fillMaxWidth(), icon = null, adorned = false, enabled = enabled
+        )
+        if (balancers != null) for (i in 0 until balancers.length()) {
+            val item = balancers.objAt(i) ?: continue
+            CoreItemRow(
+                title = item.str("tag").ifBlank { "—" },
+                subtitle = listOfNotNull(
+                    item.obj("strategy")?.str("type")?.takeIf { it.isNotBlank() },
+                    item.arr("selector")?.length()?.let { "selector ×$it" }
+                ).joinToString(" · "),
+                trailing = null,
+                enabled = enabled,
+                onClick = { onEditItem(i) },
+                onDuplicate = { onChange(configDuplicateItem(configJson, 3, i)) },
+                onDelete = { onChange(configRemoveItem(configJson, 3, i)) }
+            )
+        }
+    }
+}
+
+@Composable
+internal fun CoreDnsTab(
+    configJson: String,
+    enabled: Boolean,
+    onChange: (String) -> Unit,
+    onEditObject: (Int) -> Unit
+) {
+    val theme = LocalThemeState.current
+    val root = remember(configJson) { parseRoot(configJson) }
+    if (root == null) {
+        Text(stringResource(R.string.core_visual_invalid), fontSize = 12.sp, color = theme.mutedColor)
+        return
+    }
+    val servers = root.obj("dns")?.arr("servers")
+    var newServer by remember { mutableStateOf("") }
+    Column(verticalArrangement = Arrangement.spacedBy(DsSpacing.Sm)) {
+        Text(stringResource(R.string.ce_dns_servers), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = theme.inkColor)
+        if (servers != null) for (i in 0 until servers.length()) {
+            val entry = servers.opt(i)
+            val obj = entry as? JSONObject
+            CoreItemRow(
+                title = when {
+                    entry is String -> entry
+                    obj != null -> obj.str("address").ifBlank { stringResource(R.string.ce_dns_obj) }
+                    else -> entry?.toString() ?: "—"
+                },
+                subtitle = if (obj != null) stringResource(R.string.ce_dns_obj) else "",
+                trailing = null,
+                enabled = enabled,
+                onClick = { if (obj != null) onEditObject(i) },
+                onDuplicate = null,
+                onDelete = {
+                    val copy = JSONObject(root.toString())
+                    copy.obj("dns")?.arr("servers")?.remove(i)
+                    onChange(copy.toString(2))
+                }
+            )
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.weight(1f)) {
+                HostEditorTextField(
+                    label = stringResource(R.string.ce_dns_add), value = newServer,
+                    onChange = { newServer = it }, enabled = enabled, tag = "dns_new_server"
+                )
+            }
+            PGSecondaryButton(
+                stringResource(R.string.core_visual_add),
+                onClick = {
+                    val value = newServer.trim()
+                    if (value.isNotBlank()) {
+                        val copy = JSONObject(root.toString())
+                        copy.ensureObj("dns").ensureArr("servers").put(value)
+                        onChange(copy.toString(2))
+                        newServer = ""
+                    }
+                },
+                enabled = enabled && newServer.isNotBlank()
+            )
+        }
+        Text(stringResource(R.string.ce_dns_hint), fontSize = 11.sp, color = theme.mutedColor)
+    }
+}
+
+private val API_SERVICES_KNOWN = listOf("HandlerService", "LoggerService", "StatsService", "RoutingService", "DNSService", "ReflectionService")
+private val API_SERVICES_REQUIRED = setOf("HandlerService", "LoggerService")
+
+@Composable
+internal fun CoreApiTab(
+    configJson: String,
+    enabled: Boolean,
+    onChange: (String) -> Unit
+) {
+    val theme = LocalThemeState.current
+    val root = remember(configJson) { parseRoot(configJson) }
+    if (root == null) {
+        Text(stringResource(R.string.core_visual_invalid), fontSize = 12.sp, color = theme.mutedColor)
+        return
+    }
+    val api = root.obj("api")
+    Column(verticalArrangement = Arrangement.spacedBy(DsSpacing.Sm)) {
+        Text(stringResource(R.string.ce_api_title), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = theme.inkColor)
+        Text(stringResource(R.string.ce_api_hint), fontSize = 11.sp, color = theme.mutedColor)
+        if (api == null) {
+            Text(stringResource(R.string.ce_api_off), fontSize = 12.sp, color = theme.mutedColor)
+            com.mrm.pgmanager.ui.components.PGPrimaryButton(
+                stringResource(R.string.ce_api_enable),
+                onClick = {
+                    val copy = JSONObject(root.toString())
+                    copy.put(
+                        "api",
+                        JSONObject().put("tag", "api")
+                            .put("services", JSONArray().put("HandlerService").put("LoggerService"))
+                    )
+                    onChange(copy.toString(2))
+                },
+                modifier = Modifier.fillMaxWidth(), icon = null, adorned = false, enabled = enabled
+            )
+            return@Column
+        }
+        val current = remember(api) {
+            buildList {
+                val arr = api.arr("services")
+                if (arr != null) for (i in 0 until arr.length()) arr.optString(i).takeIf { it.isNotBlank() }?.let { add(it) }
+            }
+        }
+        val unknown = current.filter { it !in API_SERVICES_KNOWN }
+        VText(R.string.core_visual_tag, api.str("tag"), enabled, "api_tag") { value ->
+            val copy = JSONObject(root.toString())
+            copy.ensureObj("api").put("tag", value)
+            onChange(copy.toString(2))
+        }
+        API_SERVICES_KNOWN.forEach { service ->
+            val required = service in API_SERVICES_REQUIRED
+            val checked = required || service in current
+            com.mrm.pgmanager.ui.dialogs.SettingsSwitchRow(
+                title = service,
+                subtitle = if (required) stringResource(R.string.ce_api_always) else null,
+                checked = checked,
+                enabled = enabled && !required,
+                onChange = { on ->
+                    val copy = JSONObject(root.toString())
+                    val next = (current.filter { it in API_SERVICES_KNOWN } + unknown).toMutableSet()
+                    if (on) next.add(service) else next.remove(service)
+                    API_SERVICES_REQUIRED.forEach { next.add(it) }
+                    val ordered = API_SERVICES_KNOWN.filter { it in next } + unknown
+                    val arr = JSONArray().apply { ordered.forEach { put(it) } }
+                    copy.ensureObj("api").put("services", arr)
+                    onChange(copy.toString(2))
+                }
+            )
+        }
+        if (unknown.isNotEmpty()) {
+            Text(
+                stringResource(R.string.ce_api_unknown, unknown.joinToString(", ")),
+                fontSize = 11.sp, color = com.mrm.pgmanager.ui.designsystem.DsSemantic.Warning
+            )
+        }
+    }
+}
+
+internal fun configItemAt(configJson: String, section: Int, index: Int): JSONObject? {
+    val root = parseRoot(configJson) ?: return null
+    return if (section == 4) root.obj("dns")?.arr("servers")?.opt(index) as? JSONObject
+    else sectionArray(root, section)?.objAt(index)
+}
+
+internal fun configEditDnsServer(configJson: String, index: Int, edit: (JSONObject) -> Unit): String {
+    val root = parseRoot(configJson) ?: return configJson
+    val copy = JSONObject(root.toString())
+    (copy.obj("dns")?.arr("servers")?.opt(index) as? JSONObject)?.let(edit)
+    return copy.toString(2)
+}
+
+internal fun configRemoveDnsServer(configJson: String, index: Int): String {
+    val root = parseRoot(configJson) ?: return configJson
+    val copy = JSONObject(root.toString())
+    copy.obj("dns")?.arr("servers")?.remove(index)
+    return copy.toString(2)
 }

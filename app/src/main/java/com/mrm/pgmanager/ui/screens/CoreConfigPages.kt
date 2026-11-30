@@ -50,7 +50,7 @@ import com.mrm.pgmanager.ui.theme.LocalThemeState
  * متن را روی پیش‌نویس می‌نشاند و «لغو» آن را دور می‌اندازد.
  */
 @Composable
-private fun CoreConfigPageFrame(
+internal fun CoreConfigPageFrame(
     title: String,
     subtitle: String?,
     windowTag: String,
@@ -95,72 +95,6 @@ private fun CoreConfigPageFrame(
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) { footer() }
             }
-    }
-}
-
-@Composable
-internal fun CoreConfigVisualPage(
-    coreName: String,
-    configJson: String,
-    isWireGuard: Boolean,
-    enabled: Boolean,
-    onChange: (String) -> Unit,
-    onClose: () -> Unit
-) {
-    CoreConfigPageFrame(
-        title = stringResource(R.string.core_visual_title),
-        subtitle = coreName,
-        windowTag = "core_visual_window",
-        closeTag = "core_visual_close",
-        onClose = onClose,
-        footer = {
-            PGPrimaryButton(
-                stringResource(R.string.action_done), onClick = onClose,
-                modifier = Modifier.fillMaxWidth().testTag("core_visual_done"),
-                icon = null, adorned = false
-            )
-        }
-    ) {
-        Column(
-            Modifier.fillMaxSize().verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(DsSpacing.Md)
-        ) {
-            CoreVisualEditor(
-                configJson = configJson,
-                isWireGuard = isWireGuard,
-                enabled = enabled,
-                onChange = onChange
-            )
-        }
-    }
-}
-
-/** قالب‌بندیِ JSON با تورفتگیِ ۲تایی؛ اگر پارس نشد همان متنِ خام برمی‌گردد. */
-private fun prettyCoreJson(raw: String): String {
-    val trimmed = raw.trim()
-    return try {
-        when {
-            trimmed.startsWith("{") -> org.json.JSONObject(trimmed).toString(2)
-            trimmed.startsWith("[") -> org.json.JSONArray(trimmed).toString(2)
-            else -> raw
-        }
-    } catch (e: Exception) {
-        raw
-    }
-}
-
-private fun coreJsonValid(raw: String): Boolean {
-    val trimmed = raw.trim()
-    if (trimmed.isEmpty()) return false
-    return try {
-        when {
-            trimmed.startsWith("{") -> { org.json.JSONObject(trimmed); true }
-            trimmed.startsWith("[") -> { org.json.JSONArray(trimmed); true }
-            else -> false
-        }
-    } catch (e: Exception) {
-        false
     }
 }
 
