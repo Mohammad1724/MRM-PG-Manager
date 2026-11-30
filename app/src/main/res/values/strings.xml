@@ -2175,4 +2175,5 @@
     <string name="ce_api_enable">Enable API</string>
     <string name="ce_log_level">Log level</string>
     <string name="ce_domain_strategy">Domain strategy</string>
+    <string name="cd_drag_reorder">Drag to reorder</string>
 </resources>

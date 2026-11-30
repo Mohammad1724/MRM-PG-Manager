@@ -567,8 +567,8 @@ private fun CoreItemRow(
             Text(trailing, fontSize = 12.sp, color = theme.inkColor)
         }
         if (onMoveUp != null || onMoveDown != null) {
-            HostEditorSmallIconButton(AppIcon.Prev, stringResource(R.string.st_node_move_up), enabled && onMoveUp != null, "") { onMoveUp?.invoke() }
-            HostEditorSmallIconButton(AppIcon.Next, stringResource(R.string.st_node_move_down), enabled && onMoveDown != null, "") { onMoveDown?.invoke() }
+            HostEditorSmallIconButton(AppIcon.ChevronUp, stringResource(R.string.st_node_move_up), enabled && onMoveUp != null, "") { onMoveUp?.invoke() }
+            HostEditorSmallIconButton(AppIcon.ChevronDown, stringResource(R.string.st_node_move_down), enabled && onMoveDown != null, "") { onMoveDown?.invoke() }
         }
         Box {
             HostEditorSmallIconButton(AppIcon.More, stringResource(R.string.act_more), enabled, "") { menuOpen = true }

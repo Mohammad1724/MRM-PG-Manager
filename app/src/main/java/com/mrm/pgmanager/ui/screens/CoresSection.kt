@@ -105,7 +105,6 @@ private fun CoresSectionContent(
     var selectedIds by remember(session) { mutableStateOf<Set<Int>>(emptySet()) }
     var bulkConfirm by remember(session) { mutableStateOf(false) }
     var bulkBusy by remember(session) { mutableStateOf(false) }
-    var orderOpen by remember(session) { mutableStateOf(false) }
     var scanOpen by remember(session) { mutableStateOf(false) }
 
     val msgUpdated = stringResource(R.string.core_updated)
@@ -188,6 +187,35 @@ private fun CoresSectionContent(
         if (q.isEmpty()) cores
         else cores.filter { it.name.contains(q, ignoreCase = true) }
     }
+
+    // جابه‌جاییِ کورها با درگ از دستگیرهٔ ردیف (جایگزینِ دیالوگِ ترتیب)؛
+    // فقط وقتی جست‌وجو خالی است تا ایندکس‌ها با فهرستِ کامل یکی بمانند.
+    val reorderActive = canUpdate && cores.size > 1 && query.isBlank() && selectedIds.isEmpty()
+    val dragReorder = rememberDragReorder()
+    dragReorder.bind(
+        indexOfKey = { key -> cores.indexOfFirst { it.id == key } },
+        keyAt = { i -> cores[i].id },
+        count = { cores.size },
+        onMove = { from, to -> cores = cores.toMutableList().also { it.add(to, it.removeAt(from)) } },
+        onDrop = {
+            val orderedIds = cores.map { it.id }
+            scope.launch {
+                try {
+                    PanelApi.reorderCores(session, orderedIds)
+                    kotlinx.coroutines.currentCoroutineContext().ensureActive()
+                    toast = context.getString(R.string.core_order_saved)
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    kotlinx.coroutines.currentCoroutineContext().ensureActive()
+                    banner = com.mrm.pgmanager.utils.ApiErrorMapper.friendly(context, e)
+                } finally {
+                    PanelCache.invalidate(coresKey)
+                    load()
+                }
+            }
+        }
+    )
     val canUpdate = canRead && com.mrm.pgmanager.data.AdminAccess.can("cores", "update")
     val canCreate = canRead && com.mrm.pgmanager.data.AdminAccess.can("cores", "create")
     val canDelete = canRead && com.mrm.pgmanager.data.AdminAccess.can("cores", "delete")
@@ -220,13 +248,6 @@ private fun CoresSectionContent(
                         stringResource(R.string.core_reality_scan),
                         onClick = { scanOpen = true },
                         enabled = busyId == null
-                    )
-                }
-                if (cores.isNotEmpty() && canUpdate && cores.size > 1 && selectedIds.isEmpty()) {
-                    PGSecondaryButton(
-                        stringResource(R.string.core_order_title),
-                        onClick = { orderOpen = true },
-                        modifier = Modifier.fillMaxWidth()
                     )
                 }
                 if (cores.isNotEmpty() && filtered.isNotEmpty()) InfraTableHeader(CORE_COLUMNS)
@@ -288,7 +309,7 @@ private fun CoresSectionContent(
                 ) { PGSecondaryButton(stringResource(R.string.clear_filter), onClick = { query = "" }) }
             }
             else -> itemsIndexed(filtered, key = { _, core -> core.id }) { index, core ->
-                Box(Modifier.animateItem().listIntro(requireNotNull(intro), index)) {
+                Box(Modifier.animateItem().listIntro(requireNotNull(intro), index).then(dragReorder.itemModifier(core.id))) {
                     CoreRow(
                         core = core,
                         busy = busyId == core.id,
@@ -303,7 +324,10 @@ private fun CoresSectionContent(
                             ))
                         }) else null,
                         onRestart = if (canUpdate && busyId == null) ({ restarting = core }) else null,
-                        onDelete = if (canDelete && core.id > 1 && busyId == null) ({ deleting = core }) else null
+                        onDelete = if (canDelete && core.id > 1 && busyId == null) ({ deleting = core }) else null,
+                        dragHandle = if (reorderActive) {
+                            { ReorderGripHandle(dragReorder.handleModifier(core.id)) }
+                        } else null
                     )
                 }
             }
@@ -394,30 +418,6 @@ private fun CoresSectionContent(
             }
         )
     }
-    if (orderOpen && canUpdate && cores.size > 1) {
-        com.mrm.pgmanager.ui.dialogs.CoreOrderDialog(
-            cores = cores,
-            onDismiss = { orderOpen = false },
-            onSave = { ordered ->
-                orderOpen = false
-                scope.launch {
-                    try {
-                        PanelApi.reorderCores(session, ordered)
-                        kotlinx.coroutines.currentCoroutineContext().ensureActive()
-                        toast = context.getString(R.string.core_order_saved)
-                    } catch (e: kotlinx.coroutines.CancellationException) {
-                        throw e
-                    } catch (e: Exception) {
-                        kotlinx.coroutines.currentCoroutineContext().ensureActive()
-                        banner = com.mrm.pgmanager.utils.ApiErrorMapper.friendly(context, e)
-                    } finally {
-                        PanelCache.invalidate(coresKey)
-                        load()
-                    }
-                }
-            }
-        )
-    }
     if (scanOpen && canRead) {
         RealityScanDialog(session = session, onDismiss = { scanOpen = false })
     }
@@ -435,10 +435,12 @@ private fun CoreRow(
     onRestart: (() -> Unit)?,
     onDelete: (() -> Unit)?,
     selected: Boolean? = null,
-    onToggleSelect: (() -> Unit)? = null
+    onToggleSelect: (() -> Unit)? = null,
+    dragHandle: (@Composable () -> Unit)? = null
 ) {
     val tagCount = core.excludeInboundTags.size + core.fallbacksInboundTags.size
     InfraTableRow(
+        dragHandle = dragHandle,
         columns = CORE_COLUMNS,
         name = core.name,
         cells = listOf(

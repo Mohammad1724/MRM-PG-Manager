@@ -129,7 +129,6 @@ private fun NodesSectionContent(session: Session, sectionTabs: @Composable () ->
     var bulkBusy by remember(session) { mutableStateOf(false) }
     var togglingId by remember(session) { mutableStateOf<Int?>(null) }
     var statsNode by remember(session) { mutableStateOf<PanelNode?>(null) }
-    var orderOpen by remember(session) { mutableStateOf(false) }
     // بررسیِ وضعیت از داخلِ فرمِ ویرایش: (requestId, busy, متنِ نتیجه).
     var statusCheck by remember(session) { mutableStateOf<Triple<Long, Boolean, String?>?>(null) }
     val canStats = AdminAccess.can("nodes", "stats")
@@ -290,6 +289,36 @@ private fun NodesSectionContent(session: Session, sectionTabs: @Composable () ->
                 (coreFilter == null || node.coreConfigId == coreFilter)
         }
     }
+
+    // جابه‌جاییِ نودها با درگ از دستگیرهٔ ردیف (جایگزینِ دیالوگِ ترتیب)؛
+    // فقط وقتی فهرست فیلتر نشده — قاعدهٔ خودِ پنل.
+    val reorderActive = canUpdate && nodes.size > 1 && query.isBlank() && statusFilters.isEmpty() &&
+        coreFilter == null && com.mrm.pgmanager.data.PanelSupport.supportsNodeOrder && selectedIds.isEmpty()
+    val dragReorder = rememberDragReorder()
+    dragReorder.bind(
+        indexOfKey = { key -> nodes.indexOfFirst { it.id == key } },
+        keyAt = { i -> nodes[i].id },
+        count = { nodes.size },
+        onMove = { from, to -> nodes = nodes.toMutableList().also { it.add(to, it.removeAt(from)) } },
+        onDrop = {
+            val orderedIds = nodes.map { it.id }
+            scope.launch {
+                try {
+                    PanelApi.reorderNodes(session, orderedIds)
+                    kotlinx.coroutines.currentCoroutineContext().ensureActive()
+                    toast = appContext.getString(R.string.st_node_order_saved)
+                } catch (error: CancellationException) {
+                    throw error
+                } catch (error: Exception) {
+                    kotlinx.coroutines.currentCoroutineContext().ensureActive()
+                    banner = ApiErrorMapper.friendly(appContext, error)
+                } finally {
+                    PanelCache.invalidate(PanelCache.nodesKey(session))
+                    load()
+                }
+            }
+        }
+    )
     InfraScrollableContent(listTag = "infra_nodes_list", header = {
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(DsSpacing.Mid)) {
             sectionTabs()
@@ -305,16 +334,6 @@ private fun NodesSectionContent(session: Session, sectionTabs: @Composable () ->
                     stringResource(R.string.nodes_reconnect_all),
                     onClick = { reconnectAllConfirm = true },
                     enabled = !reconnectAllBusy && action == null
-                )
-            }
-            if (nodes.isNotEmpty() && canUpdate && nodes.size > 1 &&
-                com.mrm.pgmanager.data.PanelSupport.supportsNodeOrder && selectedIds.isEmpty()
-            ) {
-                PGSecondaryButton(
-                    stringResource(R.string.st_node_order_title),
-                    onClick = { orderOpen = true },
-                    enabled = action == null,
-                    modifier = Modifier.fillMaxWidth()
                 )
             }
             toast?.let { InfraBanner(it, success = true) }
@@ -398,6 +417,10 @@ private fun NodesSectionContent(session: Session, sectionTabs: @Composable () ->
                 val onEdit: (() -> Unit)? = if (canUpdate && action == null) ({ state.open(session, node.id)?.let(::loadEditor) }) else null
                 InfraTableRow(
                     columns = NODE_COLUMNS, name = node.name, cells = listOf(node.address.ifBlank { "—" }, status),
+                    modifier = dragReorder.itemModifier(node.id),
+                    dragHandle = if (reorderActive) {
+                        { ReorderGripHandle(dragReorder.handleModifier(node.id)) }
+                    } else null,
                     dot = if (node.isConnected) DsSemantic.Success else if (node.status == "error") DsSemantic.Danger else null,
                     muted = node.isDisabled,
                     busy = action?.nodeId == node.id || togglingId == node.id,
@@ -558,30 +581,6 @@ private fun NodesSectionContent(session: Session, sectionTabs: @Composable () ->
     }
     statsNode?.takeIf { canStats }?.let { target ->
         NodeOnlineStatsDialog(session = session, node = target, onDismiss = { statsNode = null })
-    }
-    if (orderOpen && canUpdate && nodes.size > 1) {
-        com.mrm.pgmanager.ui.dialogs.NodeOrderDialog(
-            nodes = nodes,
-            onDismiss = { orderOpen = false },
-            onSave = { ordered ->
-                orderOpen = false
-                scope.launch {
-                    try {
-                        PanelApi.reorderNodes(session, ordered)
-                        kotlinx.coroutines.currentCoroutineContext().ensureActive()
-                        toast = appContext.getString(R.string.st_node_order_saved)
-                    } catch (error: CancellationException) {
-                        throw error
-                    } catch (error: Exception) {
-                        kotlinx.coroutines.currentCoroutineContext().ensureActive()
-                        banner = ApiErrorMapper.friendly(appContext, error)
-                    } finally {
-                        PanelCache.invalidate(PanelCache.nodesKey(session))
-                        load()
-                    }
-                }
-            }
-        )
     }
 }
 

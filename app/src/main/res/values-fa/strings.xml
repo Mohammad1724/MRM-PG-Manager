@@ -2174,4 +2174,5 @@
     <string name="ce_api_enable">فعال‌کردن API</string>
     <string name="ce_log_level">سطح لاگ</string>
     <string name="ce_domain_strategy">راهبرد دامنه</string>
+    <string name="cd_drag_reorder">بکشید برای جابه‌جایی</string>
 </resources>

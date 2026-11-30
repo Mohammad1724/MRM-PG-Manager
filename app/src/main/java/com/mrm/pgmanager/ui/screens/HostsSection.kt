@@ -106,7 +106,6 @@ internal fun HostsSection(session: Session, sectionTabs: @Composable () -> Unit)
     var selectedIds by remember(session) { mutableStateOf<Set<Int>>(emptySet()) }
     var bulkConfirm by remember(session) { mutableStateOf<String?>(null) }
     var bulkBusy by remember(session) { mutableStateOf(false) }
-    var orderOpen by remember(session) { mutableStateOf(false) }
 
     val msgCreated = stringResource(R.string.host_created)
     val msgUpdated = stringResource(R.string.host_updated)
@@ -167,6 +166,34 @@ internal fun HostsSection(session: Session, sectionTabs: @Composable () -> Unit)
                 (disabledFilter == null || h.isDisabled == disabledFilter)
         }
     }
+
+    // جابه‌جاییِ هاست‌ها با درگ از دستگیرهٔ ردیف (جایگزینِ دیالوگِ ترتیب)؛
+    // فقط وقتی جست‌وجو و فیلترها خالی‌اند — قاعدهٔ خودِ پنل.
+    val reorderActive = canUpdate && hosts.size > 1 && query.isBlank() && statusFilters.isEmpty() &&
+        tagFilters.isEmpty() && securityFilter == null && disabledFilter == null && selectedIds.isEmpty()
+    val dragReorder = rememberDragReorder()
+    dragReorder.bind(
+        indexOfKey = { key -> hosts.indexOfFirst { it.id == key } },
+        keyAt = { i -> hosts[i].id },
+        count = { hosts.size },
+        onMove = { from, to -> hosts = hosts.toMutableList().also { it.add(to, it.removeAt(from)) } },
+        onDrop = {
+            val ordered = hosts.toList()
+            scope.launch {
+                try {
+                    PanelApi.reorderHosts(session, ordered)
+                    toast = context.getString(R.string.host_order_saved)
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    banner = com.mrm.pgmanager.utils.ApiErrorMapper.friendly(context, e)
+                } finally {
+                    PanelCache.invalidate(hostsKey)
+                    load()
+                }
+            }
+        }
+    )
     val allTags = remember(hosts) { hosts.mapNotNull { it.inboundTag }.filter { it.isNotBlank() }.distinct().sorted() }
 
     val canCreate = com.mrm.pgmanager.data.AdminAccess.can("hosts", "create")
@@ -227,13 +254,6 @@ internal fun HostsSection(session: Session, sectionTabs: @Composable () -> Unit)
                         PGSearchBar(
                             query = query, onQueryChange = { query = it },
                             placeholder = stringResource(R.string.search_hosts)
-                        )
-                    }
-                    if (hosts.isNotEmpty() && canUpdate && hosts.size > 1 && selectedIds.isEmpty()) {
-                        PGSecondaryButton(
-                            stringResource(R.string.host_order_title),
-                            onClick = { orderOpen = true },
-                            modifier = Modifier.fillMaxWidth()
                         )
                     }
                     if (hosts.isNotEmpty()) {
@@ -317,7 +337,7 @@ internal fun HostsSection(session: Session, sectionTabs: @Composable () -> Unit)
                     ) { PGSecondaryButton(stringResource(R.string.clear_filter), onClick = { query = "" }) }
                 }
                 else -> itemsIndexed(filtered, key = { _, host -> host.id }) { index, host ->
-                    Box(Modifier.animateItem().listIntro(requireNotNull(intro), index)) {
+                    Box(Modifier.animateItem().listIntro(requireNotNull(intro), index).then(dragReorder.itemModifier(host.id))) {
                         HostRow(
                             host = host,
                             readable = readableRows,
@@ -342,7 +362,10 @@ internal fun HostsSection(session: Session, sectionTabs: @Composable () -> Unit)
                                     busyId = null
                                 }
                             }) else null,
-                            onDelete = if (canUpdate) ({ deleting = host }) else null
+                            onDelete = if (canUpdate) ({ deleting = host }) else null,
+                            dragHandle = if (reorderActive) {
+                                { ReorderGripHandle(dragReorder.handleModifier(host.id)) }
+                            } else null
                         )
                     }
                 }
@@ -433,28 +456,6 @@ internal fun HostsSection(session: Session, sectionTabs: @Composable () -> Unit)
             onConfirm = { bulkConfirm = null; runBulk(actionName) }
         )
     }
-    if (orderOpen && canUpdate && hosts.size > 1) {
-        com.mrm.pgmanager.ui.dialogs.HostOrderDialog(
-            hosts = hosts,
-            onDismiss = { orderOpen = false },
-            onSave = { ordered ->
-                orderOpen = false
-                scope.launch {
-                    try {
-                        PanelApi.reorderHosts(session, ordered)
-                        toast = context.getString(R.string.host_order_saved)
-                    } catch (e: kotlinx.coroutines.CancellationException) {
-                        throw e
-                    } catch (e: Exception) {
-                        banner = com.mrm.pgmanager.utils.ApiErrorMapper.friendly(context, e)
-                    } finally {
-                        PanelCache.invalidate(hostsKey)
-                        load()
-                    }
-                }
-            }
-        )
-    }
 }
 
 /** فیلترهای پیشرفتهٔ پنل برای هاست‌ها: وضعیتِ کاربر، تگِ اینباند، امنیت، فعال/غیرفعال. */
@@ -507,7 +508,8 @@ internal fun HostRow(
     onToggle: (() -> Unit)?,
     onDelete: (() -> Unit)?,
     selected: Boolean? = null,
-    onToggleSelect: (() -> Unit)? = null
+    onToggleSelect: (() -> Unit)? = null,
+    dragHandle: (@Composable () -> Unit)? = null
 ) {
     val theme = LocalThemeState.current
     val explicitSecurity = when (host.security) {
@@ -542,7 +544,7 @@ internal fun HostRow(
             name = host.remark, address = address, inbound = inbound, priority = priority,
             statuses = statuses,
             disabled = host.isDisabled, busy = busy, actions = actions, onEdit = onEdit,
-            selected = selected, onToggleSelect = onToggleSelect
+            selected = selected, onToggleSelect = onToggleSelect, dragHandle = dragHandle
         )
     } else {
         InfraTableRow(
@@ -555,7 +557,8 @@ internal fun HostRow(
             actions = actions,
             onEdit = onEdit,
             selected = selected,
-            onToggleSelect = onToggleSelect
+            onToggleSelect = onToggleSelect,
+            dragHandle = dragHandle
         )
     }
 }
@@ -586,7 +589,8 @@ private fun HostReadableRow(
     actions: List<InfraRowAction>,
     onEdit: (() -> Unit)?,
     selected: Boolean? = null,
-    onToggleSelect: (() -> Unit)? = null
+    onToggleSelect: (() -> Unit)? = null,
+    dragHandle: (@Composable () -> Unit)? = null
 ) {
     val theme = LocalThemeState.current
     val statusLabel = stringResource(if (disabled) R.string.host_disabled_badge else R.string.active)
@@ -604,6 +608,9 @@ private fun HostReadableRow(
             Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)
         ) {
+            if (dragHandle != null) {
+                Box(Modifier.width(26.dp), contentAlignment = Alignment.Center) { dragHandle() }
+            }
             if (onToggleSelect != null) {
                 com.mrm.pgmanager.ui.dialogs.CheckboxIcon(
                     selected = selected == true,

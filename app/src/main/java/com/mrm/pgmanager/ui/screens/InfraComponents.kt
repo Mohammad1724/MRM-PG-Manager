@@ -21,6 +21,15 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.layout.offset
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.zIndex
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.material3.Text
@@ -424,12 +433,15 @@ internal fun InfraTableRow(
     // انتخابِ گروهی، هم‌الگوی فهرستِ کاربران: مربعِ تیک همیشه کنارِ ردیف است و
     // فقط خودش انتخاب را عوض می‌کند؛ کلیکِ ردیف همچنان ویرایش را باز می‌کند.
     selected: Boolean? = null,
-    onToggleSelect: (() -> Unit)? = null
+    onToggleSelect: (() -> Unit)? = null,
+    modifier: Modifier = Modifier,
+    // دستگیرهٔ درگ برای جابه‌جاییِ ردیف در فهرست (جایگزینِ دیالوگِ ترتیب).
+    dragHandle: (@Composable () -> Unit)? = null
 ) {
     val theme = LocalThemeState.current
     val slotWidth = if (onToggleSelect != null) 30.dp else InfraDotSlot
     Column(
-        Modifier.fillMaxWidth().clip(DsRadius.Lg)
+        modifier.fillMaxWidth().clip(DsRadius.Lg)
             .background(if (selected == true) theme.accentPrimary.copy(alpha = 0.12f) else theme.cardSurfaceColor)
             .border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Lg)
             .then(if (onEdit != null) Modifier.clickable { onEdit() } else Modifier)
@@ -440,6 +452,9 @@ internal fun InfraTableRow(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)
         ) {
+            if (dragHandle != null) {
+                Box(Modifier.width(26.dp), contentAlignment = Alignment.Center) { dragHandle() }
+            }
             Box(Modifier.width(slotWidth), contentAlignment = Alignment.Center) {
                 if (onToggleSelect != null) {
                     com.mrm.pgmanager.ui.dialogs.CheckboxIcon(
@@ -517,5 +532,109 @@ internal fun InfraRowActions(busy: Boolean, actions: List<InfraRowAction>) {
                 }
             }
         }
+    }
+}
+
+/**
+ * جابه‌جاییِ ردیف‌ها با درگ از دستگیره — جایگزینِ دیالوگ‌های «ترتیب نمایش»
+ * (دستورِ کاربر، ۲۰۲۶-۱۱-۳۰). دستگیره فقط ژستِ خودش را مصرف می‌کند، پس
+ * اسکرولِ فهرست سالم می‌ماند؛ ردیفِ در حالِ درگ زیرِ انگشت حرکت می‌کند و
+ * جابه‌جایی زنده روی همان فهرست اعمال می‌شود؛ رها که شد onDrop ذخیره می‌کند.
+ * کلیدِ آیتم در طولِ درگ ثابت است تا ژست با عوض‌شدنِ ایندکس قطع نشود.
+ */
+internal class DragReorderController {
+    var draggingKey by mutableStateOf<Any?>(null)
+        private set
+    var dragDelta by mutableFloatStateOf(0f)
+        private set
+    private val heights = mutableMapOf<Any, Int>()
+    private var moved = false
+
+    private var indexOfKey: (Any) -> Int = { -1 }
+    private var keyAt: (Int) -> Any = { }
+    private var count: () -> Int = { 0 }
+    private var onMove: (Int, Int) -> Unit = { _, _ -> }
+    private var onDrop: () -> Unit = {}
+
+    /** هر بار با لامبداهای تازه صدا زده می‌شود تا فهرستِ جاری خوانده شود. */
+    fun bind(
+        indexOfKey: (Any) -> Int,
+        keyAt: (Int) -> Any,
+        count: () -> Int,
+        onMove: (Int, Int) -> Unit,
+        onDrop: () -> Unit
+    ) {
+        this.indexOfKey = indexOfKey
+        this.keyAt = keyAt
+        this.count = count
+        this.onMove = onMove
+        this.onDrop = onDrop
+    }
+
+    fun itemModifier(key: Any): Modifier = Modifier
+        .onSizeChanged { heights[key] = it.height }
+        .then(
+            if (draggingKey == key) Modifier.zIndex(2f)
+                .offset { IntOffset(0, dragDelta.roundToInt()) }
+            else Modifier
+        )
+
+    fun handleModifier(key: Any): Modifier = Modifier.pointerInput(key) {
+        detectDragGestures(
+            onDragStart = {
+                draggingKey = key
+                dragDelta = 0f
+                moved = false
+            },
+            onDragEnd = {
+                draggingKey = null
+                dragDelta = 0f
+                if (moved) onDrop()
+            },
+            onDragCancel = {
+                draggingKey = null
+                dragDelta = 0f
+            },
+            onDrag = { change, amount ->
+                change.consume()
+                val k = draggingKey ?: return@detectDragGestures
+                var i = indexOfKey(k)
+                if (i < 0) return@detectDragGestures
+                dragDelta += amount.y
+                while (i < count() - 1) {
+                    val belowHeight = heights[keyAt(i + 1)] ?: break
+                    if (dragDelta <= belowHeight / 2f) break
+                    onMove(i, i + 1)
+                    dragDelta -= belowHeight
+                    i++
+                    moved = true
+                }
+                while (i > 0) {
+                    val aboveHeight = heights[keyAt(i - 1)] ?: break
+                    if (dragDelta >= -aboveHeight / 2f) break
+                    onMove(i, i - 1)
+                    dragDelta += aboveHeight
+                    i--
+                    moved = true
+                }
+            }
+        )
+    }
+}
+
+@Composable
+internal fun rememberDragReorder(): DragReorderController = remember { DragReorderController() }
+
+/** دستگیرهٔ درگِ ردیف: ناحیهٔ لمسِ ۲۸×۴۸ با آیکنِ منو. */
+@Composable
+internal fun ReorderGripHandle(modifier: Modifier = Modifier) {
+    val theme = LocalThemeState.current
+    Box(modifier.size(width = 28.dp, height = 48.dp), contentAlignment = Alignment.Center) {
+        RoundedAppIcon(
+            icon = AppIcon.Menu,
+            contentDescription = stringResource(R.string.cd_drag_reorder),
+            tint = theme.mutedColor,
+            size = 18.dp
+        )
     }
 }
