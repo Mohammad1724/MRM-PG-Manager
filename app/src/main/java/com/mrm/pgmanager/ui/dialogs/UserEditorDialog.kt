@@ -387,7 +387,7 @@ fun UserEditorDialog(
                                         if (templates.isEmpty()) EmptyHint(stringResource(R.string.ue_no_templates))
                                         else templates.forEach { t ->
                                             val picked = selectedTemplate == t.id
-                                            val pickTemplate = {
+                                            val pickTemplate: () -> Unit = {
                                                 selectedTemplate = t.id
                                                 t.dataLimit?.let { limitGb = UserEditorFields.formatDataLimit(it); templateLimitBytes = it; limitDirty = true }
                                                 t.expireDuration?.let {
