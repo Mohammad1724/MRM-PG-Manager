@@ -157,7 +157,7 @@ fun UserEditorDialog(
     val scope = rememberCoroutineScope()
     var discardConfirm by remember { mutableStateOf(false) }
     val isDirty = limitDirty || daysDirty || durationEdited || noteDirty || hwidDirty || nextPlanDirty || onHoldTimeoutDirty ||
-        username != (initial?.username ?: "") || groupIds != (initial?.groupIds ?: emptyList()) ||
+        username != (initial?.username ?: "") || groupIds.toSet() != (initial?.groupIds?.toSet() ?: emptySet()) ||
         selectedTemplate != null || editorStatus != initialEditorStatus ||
         resetStrategy != initialResetStrategy || autoDeleteDays != (initial?.autoDeleteDays?.toString() ?: "")
     val requestDismiss: () -> Unit = { if (isDirty) discardConfirm = true else onDismiss() }
