@@ -2028,6 +2028,9 @@
     <string name="core_visual_uuid">UUID / ID</string>
     <string name="core_visual_path">Path</string>
     <string name="core_visual_host">Host</string>
+    <string name="core_visual_mode">Mode</string>
+    <string name="core_visual_xdrive_service">Storage service</string>
+    <string name="core_visual_xdrive_remote_folder">Remote folder</string>
     <string name="core_visual_service_name">Service name</string>
     <string name="core_visual_outbound_tag">Outbound tag</string>
     <string name="core_visual_domains">Domains (one per line)</string>

@@ -2027,6 +2027,9 @@
     <string name="core_visual_uuid">UUID / ID</string>
     <string name="core_visual_path">مسیر</string>
     <string name="core_visual_host">هاست</string>
+    <string name="core_visual_mode">حالت</string>
+    <string name="core_visual_xdrive_service">سرویس ذخیره‌سازی</string>
+    <string name="core_visual_xdrive_remote_folder">پوشهٔ راه‌دور</string>
     <string name="core_visual_service_name">نام سرویس</string>
     <string name="core_visual_outbound_tag">تگ اوتباند</string>
     <string name="core_visual_domains">دامنه‌ها (هر خط یکی)</string>

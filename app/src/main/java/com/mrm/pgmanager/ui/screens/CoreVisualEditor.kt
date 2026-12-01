@@ -34,6 +34,7 @@ import com.mrm.pgmanager.ui.components.PGSecondaryButton
 import com.mrm.pgmanager.ui.designsystem.DsBorder
 import com.mrm.pgmanager.ui.designsystem.DsRadius
 import com.mrm.pgmanager.ui.designsystem.DsSpacing
+import com.mrm.pgmanager.ui.theme.GlassRed
 import com.mrm.pgmanager.ui.theme.LocalThemeState
 import org.json.JSONArray
 import org.json.JSONObject
@@ -48,7 +49,8 @@ import org.json.JSONObject
 
 private val INBOUND_PROTOCOLS = listOf("vless", "vmess", "trojan", "shadowsocks", "socks", "http", "wireguard", "tun", "dokodemo-door")
 private val OUTBOUND_PROTOCOLS = listOf("freedom", "blackhole", "vless", "vmess", "trojan", "shadowsocks", "socks", "http", "wireguard", "dns", "loopback")
-private val NETWORKS = listOf("tcp", "ws", "grpc", "httpupgrade", "xhttp", "splithttp", "kcp", "quic", "http")
+private val NETWORKS = listOf("tcp", "ws", "grpc", "httpupgrade", "xhttp", "splithttp", "kcp", "quic", "http", "xdrive")
+private val XHTTP_MODES = listOf("auto", "packet-up", "stream-up", "stream-one")
 private val SECURITIES = listOf("none", "tls", "reality")
 
 private fun JSONObject.obj(key: String): JSONObject? = if (isNull(key)) null else optJSONObject(key)
@@ -219,8 +221,59 @@ private fun StreamFields(
             VText(R.string.core_visual_host, transport?.str("host") ?: "", enabled, "${tagPrefix}_thost") { value ->
                 onEdit { item -> item.ensureObj("streamSettings").ensureObj(settingsKey).put("host", value) }
             }
+            if (network == "xhttp") {
+                VChoice(R.string.core_visual_mode, transport?.str("mode")?.ifBlank { "auto" } ?: "auto", XHTTP_MODES, enabled, "${tagPrefix}_tmode", picker, openPicker) { value ->
+                    onEdit { item -> item.ensureObj("streamSettings").ensureObj(settingsKey).put("mode", value) }
+                }
+            }
+        }
+        "xdrive" -> {
+            val xdrive = stream?.obj("xdriveSettings")
+            VText(R.string.core_visual_xdrive_service, xdrive?.str("service") ?: "", enabled, "${tagPrefix}_xdservice") { value ->
+                onEdit { item -> item.ensureObj("streamSettings").ensureObj("xdriveSettings").put("service", value) }
+            }
+            VText(R.string.core_visual_xdrive_remote_folder, xdrive?.str("remoteFolder") ?: "", enabled, "${tagPrefix}_xdfolder") { value ->
+                onEdit { item -> item.ensureObj("streamSettings").ensureObj("xdriveSettings").put("remoteFolder", value) }
+            }
         }
     }
+    FinalMaskField(stream, enabled, tagPrefix, onEdit)
+}
+
+/**
+ * FinalMask استریم (PasarGuard 5.6) — همان الگوی ویرایشگرِ خامِ آیتم: متنِ JSON
+ * محلی نگه داشته می‌شود و فقط با دکمهٔ اعمال و JSONِ معتبر روی آیتم می‌نشیند؛
+ * خالی‌گذاشتن = حذفِ کلید. برچسب و راهنما با ویرایشگرِ هاست مشترک است
+ * (یک قابلیت، یک wording).
+ */
+@Composable
+private fun FinalMaskField(
+    stream: JSONObject?,
+    enabled: Boolean,
+    tagPrefix: String,
+    onEdit: ((JSONObject) -> Unit) -> Unit
+) {
+    val theme = LocalThemeState.current
+    var text by remember(stream) { mutableStateOf(stream?.obj("finalMask")?.toString(2) ?: "") }
+    val trimmed = text.trim()
+    val parsed = remember(text) { if (trimmed.isEmpty()) null else runCatching { JSONObject(trimmed) }.getOrNull() }
+    val invalid = trimmed.isNotEmpty() && parsed == null
+    VText(R.string.host_editor_final_mask, text, enabled, "${tagPrefix}_finalmask", singleLine = false) { text = it }
+    Text(stringResource(R.string.host_editor_final_mask_hint), fontSize = 11.sp, color = theme.mutedColor)
+    if (invalid) {
+        Text(stringResource(R.string.host_editor_final_mask_invalid), fontSize = 11.sp, color = GlassRed)
+    }
+    PGSecondaryButton(
+        stringResource(R.string.action_done),
+        modifier = Modifier.fillMaxWidth(),
+        onClick = {
+            onEdit { item ->
+                val s = item.ensureObj("streamSettings")
+                if (trimmed.isEmpty()) s.remove("finalMask") else parsed?.let { s.put("finalMask", it) }
+            }
+        },
+        enabled = enabled && !invalid
+    )
 }
 
 private enum class RealityMode { SERVER, CLIENT }
