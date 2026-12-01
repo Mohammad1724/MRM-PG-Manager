@@ -61,6 +61,7 @@ import com.mrm.pgmanager.ui.components.PGBadge
 import com.mrm.pgmanager.ui.components.PGPrimaryButton
 import com.mrm.pgmanager.ui.components.PGSecondaryButton
 import com.mrm.pgmanager.ui.components.RoundedAppIcon
+import com.mrm.pgmanager.ui.designsystem.DsFont
 import com.mrm.pgmanager.ui.dialogs.ChipSelector
 import com.mrm.pgmanager.ui.dialogs.CompactGlassField
 import com.mrm.pgmanager.ui.dialogs.ConfirmActionDialog
@@ -442,11 +443,11 @@ internal fun ApiKeyRevealContent(fresh: CreatedApiKey, onDismiss: () -> Unit) {
         verticalArrangement = Arrangement.spacedBy(DsSpacing.Md)
     ) {
         Text(
-            stringResource(R.string.ak_reveal_title), fontSize = 16.sp,
+            stringResource(R.string.ak_reveal_title), fontSize = DsFont.Headline,
             fontWeight = FontWeight.ExtraBold, color = theme.inkColor
         )
         Text(
-            stringResource(R.string.ak_reveal_hint), fontSize = 11.sp, color = theme.mutedColor
+            stringResource(R.string.ak_reveal_hint), fontSize = DsFont.Caption, color = theme.mutedColor
         )
         if (!fresh.requestLimitConfirmed) {
             InfraBanner(text = stringResource(R.string.ak_quota_not_confirmed), success = false)
@@ -506,30 +507,30 @@ private fun ApiKeyRow(
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)) {
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
                 Text(
-                    key.name, fontSize = 12.sp, fontWeight = FontWeight.Bold,
+                    key.name, fontSize = DsFont.Body, fontWeight = FontWeight.Bold,
                     color = theme.inkColor, maxLines = 1, overflow = TextOverflow.Ellipsis
                 )
                 MrmText(
-                    key.trimmed, fontSize = 11.sp, color = theme.mutedColor,
+                    key.trimmed, fontSize = DsFont.Caption, color = theme.mutedColor,
                     isTechnical = true, maxLines = 1, overflow = TextOverflow.Ellipsis
                 )
             }
             PGBadge(statusText, color = statusColor)
         }
         if (!key.note.isNullOrBlank()) Text(
-            key.note.orEmpty(), fontSize = 10.sp, color = theme.mutedColor, maxLines = 2
+            key.note.orEmpty(), fontSize = DsFont.Small, color = theme.mutedColor, maxLines = 2
         )
         key.requestCount?.let { count ->
             val summary = key.maxRequests?.let { limit ->
                 stringResource(R.string.ak_request_usage_limited, count.toString(), limit.toString())
             } ?: stringResource(R.string.ak_request_usage, count.toString())
-            Text(summary, fontSize = 10.sp, color = theme.mutedColor)
+            Text(summary, fontSize = DsFont.Small, color = theme.mutedColor)
         }
         if (key.deleteOnLimit == true) {
-            Text(stringResource(R.string.ak_delete_on_limit), fontSize = 10.sp, color = theme.mutedColor)
+            Text(stringResource(R.string.ak_delete_on_limit), fontSize = DsFont.Small, color = theme.mutedColor)
         }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)) {
-            Text(expiryText, fontSize = 10.sp, color = theme.mutedColor, modifier = Modifier.weight(1f))
+            Text(expiryText, fontSize = DsFont.Small, color = theme.mutedColor, modifier = Modifier.weight(1f))
             if (busy) MrmBusyIndicator(color = theme.accentPrimary, size = 16.dp, strokeWidth = 2.dp)
             if (onEditQuota != null) InfraIconButton(
                 icon = AppIcon.Tune,
@@ -604,11 +605,11 @@ private fun CreateApiKeyDialog(
             verticalArrangement = Arrangement.spacedBy(DsSpacing.Md)
         ) {
             Text(
-                stringResource(R.string.ak_create), fontSize = 16.sp,
+                stringResource(R.string.ak_create), fontSize = DsFont.Headline,
                 fontWeight = FontWeight.ExtraBold, color = theme.inkColor
             )
             Text(
-                stringResource(R.string.ak_create_hint), fontSize = 11.sp, color = theme.mutedColor
+                stringResource(R.string.ak_create_hint), fontSize = DsFont.Caption, color = theme.mutedColor
             )
             InfraFieldLabel(stringResource(R.string.ak_name))
             CompactGlassField(
@@ -631,13 +632,13 @@ private fun CreateApiKeyDialog(
                 CompactGlassField(value = limit, onValueChange = { limit = it.trim(); error = null },
                     placeholder = stringResource(R.string.ak_quota_unlimited),
                     keyboardType = androidx.compose.ui.text.input.KeyboardType.Number)
-                Text(stringResource(R.string.ak_quota_hint), fontSize = 10.sp, color = theme.mutedColor)
+                Text(stringResource(R.string.ak_quota_hint), fontSize = DsFont.Small, color = theme.mutedColor)
                 SettingsSwitchRow(title = stringResource(R.string.ak_delete_on_limit),
                     subtitle = stringResource(R.string.ak_delete_on_limit_hint),
                     checked = deleteOnLimit, enabled = limit.isNotBlank(),
                     onChange = { deleteOnLimit = it })
             } else {
-                Text(stringResource(R.string.ak_quota_capability_hint), fontSize = 10.sp, color = theme.mutedColor)
+                Text(stringResource(R.string.ak_quota_capability_hint), fontSize = DsFont.Small, color = theme.mutedColor)
             }
             error?.let { InfraBanner(text = it, success = false) }
             Row(

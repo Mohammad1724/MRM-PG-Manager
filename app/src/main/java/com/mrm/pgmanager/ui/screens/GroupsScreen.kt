@@ -38,6 +38,7 @@ import com.mrm.pgmanager.data.model.GroupValidation
 import com.mrm.pgmanager.data.model.Session
 import com.mrm.pgmanager.ui.components.*
 import com.mrm.pgmanager.ui.designsystem.DsBorder
+import com.mrm.pgmanager.ui.designsystem.DsFont
 import com.mrm.pgmanager.ui.designsystem.pressScale
 import com.mrm.pgmanager.ui.designsystem.spinWhile
 import com.mrm.pgmanager.ui.designsystem.DsTransition
@@ -187,7 +188,7 @@ fun GroupsScreen(session: Session, onOpenSettings: () -> Unit = {}) {
                         horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)
                     ) {
                         RoundedAppIcon(AppIcon.CheckCircle, tint = DsSemantic.Success, size = 14.dp)
-                        Text(msg, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = theme.successTextColor)
+                        Text(msg, fontSize = DsFont.Caption, fontWeight = FontWeight.SemiBold, color = theme.successTextColor)
                     }
                 }
 
@@ -203,14 +204,14 @@ fun GroupsScreen(session: Session, onOpenSettings: () -> Unit = {}) {
                     ) {
                         RoundedAppIcon(AppIcon.Warning, tint = DsSemantic.Danger, size = 14.dp)
                         Text(
-                            msg, fontSize = 11.sp, fontWeight = FontWeight.SemiBold,
+                            msg, fontSize = DsFont.Caption, fontWeight = FontWeight.SemiBold,
                             color = DsSemantic.Danger, maxLines = 2,
                             overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f)
                         )
                         Box(
                             Modifier.padding(10.dp).size(20.dp).clip(DsRadius.Xs).clickable { banner = null },
                             contentAlignment = Alignment.Center
-                        ) { Text("×", fontSize = 13.sp, color = DsSemantic.Danger) }
+                        ) { Text("×", fontSize = DsFont.BodyLg, color = DsSemantic.Danger) }
                     }
                 }
 
@@ -358,7 +359,7 @@ private fun GroupRow(group: GroupDetail, onEdit: () -> Unit, onDelete: (() -> Un
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(DsSpacing.Xs)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)) {
                 Text(
-                    group.name, fontSize = 13.sp, fontWeight = FontWeight.Bold,
+                    group.name, fontSize = DsFont.BodyLg, fontWeight = FontWeight.Bold,
                     color = if (group.isDisabled) theme.mutedColor else theme.inkColor,
                     maxLines = 1, overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f, fill = false)
@@ -368,13 +369,13 @@ private fun GroupRow(group: GroupDetail, onEdit: () -> Unit, onDelete: (() -> Un
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)) {
                 Text(
                     stringResource(R.string.group_users_count, group.totalUsers),
-                    fontSize = 11.sp, color = theme.mutedColor
+                    fontSize = DsFont.Caption, color = theme.mutedColor
                 )
                 if (group.inboundTags.isNotEmpty()) {
-                    Text("•", fontSize = 11.sp, color = theme.mutedColor)
+                    Text("•", fontSize = DsFont.Caption, color = theme.mutedColor)
                     Text(
                         group.inboundTags.joinToString(", "),
-                        fontSize = 11.sp, color = theme.mutedColor,
+                        fontSize = DsFont.Caption, color = theme.mutedColor,
                         maxLines = 1, overflow = TextOverflow.Ellipsis
                     )
                 }
@@ -450,7 +451,7 @@ private fun GroupEditorDialog(
 
             // نام گروه
             Column(verticalArrangement = Arrangement.spacedBy(DsSpacing.Sm)) {
-                Text(stringResource(R.string.group_name), fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = theme.mutedColor)
+                Text(stringResource(R.string.group_name), fontSize = DsFont.Caption, fontWeight = FontWeight.SemiBold, color = theme.mutedColor)
                 CompactGlassField(
                     value = name,
                     onValueChange = { name = it; touched = true; serverError = null },
@@ -463,11 +464,11 @@ private fun GroupEditorDialog(
             // انتخاب inbound tags
             Column(verticalArrangement = Arrangement.spacedBy(DsSpacing.Sm)) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Text(stringResource(R.string.inbound_tags), fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = theme.mutedColor)
+                    Text(stringResource(R.string.inbound_tags), fontSize = DsFont.Caption, fontWeight = FontWeight.SemiBold, color = theme.mutedColor)
                     if (selectedTags.isNotEmpty()) PGBadge(stringResource(R.string.selected_count, selectedTags.size))
                 }
                 if (allTags.isEmpty()) {
-                    Text(stringResource(R.string.no_inbounds_available), fontSize = 11.sp, color = theme.mutedColor)
+                    Text(stringResource(R.string.no_inbounds_available), fontSize = DsFont.Caption, color = theme.mutedColor)
                 } else {
                     Column(
                         Modifier.fillMaxWidth().heightIn(max = 190.dp).verticalScroll(rememberScrollState())
@@ -495,7 +496,7 @@ private fun GroupEditorDialog(
                                     }
                                 )
                                 Text(
-                                    tag, fontSize = 12.sp,
+                                    tag, fontSize = DsFont.Body,
                                     color = if (checked) theme.inkColor else theme.mutedColor,
                                     fontWeight = if (checked) FontWeight.SemiBold else FontWeight.Normal,
                                     maxLines = 1, overflow = TextOverflow.Ellipsis
@@ -515,11 +516,11 @@ private fun GroupEditorDialog(
                 horizontalArrangement = Arrangement.spacedBy(DsSpacing.Mid)
             ) {
                 CheckboxIcon(selected = disabled, onToggle = { disabled = !disabled })
-                Text(stringResource(R.string.group_is_disabled_label), fontSize = 12.sp, color = theme.inkColor)
+                Text(stringResource(R.string.group_is_disabled_label), fontSize = DsFont.Body, color = theme.inkColor)
             }
 
             errorText?.let {
-                Text(it, fontSize = 11.sp, color = DsSemantic.Danger, fontWeight = FontWeight.SemiBold)
+                Text(it, fontSize = DsFont.Caption, color = DsSemantic.Danger, fontWeight = FontWeight.SemiBold)
             }
 
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md)) {

@@ -38,6 +38,7 @@ import com.mrm.pgmanager.ui.components.PGFormInput
 import com.mrm.pgmanager.ui.components.PGPrimaryButton
 import com.mrm.pgmanager.ui.designsystem.AppModalBottomSheet
 import com.mrm.pgmanager.ui.designsystem.DsBorder
+import com.mrm.pgmanager.ui.designsystem.DsFont
 import com.mrm.pgmanager.ui.designsystem.DsRadius
 import com.mrm.pgmanager.ui.designsystem.DsSemantic
 import com.mrm.pgmanager.ui.designsystem.DsSpacing
@@ -112,8 +113,8 @@ internal fun RealityScanDialog(session: Session, onDismiss: () -> Unit) {
                 .padding(horizontal = 16.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Text(stringResource(R.string.rs_title), fontSize = 16.sp, fontWeight = FontWeight.Bold, color = theme.inkColor)
-            Text(stringResource(R.string.rs_description), fontSize = 12.sp, color = theme.mutedColor)
+            Text(stringResource(R.string.rs_title), fontSize = DsFont.Headline, fontWeight = FontWeight.Bold, color = theme.inkColor)
+            Text(stringResource(R.string.rs_description), fontSize = DsFont.Body, color = theme.mutedColor)
             PGFormInput(
                 value = targetsText, onValueChange = { targetsText = it },
                 label = stringResource(R.string.rs_targets), placeholder = stringResource(R.string.rs_target_hint),
@@ -128,26 +129,26 @@ internal fun RealityScanDialog(session: Session, onDismiss: () -> Unit) {
                 stringResource(R.string.rs_scan), onClick = { scan() },
                 enabled = targetsText.isNotBlank() && !scanning, loading = scanning, icon = null
             )
-            error?.let { Text(it, fontSize = 12.sp, color = DsSemantic.Danger) }
+            error?.let { Text(it, fontSize = DsFont.Body, color = DsSemantic.Danger) }
             if (scanning) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     MrmBusyIndicator(color = theme.accentPrimary, size = 16.dp, strokeWidth = 2.dp)
-                    Text(stringResource(R.string.rs_scanning), fontSize = 12.sp, color = theme.mutedColor)
+                    Text(stringResource(R.string.rs_scanning), fontSize = DsFont.Body, color = theme.mutedColor)
                 }
             }
             if (!scanning && rows.isEmpty()) {
-                Text(stringResource(R.string.rs_empty), fontSize = 12.sp, color = theme.mutedColor)
+                Text(stringResource(R.string.rs_empty), fontSize = DsFont.Body, color = theme.mutedColor)
             }
             if (rows.isNotEmpty()) {
                 val feasibleCount = rows.count { it is ScanRow.Done && it.result.feasible }
                 Text(
                     stringResource(R.string.rs_summary_fmt, feasibleCount, rows.size),
-                    fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = theme.inkColor
+                    fontSize = DsFont.Body, fontWeight = FontWeight.SemiBold, color = theme.inkColor
                 )
                 rows.forEach { row ->
                     when (row) {
                         is ScanRow.Failed -> RealityScanCardShell(target = row.target, feasible = false) {
-                            Text(stringResource(R.string.rs_failed), fontSize = 12.sp, color = DsSemantic.Danger)
+                            Text(stringResource(R.string.rs_failed), fontSize = DsFont.Body, color = DsSemantic.Danger)
                         }
                         is ScanRow.Done -> RealityScanResultCard(row.result)
                     }
@@ -174,10 +175,10 @@ private fun RealityScanCardShell(target: String, feasible: Boolean, content: @Co
             ) {
                 Text(
                     stringResource(if (feasible) R.string.rs_feasible else R.string.rs_not_feasible),
-                    fontSize = 10.sp, color = theme.onAccent
+                    fontSize = DsFont.Small, color = theme.onAccent
                 )
             }
-            Text(target, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = theme.inkColor, modifier = Modifier.weight(1f))
+            Text(target, fontSize = DsFont.Body, fontWeight = FontWeight.SemiBold, color = theme.inkColor, modifier = Modifier.weight(1f))
         }
         content()
     }
@@ -194,25 +195,25 @@ private fun RealityScanResultCard(result: RealityScanResult) {
         RealityCheckRow(stringResource(R.string.rs_h3), result.h3)
         RealityCheckRow(stringResource(R.string.rs_certificate), result.certValid)
         result.certSubject?.let {
-            Text(stringResource(R.string.rs_subject) + ": " + it, fontSize = 11.sp, color = theme.mutedColor)
+            Text(stringResource(R.string.rs_subject) + ": " + it, fontSize = DsFont.Caption, color = theme.mutedColor)
         }
         result.notAfter?.let {
-            Text(stringResource(R.string.rs_expires) + ": " + it, fontSize = 11.sp, color = theme.mutedColor)
+            Text(stringResource(R.string.rs_expires) + ": " + it, fontSize = DsFont.Caption, color = theme.mutedColor)
         }
         result.sni?.let {
-            Text("SNI: " + it + (result.tlsVersion?.let { v -> "  ·  $v" } ?: ""), fontSize = 11.sp, color = theme.mutedColor)
+            Text("SNI: " + it + (result.tlsVersion?.let { v -> "  ·  $v" } ?: ""), fontSize = DsFont.Caption, color = theme.mutedColor)
         }
         if (result.serverNames.isNotEmpty()) {
-            Text(stringResource(R.string.rs_server_names), fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = theme.inkColor)
+            Text(stringResource(R.string.rs_server_names), fontSize = DsFont.Caption, fontWeight = FontWeight.SemiBold, color = theme.inkColor)
             result.serverNames.forEach { name ->
-                Text(name, fontSize = 11.sp, color = theme.mutedColor)
+                Text(name, fontSize = DsFont.Caption, color = theme.mutedColor)
             }
         }
         result.reason?.let {
-            Text(it, fontSize = 11.sp, color = theme.mutedColor)
+            Text(it, fontSize = DsFont.Caption, color = theme.mutedColor)
         }
         result.latencyMs?.let {
-            Text("$it ms", fontSize = 11.sp, color = theme.mutedColor)
+            Text("$it ms", fontSize = DsFont.Caption, color = theme.mutedColor)
         }
     }
 }
@@ -221,9 +222,9 @@ private fun RealityScanResultCard(result: RealityScanResult) {
 private fun RealityCheckRow(label: String, ok: Boolean) {
     val theme = LocalThemeState.current
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-        Text(label, fontSize = 11.sp, color = theme.inkColor)
+        Text(label, fontSize = DsFont.Caption, color = theme.inkColor)
         Text(
-            if (ok) "✓" else "✗", fontSize = 11.sp,
+            if (ok) "✓" else "✗", fontSize = DsFont.Caption,
             color = if (ok) DsSemantic.Success else DsSemantic.Danger
         )
     }

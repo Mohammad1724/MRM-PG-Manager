@@ -4,6 +4,7 @@ import androidx.compose.ui.res.stringResource
 
 import com.mrm.pgmanager.ui.designsystem.AppDialog
 import com.mrm.pgmanager.R
+import com.mrm.pgmanager.ui.designsystem.DsFont
 import com.mrm.pgmanager.ui.dialogs.paneTitle
 
 import androidx.compose.foundation.BorderStroke
@@ -50,18 +51,18 @@ fun ResetExpiryDurationDialog(onDismiss: () -> Unit, onConfirm: (Int) -> Unit) {
     var error by remember { mutableStateOf<String?>(null) }
     AppDialog(onDismissRequest = onDismiss) {
         Column(Modifier.fillMaxWidth().paneTitle(stringResource(R.string.re_title)).imePadding().clip(DsRadius.Xxl).background(theme.dialogBgColor).border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Xxl).verticalScroll(rememberScrollState()).padding(DsSpacing.Xl), verticalArrangement = Arrangement.spacedBy(DsSpacing.Lg)) {
-            Text(stringResource(R.string.re_title), fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, color = theme.inkColor)
-            Text(stringResource(R.string.re_subtitle), fontSize = 11.sp, color = theme.mutedColor)
+            Text(stringResource(R.string.re_title), fontSize = DsFont.Headline, fontWeight = FontWeight.ExtraBold, color = theme.inkColor)
+            Text(stringResource(R.string.re_subtitle), fontSize = DsFont.Caption, color = theme.mutedColor)
             Box(Modifier.fillMaxWidth().heightIn(min = DsComponent.Field).clip(DsRadius.Md).background(theme.searchBgColor).border(BorderStroke(DsBorder.Hairline, theme.controlBorderColor), DsRadius.Md).padding(horizontal = DsSpacing.FieldHorizontal, vertical = DsSpacing.Sm), contentAlignment = Alignment.CenterStart) {
                 BasicTextField(days, { raw ->
                     val n = com.mrm.pgmanager.utils.normalizePersianDigits(raw)
                     days = n.filter(Char::isDigit); error = null
                 }, singleLine = true, keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    textStyle = TextStyle(color = theme.inkColor, fontSize = 14.sp, fontWeight = FontWeight.Bold),
+                    textStyle = TextStyle(color = theme.inkColor, fontSize = DsFont.Base, fontWeight = FontWeight.Bold),
                     modifier = Modifier.fillMaxWidth().semantics { contentDescription = daysLabel })
                 if (days.isEmpty()) Text(daysLabel, color = theme.mutedColor)
             }
-            error?.let { Text(it, fontSize = 11.sp, color = GlassRed, fontWeight = FontWeight.Medium) }
+            error?.let { Text(it, fontSize = DsFont.Caption, color = GlassRed, fontWeight = FontWeight.Medium) }
             ExpiryPresetSelector(days = days, onSelect = { days = it.toString(); error = null })
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(DsSpacing.Mid)) {
                 PGSecondaryButton(stringResource(R.string.re_cancel), onClick = onDismiss, modifier = Modifier.weight(1f))
@@ -96,7 +97,7 @@ internal fun ExpiryPresetSelector(days: String, onSelect: (Int) -> Unit) {
                     .padding(DsSpacing.Xs),
                 contentAlignment = Alignment.Center
             ) {
-                Text(stringResource(R.string.re_days_value, value), fontSize = 11.sp, fontWeight = FontWeight.Medium,
+                Text(stringResource(R.string.re_days_value, value), fontSize = DsFont.Caption, fontWeight = FontWeight.Medium,
                     color = theme.inkColor, textAlign = TextAlign.Center, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
         }

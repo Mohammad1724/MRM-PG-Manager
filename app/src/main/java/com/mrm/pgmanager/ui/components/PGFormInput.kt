@@ -25,6 +25,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.material3.Text
 import com.mrm.pgmanager.ui.designsystem.DsComponent
+import com.mrm.pgmanager.ui.designsystem.DsFont
 import com.mrm.pgmanager.ui.designsystem.DsSpacing
 import com.mrm.pgmanager.ui.designsystem.pgFieldSurface
 import com.mrm.pgmanager.ui.theme.LocalThemeState
@@ -42,7 +43,7 @@ internal fun PGFormInput(
     maxLines: Int = if (singleLine) 1 else 5,
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
     leading: AppIcon? = null,
-    textStyle: TextStyle = TextStyle(fontSize = 14.sp, lineHeight = 20.sp),
+    textStyle: TextStyle = TextStyle(fontSize = DsFont.Base, lineHeight = 20.sp),
     visualTransformation: VisualTransformation = VisualTransformation.None
 ) {
     val theme = LocalThemeState.current

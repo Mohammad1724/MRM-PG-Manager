@@ -149,11 +149,11 @@ internal fun DebtorEditContent(
         Column(verticalArrangement = Arrangement.spacedBy(DsSpacing.Lg)) {
             Text(if (existing != null) stringResource(R.string.us_debt_edit_title, user.username) else stringResource(R.string.us_debt_add_title, user.username), fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, color = theme.inkColor)
             if (existing != null) {
-                Text(stringResource(R.string.us_debt_marked_at, java.text.SimpleDateFormat("yyyy/MM/dd HH:mm", java.util.Locale.US).format(java.util.Date(existing.markedAt))), fontSize = 11.sp, color = theme.mutedColor)
+                Text(stringResource(R.string.us_debt_marked_at, java.text.SimpleDateFormat("yyyy/MM/dd HH:mm", java.util.Locale.US).format(java.util.Date(existing.markedAt))), fontSize = DsFont.Caption, color = theme.mutedColor)
             }
             Box(Modifier.fillMaxWidth().heightIn(min = 48.dp).pgFieldSurface(theme, amountFocused).padding(horizontal = DsSpacing.FieldHorizontal, vertical = DsSpacing.Xs), contentAlignment = Alignment.CenterStart) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md), modifier = Modifier.fillMaxWidth()) {
-                    Text(currency, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = theme.mutedColor)
+                    Text(currency, fontSize = DsFont.Caption, fontWeight = FontWeight.Bold, color = theme.mutedColor)
                     androidx.compose.foundation.text.BasicTextField(
                         value = amountText,
                         onValueChange = { raw ->
@@ -168,7 +168,7 @@ internal fun DebtorEditContent(
                         modifier = Modifier.weight(1f).semantics { contentDescription = amountLabel },
                         decorationBox = { inner ->
                             Box(contentAlignment = Alignment.CenterStart) {
-                                if (amountText.isEmpty()) Text(amountLabel, color = theme.tertiaryColor, fontSize = 12.sp)
+                                if (amountText.isEmpty()) Text(amountLabel, color = theme.tertiaryColor, fontSize = DsFont.Body)
                                 inner()
                             }
                         }
@@ -182,11 +182,11 @@ internal fun DebtorEditContent(
                     singleLine = false,
                     interactionSource = notesInteraction,
                     cursorBrush = SolidColor(theme.inkColor),
-                    textStyle = TextStyle(color = theme.inkColor, fontSize = 12.sp),
+                    textStyle = TextStyle(color = theme.inkColor, fontSize = DsFont.Body),
                     modifier = Modifier.fillMaxWidth().semantics { contentDescription = notesLabel },
                     decorationBox = { inner ->
                         Box(contentAlignment = Alignment.CenterStart) {
-                            if (notes.isEmpty()) Text(notesLabel, color = theme.tertiaryColor, fontSize = 11.sp)
+                            if (notes.isEmpty()) Text(notesLabel, color = theme.tertiaryColor, fontSize = DsFont.Caption)
                             inner()
                         }
                     }
@@ -240,10 +240,10 @@ private fun InactiveCleanupDialog(ui: UsersUiState, session: Session) {
         ) {
             Text(
                 stringResource(R.string.us_cleanup_inactive_title),
-                fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, color = theme.inkColor
+                fontSize = DsFont.Headline, fontWeight = FontWeight.ExtraBold, color = theme.inkColor
             )
-            Text(stringResource(R.string.us_cleanup_inactive_desc), fontSize = 11.sp, color = theme.mutedColor)
-            Text(daysLabel, fontSize = 11.sp, fontWeight = FontWeight.Medium, color = theme.mutedColor)
+            Text(stringResource(R.string.us_cleanup_inactive_desc), fontSize = DsFont.Caption, color = theme.mutedColor)
+            Text(daysLabel, fontSize = DsFont.Caption, fontWeight = FontWeight.Medium, color = theme.mutedColor)
             Box(
                 Modifier.fillMaxWidth().heightIn(min = 48.dp).pgFieldSurface(theme, focused)
                     .padding(horizontal = DsSpacing.FieldHorizontal, vertical = DsSpacing.Xs),
@@ -258,12 +258,12 @@ private fun InactiveCleanupDialog(ui: UsersUiState, session: Session) {
                     },
                     interactionSource = interaction,
                     cursorBrush = SolidColor(theme.inkColor),
-                    textStyle = TextStyle(color = theme.inkColor, fontSize = 14.sp, fontWeight = FontWeight.Bold, textDirection = TextDirection.Ltr),
+                    textStyle = TextStyle(color = theme.inkColor, fontSize = DsFont.Base, fontWeight = FontWeight.Bold, textDirection = TextDirection.Ltr),
                     modifier = Modifier.fillMaxWidth().semantics { contentDescription = daysLabel },
                     enabled = !loading
                 )
             }
-            error?.let { Text(it, fontSize = 11.sp, color = GlassRed, fontWeight = FontWeight.Medium) }
+            error?.let { Text(it, fontSize = DsFont.Caption, color = GlassRed, fontWeight = FontWeight.Medium) }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(DsSpacing.Mid)) {
                 PGSecondaryButton(
                     stringResource(R.string.re_cancel),
@@ -370,28 +370,28 @@ internal fun UsersScreenDialogs(
                 Text(
                     stringResource(R.string.us_bulk_group_title, ids.size) + " · " +
                         stringResource(if (kind == "days") R.string.us_bulk_amount_days else R.string.us_bulk_amount_gb),
-                    fontSize = 11.sp, color = theme.mutedColor
+                    fontSize = DsFont.Caption, color = theme.mutedColor
                 )
                 val preview = ui.bulkPreviewCount
                 when {
                     ui.bulkPreviewLoading -> Text(
                         stringResource(R.string.us_preview_checking),
-                        fontSize = 11.sp, color = theme.mutedColor
+                        fontSize = DsFont.Caption, color = theme.mutedColor
                     )
                     preview != null && preview >= 0 -> Column(verticalArrangement = Arrangement.spacedBy(DsSpacing.Xs)) {
                         Text(
                             stringResource(R.string.us_preview_affected, preview, ids.size),
-                            fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = theme.inkColor
+                            fontSize = DsFont.Caption, fontWeight = FontWeight.SemiBold, color = theme.inkColor
                         )
                         // فقط وقتی تفاوت هست توضیح بده — وگرنه فیلدِ بی‌مصرف می‌شود.
                         if (preview < ids.size) Text(
                             stringResource(if (kind == "days") R.string.us_preview_note_expire else R.string.us_preview_note_data),
-                            fontSize = 11.sp, color = theme.mutedColor
+                            fontSize = DsFont.Caption, color = theme.mutedColor
                         )
                     }
                     preview != null -> Text(
                         stringResource(R.string.us_preview_unavailable),
-                        fontSize = 11.sp, color = theme.mutedColor
+                        fontSize = DsFont.Caption, color = theme.mutedColor
                     )
                 }
                 // فیلدِ عددیِ اختصاصی (نه نوارِ جست‌وجو): بدونِ آیکون ذره‌بین و
@@ -510,14 +510,14 @@ internal fun UsersScreenDialogs(
             ) {
                 Text(
                     stringResource(if (ui.bulkGroupAdd) R.string.us_bulk_group_add else R.string.us_bulk_group_remove),
-                    fontSize = 14.sp, fontWeight = FontWeight.Bold, color = theme.inkColor
+                    fontSize = DsFont.Base, fontWeight = FontWeight.Bold, color = theme.inkColor
                 )
                 Text(
                     stringResource(R.string.us_bulk_group_title, ids.size) + " · " + stringResource(R.string.us_bulk_group_pick),
-                    fontSize = 11.sp, color = theme.mutedColor
+                    fontSize = DsFont.Caption, color = theme.mutedColor
                 )
                 if (ui.groupOptions.isEmpty()) {
-                    Text(stringResource(R.string.ue_no_groups), fontSize = 11.sp, color = theme.mutedColor)
+                    Text(stringResource(R.string.ue_no_groups), fontSize = DsFont.Caption, color = theme.mutedColor)
                 }
                 ui.groupOptions.forEach { g ->
                     Box(
@@ -543,7 +543,7 @@ internal fun UsersScreenDialogs(
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md)) {
                             RoundedAppIcon(AppIcon.Folder, tint = theme.accentPrimary, size = 14.dp)
-                            Text(g.name, fontSize = 12.sp, fontWeight = FontWeight.Medium, color = theme.inkColor)
+                            Text(g.name, fontSize = DsFont.Body, fontWeight = FontWeight.Medium, color = theme.inkColor)
                         }
                     }
                 }
@@ -749,7 +749,7 @@ internal fun UsersScreenDialogs(
         AppDialog(onDismissRequest = { ui.exportChooserOpen = false }) {
             Column(Modifier.fillMaxWidth().clip(DsRadius.Xxl).background(themeState.dialogBgColor).border(BorderStroke(DsBorder.Hairline, themeState.borderColor), DsRadius.Xxl).padding(DsSpacing.Xl), verticalArrangement = Arrangement.spacedBy(DsSpacing.Mid)) {
                 Text(stringResource(R.string.us_export_title, ui.selectedUserIds.size), fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, color = themeState.inkColor)
-                Text(stringResource(R.string.us_export_desc), fontSize = 11.sp, color = themeState.mutedColor)
+                Text(stringResource(R.string.us_export_desc), fontSize = DsFont.Caption, color = themeState.mutedColor)
                 SettingsActionRow(stringResource(R.string.us_export_csv), stringResource(R.string.us_export_csv_desc), AppIcon.Download, GlassGreen) { ui.exportChooserOpen = false; onBeginExport("csv") }
                 SettingsActionRow(stringResource(R.string.us_export_json), stringResource(R.string.us_export_json_desc), AppIcon.Download, themeState.accentPrimary) { ui.exportChooserOpen = false; onBeginExport("json") }
                 PGSecondaryButton(stringResource(R.string.us_cancel), onClick = { ui.exportChooserOpen = false }, modifier = Modifier.fillMaxWidth())

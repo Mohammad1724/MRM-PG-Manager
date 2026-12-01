@@ -30,6 +30,8 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.mrm.pgmanager.ui.designsystem.DsFont
+import com.mrm.pgmanager.ui.designsystem.DsNeutral
 import com.mrm.pgmanager.ui.designsystem.DsSpacing
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.geometry.Offset
@@ -56,7 +58,7 @@ import com.mrm.pgmanager.ui.designsystem.DsRadius
 
 /** رنگ خاکستریِ واضح برای کادرِ کاشی‌ها (تمایز بهتر در حالت روشن/تیره). */
 fun tileBorderColor(isDark: Boolean): Color =
-    if (isDark) Color(0xFF606068) else Color(0xFF9C978C)
+    if (isDark) DsNeutral.TileBorderDark else DsNeutral.TileBorderLight
 
 /**
  * سوییچِ هم‌زبان با تم (مرحلهٔ ۲ پولیش) — جایگزینِ Switch استاکِ متریال که هیچ
@@ -114,7 +116,7 @@ fun SettingsSwitchRow(
     ) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
             Text(title, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = if (enabled) theme.inkColor else theme.mutedColor)
-            if (subtitle != null) Text(subtitle, fontSize = 11.sp, color = theme.mutedColor)
+            if (subtitle != null) Text(subtitle, fontSize = DsFont.Caption, color = theme.mutedColor)
         }
         PGSwitch(checked = checked, enabled = enabled)
     }
@@ -137,28 +139,28 @@ fun SettingsStepper(
     val canDecrease = enabled && value > range.first
     val canIncrease = enabled && value < range.last
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md)) {
-        Text(label, Modifier.weight(1f), fontSize = 12.sp, fontWeight = FontWeight.Bold, color = if (enabled) theme.inkColor else theme.mutedColor)
+        Text(label, Modifier.weight(1f), fontSize = DsFont.Body, fontWeight = FontWeight.Bold, color = if (enabled) theme.inkColor else theme.mutedColor)
         Box(
             Modifier.size(48.dp).clip(DsRadius.Sm)
                 .background(if (canDecrease) theme.accentPrimary.copy(.18f) else theme.searchBgColor)
                 .semantics { contentDescription = decreaseLabel }
                 .clickable(enabled = canDecrease) { onChange((value - step).coerceIn(range)) },
             contentAlignment = Alignment.Center
-        ) { Text("−", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = if (canDecrease) theme.inkColor else theme.disabledTextColor) }
+        ) { Text("−", fontSize = DsFont.Title, fontWeight = FontWeight.Bold, color = if (canDecrease) theme.inkColor else theme.disabledTextColor) }
         Box(
             Modifier.widthIn(min = 66.dp, max = 100.dp).heightIn(min = 40.dp).clip(DsRadius.Sm)
                 .background(theme.searchBgColor)
                 .border(BorderStroke(DsBorder.Hairline, theme.controlBorderColor), DsRadius.Sm)
                 .padding(horizontal = DsSpacing.Sm, vertical = DsSpacing.Xs),
             contentAlignment = Alignment.Center
-        ) { Text("$value $unit", fontSize = 12.sp, fontWeight = FontWeight.Bold, color = theme.inkColor, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+        ) { Text("$value $unit", fontSize = DsFont.Body, fontWeight = FontWeight.Bold, color = theme.inkColor, maxLines = 1, overflow = TextOverflow.Ellipsis) }
         Box(
             Modifier.size(48.dp).clip(DsRadius.Sm)
                 .background(if (canIncrease) theme.accentPrimary.copy(.18f) else theme.searchBgColor)
                 .semantics { contentDescription = increaseLabel }
                 .clickable(enabled = canIncrease) { onChange((value + step).coerceIn(range)) },
             contentAlignment = Alignment.Center
-        ) { Text("+", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = if (canIncrease) theme.inkColor else theme.disabledTextColor) }
+        ) { Text("+", fontSize = DsFont.Title, fontWeight = FontWeight.Bold, color = if (canIncrease) theme.inkColor else theme.disabledTextColor) }
     }
 }
 
@@ -192,7 +194,7 @@ fun SegmentedControl(
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)) {
                     if (icons.getOrNull(index) != null) RoundedAppIcon(icons[index], tint = if (selected) theme.onPrimary else theme.mutedColor, size = 16.dp)
-                    Text(label, fontSize = 11.sp, fontWeight = FontWeight.ExtraBold, color = if (selected) theme.onPrimary else theme.mutedColor, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    Text(label, fontSize = DsFont.Caption, fontWeight = FontWeight.ExtraBold, color = if (selected) theme.onPrimary else theme.mutedColor, maxLines = 2, overflow = TextOverflow.Ellipsis)
                 }
             }
         }
@@ -220,7 +222,7 @@ fun SettingsCard(
             Box(Modifier.size(32.dp).clip(DsRadius.Md).background(ac.copy(.12f)), contentAlignment = Alignment.Center) {
                 RoundedAppIcon(icon, tint = ac, size = 16.dp)
             }
-            Text(title, fontSize = 14.sp, fontWeight = FontWeight.ExtraBold, color = theme.inkColor)
+            Text(title, fontSize = DsFont.Base, fontWeight = FontWeight.ExtraBold, color = theme.inkColor)
         }
         content()
     }
@@ -250,8 +252,8 @@ fun SettingsActionRow(
             RoundedAppIcon(icon, tint = accent, size = 18.dp)
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
-            Text(title, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = theme.inkColor)
-            if (subtitle != null) Text(subtitle, fontSize = 11.sp, color = theme.mutedColor)
+            Text(title, fontSize = DsFont.BodyLg, fontWeight = FontWeight.Bold, color = theme.inkColor)
+            if (subtitle != null) Text(subtitle, fontSize = DsFont.Caption, color = theme.mutedColor)
         }
     }
 }
@@ -270,8 +272,8 @@ fun SettingsInfoRow(label: String, value: String, copyable: Boolean = false) {
         horizontalArrangement = Arrangement.spacedBy(DsSpacing.Mid)
     ) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(DsSpacing.Xxs)) {
-            Text(label, fontSize = 11.sp, color = theme.mutedColor, fontWeight = FontWeight.Bold)
-            MrmText(value, fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, isTechnical = true)
+            Text(label, fontSize = DsFont.Caption, color = theme.mutedColor, fontWeight = FontWeight.Bold)
+            MrmText(value, fontSize = DsFont.Body, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, isTechnical = true)
         }
         if (copyable) {
             PGIconButton(
@@ -312,9 +314,9 @@ fun CompactGlassField(
         contentAlignment = Alignment.CenterStart
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md), modifier = Modifier.fillMaxWidth()) {
-            if (leadingAppIcon != null) RoundedAppIcon(leadingAppIcon, tint = theme.mutedColor, size = 16.dp) else if (leading.isNotEmpty()) Text(leading, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = theme.mutedColor)
+            if (leadingAppIcon != null) RoundedAppIcon(leadingAppIcon, tint = theme.mutedColor, size = 16.dp) else if (leading.isNotEmpty()) Text(leading, fontSize = DsFont.Body, fontWeight = FontWeight.Bold, color = theme.mutedColor)
             Box(Modifier.weight(1f)) {
-                if (value.isEmpty()) Text(placeholder, color = theme.tertiaryColor, fontSize = 12.sp)
+                if (value.isEmpty()) Text(placeholder, color = theme.tertiaryColor, fontSize = DsFont.Body)
                 BasicTextField(
                     value = value,
                     onValueChange = onValueChange,
@@ -323,14 +325,14 @@ fun CompactGlassField(
                     keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
                     visualTransformation = compactFieldVisualTransformation(keyboardType),
                     cursorBrush = SolidColor(theme.inkColor),
-                    textStyle = TextStyle(color = theme.inkColor, fontSize = 13.sp, fontWeight = FontWeight.Bold),
+                    textStyle = TextStyle(color = theme.inkColor, fontSize = DsFont.BodyLg, fontWeight = FontWeight.Bold),
                     modifier = Modifier.fillMaxWidth().semantics { contentDescription = placeholder }
                 )
             }
             if (value.isNotEmpty()) Box(
                 Modifier.padding(10.dp).size(20.dp).clip(DsRadius.Md).clickable { onValueChange("") }.background(if (theme.isDark) Color.White.copy(0.10f) else Color.Black.copy(0.06f)),
                 contentAlignment = Alignment.Center
-            ) { Text("×", fontSize = 12.sp, color = theme.mutedColor) }
+            ) { Text("×", fontSize = DsFont.Body, color = theme.mutedColor) }
         }
     }
 }
@@ -342,8 +344,8 @@ fun CheckboxIcon(selected: Boolean, onToggle: () -> Unit, modifier: Modifier = M
     val selectLabel = stringResource(R.string.cd_select)
     val unselectLabel = stringResource(R.string.cd_unselect)
     val isDark = theme.isDark
-    val bg = if (selected) theme.accentPrimary else if (isDark) Color(0xFF383842) else Color.White
-    val borderCol = if (selected) theme.accentPrimary else if (isDark) Color(0xFF8E8C98) else Color(0xFFB8BBC2)
+    val bg = if (selected) theme.accentPrimary else if (isDark) DsNeutral.CheckboxBgDark else DsNeutral.SurfaceLight
+    val borderCol = if (selected) theme.accentPrimary else if (isDark) DsNeutral.CheckboxBorderDark else DsNeutral.CheckboxBorderLight
     Box(
         // کادرِ لمس/چیدمان: قبلاً `padding(11.dp)` بود → ۴۰dp ظرف برای یک مربعِ ۱۸dp.
         // آن ۴۰dp در ردیفِ کاربران *بلندترین* فرزند بود و ارتفاعِ ردیف را به ۶۴dp
@@ -493,7 +495,7 @@ private fun ChipSelectorItem(
             if (active && isOption) RoundedAppIcon(AppIcon.Check, tint = tint, size = 14.dp)
             Text(
                 label,
-                fontSize = 12.sp,
+                fontSize = DsFont.Body,
                 fontWeight = if (active || emphasized) FontWeight.SemiBold else FontWeight.Normal,
                 color = tint,
                 maxLines = 2,

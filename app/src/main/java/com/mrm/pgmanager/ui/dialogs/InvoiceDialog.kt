@@ -30,6 +30,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.mrm.pgmanager.ui.designsystem.AppDialog
 import com.mrm.pgmanager.ui.designsystem.AppModalBottomSheet
+import com.mrm.pgmanager.ui.designsystem.DsFont
 import com.mrm.pgmanager.ui.designsystem.DsSpacing
 import androidx.compose.ui.unit.sp
 import androidx.core.content.FileProvider
@@ -205,7 +206,7 @@ fun InvoiceDialog(
                     .border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Xxl).padding(DsSpacing.Dialog)
             ) {
                 Column(verticalArrangement = Arrangement.spacedBy(DsSpacing.Lg)) {
-                    Text(stringResource(R.string.inv_text_invoice), fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, color = theme.inkColor)
+                    Text(stringResource(R.string.inv_text_invoice), fontSize = DsFont.Headline, fontWeight = FontWeight.ExtraBold, color = theme.inkColor)
                     val scroll = rememberScrollState()
                     Column(
                         Modifier.fillMaxWidth().heightIn(max = 280.dp).clip(DsRadius.Xl)
@@ -213,7 +214,7 @@ fun InvoiceDialog(
                             .border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Xl)
                             .verticalScroll(scroll).padding(DsSpacing.Screen)
                     ) {
-                        Text(invoiceText, fontSize = 12.sp, color = theme.inkColor, lineHeight = 22.sp)
+                        Text(invoiceText, fontSize = DsFont.Body, color = theme.inkColor, lineHeight = 22.sp)
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md), modifier = Modifier.fillMaxWidth()) {
                         PGPrimaryButton(
@@ -299,8 +300,8 @@ fun InvoiceDialog(
                         RoundedAppIcon(AppIcon.Receipt, tint = theme.accentPrimary, size = 20.dp)
                     }
                     Column {
-                        Text(stringResource(R.string.inv_title), fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, color = theme.inkColor)
-                        com.mrm.pgmanager.ui.components.MrmText(user.username, fontSize = 11.sp, color = theme.mutedColor, isTechnical = true)
+                        Text(stringResource(R.string.inv_title), fontSize = DsFont.Headline, fontWeight = FontWeight.ExtraBold, color = theme.inkColor)
+                        com.mrm.pgmanager.ui.components.MrmText(user.username, fontSize = DsFont.Caption, color = theme.mutedColor, isTechnical = true)
                     }
                 }
 
@@ -331,10 +332,10 @@ fun InvoiceDialog(
                         .padding(DsSpacing.Lg),
                     verticalArrangement = Arrangement.spacedBy(DsSpacing.Mid)
                 ) {
-                    Text("💰 " + stringResource(R.string.inv_amounts), fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, color = theme.inkColor)
+                    Text("💰 " + stringResource(R.string.inv_amounts), fontSize = DsFont.Body, fontWeight = FontWeight.ExtraBold, color = theme.inkColor)
 
                     Column(verticalArrangement = Arrangement.spacedBy(DsSpacing.Xs)) {
-                        Text(stringResource(R.string.inv_price), fontSize = 11.sp, color = theme.mutedColor, fontWeight = FontWeight.Bold)
+                        Text(stringResource(R.string.inv_price), fontSize = DsFont.Caption, color = theme.mutedColor, fontWeight = FontWeight.Bold)
                         CompactGlassField(
                             value = currentPriceText,
                             onValueChange = { v ->
@@ -348,7 +349,7 @@ fun InvoiceDialog(
                     }
 
                     Column(verticalArrangement = Arrangement.spacedBy(DsSpacing.Xs)) {
-                        Text(stringResource(R.string.inv_previous_debt), fontSize = 11.sp, color = theme.mutedColor, fontWeight = FontWeight.Bold)
+                        Text(stringResource(R.string.inv_previous_debt), fontSize = DsFont.Caption, color = theme.mutedColor, fontWeight = FontWeight.Bold)
                         CompactGlassField(
                             value = previousDebtText,
                             onValueChange = { v ->
@@ -362,7 +363,7 @@ fun InvoiceDialog(
                     }
 
                     Column(verticalArrangement = Arrangement.spacedBy(DsSpacing.Xs)) {
-                        Text(stringResource(R.string.inv_paid_amount), fontSize = 11.sp, color = theme.mutedColor, fontWeight = FontWeight.Bold)
+                        Text(stringResource(R.string.inv_paid_amount), fontSize = DsFont.Caption, color = theme.mutedColor, fontWeight = FontWeight.Bold)
                         CompactGlassField(
                             value = paidAmountText,
                             onValueChange = { v ->
@@ -383,25 +384,25 @@ fun InvoiceDialog(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text(if (totalBilled > 0L) stringResource(R.string.inv_total) else stringResource(R.string.inv_status), fontSize = 11.sp, color = theme.mutedColor)
+                            Text(if (totalBilled > 0L) stringResource(R.string.inv_total) else stringResource(R.string.inv_status), fontSize = DsFont.Caption, color = theme.mutedColor)
                             val totalColor = if (totalBilled == 0L) GlassGreen else theme.inkColor
                             val totalText = if (totalBilled > 0L) "%,d %s".format(Locale.US, totalBilled, currency) else stringResource(R.string.inv_no_amount)
-                            Text(totalText, fontSize = 12.sp, fontWeight = FontWeight.Bold, color = totalColor)
+                            Text(totalText, fontSize = DsFont.Body, fontWeight = FontWeight.Bold, color = totalColor)
                         }
                         if (paidAmount > 0L) {
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                Text(stringResource(R.string.inv_paid), fontSize = 11.sp, color = theme.successTextColor)
-                                Text("%,d %s".format(Locale.US, paidAmount, currency), fontSize = 12.sp, fontWeight = FontWeight.Bold, color = theme.successTextColor)
+                                Text(stringResource(R.string.inv_paid), fontSize = DsFont.Caption, color = theme.successTextColor)
+                                Text("%,d %s".format(Locale.US, paidAmount, currency), fontSize = DsFont.Body, fontWeight = FontWeight.Bold, color = theme.successTextColor)
                             }
                         }
                         if (paidAmount > 0L && remainingDebt > 0L) {
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                Text(stringResource(R.string.inv_remaining), fontSize = 11.sp, color = GlassRed)
-                                Text("%,d %s".format(Locale.US, remainingDebt, currency), fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, color = GlassRed)
+                                Text(stringResource(R.string.inv_remaining), fontSize = DsFont.Caption, color = GlassRed)
+                                Text("%,d %s".format(Locale.US, remainingDebt, currency), fontSize = DsFont.BodyLg, fontWeight = FontWeight.ExtraBold, color = GlassRed)
                             }
                         }
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                            Text(if (paidAmount > 0L) stringResource(R.string.inv_final_status) else stringResource(R.string.inv_payable), fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, color = theme.inkColor)
+                            Text(if (paidAmount > 0L) stringResource(R.string.inv_final_status) else stringResource(R.string.inv_payable), fontSize = DsFont.BodyLg, fontWeight = FontWeight.ExtraBold, color = theme.inkColor)
                             Text(
                                 if (isFullyPaid) "✅ " + stringResource(R.string.inv_paid)
                                 else if (totalBilled == 0L) "✅ " + stringResource(R.string.inv_paid)
@@ -414,7 +415,7 @@ fun InvoiceDialog(
                 }
 
                 Column(verticalArrangement = Arrangement.spacedBy(DsSpacing.Sm)) {
-                    Text("📝 " + stringResource(R.string.inv_note_optional), fontSize = 11.sp, color = theme.mutedColor, fontWeight = FontWeight.Bold)
+                    Text("📝 " + stringResource(R.string.inv_note_optional), fontSize = DsFont.Caption, color = theme.mutedColor, fontWeight = FontWeight.Bold)
                     CompactGlassField(
                         value = notesText,
                         onValueChange = { v -> notesText = v.take(200) },
@@ -497,8 +498,8 @@ fun InvoiceDialog(
 @Composable
 private fun InfoRow(label: String, value: String, theme: com.mrm.pgmanager.ui.theme.ThemeState, bold: Boolean = false, color: Color = theme.inkColor) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-        Text(label, fontSize = 11.sp, color = theme.mutedColor)
-        Text(value, fontSize = 12.sp, fontWeight = if (bold) FontWeight.ExtraBold else FontWeight.Medium, color = color)
+        Text(label, fontSize = DsFont.Caption, color = theme.mutedColor)
+        Text(value, fontSize = DsFont.Body, fontWeight = if (bold) FontWeight.ExtraBold else FontWeight.Medium, color = color)
     }
 }
 
@@ -561,11 +562,11 @@ private fun InvoicePreviewCard(
                 }
 
                 if (sellerName.isNotBlank()) {
-                    Text(sellerName, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFF202124))
+                    Text(sellerName, fontSize = DsFont.Headline, fontWeight = FontWeight.ExtraBold, color = Color(0xFF202124))
                 }
                 Text(
                     stringResource(R.string.inv_line_title),
-                    fontSize = 13.sp,
+                    fontSize = DsFont.BodyLg,
                     color = Color(0xFF74757B)
                 )
 
@@ -620,24 +621,24 @@ private fun InvoicePreviewCard(
                         else -> "%,d %s".format(Locale.US, remainingDebt, currency)
                     }
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                        Text(finalLabel, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, color = Color(0xFF202124))
-                        Text(finalText, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, color = finalColor)
+                        Text(finalLabel, fontSize = DsFont.BodyLg, fontWeight = FontWeight.ExtraBold, color = Color(0xFF202124))
+                        Text(finalText, fontSize = DsFont.Headline, fontWeight = FontWeight.ExtraBold, color = finalColor)
                     }
                 }
 
                 if (notes.isNotBlank()) {
                     Column(Modifier.fillMaxWidth().clip(DsRadius.Lg).background(Color(0xFFF8F8FA)).padding(DsSpacing.Lg)) {
-                        Text("📝 " + stringResource(R.string.inv_note), fontSize = 11.sp, fontWeight = FontWeight.Bold, color = Color(0xFF74757B))
-                        Text(notes, fontSize = 11.sp, color = Color(0xFF202124))
+                        Text("📝 " + stringResource(R.string.inv_note), fontSize = DsFont.Caption, fontWeight = FontWeight.Bold, color = Color(0xFF74757B))
+                        Text(notes, fontSize = DsFont.Caption, color = Color(0xFF202124))
                     }
                 }
 
                 Spacer(Modifier.height(DsSpacing.Xs))
 
-                Text(stringResource(R.string.inv_thanks) + " 🙏", fontSize = 11.sp, color = Color(0xFF74757B))
+                Text(stringResource(R.string.inv_thanks) + " 🙏", fontSize = DsFont.Caption, color = Color(0xFF74757B))
                 Text(
                     stringResource(R.string.inv_issued_on, invoiceDate),
-                    fontSize = 11.sp,
+                    fontSize = DsFont.Caption,
                     color = Color(0xFFA09C94)
                 )
             }
@@ -653,7 +654,7 @@ private fun InvoicePreviewCard(
 @Composable
 private fun PreviewRow(label: String, value: String, bold: Boolean = false, color: Color = Color(0xFF202124)) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-        Text(label, fontSize = 11.sp, color = Color(0xFF74757B))
-        Text(value, fontSize = 12.sp, fontWeight = if (bold) FontWeight.ExtraBold else FontWeight.Medium, color = color)
+        Text(label, fontSize = DsFont.Caption, color = Color(0xFF74757B))
+        Text(value, fontSize = DsFont.Body, fontWeight = if (bold) FontWeight.ExtraBold else FontWeight.Medium, color = color)
     }
 }

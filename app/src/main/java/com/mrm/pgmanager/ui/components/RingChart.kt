@@ -31,6 +31,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import com.mrm.pgmanager.ui.designsystem.DsFont
 import com.mrm.pgmanager.ui.designsystem.DsNeutral
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -244,7 +245,7 @@ fun PGRingStatCard(
             when {
                 shownPercent != null -> Text(
                     "$shownPercent%",
-                    fontSize = 11.sp,
+                    fontSize = DsFont.Caption,
                     fontWeight = FontWeight.ExtraBold,
                     color = t.inkColor,
                     maxLines = 1,
@@ -261,7 +262,7 @@ fun PGRingStatCard(
                 RoundedAppIcon(icon, tint = resolved, size = 12.dp)
                 Text(
                     label,
-                    fontSize = 11.sp,
+                    fontSize = DsFont.Caption,
                     fontWeight = FontWeight.Medium,
                     color = t.mutedColor,
                     maxLines = 1,
@@ -273,7 +274,7 @@ fun PGRingStatCard(
             TechnicalContainer {
                 Text(
                     value,
-                    fontSize = 14.sp,
+                    fontSize = DsFont.Base,
                     fontWeight = FontWeight.Bold,
                     color = t.inkColor,
                     maxLines = 1,
@@ -283,7 +284,7 @@ fun PGRingStatCard(
             }
             if (sub != null) {
                 // دو خط مجاز (با '\n')؛ minHeight=88dp جا را نگه می‌دارد تا کاشی‌های هم‌ردیف هم‌قد بمانند.
-                Text(sub, fontSize = 11.sp, color = t.tertiaryColor, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.testTag("ring_sub"))
+                Text(sub, fontSize = DsFont.Caption, color = t.tertiaryColor, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.testTag("ring_sub"))
             }
         }
     }

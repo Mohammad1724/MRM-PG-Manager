@@ -38,6 +38,7 @@ import com.mrm.pgmanager.R
 import com.mrm.pgmanager.ui.components.AppIcon
 import com.mrm.pgmanager.ui.components.PGPrimaryButton
 import com.mrm.pgmanager.ui.components.PGSecondaryButton
+import com.mrm.pgmanager.ui.designsystem.DsFont
 import com.mrm.pgmanager.ui.designsystem.DsRadius
 import com.mrm.pgmanager.ui.designsystem.DsSemantic
 import com.mrm.pgmanager.ui.designsystem.DsSpacing
@@ -78,10 +79,10 @@ internal fun CoreConfigPageFrame(
                     Column(Modifier.weight(1f)) {
                         Text(
                             title, Modifier.semantics { heading() },
-                            fontSize = 18.sp, fontWeight = FontWeight.Bold, color = theme.inkColor
+                            fontSize = DsFont.Title, fontWeight = FontWeight.Bold, color = theme.inkColor
                         )
                         if (subtitle != null) {
-                            Text(subtitle, fontSize = 12.sp, color = theme.mutedColor)
+                            Text(subtitle, fontSize = DsFont.Body, color = theme.mutedColor)
                         }
                     }
                     HostEditorSmallIconButton(
@@ -168,12 +169,12 @@ internal fun CoreConfigJsonPage(
             ) {
                 Text(
                     stringResource(if (valid) R.string.core_json_valid else R.string.core_json_invalid),
-                    fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+                    fontSize = DsFont.Body, fontWeight = FontWeight.SemiBold,
                     color = if (valid) DsSemantic.Success else DsSemantic.Danger
                 )
                 Text(
                     stringResource(R.string.nl_lines_count, lineCount),
-                    fontSize = 12.sp, color = theme.mutedColor
+                    fontSize = DsFont.Body, color = theme.mutedColor
                 )
                 Box(Modifier.weight(1f))
                 PGSecondaryButton(
@@ -194,7 +195,7 @@ internal fun CoreConfigJsonPage(
                         enabled = enabled,
                         modifier = Modifier.fillMaxWidth().testTag("core_editor_config"),
                         textStyle = TextStyle(
-                            fontFamily = FontFamily.Monospace, fontSize = 12.sp,
+                            fontFamily = FontFamily.Monospace, fontSize = DsFont.Body,
                             lineHeight = 18.sp, color = theme.inkColor,
                             textDirection = TextDirection.Ltr
                         ),

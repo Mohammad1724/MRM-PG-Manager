@@ -43,6 +43,7 @@ import com.mrm.pgmanager.ui.components.PGPrimaryButton
 import com.mrm.pgmanager.ui.components.PGSearchBar
 import com.mrm.pgmanager.ui.components.PGSecondaryButton
 import com.mrm.pgmanager.ui.designsystem.DsBorder
+import com.mrm.pgmanager.ui.designsystem.DsFont
 import com.mrm.pgmanager.ui.designsystem.DsRadius
 import com.mrm.pgmanager.ui.designsystem.DsSpacing
 import com.mrm.pgmanager.ui.designsystem.MrmBusyIndicator
@@ -181,19 +182,19 @@ internal fun WireGuardSubnetCard(item: WireGuardSubnet, query: String = "") {
         verticalArrangement = Arrangement.spacedBy(DsSpacing.Sm)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)) {
-            Text(item.subnet, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = theme.inkColor,
+            Text(item.subnet, fontSize = DsFont.Base, fontWeight = FontWeight.Bold, color = theme.inkColor,
                 style = TextStyle(textDirection = TextDirection.Ltr), modifier = Modifier.weight(1f))
             Box(
                 Modifier.clip(DsRadius.Full)
                     .border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Full)
                     .padding(horizontal = 8.dp, vertical = 2.dp)
             ) {
-                Text(percentLabel, fontSize = 11.sp, color = theme.inkColor,
+                Text(percentLabel, fontSize = DsFont.Caption, color = theme.inkColor,
                     style = TextStyle(textDirection = TextDirection.Ltr))
             }
         }
         if (item.interfaceTags.isEmpty()) {
-            Text(stringResource(R.string.wg_no_tags), fontSize = 12.sp, color = theme.mutedColor)
+            Text(stringResource(R.string.wg_no_tags), fontSize = DsFont.Body, color = theme.mutedColor)
         } else {
             com.mrm.pgmanager.ui.components.PGWrapRow {
                 item.interfaceTags.take(4).forEach { tag ->
@@ -210,10 +211,10 @@ internal fun WireGuardSubnetCard(item: WireGuardSubnet, query: String = "") {
             WireGuardMetricTile(stringResource(R.string.wg_capacity), item.capacity, Modifier.weight(1f))
         }
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text(stringResource(R.string.wg_usage), fontSize = 12.sp, color = theme.mutedColor, modifier = Modifier.weight(1f))
-            Text(percentLabel, fontSize = 12.sp, color = theme.inkColor, style = TextStyle(textDirection = TextDirection.Ltr))
-            Text(" / ", fontSize = 12.sp, color = theme.mutedColor)
-            Text(stringResource(R.string.wg_used_count, item.used.toString()), fontSize = 12.sp, color = theme.mutedColor)
+            Text(stringResource(R.string.wg_usage), fontSize = DsFont.Body, color = theme.mutedColor, modifier = Modifier.weight(1f))
+            Text(percentLabel, fontSize = DsFont.Body, color = theme.inkColor, style = TextStyle(textDirection = TextDirection.Ltr))
+            Text(" / ", fontSize = DsFont.Body, color = theme.mutedColor)
+            Text(stringResource(R.string.wg_used_count, item.used.toString()), fontSize = DsFont.Body, color = theme.mutedColor)
         }
         Box(
             Modifier.fillMaxWidth().height(8.dp).clip(DsRadius.Full).background(theme.searchBgColor)
@@ -229,7 +230,7 @@ internal fun WireGuardSubnetCard(item: WireGuardSubnet, query: String = "") {
                     .border(BorderStroke(DsBorder.Hairline, com.mrm.pgmanager.ui.designsystem.DsSemantic.Danger.copy(alpha = 0.35f)), DsRadius.Lg)
                     .padding(horizontal = DsSpacing.Card, vertical = DsSpacing.Sm)
             ) {
-                Text(stringResource(R.string.wg_no_free), fontSize = 12.sp,
+                Text(stringResource(R.string.wg_no_free), fontSize = DsFont.Body,
                     color = com.mrm.pgmanager.ui.designsystem.DsSemantic.Danger)
             }
         } else {
@@ -242,9 +243,9 @@ internal fun WireGuardSubnetCard(item: WireGuardSubnet, query: String = "") {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text(stringResource(R.string.wg_free_ips_title, item.free.toString()),
-                            fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = theme.inkColor)
+                            fontSize = DsFont.BodyLg, fontWeight = FontWeight.SemiBold, color = theme.inkColor)
                         Text(stringResource(R.string.wg_free_preview, minOf(10, item.freeIps.size)),
-                            fontSize = 11.sp, color = theme.mutedColor)
+                            fontSize = DsFont.Caption, color = theme.mutedColor)
                     }
                     PGSecondaryButton(
                         stringResource(if (showFree) R.string.wg_hide_preview else R.string.wg_show_preview),
@@ -274,7 +275,7 @@ private fun WireGuardChip(text: String) {
             .border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Sm)
             .padding(horizontal = 8.dp, vertical = DsSpacing.Xxs)
     ) {
-        Text(text, fontSize = 11.sp, color = theme.inkColor, style = TextStyle(textDirection = TextDirection.Ltr))
+        Text(text, fontSize = DsFont.Caption, color = theme.inkColor, style = TextStyle(textDirection = TextDirection.Ltr))
     }
 }
 
@@ -286,8 +287,8 @@ private fun WireGuardMetricTile(label: String, value: java.math.BigInteger, modi
             .border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Sm)
             .padding(horizontal = DsSpacing.Mid, vertical = DsSpacing.Sm)
     ) {
-        Text(label, fontSize = 10.sp, color = theme.mutedColor)
-        Text(value.toString(), fontSize = 14.sp, fontWeight = FontWeight.SemiBold, color = theme.inkColor,
+        Text(label, fontSize = DsFont.Small, color = theme.mutedColor)
+        Text(value.toString(), fontSize = DsFont.Base, fontWeight = FontWeight.SemiBold, color = theme.inkColor,
             style = TextStyle(textDirection = TextDirection.Ltr))
     }
 }

@@ -23,6 +23,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import com.mrm.pgmanager.ui.designsystem.AppDropdownMenu
+import com.mrm.pgmanager.ui.designsystem.DsFont
 import com.mrm.pgmanager.ui.designsystem.DsNeutral
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -207,7 +208,7 @@ fun StatisticsScreen(
             // ── Nodes selector
             Column(Modifier.fillMaxWidth().clip(DsRadius.Lg).background(theme.cardSurfaceColor).border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Lg).padding(DsSpacing.Card), verticalArrangement = Arrangement.spacedBy(DsSpacing.Sm)) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Column { Text(stringResource(R.string.nodes), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = theme.inkColor); Text(stringResource(R.string.nodes_desc), fontSize = 11.sp, color = theme.mutedColor) }
+                    Column { Text(stringResource(R.string.nodes), fontSize = DsFont.Body, fontWeight = FontWeight.SemiBold, color = theme.inkColor); Text(stringResource(R.string.nodes_desc), fontSize = DsFont.Caption, color = theme.mutedColor) }
                     Box {
                         PGDropdown(value = selectedNode?.name ?: stringResource(R.string.all_nodes), onClick = { nodeMenuOpen = true })
                         AppDropdownMenu(expanded = nodeMenuOpen, onDismissRequest = { nodeMenuOpen = false }) {
@@ -255,7 +256,7 @@ fun StatisticsScreen(
                 // ── System
                 Column(Modifier.fillMaxWidth().clip(DsRadius.Lg).background(theme.cardSurfaceColor).border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Lg).padding(DsSpacing.Card), verticalArrangement = Arrangement.spacedBy(DsSpacing.Md)) {
                     Row(horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm), verticalAlignment = Alignment.CenterVertically) {
-                        RoundedAppIcon(AppIcon.Gauge, tint = theme.accentPrimary, size = 14.dp); Text(stringResource(R.string.system), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = theme.inkColor)
+                        RoundedAppIcon(AppIcon.Gauge, tint = theme.accentPrimary, size = 14.dp); Text(stringResource(R.string.system), fontSize = DsFont.Body, fontWeight = FontWeight.SemiBold, color = theme.inkColor)
                     }
                     PGRingStatRow(spacing = DsSpacing.Md) {
                         PGRingStatCard(
@@ -328,9 +329,9 @@ fun StatisticsScreen(
                             ringSize = 44.dp
                         )
                     }
-                    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp)).background(theme.searchBgColor).border(BorderStroke(0.7.dp, theme.borderSubtle), RoundedCornerShape(10.dp)).padding(DsSpacing.Mid), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md)) {
+                    Row(Modifier.fillMaxWidth().clip(DsRadius.Md).background(theme.searchBgColor).border(BorderStroke(0.7.dp, theme.borderSubtle), DsRadius.Md).padding(DsSpacing.Mid), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md)) {
                         Box(Modifier.size(22.dp).clip(DsRadius.Sm).background(theme.accentPrimary.copy(alpha = 0.12f)).border(BorderStroke(DsBorder.Hairline, theme.accentPrimary.copy(alpha = 0.24f)), DsRadius.Sm), contentAlignment = Alignment.Center) { RoundedAppIcon(AppIcon.Timer, tint = theme.accentPrimary, size = 12.dp) }
-                        Column { Text(stringResource(R.string.uptime), fontSize = 11.sp, color = theme.mutedColor); MrmText(com.mrm.pgmanager.utils.uptimeText(s.uptimeSeconds), fontSize = 12.sp, fontWeight = FontWeight.Bold) }
+                        Column { Text(stringResource(R.string.uptime), fontSize = DsFont.Caption, color = theme.mutedColor); MrmText(com.mrm.pgmanager.utils.uptimeText(s.uptimeSeconds), fontSize = DsFont.Body, fontWeight = FontWeight.Bold) }
                     }
                 }
 
@@ -352,7 +353,7 @@ fun StatisticsScreen(
                     ) {
                         RoundedAppIcon(AppIcon.Storage, tint = theme.accentPrimary, size = 14.dp)
                         Text(
-                            stringResource(R.string.st_nodes_health), fontSize = 12.sp,
+                            stringResource(R.string.st_nodes_health), fontSize = DsFont.Body,
                             fontWeight = FontWeight.SemiBold, color = theme.inkColor,
                             modifier = Modifier.weight(1f)
                         )
@@ -389,7 +390,7 @@ fun StatisticsScreen(
                         // N7: فهرست خالیِ خطازده با «نودی وجود ندارد» فرق دارد.
                         Text(
                             nodesError ?: stringResource(R.string.st_node_none),
-                            fontSize = 11.sp,
+                            fontSize = DsFont.Caption,
                             color = if (nodesError != null) DsSemantic.Danger else theme.mutedColor
                         )
                     }
@@ -419,7 +420,7 @@ fun StatisticsScreen(
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md)) {
                                 Box(Modifier.size(7.dp).clip(RoundedCornerShape(50)).background(statusColor))
                                 MrmText(n.name, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, maxLines = 1, modifier = Modifier.weight(1f))
-                                Text(statusText, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = statusColor, maxLines = 1)
+                                Text(statusText, fontSize = DsFont.Caption, fontWeight = FontWeight.SemiBold, color = statusColor, maxLines = 1)
                                 // N1: پنل برای reconnect مجوز nodes.reconnect می‌خواهد؛ دکمه فقط برای نقشِ مجاز.
                                 val canReconnect = AdminAccess.can("nodes", "reconnect")
                                 if ((n.status == "error" || n.status == "connecting") && canReconnect) {
@@ -449,7 +450,7 @@ fun StatisticsScreen(
                                     ) {
                                         Text(
                                             stringResource(if (reconnecting == n.id) R.string.st_node_reconnecting else R.string.st_node_reconnect),
-                                            fontSize = 11.sp, fontWeight = FontWeight.Bold, color = theme.accentTextColor, maxLines = 1
+                                            fontSize = DsFont.Caption, fontWeight = FontWeight.Bold, color = theme.accentTextColor, maxLines = 1
                                         )
                                     }
                                 }
@@ -466,7 +467,7 @@ fun StatisticsScreen(
                                     ) {
                                         Text(
                                             stringResource(R.string.nl_open),
-                                            fontSize = 11.sp, fontWeight = FontWeight.Bold,
+                                            fontSize = DsFont.Caption, fontWeight = FontWeight.Bold,
                                             color = theme.accentTextColor, maxLines = 1
                                         )
                                     }
@@ -475,29 +476,29 @@ fun StatisticsScreen(
                             if (live != null) {
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(DsSpacing.Mid)) {
                                     Text(
-                                        "CPU ${formatPercent(live.cpuUsage)}%", fontSize = 11.sp,
+                                        "CPU ${formatPercent(live.cpuUsage)}%", fontSize = DsFont.Caption,
                                         color = theme.mutedColor, maxLines = 1
                                     )
                                     Text(
                                         "RAM ${formatBytes(live.memUsed)}/${formatBytes(live.memTotal)}",
-                                        fontSize = 11.sp, color = theme.mutedColor, maxLines = 1
+                                        fontSize = DsFont.Caption, color = theme.mutedColor, maxLines = 1
                                     )
                                 }
                                 MrmText(
                                     stringResource(R.string.st_node_speed, formatBytes(live.incomingSpeed), formatBytes(live.outgoingSpeed)),
-                                    fontSize = 11.sp, color = theme.tertiaryColor, maxLines = 1, isTechnical = true
+                                    fontSize = DsFont.Caption, color = theme.tertiaryColor, maxLines = 1, isTechnical = true
                                 )
                             } else when {
                                 // بدون مجوز nodes.stats: برچسب «آمار زنده ندارد» دروغ است؛ فقط پیام خود نود.
                                 !canNodeStats -> n.message?.let {
-                                    Text(it.take(90), fontSize = 11.sp, color = theme.mutedColor, maxLines = 2)
+                                    Text(it.take(90), fontSize = DsFont.Caption, color = theme.mutedColor, maxLines = 2)
                                 }
                                 // اولین پاسخ realtime هنوز در راه است؛ اسپینر خنثی به‌جای برچسب خطا.
                                 !nodeStatsLoaded -> MrmBusyIndicator(color = theme.mutedColor, size = 14.dp, strokeWidth = 1.6.dp)
                                 // پاسخ آمد ولی این نود در نقشه نبود: واقعاً آمار زنده ندارد.
                                 else -> Text(
                                     n.message?.take(90) ?: stringResource(R.string.st_node_unreachable),
-                                    fontSize = 11.sp, color = theme.mutedColor, maxLines = 2
+                                    fontSize = DsFont.Caption, color = theme.mutedColor, maxLines = 2
                                 )
                             }
                         }
@@ -506,8 +507,8 @@ fun StatisticsScreen(
 
                 // ── Traffic Usage
                 Column(Modifier.fillMaxWidth().clip(DsRadius.Lg).background(theme.cardSurfaceColor).border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Lg).padding(DsSpacing.Card), verticalArrangement = Arrangement.spacedBy(DsSpacing.Md)) {
-                    Text(stringResource(R.string.traffic_usage), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = theme.inkColor)
-                    Text(stringResource(R.string.traffic_usage_desc), fontSize = 11.sp, color = theme.mutedColor)
+                    Text(stringResource(R.string.traffic_usage), fontSize = DsFont.Body, fontWeight = FontWeight.SemiBold, color = theme.inkColor)
+                    Text(stringResource(R.string.traffic_usage_desc), fontSize = DsFont.Caption, color = theme.mutedColor)
                     // چیپ‌ها به هم می‌چسبیدند و در عرضِ باریک (یا فونتِ بزرگ) آخری
                     // نصفه بریده می‌شد؛ حالا خط می‌شکنند.
                     PGWrapRow(modifier = Modifier.fillMaxWidth().selectableGroup(), horizontalGap = DsSpacing.Xs, verticalGap = DsSpacing.Xxs) {
@@ -515,16 +516,16 @@ fun StatisticsScreen(
                             StatsRangeChip(range.label, selected = range == trafficRange) { trafficRange = range }
                         }
                     }
-                    Text(stringResource(R.string.usage_in_range), fontSize = 11.sp, color = theme.mutedColor)
+                    Text(stringResource(R.string.usage_in_range), fontSize = DsFont.Caption, color = theme.mutedColor)
                     val periodTotal = remember(trafficPoints) { trafficPoints.sumOf { it.totalTraffic } }
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
                         RoundedAppIcon(AppIcon.Gauge, tint = theme.mutedColor, size = 12.dp); Spacer(Modifier.width(DsSpacing.Sm))
-                        MrmText(formatBytes(periodTotal), isTechnical = true, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                        MrmText(formatBytes(periodTotal), isTechnical = true, fontSize = DsFont.Body, fontWeight = FontWeight.SemiBold)
                     }
                     UsageChart(points = trafficPoints, accent = theme.accentPrimary, themeIsDark = theme.isDark, emptyActionLabel = stringResource(R.string.chart_empty_refresh), onEmptyAction = { scope.launch { load(silent = true) } }, valueFormatter = ::formatBytes)
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
-                        Box(Modifier.clip(RoundedCornerShape(6.dp)).background(theme.accentPrimary.copy(alpha = 0.12f)).border(BorderStroke(0.7.dp, theme.accentPrimary.copy(alpha = 0.24f)), RoundedCornerShape(6.dp)).padding(horizontal = DsSpacing.Md, vertical = DsSpacing.Xs)) {
-                            Text(selectedNode?.name ?: stringResource(R.string.all_nodes), fontSize = 11.sp, color = theme.accentTextColor, fontWeight = FontWeight.Medium)
+                        Box(Modifier.clip(DsRadius.Xs).background(theme.accentPrimary.copy(alpha = 0.12f)).border(BorderStroke(0.7.dp, theme.accentPrimary.copy(alpha = 0.24f)), DsRadius.Xs).padding(horizontal = DsSpacing.Md, vertical = DsSpacing.Xs)) {
+                            Text(selectedNode?.name ?: stringResource(R.string.all_nodes), fontSize = DsFont.Caption, color = theme.accentTextColor, fontWeight = FontWeight.Medium)
                         }
                     }
                 }
@@ -549,9 +550,9 @@ fun StatisticsScreen(
 
                 // ── User Count
                 Column(Modifier.fillMaxWidth().clip(DsRadius.Lg).background(theme.cardSurfaceColor).border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Lg).padding(DsSpacing.Card), verticalArrangement = Arrangement.spacedBy(DsSpacing.Md)) {
-                    Text(stringResource(R.string.user_count), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = theme.inkColor)
-                    Text(stringResource(R.string.user_count_desc), fontSize = 11.sp, color = theme.mutedColor)
-                    Text(stringResource(R.string.status_history_note), fontSize = 11.sp, color = theme.mutedColor, lineHeight = 12.sp)
+                    Text(stringResource(R.string.user_count), fontSize = DsFont.Body, fontWeight = FontWeight.SemiBold, color = theme.inkColor)
+                    Text(stringResource(R.string.user_count_desc), fontSize = DsFont.Caption, color = theme.mutedColor)
+                    Text(stringResource(R.string.status_history_note), fontSize = DsFont.Caption, color = theme.mutedColor, lineHeight = 12.sp)
                     PGWrapRow(modifier = Modifier.fillMaxWidth().selectableGroup(), horizontalGap = DsSpacing.Xs, verticalGap = DsSpacing.Xxs) {
                         StatsRange.entries.forEach { range ->
                             StatsRangeChip(range.label, selected = range == countRange) { countRange = range }
@@ -568,12 +569,12 @@ fun StatisticsScreen(
                         // قبلی بود؛ PGWrapRow خودش افستِ خط‌ها را می‌شمارد، پس اینجا
                         // فقط جایِ یک چیپِ خالی را می‌گرفت.
                     }
-                    Text(stringResource(R.string.count_during_period), fontSize = 11.sp, color = theme.mutedColor)
+                    Text(stringResource(R.string.count_during_period), fontSize = DsFont.Caption, color = theme.mutedColor)
                     val peakCount = remember(countPoints) { countPoints.maxOfOrNull { it.totalTraffic } ?: 0L }
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
                         Row(horizontalArrangement = Arrangement.spacedBy(DsSpacing.Xs), verticalAlignment = Alignment.CenterVertically) {
                             RoundedAppIcon(AppIcon.Wifi, tint = theme.mutedColor, size = 12.dp)
-                            MrmText("$peakCount", isTechnical = true, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                            MrmText("$peakCount", isTechnical = true, fontSize = DsFont.Body, fontWeight = FontWeight.SemiBold)
                         }
                     }
                     UsageChart(points = countPoints, accent = DsSemantic.Warning, themeIsDark = theme.isDark, emptyActionLabel = stringResource(R.string.chart_empty_refresh), onEmptyAction = { scope.launch { load(silent = true) } }, valueFormatter = { it.toString() })
@@ -609,17 +610,17 @@ private fun NodeTrafficCard(
     ) {
         Row(horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm), verticalAlignment = Alignment.CenterVertically) {
             RoundedAppIcon(AppIcon.Gauge, tint = theme.accentPrimary, size = 14.dp)
-            Text(stringResource(R.string.st_node_traffic), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = theme.inkColor, modifier = Modifier.weight(1f))
-            Text("${range.label} · $scopeLabel", fontSize = 11.sp, color = theme.accentTextColor, fontWeight = FontWeight.Medium, maxLines = 1)
+            Text(stringResource(R.string.st_node_traffic), fontSize = DsFont.Body, fontWeight = FontWeight.SemiBold, color = theme.inkColor, modifier = Modifier.weight(1f))
+            Text("${range.label} · $scopeLabel", fontSize = DsFont.Caption, color = theme.accentTextColor, fontWeight = FontWeight.Medium, maxLines = 1)
         }
-        Text(stringResource(R.string.st_node_traffic_desc), fontSize = 11.sp, color = theme.mutedColor, lineHeight = 13.sp)
+        Text(stringResource(R.string.st_node_traffic_desc), fontSize = DsFont.Caption, color = theme.mutedColor, lineHeight = 13.sp)
         if (usage.isEmpty() || grandTotal == 0L) {
-            Text(stringResource(R.string.st_node_traffic_empty), fontSize = 11.sp, color = theme.mutedColor)
+            Text(stringResource(R.string.st_node_traffic_empty), fontSize = DsFont.Caption, color = theme.mutedColor)
         } else {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(DsSpacing.Screen, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically) {
-                MrmText(stringResource(R.string.st_node_traffic_down, formatBytes(totalDown)), isTechnical = true, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = theme.successTextColor)
-                MrmText(stringResource(R.string.st_node_traffic_up, formatBytes(totalUp)), isTechnical = true, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = theme.accentTextColor)
-                MrmText(formatBytes(grandTotal), isTechnical = true, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                MrmText(stringResource(R.string.st_node_traffic_down, formatBytes(totalDown)), isTechnical = true, fontSize = DsFont.Caption, fontWeight = FontWeight.SemiBold, color = theme.successTextColor)
+                MrmText(stringResource(R.string.st_node_traffic_up, formatBytes(totalUp)), isTechnical = true, fontSize = DsFont.Caption, fontWeight = FontWeight.SemiBold, color = theme.accentTextColor)
+                MrmText(formatBytes(grandTotal), isTechnical = true, fontSize = DsFont.Caption, fontWeight = FontWeight.Bold)
             }
             UsageChart(points = merged, accent = DsSemantic.Success, themeIsDark = theme.isDark, emptyActionLabel = if (onRefresh != null) stringResource(R.string.chart_empty_refresh) else null, onEmptyAction = onRefresh, valueFormatter = ::formatBytes)
             // سهمِ هر نود — پرمصرف‌ترین اول (PanelApi از قبل مرتب کرده).
@@ -628,10 +629,10 @@ private fun NodeTrafficCard(
                 val share = (n.total.toDouble() / grandTotal).toFloat().coerceIn(0f, 1f)
                 Column(verticalArrangement = Arrangement.spacedBy(DsSpacing.Xs)) {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        MrmText(name, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, modifier = Modifier.weight(1f))
+                        MrmText(name, fontSize = DsFont.Caption, fontWeight = FontWeight.SemiBold, maxLines = 1, modifier = Modifier.weight(1f))
                         MrmText(
                             "↓ ${formatBytes(n.downlink)}  ↑ ${formatBytes(n.uplink)}  ·  ${formatPercent(share * 100f)}%",
-                            isTechnical = true, fontSize = 11.sp, color = theme.mutedColor, maxLines = 1
+                            isTechnical = true, fontSize = DsFont.Caption, color = theme.mutedColor, maxLines = 1
                         )
                     }
                     Box(Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(50)).background(if (theme.isDark) Color.White.copy(0.10f) else DsNeutral.BackgroundAlt)) {
@@ -646,7 +647,7 @@ private fun NodeTrafficCard(
 @Composable
 private fun StatsRangeChip(label: String, selected: Boolean, onClick: () -> Unit) {
     val theme = LocalThemeState.current
-    val shape = RoundedCornerShape(8.dp)
+    val shape = DsRadius.Sm
     Box(
         Modifier.heightIn(min = 48.dp).clip(shape)
             .primarySurface(theme, selected, shape, idle = theme.searchBgColor, idleBorder = theme.borderColor)
@@ -654,17 +655,17 @@ private fun StatsRangeChip(label: String, selected: Boolean, onClick: () -> Unit
             .padding(horizontal = DsSpacing.Mid, vertical = DsSpacing.Sm),
         contentAlignment = Alignment.Center
     ) {
-        Text(label, fontSize = 12.sp, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+        Text(label, fontSize = DsFont.Body, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
             color = if (selected) theme.onPrimary else theme.mutedColor)
     }
 }
 
 @Composable private fun PGDropdown(value: String, onClick: () -> Unit) {
     val theme = LocalThemeState.current
-    Row(Modifier.heightIn(min = 48.dp).clip(RoundedCornerShape(8.dp)).background(theme.searchBgColor).border(BorderStroke(1.dp, theme.borderColor), RoundedCornerShape(8.dp)).clickable(onClick = onClick).padding(horizontal = DsSpacing.Mid, vertical = DsSpacing.Md),
+    Row(Modifier.heightIn(min = 48.dp).clip(DsRadius.Sm).background(theme.searchBgColor).border(BorderStroke(1.dp, theme.borderColor), DsRadius.Sm).clickable(onClick = onClick).padding(horizontal = DsSpacing.Mid, vertical = DsSpacing.Md),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)) {
-        Text(value, fontSize = 11.sp, color = theme.inkColor, fontWeight = FontWeight.Medium)
-        Text("▾", fontSize = 11.sp, color = theme.mutedColor)
+        Text(value, fontSize = DsFont.Caption, color = theme.inkColor, fontWeight = FontWeight.Medium)
+        Text("▾", fontSize = DsFont.Caption, color = theme.mutedColor)
     }
 }
 

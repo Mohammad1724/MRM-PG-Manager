@@ -37,6 +37,7 @@ import androidx.compose.ui.unit.sp
 import com.mrm.pgmanager.R
 import com.mrm.pgmanager.ui.designsystem.AppDialog
 import com.mrm.pgmanager.ui.designsystem.DsBorder
+import com.mrm.pgmanager.ui.designsystem.DsFont
 import com.mrm.pgmanager.ui.designsystem.DsRadius
 import com.mrm.pgmanager.ui.theme.LiquidGlassTheme
 import com.mrm.pgmanager.ui.theme.LocalThemeState
@@ -86,7 +87,7 @@ internal fun PGChoiceDialogFrame(
                 if (headerAction == null) {
                     Text(
                         title, modifier = Modifier.semantics { heading() },
-                        fontWeight = FontWeight.Bold, fontSize = 16.sp, color = theme.inkColor
+                        fontWeight = FontWeight.Bold, fontSize = DsFont.Headline, color = theme.inkColor
                     )
                 } else {
                     Row(
@@ -95,7 +96,7 @@ internal fun PGChoiceDialogFrame(
                     ) {
                         Text(
                             title, modifier = Modifier.weight(1f).semantics { heading() },
-                            fontWeight = FontWeight.Bold, fontSize = 16.sp, color = theme.inkColor
+                            fontWeight = FontWeight.Bold, fontSize = DsFont.Headline, color = theme.inkColor
                         )
                         headerAction()
                     }
@@ -123,7 +124,7 @@ internal fun PGSingleChoiceDialog(
     val filtered = filterChoiceOptions(choices, query)
     PGChoiceDialogFrame(title, searchLabel, query, { query = it }, onDismiss, tag) {
         if (filtered.isEmpty()) {
-            Text(stringResource(R.string.no_results), fontSize = 13.sp, color = theme.mutedColor, modifier = Modifier.padding(8.dp))
+            Text(stringResource(R.string.no_results), fontSize = DsFont.BodyLg, color = theme.mutedColor, modifier = Modifier.padding(8.dp))
         } else {
             LazyColumn(Modifier.weight(1f, fill = false).selectableGroup().testTag("${tag}_list")) {
                 items(filtered, key = { it.value }) { choice ->
@@ -135,7 +136,7 @@ internal fun PGSingleChoiceDialog(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Text(choice.label, Modifier.weight(1f), fontSize = 14.sp, color = theme.inkColor, textAlign = PGStartAlign())
+                        Text(choice.label, Modifier.weight(1f), fontSize = DsFont.Base, color = theme.inkColor, textAlign = PGStartAlign())
                         if (choice.value == selected) RoundedAppIcon(AppIcon.Check, tint = theme.accentTextColor, size = 18.dp)
                     }
                 }

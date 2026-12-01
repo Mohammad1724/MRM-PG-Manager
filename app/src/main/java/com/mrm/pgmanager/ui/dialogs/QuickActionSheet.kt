@@ -93,8 +93,8 @@ fun QuickActionSheet(
                         Box(Modifier.size(36.dp).clip(DsRadius.Xxl).background(if (user.isOnline) GlassGreen.copy(.14f) else Color.Gray.copy(.12f)), contentAlignment = Alignment.Center) { Box(Modifier.size(12.dp).clip(DsRadius.Xs).background(if (user.isOnline) GlassGreen else Color.Gray)) }
                         Spacer(Modifier.width(DsSpacing.Lg))
                         Column(Modifier.weight(1f)) { 
-                            MrmText(user.username, fontWeight = FontWeight.ExtraBold, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, isTechnical = true)
-                            MrmText(lastSeenText(user.onlineAt, user.isOnline), fontSize = 11.sp, color = if (user.isOnline) theme.successTextColor else theme.mutedColor, isTechnical = true)
+                            MrmText(user.username, fontWeight = FontWeight.ExtraBold, fontSize = DsFont.Headline, maxLines = 1, overflow = TextOverflow.Ellipsis, isTechnical = true)
+                            MrmText(lastSeenText(user.onlineAt, user.isOnline), fontSize = DsFont.Caption, color = if (user.isOnline) theme.successTextColor else theme.mutedColor, isTechnical = true)
                         }
                         run {
                             val (c, label) = when (user.status) {
@@ -105,7 +105,7 @@ fun QuickActionSheet(
                                 "on_hold" -> DsSemantic.Violet to stringResource(R.string.on_hold)
                                 else -> theme.mutedColor to user.status
                             }
-                            Box(Modifier.clip(DsRadius.Md).background(c.copy(.14f)).padding(horizontal = DsSpacing.Mid, vertical = DsSpacing.Sm)) { Text(label, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = c) }
+                            Box(Modifier.clip(DsRadius.Md).background(c.copy(.14f)).padding(horizontal = DsSpacing.Mid, vertical = DsSpacing.Sm)) { Text(label, fontSize = DsFont.Caption, fontWeight = FontWeight.Bold, color = c) }
                         }
                     }
                     
@@ -166,7 +166,7 @@ private fun QuickActionRow(icon: AppIcon, label: String, color: Color, modifier:
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)) {
             RoundedAppIcon(icon, tint = content, size = 16.dp)
-            Text(label, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = content, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(label, fontSize = DsFont.Caption, fontWeight = FontWeight.Bold, color = content, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
     }
 }

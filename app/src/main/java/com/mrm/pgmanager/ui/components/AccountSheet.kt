@@ -29,6 +29,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.mrm.pgmanager.ui.designsystem.AppModalBottomSheet
+import com.mrm.pgmanager.ui.designsystem.DsFont
 import com.mrm.pgmanager.ui.designsystem.DsSpacing
 import androidx.compose.ui.unit.sp
 import com.mrm.pgmanager.R
@@ -100,7 +101,7 @@ fun AccountSheet(
                 ) {
                     Text(
                         adminName.trim().firstOrNull()?.uppercase() ?: "?",
-                        fontSize = 16.sp,
+                        fontSize = DsFont.Headline,
                         fontWeight = FontWeight.Bold,
                         color = theme.inkColor
                     )
@@ -108,7 +109,7 @@ fun AccountSheet(
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
                     Text(
                         adminName,
-                        fontSize = 14.sp,
+                        fontSize = DsFont.Base,
                         fontWeight = FontWeight.Bold,
                         color = theme.inkColor,
                         maxLines = 1,
@@ -116,7 +117,7 @@ fun AccountSheet(
                     )
                     Text(
                         activeBaseUrl,
-                        fontSize = 11.sp,
+                        fontSize = DsFont.Caption,
                         color = theme.mutedColor,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -144,7 +145,7 @@ fun AccountSheet(
             if (accounts.size > 1) {
                 Text(
                     stringResource(R.string.acct_title),
-                    fontSize = 11.sp,
+                    fontSize = DsFont.Caption,
                     fontWeight = FontWeight.SemiBold,
                     color = theme.mutedColor,
                     modifier = Modifier.padding(start = DsSpacing.Sm, top = DsSpacing.Sm)
@@ -200,7 +201,7 @@ private fun AccountRow(
         RoundedAppIcon(icon, tint = rowTint, size = 16.dp)
         Text(
             label,
-            fontSize = 12.sp,
+            fontSize = DsFont.Body,
             fontWeight = if (highlight) FontWeight.Bold else FontWeight.Medium,
             color = if (highlight) theme.inkColor else rowTint,
             maxLines = 1,

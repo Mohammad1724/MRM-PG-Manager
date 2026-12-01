@@ -58,6 +58,7 @@ import com.mrm.pgmanager.ui.components.PGSecondaryButton
 import com.mrm.pgmanager.ui.components.PGSingleChoiceDialog
 import com.mrm.pgmanager.ui.components.PGStartAlign
 import com.mrm.pgmanager.ui.components.PGTabBar
+import com.mrm.pgmanager.ui.designsystem.DsFont
 import org.json.JSONObject
 import com.mrm.pgmanager.ui.designsystem.DsRadius
 import com.mrm.pgmanager.ui.designsystem.DsSpacing
@@ -162,7 +163,7 @@ internal fun CoreEditorDialog(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        Text(title, Modifier.weight(1f).semantics { heading() }, fontSize = 18.sp,
+                        Text(title, Modifier.weight(1f).semantics { heading() }, fontSize = DsFont.Title,
                             fontWeight = FontWeight.Bold, color = theme.inkColor)
                         HostEditorSmallIconButton(
                             icon = AppIcon.Close, label = stringResource(R.string.cd_close), enabled = !saving,
@@ -187,7 +188,7 @@ internal fun CoreEditorDialog(
                                 modifier = Modifier.weight(1f), onClick = { picker = "type" }
                             )
                         }
-                        Text(stringResource(R.string.core_type_conversion_hint), fontSize = 12.sp, color = theme.mutedColor)
+                        Text(stringResource(R.string.core_type_conversion_hint), fontSize = DsFont.Body, color = theme.mutedColor)
                     }
                     if (!wireGuard) {
                         Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
@@ -218,7 +219,7 @@ internal fun CoreEditorDialog(
                         // تب‌های ویرایشگر عینِ پنل (Inbounds اول)؛ «اتصال‌ها»
                         // همان انتخابِ تگ‌های مستثنی/فالبکِ پنل است.
                         if (wireGuard) {
-                            Text(stringResource(R.string.core_visual_wg_hint), fontSize = 12.sp, color = theme.mutedColor)
+                            Text(stringResource(R.string.core_visual_wg_hint), fontSize = DsFont.Body, color = theme.mutedColor)
                             CoreBindingsContent(
                                 draft = draft, saving = saving, tagsLoading = tagsLoading,
                                 availableTags = availableTags, picker = picker,
@@ -289,7 +290,7 @@ internal fun CoreEditorDialog(
                             it, modifier = Modifier.fillMaxWidth().heightIn(max = 80.dp)
                                 .verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 4.dp)
                                 .semantics { liveRegion = LiveRegionMode.Polite }.testTag("core_editor_error"),
-                            fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+                            fontSize = DsFont.Body, fontWeight = FontWeight.SemiBold,
                             color = Color(WcagContrast.forTextOn(DsSemantic.Danger.toArgb(), theme.dialogBgColor.toArgb()))
                         )
                     }
@@ -432,7 +433,7 @@ internal fun CoreTagSelectorDialog(
     ) {
         if (filtered.isEmpty()) {
             Text(stringResource(if (tags.isEmpty()) R.string.core_no_tags else R.string.no_results),
-                modifier = Modifier.padding(8.dp), fontSize = 13.sp, color = theme.mutedColor)
+                modifier = Modifier.padding(8.dp), fontSize = DsFont.BodyLg, color = theme.mutedColor)
         } else {
             LazyColumn(Modifier.weight(1f, fill = false).testTag("core_editor_tag_picker_list")) {
                 items(filtered, key = { it }) { tag ->
@@ -452,9 +453,9 @@ internal fun CoreTagSelectorDialog(
                                 tag.isBlank() -> stringResource(R.string.core_whitespace_tag)
                                 else -> tag
                             }
-                            Text(label, fontSize = 14.sp, color = theme.inkColor, textAlign = PGStartAlign())
+                            Text(label, fontSize = DsFont.Base, color = theme.inkColor, textAlign = PGStartAlign())
                             if (!storable) {
-                                Text(stringResource(R.string.core_tag_unstorable), fontSize = 12.sp, color = theme.mutedColor)
+                                Text(stringResource(R.string.core_tag_unstorable), fontSize = DsFont.Body, color = theme.mutedColor)
                             }
                         }
                         // مربعِ تیکِ خودِ اپ (CheckboxIcon) — چک‌باکسِ استوکِ
@@ -501,7 +502,7 @@ private fun CoreAdvancedContent(
     if (topKeys.isNotEmpty()) {
         Text(
             topKeys.joinToString(" · "),
-            fontSize = 11.sp, color = theme.mutedColor
+            fontSize = DsFont.Caption, color = theme.mutedColor
         )
     }
     if (!creating) {
@@ -519,7 +520,7 @@ private fun CoreAdvancedContent(
         enabled = !saving
     )
     Text(
-        stringResource(R.string.core_editor_scope_hint), fontSize = 12.sp, color = theme.mutedColor,
+        stringResource(R.string.core_editor_scope_hint), fontSize = DsFont.Body, color = theme.mutedColor,
         modifier = Modifier.testTag("core_editor_scope_hint")
     )
 }
@@ -553,16 +554,16 @@ private fun CoreBindingsContent(
         tag = "core_editor_fallbacks", expanded = picker == "fallbacks", onClick = { onPickerChange("fallbacks") }
     )
     if (draft.hasUnstorableTags()) {
-        Text(stringResource(R.string.err_core_tags_storage), fontSize = 12.sp, color = theme.mutedColor)
+        Text(stringResource(R.string.err_core_tags_storage), fontSize = DsFont.Body, color = theme.mutedColor)
     }
     if (tagsLoading) {
         Text(
-            stringResource(R.string.core_tags_loading), fontSize = 12.sp, color = theme.mutedColor,
+            stringResource(R.string.core_tags_loading), fontSize = DsFont.Body, color = theme.mutedColor,
             modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }.testTag("core_editor_tags_loading")
         )
     } else if (availableTags == null) {
         Text(
-            stringResource(R.string.core_tags_unavailable), fontSize = 12.sp, color = theme.mutedColor,
+            stringResource(R.string.core_tags_unavailable), fontSize = DsFont.Body, color = theme.mutedColor,
             modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }.testTag("core_editor_tags_error")
         )
     }

@@ -30,6 +30,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.zIndex
+import com.mrm.pgmanager.ui.designsystem.DsFont
 import kotlin.math.roundToInt
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
@@ -129,7 +130,7 @@ internal fun InfraSectionHeader(
             // نبود سه‌نقطه می‌خورد — وگرنه (به‌جای Spacerِ قبلی) عنوانِ بلند دکمه‌های
             // تازه‌سازی/افزودن را از ردیف بیرون می‌انداخت.
             Text(
-                title, fontSize = 13.sp, fontWeight = FontWeight.Bold, color = theme.inkColor,
+                title, fontSize = DsFont.BodyLg, fontWeight = FontWeight.Bold, color = theme.inkColor,
                 maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = PGStartAlign(),
                 modifier = Modifier.weight(1f, fill = false)
             )
@@ -148,7 +149,7 @@ internal fun InfraSectionHeader(
             )
         }
         Text(
-            subtitle, fontSize = 11.sp, color = theme.mutedColor, maxLines = 2,
+            subtitle, fontSize = DsFont.Caption, color = theme.mutedColor, maxLines = 2,
             textAlign = PGStartAlign()
         )
     }
@@ -233,7 +234,7 @@ internal fun InfraBulkPopup(
     ) {
         Text(
             stringResource(R.string.node_selected_fmt, count),
-            fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = theme.inkColor,
+            fontSize = DsFont.Body, fontWeight = FontWeight.SemiBold, color = theme.inkColor,
             maxLines = 1
         )
         Box(Modifier.width(1.dp).height(16.dp).background(theme.borderColor))
@@ -264,7 +265,7 @@ internal fun InfraBulkPopup(
 @Composable
 internal fun InfraFieldLabel(text: String) {
     Text(
-        text, fontSize = 11.sp, fontWeight = FontWeight.Medium,
+        text, fontSize = DsFont.Caption, fontWeight = FontWeight.Medium,
         color = LocalThemeState.current.mutedColor
     )
 }
@@ -291,7 +292,7 @@ internal fun InfraBanner(text: String, success: Boolean, onClose: (() -> Unit)? 
             tint = color, size = 14.dp
         )
         Text(
-            text, fontSize = 11.sp, fontWeight = FontWeight.SemiBold,
+            text, fontSize = DsFont.Caption, fontWeight = FontWeight.SemiBold,
             color = if (success) theme.successTextColor else color,
             maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f)
         )
@@ -299,7 +300,7 @@ internal fun InfraBanner(text: String, success: Boolean, onClose: (() -> Unit)? 
             Modifier.size(28.dp).clip(DsRadius.Xs).clickable { onClose() }
                 .semantics { contentDescription = closeLabel },
             contentAlignment = Alignment.Center
-        ) { Text("×", fontSize = 13.sp, color = color) }
+        ) { Text("×", fontSize = DsFont.BodyLg, color = color) }
     }
 }
 
@@ -341,7 +342,7 @@ internal fun InfraTableHeader(columns: List<InfraColumn>) {
         columns.forEach { c ->
             Text(
                 stringResource(c.labelRes),
-                fontSize = 10.sp,
+                fontSize = DsFont.Small,
                 fontWeight = FontWeight.SemiBold,
                 color = theme.mutedColor,
                 maxLines = 1,
@@ -468,7 +469,7 @@ internal fun InfraTableRow(
             }
             Text(
                 name,
-                fontSize = 13.sp,
+                fontSize = DsFont.BodyLg,
                 fontWeight = FontWeight.SemiBold,
                 color = if (muted) theme.mutedColor else theme.inkColor,
                 // نام‌های بلندِ پنل (قالب‌ها و تگ‌های اینباند) در یک خط جا نمی‌شدند و
@@ -482,7 +483,7 @@ internal fun InfraTableRow(
             columns.drop(1).forEachIndexed { i, c ->
                 Text(
                     cells.getOrElse(i) { "—" },
-                    fontSize = 11.sp,
+                    fontSize = DsFont.Caption,
                     color = theme.mutedColor,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -522,7 +523,7 @@ internal fun InfraRowActions(busy: Boolean, actions: List<InfraRowAction>) {
                             text = {
                                 Text(
                                     stringResource(action.labelRes),
-                                    fontSize = 12.sp,
+                                    fontSize = DsFont.Body,
                                     color = if (action.danger) DsSemantic.Danger else theme.inkColor
                                 )
                             },

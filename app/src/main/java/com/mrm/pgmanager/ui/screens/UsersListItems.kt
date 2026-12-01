@@ -175,7 +175,7 @@ internal fun DeviceBadge(count: Int, compact: Boolean = false, iconOnly: Boolean
             )
             MrmText(
                 text = if (iconOnly) "$count" else stringResource(R.string.us_devices_fmt, count),
-                fontSize = 11.sp,
+                fontSize = DsFont.Caption,
                 fontWeight = FontWeight.Medium,
                 color = tint,
                 maxLines = 1,
@@ -265,7 +265,7 @@ internal fun LuxuryGridCard(
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DsSpacing.Xs)) {
                         MrmText(
                             text = user.username,
-                            fontSize = 13.sp,
+                            fontSize = DsFont.BodyLg,
                             fontWeight = FontWeight.Normal,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
@@ -280,17 +280,17 @@ internal fun LuxuryGridCard(
             }
             MrmText(
                 text = if (user.dataLimit == 0L) "${formatBytes(user.usedTraffic)} / " + stringResource(R.string.unlimited) else "${formatBytes(user.usedTraffic)} / ${formatBytes(user.dataLimit)}", 
-                fontSize = 11.sp, 
+                fontSize = DsFont.Caption, 
                 fontWeight = FontWeight.Bold, 
                 maxLines = 1, 
                 overflow = TextOverflow.Ellipsis,
                 isTechnical = true
             )
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)) {
-                Text("${cardStatusText(user)}", fontSize = 11.sp, color = theme.mutedColor, modifier = Modifier.weight(1f), maxLines = 1)
+                Text("${cardStatusText(user)}", fontSize = DsFont.Caption, color = theme.mutedColor, modifier = Modifier.weight(1f), maxLines = 1)
                 MrmText(
                     text = if (user.dataLimit == 0L) "∞" else "$progressPercent%", 
-                    fontSize = 11.sp, 
+                    fontSize = DsFont.Caption, 
                     fontWeight = FontWeight.Bold, 
                     color = progressColor,
                     isTechnical = true
@@ -304,16 +304,16 @@ internal fun LuxuryGridCard(
                 IconGridAction(AppIcon.Share, contentDesc = stringResource(R.string.us_share_subscription, user.username)) { onShareSubscription(user) }
                 Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm), verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.heightIn(min = 24.dp).clip(DsRadius.Sm).background(if (user.isOnline) GlassGreen.copy(0.12f) else theme.mutedColor.copy(0.10f)).border(BorderStroke(DsBorder.Hairline, if (user.isOnline) GlassGreen.copy(0.18f) else theme.mutedColor.copy(0.12f)), DsRadius.Sm).padding(horizontal = DsSpacing.Md), contentAlignment = Alignment.Center) {
-                        OnlineOrLastSeen(user, fontSize = 11.sp, iconSize = 12.dp)
+                        OnlineOrLastSeen(user, fontSize = DsFont.Caption, iconSize = 12.dp)
                     }
                     if (user.groupNames.isNotEmpty()) {
                         Box(Modifier.heightIn(min = 24.dp).clip(DsRadius.Sm).background(DsSemantic.Violet.copy(0.10f)).padding(horizontal = DsSpacing.Md), contentAlignment = Alignment.Center) {
-                            Text(user.groupNames.first(), fontSize = 11.sp, color = DsSemantic.Violet, maxLines = 1)
+                            Text(user.groupNames.first(), fontSize = DsFont.Caption, color = DsSemantic.Violet, maxLines = 1)
                         }
                     }
                     if (user.groupNames.size > 1) {
                         Box(Modifier.heightIn(min = 24.dp).clip(DsRadius.Sm).background(DsSemantic.Violet.copy(0.10f)).padding(horizontal = DsSpacing.Md), contentAlignment = Alignment.Center) {
-                            Text("+${user.groupNames.size - 1}", fontSize = 11.sp, color = DsSemantic.Violet, maxLines = 1)
+                            Text("+${user.groupNames.size - 1}", fontSize = DsFont.Caption, color = DsSemantic.Violet, maxLines = 1)
                         }
                     }
                     // تعداد دستگاه از hwid_count پاسخِ لیست (PasarGuard v5.5).
@@ -478,13 +478,13 @@ internal fun LuxuryCompactRow(
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(DsSpacing.Xxs)) {
                     MrmText(
                         user.username,
-                        fontSize = 13.sp,
+                        fontSize = DsFont.BodyLg,
                         fontWeight = FontWeight.Normal,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         isTechnical = true
                     )
-                    UserMetaLine(user, fontSize = 11.sp, iconSize = 13.dp, badgeCompact = true, groupName = user.groupNames.firstOrNull())
+                    UserMetaLine(user, fontSize = DsFont.Caption, iconSize = 13.dp, badgeCompact = true, groupName = user.groupNames.firstOrNull())
                 }
                 UserStatusBadge(user)
                 if (debtorInfo != null) DebtorBadge()
@@ -498,18 +498,18 @@ internal fun LuxuryCompactRow(
             }
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(DsSpacing.Xxs)) {
-                    Text(stringResource(R.string.traffic_usage_label), fontSize = 11.sp, fontWeight = FontWeight.Medium, color = theme.mutedColor)
-                    MrmText(traffic, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, isTechnical = true)
+                    Text(stringResource(R.string.traffic_usage_label), fontSize = DsFont.Caption, fontWeight = FontWeight.Medium, color = theme.mutedColor)
+                    MrmText(traffic, fontSize = DsFont.Caption, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, isTechnical = true)
                 }
                 Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(DsSpacing.Xxs)) {
-                    Text(stringResource(R.string.remaining_credit), fontSize = 11.sp, fontWeight = FontWeight.Medium, color = theme.mutedColor)
-                    MrmText(remainingText(user), fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1, isTechnical = false)
+                    Text(stringResource(R.string.remaining_credit), fontSize = DsFont.Caption, fontWeight = FontWeight.Medium, color = theme.mutedColor)
+                    MrmText(remainingText(user), fontSize = DsFont.Caption, fontWeight = FontWeight.Bold, maxLines = 1, isTechnical = false)
                 }
             }
 
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md)) {
                 PGProgressBar(progress = shownProgress, modifier = Modifier.weight(1f), fill = progressColor, track = if (theme.isDark) Color.White.copy(0.12f) else DsNeutral.BackgroundAlt)
-                Text(if (user.dataLimit == 0L) "∞" else "$progressPercent%", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = progressColor)
+                Text(if (user.dataLimit == 0L) "∞" else "$progressPercent%", fontSize = DsFont.Caption, fontWeight = FontWeight.Bold, color = progressColor)
             }
         }
     }
@@ -554,9 +554,9 @@ internal fun LuxuryMicroRow(
             CheckboxIcon(selected = selected, onToggle = onSelectToggle)
             // عرضِ نام انعطاف‌پذیر است (قبلاً ۹۶dp ثابت = فضای خالیِ بی‌دلیل)؛ ستونِ مصرف عرضِ ثابتِ MICRO_USAGE_WIDTH دارد.
             Column(Modifier.weight(1f).testTag("micro_name"), verticalArrangement = Arrangement.spacedBy(DsSpacing.Xxs)) {
-                MrmText(user.username, fontSize = 12.sp, fontWeight = FontWeight.Normal, maxLines = 1, overflow = TextOverflow.Ellipsis, isTechnical = true)
+                MrmText(user.username, fontSize = DsFont.Body, fontWeight = FontWeight.Normal, maxLines = 1, overflow = TextOverflow.Ellipsis, isTechnical = true)
                 // در ردیفِ متراکم فقط آیکون+عدد؛ متنِ «دستگاه» جا ندارد و نام را می‌بُرد.
-                UserMetaLine(user, fontSize = 11.sp, iconSize = 11.dp, badgeCompact = true, badgeIconOnly = true)
+                UserMetaLine(user, fontSize = DsFont.Caption, iconSize = 11.dp, badgeCompact = true, badgeIconOnly = true)
             }
             UserStatusBadge(user, compact = true)
             if (debtorInfo != null) DebtorBadge(compact = true)
@@ -564,8 +564,8 @@ internal fun LuxuryMicroRow(
                 // «روزِ مانده» اول و با سقفِ عرض اندازه‌گیری می‌شود؛ متنِ مصرف باقیِ جا را می‌گیرد و در
                 // تنگنا با «…» کوتاه می‌شود — دیگر دو متن روی هم نمی‌افتند («7 GB/30 GB19»).
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    MrmText(traffic, modifier = Modifier.weight(1f, fill = false).testTag("micro_traffic"), fontSize = 11.sp, color = theme.mutedColor, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, isTechnical = true)
-                    MrmText(remainingTextShort(user), modifier = Modifier.padding(start = DsSpacing.Xs).widthIn(max = 56.dp).testTag("micro_remaining"), fontSize = 11.sp, color = theme.mutedColor, maxLines = 1, overflow = TextOverflow.Ellipsis, isTechnical = false)
+                    MrmText(traffic, modifier = Modifier.weight(1f, fill = false).testTag("micro_traffic"), fontSize = DsFont.Caption, color = theme.mutedColor, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, isTechnical = true)
+                    MrmText(remainingTextShort(user), modifier = Modifier.padding(start = DsSpacing.Xs).widthIn(max = 56.dp).testTag("micro_remaining"), fontSize = DsFont.Caption, color = theme.mutedColor, maxLines = 1, overflow = TextOverflow.Ellipsis, isTechnical = false)
                 }
                 PGProgressBar(progress = actualProgress, modifier = Modifier.fillMaxWidth().testTag("micro_bar"), fill = progressColor, track = if (theme.isDark) Color.White.copy(0.12f) else DsNeutral.BackgroundAlt)
             }

@@ -34,6 +34,7 @@ import com.mrm.pgmanager.data.model.Session
 import com.mrm.pgmanager.ui.components.PGFormInput
 import com.mrm.pgmanager.ui.components.PGPrimaryButton
 import com.mrm.pgmanager.ui.components.PGSecondaryButton
+import com.mrm.pgmanager.ui.designsystem.DsFont
 import com.mrm.pgmanager.ui.designsystem.DsRadius
 import com.mrm.pgmanager.ui.designsystem.AppModalBottomSheet
 import com.mrm.pgmanager.ui.designsystem.DsSemantic
@@ -125,8 +126,8 @@ internal fun NodeOnlineStatsDialog(session: Session, node: PanelNode, onDismiss:
                 .padding(horizontal = 16.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Text(stringResource(R.string.node_stats_title), fontSize = 16.sp, fontWeight = FontWeight.Bold, color = theme.inkColor)
-            Text(stringResource(R.string.node_stats_node_fmt, node.name), fontSize = 12.sp, color = theme.mutedColor)
+            Text(stringResource(R.string.node_stats_title), fontSize = DsFont.Headline, fontWeight = FontWeight.Bold, color = theme.inkColor)
+            Text(stringResource(R.string.node_stats_node_fmt, node.name), fontSize = DsFont.Body, color = theme.mutedColor)
             if (ips == null) {
                 PGFormInput(
                     value = username, onValueChange = { username = it },
@@ -142,17 +143,17 @@ internal fun NodeOnlineStatsDialog(session: Session, node: PanelNode, onDismiss:
                 busy -> Box(Modifier.fillMaxWidth().heightIn(min = 72.dp), contentAlignment = Alignment.Center) {
                     MrmBusyIndicator(color = theme.accentPrimary, size = 28.dp, strokeWidth = 2.dp)
                 }
-                error != null -> Text(error!!, fontSize = 12.sp, color = DsSemantic.Danger)
-                notFound != null -> Text(stringResource(R.string.node_stats_not_found, notFound!!), fontSize = 12.sp, color = theme.mutedColor)
+                error != null -> Text(error!!, fontSize = DsFont.Body, color = DsSemantic.Danger)
+                notFound != null -> Text(stringResource(R.string.node_stats_not_found, notFound!!), fontSize = DsFont.Body, color = theme.mutedColor)
                 ips != null -> {
-                    Text(stringResource(R.string.node_stats_ip_title, foundUser?.second ?: ""), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = theme.inkColor)
+                    Text(stringResource(R.string.node_stats_ip_title, foundUser?.second ?: ""), fontSize = DsFont.BodyLg, fontWeight = FontWeight.SemiBold, color = theme.inkColor)
                     if (ips!!.isEmpty()) {
-                        Text(stringResource(R.string.node_stats_not_online), fontSize = 12.sp, color = theme.mutedColor)
+                        Text(stringResource(R.string.node_stats_not_online), fontSize = DsFont.Body, color = theme.mutedColor)
                     } else {
                         ips!!.forEach { ip ->
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                Text(ip.ip, fontSize = 12.sp, color = theme.inkColor)
-                                Text(stringResource(R.string.node_stats_connections, ip.connections), fontSize = 12.sp, color = theme.mutedColor)
+                                Text(ip.ip, fontSize = DsFont.Body, color = theme.inkColor)
+                                Text(stringResource(R.string.node_stats_connections, ip.connections), fontSize = DsFont.Body, color = theme.mutedColor)
                             }
                         }
                     }
@@ -161,26 +162,26 @@ internal fun NodeOnlineStatsDialog(session: Session, node: PanelNode, onDismiss:
                 stats != null -> {
                     val total = stats!!.values.sum()
                     if (stats!!.isEmpty() || total == 0) {
-                        Text(stringResource(R.string.node_stats_not_online), fontSize = 12.sp, color = theme.mutedColor)
+                        Text(stringResource(R.string.node_stats_not_online), fontSize = DsFont.Body, color = theme.mutedColor)
                     } else {
                         Text(
                             stringResource(R.string.node_stats_connections, total),
-                            fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = theme.inkColor
+                            fontSize = DsFont.BodyLg, fontWeight = FontWeight.SemiBold, color = theme.inkColor
                         )
                         stats!!.entries.sortedByDescending { it.value }.forEach { (protocol, count) ->
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                                Text(protocol, fontSize = 12.sp, color = theme.inkColor)
-                                Text(count.toString(), fontSize = 12.sp, color = theme.mutedColor)
+                                Text(protocol, fontSize = DsFont.Body, color = theme.inkColor)
+                                Text(count.toString(), fontSize = DsFont.Body, color = theme.mutedColor)
                             }
                         }
-                        ipsError?.let { Text(it, fontSize = 12.sp, color = DsSemantic.Danger) }
+                        ipsError?.let { Text(it, fontSize = DsFont.Body, color = DsSemantic.Danger) }
                         PGSecondaryButton(
                             stringResource(R.string.node_stats_view_ips),
                             onClick = { loadIps() }, enabled = !ipsBusy, loading = ipsBusy
                         )
                     }
                 }
-                else -> Text(stringResource(R.string.node_stats_search_user), fontSize = 12.sp, color = theme.mutedColor)
+                else -> Text(stringResource(R.string.node_stats_search_user), fontSize = DsFont.Body, color = theme.mutedColor)
             }
         }
     }

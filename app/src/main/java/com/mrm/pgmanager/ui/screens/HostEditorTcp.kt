@@ -15,6 +15,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mrm.pgmanager.R
 import com.mrm.pgmanager.ui.components.AppIcon
+import com.mrm.pgmanager.ui.designsystem.DsFont
 import com.mrm.pgmanager.ui.theme.LocalThemeState
 
 @Composable
@@ -62,13 +63,13 @@ private fun HostTcpHeadersEditor(draft: HostDraft, direction: String, enabled: B
             )
         }
         if (!state.supported) {
-            Text(stringResource(R.string.host_editor_tcp_headers_unsupported), fontSize = 12.sp, color = theme.mutedColor)
+            Text(stringResource(R.string.host_editor_tcp_headers_unsupported), fontSize = DsFont.Body, color = theme.mutedColor)
         } else {
-            Text(stringResource(R.string.host_editor_tcp_headers_hint), fontSize = 12.sp, color = theme.mutedColor)
+            Text(stringResource(R.string.host_editor_tcp_headers_hint), fontSize = DsFont.Body, color = theme.mutedColor)
             state.headers.forEachIndexed { index, header ->
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text(stringResource(R.string.host_editor_http_header_number, index + 1), Modifier.weight(1f),
-                        fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = theme.inkColor)
+                        fontSize = DsFont.BodyLg, fontWeight = FontWeight.SemiBold, color = theme.inkColor)
                     HostEditorSmallIconButton(
                         icon = AppIcon.Close, label = stringResource(R.string.host_editor_http_header_remove, index + 1),
                         enabled = enabled, tag = "${prefix}_remove_$index",

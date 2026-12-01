@@ -62,6 +62,7 @@ import com.mrm.pgmanager.data.model.Session
 import com.mrm.pgmanager.ui.components.AppIcon
 import com.mrm.pgmanager.ui.components.PGPrimaryButton
 import com.mrm.pgmanager.ui.components.PGSecondaryButton
+import com.mrm.pgmanager.ui.designsystem.DsFont
 import com.mrm.pgmanager.ui.designsystem.DsRadius
 import com.mrm.pgmanager.ui.designsystem.AppModalBottomSheet
 import com.mrm.pgmanager.ui.designsystem.DsSemantic
@@ -269,7 +270,7 @@ internal fun HostEditorContent(
                         ) {
                             Text(
                                 title, modifier = Modifier.weight(1f).semantics { heading() },
-                                fontSize = 18.sp, fontWeight = FontWeight.Bold, color = theme.inkColor
+                                fontSize = DsFont.Title, fontWeight = FontWeight.Bold, color = theme.inkColor
                             )
                             HostEditorSmallIconButton(
                                 icon = AppIcon.Close, label = stringResource(R.string.cd_close), enabled = !saving,
@@ -314,7 +315,7 @@ internal fun HostEditorContent(
                                 onChange = { update(draft.withField("priority", com.mrm.pgmanager.utils.normalizePersianDigits(it))) },
                                 enabled = !saving, keyboardType = KeyboardType.Ascii, tag = "host_editor_priority", technical = true
                             )
-                            Text(stringResource(R.string.host_editor_priority_hint), fontSize = 12.sp, color = theme.mutedColor)
+                            Text(stringResource(R.string.host_editor_priority_hint), fontSize = DsFont.Body, color = theme.mutedColor)
 
                             val inboundLabel = draft.inboundTag ?: stringResource(R.string.host_editor_inbound_none)
                             HostEditorPickerField(
@@ -323,7 +324,7 @@ internal fun HostEditorContent(
                                 tag = "host_editor_inbound", onClick = { showInboundPicker = true }
                             )
                             HostOptionsFeedback(inbounds, onRetryInbounds, enabled = !saving) {
-                                if (it.isEmpty()) Text(stringResource(R.string.host_no_inbounds), fontSize = 12.sp, color = theme.mutedColor)
+                                if (it.isEmpty()) Text(stringResource(R.string.host_no_inbounds), fontSize = DsFont.Body, color = theme.mutedColor)
                             }
                             if (inbounds is HostOptions.Failed || (inbounds is HostOptions.Ready && inbounds.values.isEmpty())) {
                                 HostEditorTextField(
@@ -351,7 +352,7 @@ internal fun HostEditorContent(
                                 onClick = { showTemplatePicker = true }
                             )
                             HostOptionsFeedback(templates, onRetryTemplates, enabled = !saving) {
-                                if (it.isEmpty()) Text(stringResource(R.string.host_editor_templates_empty), fontSize = 12.sp, color = theme.mutedColor)
+                                if (it.isEmpty()) Text(stringResource(R.string.host_editor_templates_empty), fontSize = DsFont.Body, color = theme.mutedColor)
                             }
 
                             HostStatusFilter(
@@ -368,7 +369,7 @@ internal fun HostEditorContent(
                             HostEditorAdvancedSections(draft = draft, enabled = !saving, onChange = ::update)
                             Text(
                                 stringResource(R.string.host_editor_partial_advanced),
-                                fontSize = 12.sp, color = theme.mutedColor
+                                fontSize = DsFont.Body, color = theme.mutedColor
                             )
                         }
                         Spacer(Modifier.height(footerHeight))
@@ -382,7 +383,7 @@ internal fun HostEditorContent(
                                 it, modifier = Modifier.fillMaxWidth().heightIn(max = maxErrorHeight)
                                     .verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 4.dp)
                                     .semantics { liveRegion = LiveRegionMode.Polite }.testTag("host_editor_error"),
-                                fontSize = 12.sp,
+                                fontSize = DsFont.Body,
                                 color = Color(WcagContrast.forTextOn(DsSemantic.Danger.toArgb(), theme.dialogBgColor.toArgb())),
                                 fontWeight = FontWeight.SemiBold
                             )

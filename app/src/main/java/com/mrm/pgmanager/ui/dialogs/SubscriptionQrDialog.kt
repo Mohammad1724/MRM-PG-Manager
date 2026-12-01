@@ -166,12 +166,12 @@ fun SubscriptionQrDialog(user: PanelUser, onDismiss: () -> Unit) {
                         // کاربر باید همین‌جا (نه در صفحهٔ راهنما) بداند که سهمی است.
                         Text(
                             stringResource(R.string.set_link_copy_warning),
-                            fontSize = 11.sp, color = theme.tertiaryColor,
+                            fontSize = DsFont.Caption, color = theme.tertiaryColor,
                             textAlign = androidx.compose.ui.text.style.TextAlign.Center
                         )
                         Box(Modifier.size(220.dp).clip(DsRadius.Xxl).background(Color.White).padding(DsSpacing.Mid), contentAlignment = Alignment.Center) {
                             if (qrBitmap != null) Image(bitmap = qrBitmap.asImageBitmap(), contentDescription = "QR", modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
-                            else Text(stringResource(R.string.qr_error), fontSize = 12.sp)
+                            else Text(stringResource(R.string.qr_error), fontSize = DsFont.Body)
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(DsSpacing.Mid), modifier = Modifier.fillMaxWidth()) {
                             PGSecondaryButton(stringResource(R.string.qr_copy), onClick = {

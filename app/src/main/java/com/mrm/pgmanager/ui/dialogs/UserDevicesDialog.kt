@@ -44,6 +44,7 @@ import com.mrm.pgmanager.ui.components.PGSecondaryButton
 import com.mrm.pgmanager.ui.components.RoundedAppIcon
 import com.mrm.pgmanager.ui.components.AppIcon
 import com.mrm.pgmanager.ui.designsystem.DsBorder
+import com.mrm.pgmanager.ui.designsystem.DsFont
 import com.mrm.pgmanager.ui.designsystem.DsRadius
 import com.mrm.pgmanager.ui.designsystem.DsSemantic
 import com.mrm.pgmanager.ui.designsystem.DsSpacing
@@ -150,7 +151,7 @@ fun UserDevicesDialog(
                 Column(Modifier.weight(1f)) {
                     Text(stringResource(R.string.ud_devices), fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, color = theme.inkColor)
                     Text(
-                        user.username, fontSize = 11.sp, color = theme.mutedColor,
+                        user.username, fontSize = DsFont.Caption, color = theme.mutedColor,
                         maxLines = 1, overflow = TextOverflow.Ellipsis
                     )
                 }
@@ -160,7 +161,7 @@ fun UserDevicesDialog(
                         0 -> stringResource(R.string.ud_devices_count_unlimited, devices.size)
                         else -> stringResource(R.string.ud_devices_count, devices.size, limit)
                     },
-                    fontSize = 11.sp, fontWeight = FontWeight.Bold, color = theme.mutedColor
+                    fontSize = DsFont.Caption, fontWeight = FontWeight.Bold, color = theme.mutedColor
                 )
             }
 
@@ -172,7 +173,7 @@ fun UserDevicesDialog(
                         .padding(horizontal = DsSpacing.Mid, vertical = DsSpacing.Md),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(it, fontSize = 11.sp, color = DsSemantic.Danger, modifier = Modifier.weight(1f))
+                    Text(it, fontSize = DsFont.Caption, color = DsSemantic.Danger, modifier = Modifier.weight(1f))
                 }
             }
 
@@ -188,7 +189,7 @@ fun UserDevicesDialog(
                     verticalArrangement = Arrangement.spacedBy(DsSpacing.Md)
                 ) {
                     Text(
-                        loadError.orEmpty(), fontSize = 11.sp,
+                        loadError.orEmpty(), fontSize = DsFont.Caption,
                         color = theme.mutedColor, maxLines = 3
                     )
                     PGSecondaryButton(
@@ -199,7 +200,7 @@ fun UserDevicesDialog(
 
                 devices.isEmpty() -> Text(
                     stringResource(R.string.ud_devices_empty),
-                    fontSize = 12.sp, color = theme.mutedColor
+                    fontSize = DsFont.Body, color = theme.mutedColor
                 )
 
                 else -> LazyColumn(
@@ -271,17 +272,17 @@ private fun DeviceRow(
     ) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
             Text(
-                title, fontSize = 12.sp, fontWeight = FontWeight.Bold,
+                title, fontSize = DsFont.Body, fontWeight = FontWeight.Bold,
                 color = theme.inkColor, maxLines = 1, overflow = TextOverflow.Ellipsis
             )
             MrmText(
-                device.hwid, fontSize = 10.sp, color = theme.mutedColor,
+                device.hwid, fontSize = DsFont.Small, color = theme.mutedColor,
                 isTechnical = true, maxLines = 1, overflow = TextOverflow.Ellipsis
             )
             device.lastUsedAt?.let {
                 Text(
                     stringResource(R.string.ud_device_last_used, lastSeenText(it, false)),
-                    fontSize = 10.sp, color = theme.mutedColor, maxLines = 1
+                    fontSize = DsFont.Small, color = theme.mutedColor, maxLines = 1
                 )
             }
         }
@@ -295,7 +296,7 @@ private fun DeviceRow(
             contentAlignment = Alignment.Center
         ) {
             Text(
-                stringResource(R.string.ud_device_forget), fontSize = 11.sp,
+                stringResource(R.string.ud_device_forget), fontSize = DsFont.Caption,
                 fontWeight = FontWeight.Bold, color = DsSemantic.Danger
             )
         }

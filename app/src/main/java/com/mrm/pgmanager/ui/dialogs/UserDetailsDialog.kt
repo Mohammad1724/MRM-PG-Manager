@@ -57,7 +57,7 @@ private fun daysLeftLabel(expire: String?): String = daysLeftText(expire)
 private fun SectionLabel(text: String) {
     Text(
         text,
-        fontSize = 11.sp,
+        fontSize = DsFont.Caption,
         fontWeight = FontWeight.Bold,
         color = LocalThemeState.current.mutedColor.copy(alpha = 0.7f),
         letterSpacing = 0.4.sp,
@@ -104,9 +104,9 @@ private fun CircularUsage(
             }
         }
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(if (unlimited) "∞" else "$percentage%", fontSize = 20.sp, fontWeight = FontWeight.ExtraBold, color = color)
-            MrmText(usedLabel, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = theme.inkColor, isTechnical = true)
-            MrmText("/ $totalLabel", fontSize = 11.sp, color = theme.mutedColor, isTechnical = true)
+            Text(if (unlimited) "∞" else "$percentage%", fontSize = DsFont.Display, fontWeight = FontWeight.ExtraBold, color = color)
+            MrmText(usedLabel, fontSize = DsFont.Caption, fontWeight = FontWeight.Bold, color = theme.inkColor, isTechnical = true)
+            MrmText("/ $totalLabel", fontSize = DsFont.Caption, color = theme.mutedColor, isTechnical = true)
         }
     }
 }
@@ -133,11 +133,11 @@ private fun MiniStat(
     ) {
         RoundedAppIcon(icon, tint = theme.mutedColor, size = 11.dp)
         Column(verticalArrangement = Arrangement.Center) {
-            Text(label, fontSize = 11.sp, color = theme.mutedColor, maxLines = 1, lineHeight = 13.sp)
+            Text(label, fontSize = DsFont.Caption, color = theme.mutedColor, maxLines = 1, lineHeight = 13.sp)
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DsSpacing.Xs)) {
-                MrmText(value, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, isTechnical = true)
+                MrmText(value, fontSize = DsFont.Caption, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, isTechnical = true)
                 if (suffix != null) {
-                    Text(suffix, fontSize = 10.sp, color = theme.mutedColor, maxLines = 1)
+                    Text(suffix, fontSize = DsFont.Small, color = theme.mutedColor, maxLines = 1)
                 }
             }
         }
@@ -174,7 +174,7 @@ private fun CompactAction(
         verticalArrangement = Arrangement.spacedBy(DsSpacing.Xs)
     ) {
         RoundedAppIcon(icon, tint = tint ?: if (isDestructive) GlassRed else theme.inkColor, size = 14.dp)
-        Text(label, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = if (isDestructive) GlassRed else theme.inkColor, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
+        Text(label, fontSize = DsFont.Caption, fontWeight = FontWeight.Bold, color = if (isDestructive) GlassRed else theme.inkColor, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
     }
 }
 
@@ -183,8 +183,8 @@ private fun InfoRow(icon: AppIcon, label: String, value: String, modifier: Modif
     val theme = LocalThemeState.current
     Row(modifier.fillMaxWidth().padding(vertical = DsSpacing.Sm), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md)) {
         RoundedAppIcon(icon, tint = theme.mutedColor, size = 12.dp)
-        Text(label, fontSize = 11.sp, color = theme.mutedColor, modifier = Modifier.width(64.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
-        MrmText(value, fontSize = 11.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = androidx.compose.ui.text.style.TextAlign.End)
+        Text(label, fontSize = DsFont.Caption, color = theme.mutedColor, modifier = Modifier.width(64.dp), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        MrmText(value, fontSize = DsFont.Caption, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = androidx.compose.ui.text.style.TextAlign.End)
     }
 }
 
@@ -344,19 +344,19 @@ fun UserDetailsDialog(
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md)
                 ) {
                     // آواتار جدید: مربع گرد 28dp با پس‌زمینه خنثی + حرف اول کوچک
-                    Box(Modifier.size(28.dp).clip(RoundedCornerShape(8.dp)).background(theme.searchBgColor).border(BorderStroke(DsBorder.Hairline, theme.borderColor), RoundedCornerShape(8.dp)), contentAlignment = Alignment.Center) {
-                        Text(currentUser.username.take(1).uppercase(), fontSize = 12.sp, fontWeight = FontWeight.Bold, color = theme.mutedColor)
+                    Box(Modifier.size(28.dp).clip(DsRadius.Sm).background(theme.searchBgColor).border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Sm), contentAlignment = Alignment.Center) {
+                        Text(currentUser.username.take(1).uppercase(), fontSize = DsFont.Body, fontWeight = FontWeight.Bold, color = theme.mutedColor)
                     }
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)) {
-                            MrmText(currentUser.username, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, isTechnical = true)
+                            MrmText(currentUser.username, fontSize = DsFont.Base, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, isTechnical = true)
                             if (currentUser.isOnline) Box(Modifier.size(6.dp).clip(CircleShape).background(GlassGreen))
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm), verticalAlignment = Alignment.CenterVertically) {
                             Box(Modifier.size(5.dp).clip(CircleShape).background(statusColor))
-                            Text(statusLabel, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = statusColor)
-                            Text("·", fontSize = 11.sp, color = theme.mutedColor)
-                            MrmText(lastSeenText(currentUser.onlineAt, currentUser.isOnline), fontSize = 11.sp, color = theme.mutedColor, maxLines = 1, isTechnical = true)
+                            Text(statusLabel, fontSize = DsFont.Caption, fontWeight = FontWeight.Bold, color = statusColor)
+                            Text("·", fontSize = DsFont.Caption, color = theme.mutedColor)
+                            MrmText(lastSeenText(currentUser.onlineAt, currentUser.isOnline), fontSize = DsFont.Caption, color = theme.mutedColor, maxLines = 1, isTechnical = true)
                         }
                     }
                     com.mrm.pgmanager.ui.components.PGCloseButton(onClick = onDismiss)
@@ -384,7 +384,7 @@ fun UserDetailsDialog(
                             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md)
                         ) {
                             RoundedAppIcon(AppIcon.Link, tint = theme.mutedColor, size = 13.dp)
-                            MrmText(currentUser.subUrl.ifBlank { "—" }, fontSize = 11.sp, color = theme.mutedColor, maxLines = 1, overflow = TextOverflow.Ellipsis, isTechnical = true, modifier = Modifier.weight(1f))
+                            MrmText(currentUser.subUrl.ifBlank { "—" }, fontSize = DsFont.Caption, color = theme.mutedColor, maxLines = 1, overflow = TextOverflow.Ellipsis, isTechnical = true, modifier = Modifier.weight(1f))
                             Row {
                                 Box(Modifier.size(48.dp).clip(CircleShape).clickable { ensureSub { url -> val cb = context.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager; cb.setPrimaryClip(android.content.ClipData.newPlainText("Sub", url)); com.mrm.pgmanager.ui.feedback.AppFeedback.success(copiedMsg) } }.background(theme.searchBgColor).semantics { contentDescription = copySubscriptionLabel }.pressScale(0.9f), contentAlignment = Alignment.Center) { RoundedAppIcon(AppIcon.Copy, tint = theme.inkColor, size = 16.dp) }
                                 Box(Modifier.size(48.dp).clip(CircleShape).clickable { ensureSub { qrOpen = true } }.background(theme.searchBgColor).semantics { contentDescription = showQrLabel }.pressScale(0.9f), contentAlignment = Alignment.Center) { RoundedAppIcon(AppIcon.Qr, tint = theme.inkColor, size = 16.dp) }
@@ -399,8 +399,8 @@ fun UserDetailsDialog(
                             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md)
                         ) {
                             RoundedAppIcon(AppIcon.Note, tint = theme.accentPrimary, size = 12.dp)
-                            Text(currentUser.note!!.trim(), fontSize = 11.sp, color = theme.inkColor, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                            Text("↗", fontSize = 11.sp, color = theme.accentTextColor)
+                            Text(currentUser.note!!.trim(), fontSize = DsFont.Caption, color = theme.inkColor, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                            Text("↗", fontSize = DsFont.Caption, color = theme.accentTextColor)
                         }
                     }
 
@@ -438,7 +438,7 @@ fun UserDetailsDialog(
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                             SectionLabel(stringResource(R.string.ud_more))
                             Spacer(Modifier.weight(1f))
-                            Text(if (showMore) "▴" else "▾", fontSize = 11.sp, color = theme.mutedColor, modifier = Modifier.pressScale(0.9f).clickable { showMore = !showMore }.padding(start = 30.dp, top = 13.dp, end = DsSpacing.Xs, bottom = 13.dp))
+                            Text(if (showMore) "▴" else "▾", fontSize = DsFont.Caption, color = theme.mutedColor, modifier = Modifier.pressScale(0.9f).clickable { showMore = !showMore }.padding(start = 30.dp, top = 13.dp, end = DsSpacing.Xs, bottom = 13.dp))
                         }
                         AnimatedVisibility(visible = showMore, enter = DsTransition.expandEnter, exit = DsTransition.expandExit) {
                             Column(Modifier.fillMaxWidth().clip(DsRadius.Md).background(theme.cardSurfaceColor).border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Md).padding(horizontal = DsSpacing.Mid, vertical = DsSpacing.Xxs)) {
@@ -462,17 +462,17 @@ fun UserDetailsDialog(
                                         0 -> stringResource(R.string.ud_devices_count_unlimited, devices.size)
                                         else -> stringResource(R.string.ud_devices_count, devices.size, limit)
                                     }
-                                    Text(deviceCountLabel, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = theme.inkColor, modifier = Modifier.weight(1f))
-                                    if (onManageDevices != null) Box(Modifier.heightIn(min = 40.dp).clip(DsRadius.Full).clickable { onManageDevices() }.background(theme.accentPrimary.copy(0.10f)).border(BorderStroke(DsBorder.Hairline, theme.accentPrimary.copy(0.26f)), DsRadius.Full).pressScale(0.95f).padding(horizontal = DsSpacing.Md), contentAlignment = Alignment.Center) { Text(stringResource(R.string.ud_devices_manage), fontSize = 11.sp, fontWeight = FontWeight.Bold, color = theme.accentPrimary) }
+                                    Text(deviceCountLabel, fontSize = DsFont.Caption, fontWeight = FontWeight.Bold, color = theme.inkColor, modifier = Modifier.weight(1f))
+                                    if (onManageDevices != null) Box(Modifier.heightIn(min = 40.dp).clip(DsRadius.Full).clickable { onManageDevices() }.background(theme.accentPrimary.copy(0.10f)).border(BorderStroke(DsBorder.Hairline, theme.accentPrimary.copy(0.26f)), DsRadius.Full).pressScale(0.95f).padding(horizontal = DsSpacing.Md), contentAlignment = Alignment.Center) { Text(stringResource(R.string.ud_devices_manage), fontSize = DsFont.Caption, fontWeight = FontWeight.Bold, color = theme.accentPrimary) }
                                 }
-                                if (devices.isEmpty()) Text(stringResource(R.string.ud_devices_empty), fontSize = 11.sp, color = theme.mutedColor)
+                                if (devices.isEmpty()) Text(stringResource(R.string.ud_devices_empty), fontSize = DsFont.Caption, color = theme.mutedColor)
                                 devices.take(3).forEach { d ->
                                     Row(Modifier.fillMaxWidth().clip(DsRadius.Sm).background(theme.searchBgColor).padding(horizontal = DsSpacing.Md, vertical = DsSpacing.Sm), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)) {
-                                        MrmText(listOfNotNull(d.deviceModel, d.deviceOs).joinToString(" · ").ifBlank { d.hwid.take(10) }, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                                        d.lastUsedAt?.let { Text(lastSeenText(it, false), fontSize = 10.sp, color = theme.mutedColor, maxLines = 1) }
+                                        MrmText(listOfNotNull(d.deviceModel, d.deviceOs).joinToString(" · ").ifBlank { d.hwid.take(10) }, fontSize = DsFont.Caption, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                                        d.lastUsedAt?.let { Text(lastSeenText(it, false), fontSize = DsFont.Small, color = theme.mutedColor, maxLines = 1) }
                                     }
                                 }
-                                if (devices.size > 3) Text(stringResource(R.string.ud_devices_more, devices.size - 3), fontSize = 10.sp, color = theme.mutedColor)
+                                if (devices.size > 3) Text(stringResource(R.string.ud_devices_more, devices.size - 3), fontSize = DsFont.Small, color = theme.mutedColor)
                             }
                         }
                     }
@@ -494,10 +494,10 @@ fun UserDetailsDialog(
                         Column(Modifier.fillMaxWidth().clip(DsRadius.Md).background(theme.accentPrimary.copy(0.06f)).border(BorderStroke(DsBorder.Hairline, theme.accentPrimary.copy(0.15f)), DsRadius.Md).padding(DsSpacing.Md), verticalArrangement = Arrangement.spacedBy(DsSpacing.Xs)) {
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)) {
                                 RoundedAppIcon(AppIcon.Template, tint = theme.accentPrimary, size = 11.dp)
-                                Text(stringResource(R.string.ud_next_plan), fontSize = 11.sp, fontWeight = FontWeight.Bold, color = theme.inkColor, modifier = Modifier.weight(1f))
-                                if (session != null) Box(Modifier.heightIn(min = 40.dp).clip(DsRadius.Full).clickable { nextPlanConfirm = true }.background(theme.primaryBrush).border(BorderStroke(1.dp, theme.primaryEdge), DsRadius.Full).pressScale(0.95f).padding(horizontal = DsSpacing.Md, vertical = DsSpacing.Xs)) { Text(stringResource(R.string.ud_next_plan_activate), fontSize = 11.sp, fontWeight = FontWeight.Bold, color = theme.onPrimary) }
+                                Text(stringResource(R.string.ud_next_plan), fontSize = DsFont.Caption, fontWeight = FontWeight.Bold, color = theme.inkColor, modifier = Modifier.weight(1f))
+                                if (session != null) Box(Modifier.heightIn(min = 40.dp).clip(DsRadius.Full).clickable { nextPlanConfirm = true }.background(theme.primaryBrush).border(BorderStroke(1.dp, theme.primaryEdge), DsRadius.Full).pressScale(0.95f).padding(horizontal = DsSpacing.Md, vertical = DsSpacing.Xs)) { Text(stringResource(R.string.ud_next_plan_activate), fontSize = DsFont.Caption, fontWeight = FontWeight.Bold, color = theme.onPrimary) }
                             }
-                            Text("${np.dataLimit?.let { formatBytes(it) } ?: unlimitedLabel} · ${(np.expireSeconds ?: 0L) / 86400L}d", fontSize = 11.sp, color = theme.mutedColor)
+                            Text("${np.dataLimit?.let { formatBytes(it) } ?: unlimitedLabel} · ${(np.expireSeconds ?: 0L) / 86400L}d", fontSize = DsFont.Caption, color = theme.mutedColor)
                         }
                     }
 
@@ -508,8 +508,8 @@ fun UserDetailsDialog(
                             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md)
                         ) {
                             RoundedAppIcon(if (debtorInfo != null) AppIcon.Warning else AppIcon.Money, tint = if (debtorInfo != null) GlassRed else theme.accentPrimary, size = 14.dp)
-                            Text(if (debtorInfo != null) stringResource(R.string.ud_debt_of, debtorInfo.amount.toString(), debtorInfo.currency) else stringResource(R.string.ud_invoice), fontSize = 11.sp, fontWeight = FontWeight.Bold, color = if (debtorInfo != null) GlassRed else theme.inkColor, modifier = Modifier.weight(1f))
-                            Text("›", fontSize = 14.sp, color = theme.mutedColor)
+                            Text(if (debtorInfo != null) stringResource(R.string.ud_debt_of, debtorInfo.amount.toString(), debtorInfo.currency) else stringResource(R.string.ud_invoice), fontSize = DsFont.Caption, fontWeight = FontWeight.Bold, color = if (debtorInfo != null) GlassRed else theme.inkColor, modifier = Modifier.weight(1f))
+                            Text("›", fontSize = DsFont.Base, color = theme.mutedColor)
                         }
                     }
 
@@ -553,12 +553,12 @@ private fun NotesSheetDialog(note: String, onDismiss: () -> Unit, onEdit: () -> 
         Column(Modifier.fillMaxWidth().navigationBarsPadding().imePadding().padding(bottom = DsSpacing.Md)) {
             Row(Modifier.fillMaxWidth().padding(horizontal = DsSpacing.Xl, vertical = DsSpacing.Md), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DsSpacing.Mid)) {
                 Box(Modifier.size(32.dp).clip(DsRadius.Md).background(theme.accentPrimary.copy(0.12f)), contentAlignment = Alignment.Center) { RoundedAppIcon(AppIcon.Note, tint = theme.accentPrimary, size = 16.dp) }
-                Text(stringResource(R.string.ud_note_sheet_title), fontSize = 14.sp, fontWeight = FontWeight.ExtraBold, color = theme.inkColor, modifier = Modifier.weight(1f))
-                Box(Modifier.padding(4.dp).size(32.dp).clip(DsRadius.Full).clickable(onClick = onDismiss).background(theme.searchBgColor).pressScale(0.9f), contentAlignment = Alignment.Center) { Text("×", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = theme.mutedColor) }
+                Text(stringResource(R.string.ud_note_sheet_title), fontSize = DsFont.Base, fontWeight = FontWeight.ExtraBold, color = theme.inkColor, modifier = Modifier.weight(1f))
+                Box(Modifier.padding(4.dp).size(32.dp).clip(DsRadius.Full).clickable(onClick = onDismiss).background(theme.searchBgColor).pressScale(0.9f), contentAlignment = Alignment.Center) { Text("×", fontSize = DsFont.Title, fontWeight = FontWeight.Bold, color = theme.mutedColor) }
             }
             Box(Modifier.fillMaxWidth().height(DsBorder.Hairline).background(theme.borderColor))
             Column(Modifier.fillMaxWidth().heightIn(max = 420.dp).verticalScroll(rememberScrollState()).padding(horizontal = DsSpacing.Xl, vertical = DsSpacing.Screen), verticalArrangement = Arrangement.spacedBy(DsSpacing.Lg)) {
-                androidx.compose.foundation.text.selection.SelectionContainer { Text(note.trim(), fontSize = 14.sp, color = theme.inkColor, lineHeight = 20.sp) }
+                androidx.compose.foundation.text.selection.SelectionContainer { Text(note.trim(), fontSize = DsFont.Base, color = theme.inkColor, lineHeight = 20.sp) }
             }
             Row(Modifier.fillMaxWidth().padding(horizontal = DsSpacing.Lg, vertical = DsSpacing.Lg), horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md)) {
                 PGSecondaryButton(
@@ -639,7 +639,7 @@ internal fun OnlineIpsCard(
                         ips.size == 1 -> stringResource(R.string.ud_online_ips_count_one, ips.size, formatCompactCount(totalConn))
                         else -> stringResource(R.string.ud_online_ips_count, ips.size, formatCompactCount(totalConn))
                     },
-                    fontSize = 11.sp, fontWeight = FontWeight.Bold, color = theme.inkColor, modifier = Modifier.weight(1f)
+                    fontSize = DsFont.Caption, fontWeight = FontWeight.Bold, color = theme.inkColor, modifier = Modifier.weight(1f)
                 )
                 Box(
                     Modifier.heightIn(min = 32.dp).clip(DsRadius.Full).clickable(enabled = !loading) { onCheck() }
@@ -649,7 +649,7 @@ internal fun OnlineIpsCard(
                 ) {
                     Text(
                         stringResource(if (loading) R.string.ud_checking else R.string.ud_check),
-                        fontSize = 11.sp, fontWeight = FontWeight.Bold, color = theme.accentTextColor
+                        fontSize = DsFont.Caption, fontWeight = FontWeight.Bold, color = theme.accentTextColor
                     )
                 }
             }
@@ -660,18 +660,18 @@ internal fun OnlineIpsCard(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)
                 ) {
-                    MrmText(entry.ip, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, isTechnical = true)
+                    MrmText(entry.ip, fontSize = DsFont.Caption, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, isTechnical = true)
                     MrmText(
                         nodeNames[entry.nodeId] ?: stringResource(R.string.st_node_unknown, entry.nodeId),
-                        fontSize = 11.sp, color = theme.mutedColor, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        fontSize = DsFont.Caption, color = theme.mutedColor, maxLines = 1, overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f)
                     )
                     // عددِ خامِ پنل می‌تواند میلیاردی باشد («1791007477 conn.») و نامِ نود را
                     // له کند؛ همان خطِ خلاصه، فشرده می‌شود.
-                    Text(stringResource(R.string.ud_connections, formatCompactCount(entry.connections.toLong())), fontSize = 11.sp, color = theme.mutedColor, maxLines = 1)
+                    Text(stringResource(R.string.ud_connections, formatCompactCount(entry.connections.toLong())), fontSize = DsFont.Caption, color = theme.mutedColor, maxLines = 1)
                 }
             }
-            if (ips != null && ips.size > 6) Text(stringResource(R.string.ud_more_items, ips.size - 6), fontSize = 11.sp, color = theme.mutedColor)
+            if (ips != null && ips.size > 6) Text(stringResource(R.string.ud_more_items, ips.size - 6), fontSize = DsFont.Caption, color = theme.mutedColor)
         }
         }
     }
@@ -714,14 +714,14 @@ private fun CollapsibleSectionHeader(
         SectionLabel(title)
         if (!expanded && summary != null) {
             Text(
-                summary, fontSize = 11.sp, color = theme.mutedColor,
+                summary, fontSize = DsFont.Caption, color = theme.mutedColor,
                 maxLines = 1, overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f)
             )
         } else {
             Spacer(Modifier.weight(1f))
         }
-        Text(if (expanded) "▴" else "▾", fontSize = 11.sp, color = theme.mutedColor)
+        Text(if (expanded) "▴" else "▾", fontSize = DsFont.Caption, color = theme.mutedColor)
     }
 }
 
@@ -763,7 +763,7 @@ internal fun SubscriptionFetchesCard(list: SubUpdateList, initiallyExpanded: Boo
             Text(
                 if (list.count == 0) stringResource(R.string.ud_sub_updates_empty)
                 else stringResource(R.string.ud_sub_updates_count, list.count),
-                fontSize = 11.sp, fontWeight = FontWeight.Bold, color = theme.inkColor
+                fontSize = DsFont.Caption, fontWeight = FontWeight.Bold, color = theme.inkColor
             )
             list.updates.take(SUB_FETCH_ROWS).forEach { u ->
                 Row(
@@ -774,13 +774,13 @@ internal fun SubscriptionFetchesCard(list: SubUpdateList, initiallyExpanded: Boo
                     horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)
                 ) {
                     MrmText(
-                        u.client.ifBlank { "—" }, fontSize = 11.sp, fontWeight = FontWeight.Bold,
+                        u.client.ifBlank { "—" }, fontSize = DsFont.Caption, fontWeight = FontWeight.Bold,
                         maxLines = 1, overflow = TextOverflow.Ellipsis, isTechnical = true,
                         modifier = Modifier.weight(1f, fill = false)
                     )
                     u.ip?.let { ip ->
                         MrmText(
-                            ip, fontSize = 11.sp, color = theme.mutedColor, maxLines = 1,
+                            ip, fontSize = DsFont.Caption, color = theme.mutedColor, maxLines = 1,
                             overflow = TextOverflow.Ellipsis, isTechnical = true,
                             modifier = Modifier.weight(1f, fill = false)
                         )
@@ -788,12 +788,12 @@ internal fun SubscriptionFetchesCard(list: SubUpdateList, initiallyExpanded: Boo
                     Spacer(Modifier.weight(1f))
                     MrmText(
                         lastSeenShort(u.createdAt, false).ifBlank { JalaliCalendar.isoToShamsi(u.createdAt) },
-                        fontSize = 11.sp, color = theme.mutedColor, maxLines = 1, isTechnical = true
+                        fontSize = DsFont.Caption, color = theme.mutedColor, maxLines = 1, isTechnical = true
                     )
                 }
             }
             if (list.updates.size > SUB_FETCH_ROWS) {
-                Text(stringResource(R.string.ud_more_items, list.updates.size - SUB_FETCH_ROWS), fontSize = 11.sp, color = theme.mutedColor)
+                Text(stringResource(R.string.ud_more_items, list.updates.size - SUB_FETCH_ROWS), fontSize = DsFont.Caption, color = theme.mutedColor)
             }
         }
         }

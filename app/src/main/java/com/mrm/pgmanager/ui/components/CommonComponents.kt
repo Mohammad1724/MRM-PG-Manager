@@ -479,7 +479,7 @@ fun BulkActionsBar(
             // برای صفحه‌خوان اعلام شود (فاز ۷.۲)، نه اینکه بی‌صدا بماند.
             Text(
                 text = if (isFa) stringResource(R.string.cc_n_users, selectedCount) else "$selectedCount Targets",
-                fontSize = 11.sp,
+                fontSize = DsFont.Caption,
                 fontWeight = FontWeight.Bold,
                 color = theme.inkColor,
                 modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
@@ -521,7 +521,7 @@ fun BulkActionsBar(
             // More actions (...)
             Box(contentAlignment = Alignment.TopStart) {
                 IconButton(onClick = { expanded = true }, modifier = Modifier.size(40.dp)) {
-                    Text("•••", fontSize = 11.sp, fontWeight = FontWeight.ExtraBold, color = theme.inkColor, textAlign = TextAlign.Center)
+                    Text("•••", fontSize = DsFont.Caption, fontWeight = FontWeight.ExtraBold, color = theme.inkColor, textAlign = TextAlign.Center)
                 }
                 AppDropdownMenu(
                     expanded = expanded,
@@ -573,7 +573,7 @@ fun BulkActionsBar(
 
             // Close button (Clear selection)
             IconButton(onClick = onClear, modifier = Modifier.size(40.dp)) {
-                Text("×", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = theme.mutedColor)
+                Text("×", fontSize = DsFont.Title, fontWeight = FontWeight.Bold, color = theme.mutedColor)
             }
         }
     }
@@ -591,6 +591,6 @@ private fun BulkActionChip(label: String, icon: AppIcon, color: Color, onClick: 
             .padding(horizontal = DsSpacing.Lg),
         contentAlignment = Alignment.Center
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)) { RoundedAppIcon(icon, tint = color, size = 14.dp); Text(label, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = color) }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)) { RoundedAppIcon(icon, tint = color, size = 14.dp); Text(label, fontSize = DsFont.Caption, fontWeight = FontWeight.SemiBold, color = color) }
     }
 }

@@ -81,7 +81,7 @@ fun ConfirmActionDialog(
                         Column(verticalArrangement = Arrangement.spacedBy(DsSpacing.Sm)) {
                             Text(
                                 stringResource(R.string.us_confirm_type_hint, confirmWord),
-                                fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = theme.mutedColor
+                                fontSize = DsFont.Caption, fontWeight = FontWeight.SemiBold, color = theme.mutedColor
                             )
                             Box(
                                 Modifier.fillMaxWidth().heightIn(min = 44.dp).clip(DsRadius.Md)
@@ -94,7 +94,7 @@ fun ConfirmActionDialog(
                                     value = typed,
                                     onValueChange = { typed = it },
                                     singleLine = true,
-                                    textStyle = TextStyle(fontSize = 13.sp, color = theme.inkColor),
+                                    textStyle = TextStyle(fontSize = DsFont.BodyLg, color = theme.inkColor),
                                     modifier = Modifier.fillMaxWidth()
                                 )
                             }

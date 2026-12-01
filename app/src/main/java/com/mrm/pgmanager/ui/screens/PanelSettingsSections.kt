@@ -51,6 +51,7 @@ import com.mrm.pgmanager.ui.components.AppIcon
 import com.mrm.pgmanager.ui.components.PGPrimaryButton
 import com.mrm.pgmanager.ui.components.RoundedAppIcon
 import com.mrm.pgmanager.ui.components.PGSecondaryButton
+import com.mrm.pgmanager.ui.designsystem.DsFont
 import com.mrm.pgmanager.ui.dialogs.ChipSelector
 import com.mrm.pgmanager.ui.dialogs.CompactGlassField
 import com.mrm.pgmanager.ui.dialogs.SettingsCard
@@ -118,7 +119,7 @@ internal fun GeneralSettingsTab(
                 selected = draft.onHoldTimeoutAction,
                 onSelect = { if (canEdit) draft = draft.copy(onHoldTimeoutAction = it) }
             )
-            Text(holdHint, fontSize = 10.sp, color = theme.mutedColor)
+            Text(holdHint, fontSize = DsFont.Small, color = theme.mutedColor)
         }
 
         DraftFooter(
@@ -164,9 +165,9 @@ private fun CustomVariablesCard(
     val deleteLabel = stringResource(R.string.ps_var_delete)
 
     SettingsCard(title = stringResource(R.string.ps_vars_card), icon = AppIcon.Note) {
-        Text(stringResource(R.string.ps_vars_hint), fontSize = 10.sp, color = theme.mutedColor)
+        Text(stringResource(R.string.ps_vars_hint), fontSize = DsFont.Small, color = theme.mutedColor)
         if (draft.isEmpty()) {
-            Text(stringResource(R.string.ps_vars_empty), fontSize = 11.sp, color = theme.mutedColor)
+            Text(stringResource(R.string.ps_vars_empty), fontSize = DsFont.Caption, color = theme.mutedColor)
         }
         draft.forEachIndexed { index, variable ->
             if (canEdit) VariableRow(
@@ -259,7 +260,7 @@ internal fun SubscriptionSettingsTab(
                 enabled = canEdit,
                 onChange = { draft = draft.copy(urlPrefix = it) }
             )
-            Text(prefixHint, fontSize = 10.sp, color = theme.mutedColor)
+            Text(prefixHint, fontSize = DsFont.Small, color = theme.mutedColor)
             if (canEdit) SettingsStepper(
                 label = intervalLabel,
                 value = draft.updateInterval.coerceIn(1, 168),
@@ -290,7 +291,7 @@ internal fun SubscriptionSettingsTab(
                 enabled = canEdit,
                 onChange = { draft = draft.copy(announce = it.take(128)) }
             )
-            Text("${draft.announce.length}/128", fontSize = 10.sp, color = theme.mutedColor)
+            Text("${draft.announce.length}/128", fontSize = DsFont.Small, color = theme.mutedColor)
             LabeledField(
                 label = announceUrlLabel,
                 value = draft.announceUrl,
@@ -346,12 +347,12 @@ internal fun SubscriptionSettingsTab(
                     keyboardType = KeyboardType.Number,
                     onChange = { clientsLimit = it.trim(); error = null }
                 )
-                Text(stringResource(R.string.ps_clients_limit_hint), fontSize = 10.sp, color = theme.mutedColor)
+                Text(stringResource(R.string.ps_clients_limit_hint), fontSize = DsFont.Small, color = theme.mutedColor)
             }
         }
 
         SettingsCard(title = formatsTitle, icon = AppIcon.Template) {
-            Text(formatsHint, fontSize = 10.sp, color = theme.mutedColor)
+            Text(formatsHint, fontSize = DsFont.Small, color = theme.mutedColor)
             draft.manualFormats.keys.forEach { key ->
                 val on = draft.manualFormats[key] ?: true
                 FormatToggleRow(
@@ -364,11 +365,11 @@ internal fun SubscriptionSettingsTab(
         }
 
         SettingsCard(title = stringResource(R.string.ps_rules_card), icon = AppIcon.Filter) {
-            Text(stringResource(R.string.ps_rules_hint), fontSize = 10.sp, color = theme.mutedColor)
+            Text(stringResource(R.string.ps_rules_hint), fontSize = DsFont.Small, color = theme.mutedColor)
             draft.rules.forEachIndexed { index, rule ->
                 Text(
                     stringResource(R.string.ps_rule_title, index + 1),
-                    fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = theme.inkColor
+                    fontSize = DsFont.BodyLg, fontWeight = FontWeight.SemiBold, color = theme.inkColor
                 )
                 LabeledField(
                     label = stringResource(R.string.ps_rule_pattern),
@@ -404,7 +405,7 @@ internal fun SubscriptionSettingsTab(
                 if (canEdit) {
                     Text(
                         stringResource(R.string.ps_rule_remove),
-                        fontSize = 12.sp, color = DsSemantic.Danger,
+                        fontSize = DsFont.Body, color = DsSemantic.Danger,
                         modifier = Modifier.clickable {
                             draft = draft.copy(rules = draft.rules.filterIndexed { i, _ -> i != index })
                         }
@@ -414,14 +415,14 @@ internal fun SubscriptionSettingsTab(
             if (canEdit) {
                 Text(
                     stringResource(R.string.ps_rule_add),
-                    fontSize = 12.sp, color = theme.accentPrimary,
+                    fontSize = DsFont.Body, color = theme.accentPrimary,
                     modifier = Modifier.clickable { draft = draft.copy(rules = draft.rules + PanelSubRule()) }
                 )
             }
         }
 
         SettingsCard(title = stringResource(R.string.ps_apps_card), icon = AppIcon.Device) {
-            Text(stringResource(R.string.ps_apps_hint), fontSize = 10.sp, color = theme.mutedColor)
+            Text(stringResource(R.string.ps_apps_hint), fontSize = DsFont.Small, color = theme.mutedColor)
             draft.applications.forEachIndexed { index, app ->
                 fun update(transform: (PanelApplicationEntry) -> PanelApplicationEntry) {
                     draft = draft.copy(applications = draft.applications.mapIndexed { i, item ->
@@ -430,7 +431,7 @@ internal fun SubscriptionSettingsTab(
                 }
                 Text(
                     app.name.ifBlank { stringResource(R.string.ps_app_title, index + 1) },
-                    fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = theme.inkColor
+                    fontSize = DsFont.BodyLg, fontWeight = FontWeight.SemiBold, color = theme.inkColor
                 )
                 LabeledField(
                     label = stringResource(R.string.ps_app_name),
@@ -481,7 +482,7 @@ internal fun SubscriptionSettingsTab(
                 if (canEdit) {
                     Text(
                         stringResource(R.string.ps_app_remove),
-                        fontSize = 12.sp, color = DsSemantic.Danger,
+                        fontSize = DsFont.Body, color = DsSemantic.Danger,
                         modifier = Modifier.clickable {
                             draft = draft.copy(applications = draft.applications.filterIndexed { i, _ -> i != index })
                         }
@@ -491,7 +492,7 @@ internal fun SubscriptionSettingsTab(
             if (canEdit) {
                 Text(
                     stringResource(R.string.ps_app_add),
-                    fontSize = 12.sp, color = theme.accentPrimary,
+                    fontSize = DsFont.Body, color = theme.accentPrimary,
                     modifier = Modifier.clickable {
                         draft = draft.copy(applications = draft.applications + PanelApplicationEntry())
                     }
@@ -617,7 +618,7 @@ internal fun HwidSettingsTab(
                 keyboardType = KeyboardType.Number,
                 onChange = { maxLimit = it.filter(Char::isDigit).take(4) }
             )
-            Text(hint, fontSize = 10.sp, color = theme.mutedColor)
+            Text(hint, fontSize = DsFont.Small, color = theme.mutedColor)
         }
 
         DraftFooter(
@@ -704,15 +705,15 @@ internal fun NotificationsSettingsTab(
             if (draft.tokenCleared) {
                 Text(
                     stringResource(R.string.ps_tg_token_removed_hint),
-                    fontSize = 10.sp,
+                    fontSize = DsFont.Small,
                     color = theme.accentPrimary
                 )
             } else {
-                Text(tokenHint, fontSize = 10.sp, color = theme.mutedColor)
+                Text(tokenHint, fontSize = DsFont.Small, color = theme.mutedColor)
                 if (canEdit && draft.tokenStored && draft.telegramApiToken.isEmpty()) {
                     Text(
                         stringResource(R.string.ps_tg_token_remove),
-                        fontSize = 11.sp,
+                        fontSize = DsFont.Caption,
                         fontWeight = FontWeight.Medium,
                         color = theme.accentPrimary,
                         modifier = Modifier.clickable {
@@ -760,13 +761,13 @@ internal fun NotificationsSettingsTab(
                 range = 2..10,
                 onChange = { draft = draft.copy(maxRetries = it) }
             ) else SettingsInfoRow(retriesLabel, draft.maxRetries.toString())
-            Text(channelsHint, fontSize = 10.sp, color = theme.mutedColor)
+            Text(channelsHint, fontSize = DsFont.Small, color = theme.mutedColor)
         }
 
         SettingsCard(title = stringResource(R.string.ps_notif_filters_card), icon = AppIcon.Bell) {
             for ((entity, events) in PanelNotificationEnableSection.ENTITIES) {
                 Text(
-                    notifEntityLabel(entity), fontSize = 13.sp,
+                    notifEntityLabel(entity), fontSize = DsFont.BodyLg,
                     fontWeight = FontWeight.SemiBold, color = theme.inkColor
                 )
                 for (event in events) {
@@ -854,11 +855,11 @@ internal fun TelegramBotSettingsTab(
                 onChange = { draft = draft.copy(token = it, tokenCleared = false) }
             )
             if (draft.tokenCleared) {
-                Text(stringResource(R.string.ps_tg_token_removed_hint), fontSize = 10.sp, color = theme.accentPrimary)
+                Text(stringResource(R.string.ps_tg_token_removed_hint), fontSize = DsFont.Small, color = theme.accentPrimary)
             } else if (canEdit && draft.tokenStored && draft.token.isEmpty()) {
                 Text(
                     stringResource(R.string.ps_tg_token_remove),
-                    fontSize = 11.sp, fontWeight = FontWeight.Medium, color = theme.accentPrimary,
+                    fontSize = DsFont.Caption, fontWeight = FontWeight.Medium, color = theme.accentPrimary,
                     modifier = Modifier.clickable { draft = draft.copy(tokenCleared = true) }
                 )
             }
@@ -891,11 +892,11 @@ internal fun TelegramBotSettingsTab(
                     onChange = { draft = draft.copy(webhookSecret = it, secretCleared = false) }
                 )
                 if (draft.secretCleared) {
-                    Text(stringResource(R.string.ps_tg_token_removed_hint), fontSize = 10.sp, color = theme.accentPrimary)
+                    Text(stringResource(R.string.ps_tg_token_removed_hint), fontSize = DsFont.Small, color = theme.accentPrimary)
                 } else if (canEdit && draft.secretStored && draft.webhookSecret.isEmpty()) {
                     Text(
                         stringResource(R.string.ps_secret_remove),
-                        fontSize = 11.sp, fontWeight = FontWeight.Medium, color = theme.accentPrimary,
+                        fontSize = DsFont.Caption, fontWeight = FontWeight.Medium, color = theme.accentPrimary,
                         modifier = Modifier.clickable { draft = draft.copy(secretCleared = true) }
                     )
                 }
@@ -986,7 +987,7 @@ internal fun WebhookSettingsTab(
             draft.entries.forEachIndexed { index, entry ->
                 Text(
                     stringResource(R.string.ps_webhook_entry, index + 1),
-                    fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = theme.inkColor
+                    fontSize = DsFont.BodyLg, fontWeight = FontWeight.SemiBold, color = theme.inkColor
                 )
                 LabeledField(
                     label = stringResource(R.string.ps_webhook_entry_url),
@@ -1014,7 +1015,7 @@ internal fun WebhookSettingsTab(
                 if (canEdit) {
                     Text(
                         stringResource(R.string.ps_webhook_entry_remove),
-                        fontSize = 11.sp, fontWeight = FontWeight.Medium, color = theme.accentPrimary,
+                        fontSize = DsFont.Caption, fontWeight = FontWeight.Medium, color = theme.accentPrimary,
                         modifier = Modifier.clickable {
                             draft = draft.copy(entries = draft.entries.filterIndexed { i, _ -> i != index })
                         }
@@ -1024,7 +1025,7 @@ internal fun WebhookSettingsTab(
             if (canEdit) {
                 Text(
                     stringResource(R.string.ps_webhook_entry_add),
-                    fontSize = 12.sp, fontWeight = FontWeight.Medium, color = theme.accentPrimary,
+                    fontSize = DsFont.Body, fontWeight = FontWeight.Medium, color = theme.accentPrimary,
                     modifier = Modifier.clickable { draft = draft.copy(entries = draft.entries + PanelWebhookEntry()) }
                 )
             }
@@ -1234,7 +1235,7 @@ private fun FormatToggleRow(
         Text(
             name,
             Modifier.weight(1f),
-            fontSize = 11.sp,
+            fontSize = DsFont.Caption,
             fontWeight = if (checked) FontWeight.SemiBold else FontWeight.Normal,
             color = if (checked) theme.accentPrimary else theme.mutedColor
         )
@@ -1289,7 +1290,7 @@ private fun KeyValueEditor(
             if (canEdit) {
                 Text(
                     stringResource(R.string.ps_kv_remove),
-                    fontSize = 12.sp, color = DsSemantic.Danger,
+                    fontSize = DsFont.Body, color = DsSemantic.Danger,
                     modifier = Modifier.clickable {
                         onChange(entries.filterIndexed { i, _ -> i != index })
                     }
@@ -1300,7 +1301,7 @@ private fun KeyValueEditor(
     if (canEdit) {
         Text(
             stringResource(R.string.ps_kv_add),
-            fontSize = 12.sp, color = theme.accentPrimary,
+            fontSize = DsFont.Body, color = theme.accentPrimary,
             modifier = Modifier.clickable { onChange(entries + PanelKeyValue()) }
         )
     }
@@ -1340,7 +1341,7 @@ private fun DraftFooter(
     val revertLabel = stringResource(R.string.ps_revert)
     val readOnly = stringResource(R.string.ps_readonly)
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(DsSpacing.Sm)) {
-        if (!canEdit) Text(readOnly, fontSize = 10.sp, color = theme.mutedColor)
+        if (!canEdit) Text(readOnly, fontSize = DsFont.Small, color = theme.mutedColor)
         error?.let { InfraBanner(text = settingsErrorText(it), success = false) }
         if (canEdit) Row(
             Modifier.fillMaxWidth(),

@@ -19,6 +19,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import com.mrm.pgmanager.ui.designsystem.DsFont
 import com.mrm.pgmanager.ui.designsystem.DsNeutral
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
@@ -61,19 +62,19 @@ fun UsageChart(
     onEmptyAction: (() -> Unit)? = null
 ) {
     val theme = LocalThemeState.current
-    val grid = if (themeIsDark) Color(0xFF374151) else DsNeutral.HairlineLight
+    val grid = if (themeIsDark) DsNeutral.ChartGridDark else DsNeutral.HairlineLight
 
     if (points.isEmpty()) {
         Column(
-            Modifier.fillMaxWidth().height(height).clip(RoundedCornerShape(8.dp)).background(theme.searchBgColor),
+            Modifier.fillMaxWidth().height(height).clip(DsRadius.Sm).background(theme.searchBgColor),
             verticalArrangement = Arrangement.Center,
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            Text(stringResource(R.string.no_chart_data), fontSize = 11.sp, color = theme.mutedColor)
+            Text(stringResource(R.string.no_chart_data), fontSize = DsFont.Caption, color = theme.mutedColor)
             if (emptyActionLabel != null && onEmptyAction != null) {
                 Text(
                     emptyActionLabel,
-                    fontSize = 11.sp,
+                    fontSize = DsFont.Caption,
                     fontWeight = FontWeight.ExtraBold,
                     color = theme.accentTextColor,
                     modifier = Modifier
@@ -99,8 +100,8 @@ fun UsageChart(
 
     if (showScaleLabels) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(valueFormatter(maxValue), fontSize = 11.sp, color = theme.mutedColor)
-            Text(valueFormatter(0L), fontSize = 11.sp, color = theme.mutedColor)
+            Text(valueFormatter(maxValue), fontSize = DsFont.Caption, color = theme.mutedColor)
+            Text(valueFormatter(0L), fontSize = DsFont.Caption, color = theme.mutedColor)
         }
     }
     Canvas(
@@ -128,7 +129,7 @@ fun UsageChart(
     if (showAxisLabels) {
         val labels = remember(points) { chartAxisLabels(points) }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            labels.forEach { Text(it, fontSize = 11.sp, color = theme.mutedColor) }
+            labels.forEach { Text(it, fontSize = DsFont.Caption, color = theme.mutedColor) }
         }
     }
 }

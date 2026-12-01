@@ -55,6 +55,7 @@ import com.mrm.pgmanager.ui.components.PGSearchBar
 import com.mrm.pgmanager.ui.components.PGSecondaryButton
 import com.mrm.pgmanager.ui.components.RoundedAppIcon
 import com.mrm.pgmanager.ui.designsystem.DsBorder
+import com.mrm.pgmanager.ui.designsystem.DsFont
 import com.mrm.pgmanager.ui.designsystem.DsRadius
 import com.mrm.pgmanager.ui.designsystem.DsSemantic
 import com.mrm.pgmanager.ui.designsystem.DsSpacing
@@ -282,7 +283,7 @@ internal fun HostsSection(session: Session, sectionTabs: @Composable () -> Unit)
                     if (hosts.any { h -> h.addresses.any { it.contains('{') } }) {
                         Text(
                             stringResource(R.string.hosts_vars_hint),
-                            fontSize = 10.sp, color = theme.mutedColor
+                            fontSize = DsFont.Small, color = theme.mutedColor
                         )
                     }
                 }
@@ -630,7 +631,7 @@ private fun HostReadableRow(
             }
             Text(
                 name, modifier = Modifier.weight(1f).testTag("host_readable_name"),
-                fontSize = 13.sp, lineHeight = 18.sp, fontWeight = FontWeight.SemiBold,
+                fontSize = DsFont.BodyLg, lineHeight = 18.sp, fontWeight = FontWeight.SemiBold,
                 color = if (disabled) theme.mutedColor else theme.inkColor,
                 textAlign = com.mrm.pgmanager.ui.components.PGStartAlign()
             )
@@ -659,13 +660,13 @@ private fun HostInfoLine(label: String, value: String, tag: String) {
         Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)
     ) {
         Text(
-            "$label:", fontSize = 10.sp, lineHeight = 16.sp, color = theme.mutedColor,
+            "$label:", fontSize = DsFont.Small, lineHeight = 16.sp, color = theme.mutedColor,
             modifier = Modifier.width(labelWidth).alignByBaseline().testTag("${tag}_label"),
             textAlign = com.mrm.pgmanager.ui.components.PGStartAlign()
         )
         Text(
             value, modifier = Modifier.weight(1f).alignByBaseline().testTag(tag),
-            fontSize = 11.sp, lineHeight = 16.sp, color = theme.inkColor,
+            fontSize = DsFont.Caption, lineHeight = 16.sp, color = theme.inkColor,
             style = androidx.compose.ui.text.TextStyle(textDirection = androidx.compose.ui.text.style.TextDirection.Ltr),
             textAlign = androidx.compose.ui.text.style.TextAlign.Left
         )

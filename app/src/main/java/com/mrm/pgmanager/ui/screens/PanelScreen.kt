@@ -34,6 +34,7 @@ import com.mrm.pgmanager.ui.components.AppIcon
 import com.mrm.pgmanager.ui.components.PGPageHeader
 import com.mrm.pgmanager.ui.components.RoundedAppIcon
 import com.mrm.pgmanager.ui.designsystem.DsBorder
+import com.mrm.pgmanager.ui.designsystem.DsFont
 import com.mrm.pgmanager.ui.designsystem.DsRadius
 import com.mrm.pgmanager.ui.designsystem.DsSpacing
 import com.mrm.pgmanager.ui.theme.LocalThemeState
@@ -109,7 +110,7 @@ fun PanelScreen(
                 // به نظر نرسند.
                 Text(
                     stringResource(R.string.panel_entries_label),
-                    fontSize = 11.sp, fontWeight = FontWeight.Bold, color = theme.mutedColor
+                    fontSize = DsFont.Caption, fontWeight = FontWeight.Bold, color = theme.mutedColor
                 )
                 PanelEntryCard(
                     icon = AppIcon.Storage,
@@ -192,11 +193,11 @@ private fun PanelEntryCard(
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
                 title,
-                fontSize = 12.sp, fontWeight = FontWeight.Bold, color = theme.inkColor
+                fontSize = DsFont.Body, fontWeight = FontWeight.Bold, color = theme.inkColor
             )
             Text(
                 subtitle,
-                fontSize = 10.sp, color = theme.mutedColor, maxLines = 2
+                fontSize = DsFont.Small, color = theme.mutedColor, maxLines = 2
             )
         }
         RoundedAppIcon(AppIcon.Next, tint = theme.mutedColor, size = 16.dp)

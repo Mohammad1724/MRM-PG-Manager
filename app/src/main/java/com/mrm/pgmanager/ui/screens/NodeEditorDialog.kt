@@ -65,6 +65,7 @@ import com.mrm.pgmanager.ui.components.AppIcon
 import com.mrm.pgmanager.ui.components.PGFormInput
 import com.mrm.pgmanager.ui.components.PGPrimaryButton
 import com.mrm.pgmanager.ui.components.PGSecondaryButton
+import com.mrm.pgmanager.ui.designsystem.DsFont
 import com.mrm.pgmanager.ui.designsystem.DsRadius
 import com.mrm.pgmanager.ui.designsystem.AppModalBottomSheet
 import com.mrm.pgmanager.ui.designsystem.DsSemantic
@@ -149,7 +150,7 @@ internal fun NodeEditorDialog(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Text(title, Modifier.weight(1f).semantics { heading() }, fontSize = 18.sp,
+                            Text(title, Modifier.weight(1f).semantics { heading() }, fontSize = DsFont.Title,
                                 fontWeight = FontWeight.Bold, color = theme.inkColor)
                             HostEditorSmallIconButton(AppIcon.Close, stringResource(R.string.cd_close), !editor.saving,
                                 "node_editor_close", ::requestDismiss)
@@ -182,7 +183,7 @@ internal fun NodeEditorDialog(
                             Text(it, modifier = Modifier.fillMaxWidth().heightIn(max = maxErrorHeight)
                                 .verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 4.dp)
                                 .semantics { liveRegion = LiveRegionMode.Polite }.testTag("node_editor_error"),
-                                fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+                                fontSize = DsFont.Body, fontWeight = FontWeight.SemiBold,
                                 color = Color(WcagContrast.forTextOn(DsSemantic.Danger.toArgb(), theme.dialogBgColor.toArgb())))
                         }
                         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
@@ -225,7 +226,7 @@ internal fun NodeEditorFields(
     val theme = LocalThemeState.current
     val existing = initial != null
     Text(stringResource(if (existing) R.string.node_secret_keep_hint else R.string.node_secret_create_hint),
-        fontSize = 12.sp, color = theme.mutedColor)
+        fontSize = DsFont.Body, color = theme.mutedColor)
     NodeField(R.string.node_name, draft.name, { onDraftChange(draft.copy(name = it)) }, enabled, "node_editor_name", technical = false)
     NodeField(R.string.node_address, draft.address, { onDraftChange(draft.copy(address = it)) }, enabled, "node_editor_address", technical = true)
     // پورت و پورتِ API کنارِ هم — دو فیلدِ عددیِ کوتاه نباید دو ردیفِ کامل بگیرند.
@@ -243,7 +244,7 @@ internal fun NodeEditorFields(
         }
     } else {
         NodeField(R.string.node_core_id, draft.coreId, { onDraftChange(draft.copy(coreId = it)) }, enabled, "node_editor_core", KeyboardType.Number)
-        Text(stringResource(R.string.node_core_id_hint), fontSize = 12.sp, color = theme.mutedColor)
+        Text(stringResource(R.string.node_core_id_hint), fontSize = DsFont.Body, color = theme.mutedColor)
     }
     NodeField(R.string.node_coefficient, draft.coefficient, { onDraftChange(draft.copy(coefficient = it)) }, enabled, "node_editor_coefficient", KeyboardType.Decimal)
     NodeEditorChoice(R.string.node_connection, "connection", draft.connectionType,
@@ -251,7 +252,7 @@ internal fun NodeEditorFields(
         enabled, picker, onPickerChange) { onDraftChange(draft.copy(connectionType = it)) }
     NodeField(R.string.node_certificate, draft.certificate, { onDraftChange(draft.copy(certificate = it)) }, enabled,
         "node_editor_certificate", singleLine = false, technical = true)
-    Text(stringResource(R.string.node_certificate_hint), fontSize = 12.sp, color = theme.mutedColor)
+    Text(stringResource(R.string.node_certificate_hint), fontSize = DsFont.Body, color = theme.mutedColor)
     NodeField(R.string.node_api_key, draft.apiKey, { onDraftChange(draft.copy(apiKey = it)) }, enabled,
         "node_editor_api_key", KeyboardType.Password, secret = true)
     // دکمهٔ «ساخت کلید» پنل: یک UUID تازه در فیلد می‌نشیند (جایگزینِ مقدارِ قبلی).
@@ -262,7 +263,7 @@ internal fun NodeEditorFields(
     )
     NodeKeepAliveField(draft = draft, enabled = enabled, onDraftChange = onDraftChange)
     NodeField(R.string.node_data_limit, draft.dataLimit, { onDraftChange(draft.copy(dataLimit = it)) }, enabled, "node_editor_data_limit", KeyboardType.Number)
-    Text(stringResource(R.string.node_data_limit_hint), fontSize = 12.sp, color = theme.mutedColor)
+    Text(stringResource(R.string.node_data_limit_hint), fontSize = DsFont.Body, color = theme.mutedColor)
     val resetChoices = listOf(
         "no_reset" to stringResource(R.string.node_reset_none), "day" to stringResource(R.string.node_reset_day),
         "week" to stringResource(R.string.node_reset_week), "month" to stringResource(R.string.node_reset_month),
@@ -273,7 +274,7 @@ internal fun NodeEditorFields(
     }
     NodeField(R.string.node_reset_time, draft.resetTime, { onDraftChange(draft.copy(resetTime = it)) }, enabled,
         "node_editor_reset_time", KeyboardType.Text, technical = true)
-    Text(stringResource(R.string.node_reset_time_hint), fontSize = 12.sp, color = theme.mutedColor)
+    Text(stringResource(R.string.node_reset_time_hint), fontSize = DsFont.Body, color = theme.mutedColor)
     NodeField(R.string.node_default_timeout, draft.defaultTimeout, { onDraftChange(draft.copy(defaultTimeout = it)) }, enabled,
         "node_editor_default_timeout", KeyboardType.Number)
     NodeField(R.string.node_internal_timeout, draft.internalTimeout, { onDraftChange(draft.copy(internalTimeout = it)) }, enabled,
@@ -291,7 +292,7 @@ internal fun NodeEditorFields(
     if (!existing || draft.proxyEdit == NodeProxyEdit.REPLACE) {
         NodeField(R.string.node_proxy, draft.proxy, { onDraftChange(draft.copy(proxy = it)) }, enabled,
             "node_editor_proxy", KeyboardType.Password, secret = true)
-        Text(stringResource(R.string.node_proxy_hint), fontSize = 12.sp, color = theme.mutedColor)
+        Text(stringResource(R.string.node_proxy_hint), fontSize = DsFont.Body, color = theme.mutedColor)
     }
     if (existing) {
         val statusChoices = listOf(
@@ -312,7 +313,7 @@ internal fun NodeEditorFields(
             loading = statusCheckBusy
         )
         statusCheckResult?.let {
-            Text(it, fontSize = 12.sp, color = theme.mutedColor)
+            Text(it, fontSize = DsFont.Body, color = theme.mutedColor)
         }
     }
 }
@@ -350,7 +351,7 @@ private fun NodeKeepAliveField(
                         .padding(horizontal = 10.dp, vertical = 5.dp)
                 ) {
                     Text(
-                        stringResource(labelRes), fontSize = 11.sp,
+                        stringResource(labelRes), fontSize = DsFont.Caption,
                         color = if (selectedUnit) theme.onAccent else theme.mutedColor
                     )
                 }
@@ -378,7 +379,7 @@ private fun NodeField(
         PGFormInput(value = value, onValueChange = onChange, label = label, placeholder = "", enabled = enabled,
             singleLine = singleLine, keyboardOptions = KeyboardOptions(keyboardType = keyboardType,
                 autoCorrect = false, imeAction = if (singleLine) ImeAction.Next else ImeAction.Default),
-            textStyle = TextStyle(fontSize = 14.sp, lineHeight = 20.sp,
+            textStyle = TextStyle(fontSize = DsFont.Base, lineHeight = 20.sp,
                 textDirection = if (technical) TextDirection.Ltr else TextDirection.Content),
             visualTransformation = if (secret) PasswordVisualTransformation() else VisualTransformation.None,
             modifier = Modifier.testTag(tag))
