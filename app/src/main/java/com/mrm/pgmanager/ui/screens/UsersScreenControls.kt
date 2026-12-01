@@ -238,9 +238,9 @@ internal fun StatsCardsRow(
         }
         Row(horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md), modifier = Modifier.fillMaxWidth()) {
             StatGlassCard(icon = AppIcon.Users, label = stringResource(R.string.users_section), value = "${animatedCount(totalUsers)}", accent = theme.accentPrimary, modifier = Modifier.weight(1f))
-            if (debtorCount > 0) {
-                StatGlassCard(icon = AppIcon.Warning, label = stringResource(R.string.debtor), value = "${animatedCount(debtorCount)}", accent = GlassRed, modifier = Modifier.weight(1f))
-            }
+            // کارتِ بدهکار همیشه هست (در صفر با رنگِ خنثی) تا هندسهٔ شبکهٔ ۲×۲ با
+            // صفر/ناصفر شدنِ شمارِ بدهکارها جابه‌جا نشود.
+            StatGlassCard(icon = AppIcon.Warning, label = stringResource(R.string.debtor), value = "${animatedCount(debtorCount)}", accent = if (debtorCount > 0) GlassRed else theme.mutedColor, modifier = Modifier.weight(1f))
         }
     }
 }

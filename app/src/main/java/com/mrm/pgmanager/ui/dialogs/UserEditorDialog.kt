@@ -113,7 +113,14 @@ fun UserEditorDialog(
     var showCalendar by remember { mutableStateOf(false) }
     var activeTab by remember { mutableStateOf(0) }
     var groupSearchQuery by remember { mutableStateOf("") }
-    var advancedOpen by remember { mutableStateOf(!isCreating) }
+    // بخشِ پیشرفته با «داده» باز می‌شود نه با حالتِ ساخت/ویرایش: اگر هرکدام از
+    // فیلدهای پیشرفته مقدارِ ناپیش‌فرض دارد باز شروع می‌شود، وگرنه بسته — در هر دو حالت یک قانون.
+    var advancedOpen by remember {
+        mutableStateOf(
+            initial?.hwidLimit != null || initial?.autoDeleteDays != null ||
+                initialResetStrategy != TemplateOptions.RESET_NO_RESET || initial?.note?.isNotBlank() == true
+        )
+    }
 
     val randomLabel = stringResource(R.string.ue_random)
     val pickDateLabel = stringResource(R.string.ue_pick_date)
