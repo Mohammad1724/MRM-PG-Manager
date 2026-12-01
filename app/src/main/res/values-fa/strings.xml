@@ -606,6 +606,12 @@
     <!-- عملیات گروهی -->
     <string name="us_bulk_delete_title">حذف %1$d کاربر؟</string>
     <string name="us_bulk_delete_msg">این کاربرها برای همیشه حذف می‌شوند و قابل بازگردانی نیستند.</string>
+    <string name="us_bulk_preview_disable">از %1$d کاربر، %2$d نفر غیرفعال می‌شوند؛ %3$d نفر از قبل غیرفعال‌اند.</string>
+    <string name="us_bulk_preview_enable">از %1$d کاربر، %2$d نفر فعال می‌شوند؛ %3$d نفر در حال حاضر غیرفعال نیستند.</string>
+    <string name="us_bulk_preview_reset">از %1$d کاربر، %2$d نفر مصرف قابل بازنشانی دارند (مجموعاً %3$s)؛ مصرف %4$d نفر از قبل صفر است.</string>
+    <string name="us_bulk_preview_delete_active">%1$d نفر از آن‌ها در حال حاضر فعال‌اند.</string>
+    <string name="us_bulk_preview_names">کاربران: %1$s</string>
+    <string name="us_bulk_preview_more"> … و %1$d نفر دیگر</string>
     <string name="us_bulk_reset_title">ریست حجم %1$d کاربر؟</string>
     <string name="us_bulk_reset_msg">مصرفِ این کاربرها صفر می‌شود.</string>
     <string name="us_bulk_disable_title">غیرفعال‌سازی %1$d کاربر؟</string>

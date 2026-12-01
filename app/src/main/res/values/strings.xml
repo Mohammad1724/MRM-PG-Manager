@@ -606,6 +606,12 @@
     <!-- عملیات گروهی -->
     <string name="us_bulk_delete_title">Delete %1$d users?</string>
     <string name="us_bulk_delete_msg">These users are removed permanently and cannot be restored.</string>
+    <string name="us_bulk_preview_disable">Of %1$d users, %2$d will be disabled; %3$d are already disabled.</string>
+    <string name="us_bulk_preview_enable">Of %1$d users, %2$d will be enabled; %3$d are not currently disabled.</string>
+    <string name="us_bulk_preview_reset">Of %1$d users, %2$d have usage to reset (%3$s in total); %4$d are already at zero.</string>
+    <string name="us_bulk_preview_delete_active">%1$d of them are currently active.</string>
+    <string name="us_bulk_preview_names">Users: %1$s</string>
+    <string name="us_bulk_preview_more"> … and %1$d more</string>
     <string name="us_bulk_reset_title">Reset data for %1$d users?</string>
     <string name="us_bulk_reset_msg">Their usage will be set to zero.</string>
     <string name="us_bulk_disable_title">Disable %1$d users?</string>

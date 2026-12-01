@@ -630,7 +630,7 @@ fun UsersScreen(
                             }
                         },
                         onExport = { ui.exportChooserOpen = true },
-                        onDelete = { val ids = ui.selectedUserIds.toSet(); ui.selectedUserIds = emptySet(); ui.pendingBulk = PendingBulk(title = context.getString(R.string.us_bulk_delete_title, ids.size), message = context.getString(R.string.us_bulk_delete_msg), confirmLabel = context.getString(R.string.us_delete), danger = true, confirmWord = if (ids.size >= 5) context.getString(R.string.us_confirm_delete_word) else null, action = {
+                        onDelete = { val ids = ui.selectedUserIds.toSet(); ui.selectedUserIds = emptySet(); ui.pendingBulk = PendingBulk(title = context.getString(R.string.us_bulk_delete_title, ids.size), message = context.getString(R.string.us_bulk_delete_msg) + bulkDeletePreviewText(context, processedUsers.filter { it.id in ids }), confirmLabel = context.getString(R.string.us_delete), danger = true, confirmWord = if (ids.size >= 5) context.getString(R.string.us_confirm_delete_word) else null, action = {
                             // حذف برگشت‌پذیر نیست، ولی «پیش‌نمایشِ فوری» یعنی ردیف بلافاصله
                             // برود. اگر پنل خطا داد، `runAction` فقط اعلان می‌دهد و رفرشِ
                             // بی‌صدا لیستِ واقعی را برمی‌گرداند — پس اینجا عکسِ لحظه‌ای
@@ -638,9 +638,9 @@ fun UsersScreen(
                             ui.removeRows(ids)
                             ui.runAction(notification = context.getString(R.string.us_n_bulk_delete) to context.getString(R.string.us_n_bulk_delete_body, ids.size)) { PanelApi.bulkDeleteUsers(session, ids) }
                         }) },
-                        onResetUsage = { val ids = ui.selectedUserIds.toSet(); ui.selectedUserIds = emptySet(); ui.pendingBulk = PendingBulk(title = context.getString(R.string.us_bulk_reset_title, ids.size), message = context.getString(R.string.us_bulk_reset_msg), confirmLabel = context.getString(R.string.us_confirm), action = { ui.runOptimistic(ids = ids, notification = context.getString(R.string.us_n_bulk_reset) to context.getString(R.string.us_n_bulk_reset_body, ids.size), patch = { row -> row.copy(usedTraffic = 0L) }) { PanelApi.bulkResetUsersUsage(session, ids) } }) },
-                        onDisable = { val ids = ui.selectedUserIds.toSet(); ui.selectedUserIds = emptySet(); ui.pendingBulk = PendingBulk(title = context.getString(R.string.us_bulk_disable_title, ids.size), message = context.getString(R.string.us_bulk_disable_msg), confirmLabel = context.getString(R.string.us_confirm), action = { ui.runOptimistic(ids = ids, notification = context.getString(R.string.us_n_bulk_disable) to context.getString(R.string.us_n_bulk_disable_body, ids.size), undo = { PanelApi.bulkEnableUsers(session, ids) }, patch = { row -> row.copy(status = "disabled") }) { PanelApi.bulkDisableUsers(session, ids) } }) },
-                        onEnable = { val ids = ui.selectedUserIds.toSet(); ui.selectedUserIds = emptySet(); ui.pendingBulk = PendingBulk(title = context.getString(R.string.us_bulk_enable_title, ids.size), message = context.getString(R.string.us_bulk_enable_msg), confirmLabel = context.getString(R.string.us_confirm), action = { ui.runOptimistic(ids = ids, notification = context.getString(R.string.us_n_bulk_enable) to context.getString(R.string.us_n_bulk_enable_body, ids.size), undo = { PanelApi.bulkDisableUsers(session, ids) }, patch = { row -> row.copy(status = "active") }) { PanelApi.bulkEnableUsers(session, ids) } }) },
+                        onResetUsage = { val ids = ui.selectedUserIds.toSet(); ui.selectedUserIds = emptySet(); ui.pendingBulk = PendingBulk(title = context.getString(R.string.us_bulk_reset_title, ids.size), message = context.getString(R.string.us_bulk_reset_msg) + bulkResetPreviewText(context, processedUsers.filter { it.id in ids }), confirmLabel = context.getString(R.string.us_confirm), action = { ui.runOptimistic(ids = ids, notification = context.getString(R.string.us_n_bulk_reset) to context.getString(R.string.us_n_bulk_reset_body, ids.size), patch = { row -> row.copy(usedTraffic = 0L) }) { PanelApi.bulkResetUsersUsage(session, ids) } }) },
+                        onDisable = { val ids = ui.selectedUserIds.toSet(); ui.selectedUserIds = emptySet(); ui.pendingBulk = PendingBulk(title = context.getString(R.string.us_bulk_disable_title, ids.size), message = context.getString(R.string.us_bulk_disable_msg) + bulkDisablePreviewText(context, processedUsers.filter { it.id in ids }), confirmLabel = context.getString(R.string.us_confirm), action = { ui.runOptimistic(ids = ids, notification = context.getString(R.string.us_n_bulk_disable) to context.getString(R.string.us_n_bulk_disable_body, ids.size), undo = { PanelApi.bulkEnableUsers(session, ids) }, patch = { row -> row.copy(status = "disabled") }) { PanelApi.bulkDisableUsers(session, ids) } }) },
+                        onEnable = { val ids = ui.selectedUserIds.toSet(); ui.selectedUserIds = emptySet(); ui.pendingBulk = PendingBulk(title = context.getString(R.string.us_bulk_enable_title, ids.size), message = context.getString(R.string.us_bulk_enable_msg) + bulkEnablePreviewText(context, processedUsers.filter { it.id in ids }), confirmLabel = context.getString(R.string.us_confirm), action = { ui.runOptimistic(ids = ids, notification = context.getString(R.string.us_n_bulk_enable) to context.getString(R.string.us_n_bulk_enable_body, ids.size), undo = { PanelApi.bulkDisableUsers(session, ids) }, patch = { row -> row.copy(status = "active") }) { PanelApi.bulkEnableUsers(session, ids) } }) },
                         onApplyTemplate = {
                             ui.showBulkTemplateDialog = true
                         },
@@ -705,3 +705,38 @@ fun UsersScreen(
     }
 }
 
+// ─── پیش‌نمایشِ عملیاتِ گروهی ─────────────────────────────────────────────
+// پنل برای bulkهای انتخابی dry_run ندارد، ولی ردیف‌های انتخاب‌شده همین‌جا
+// لوکال‌اند و اثرِ واقعی از وضعیتِ فعلی‌شان معلوم است — عینِ سمانتیکِ خودِ پنل:
+// غیرفعال‌سازی فقط رویِ «غیرِ disabled» اثر دارد و فعال‌سازی فقط رویِ «disabled».
+
+private fun bulkDisablePreviewText(context: android.content.Context, sel: List<PanelUser>): String {
+    val will = sel.count { it.status != "disabled" }
+    return "\n\n" + context.getString(R.string.us_bulk_preview_disable, sel.size, will, sel.size - will)
+}
+
+private fun bulkEnablePreviewText(context: android.content.Context, sel: List<PanelUser>): String {
+    val will = sel.count { it.status == "disabled" }
+    return "\n\n" + context.getString(R.string.us_bulk_preview_enable, sel.size, will, sel.size - will)
+}
+
+private fun bulkResetPreviewText(context: android.content.Context, sel: List<PanelUser>): String {
+    val withUsage = sel.count { it.usedTraffic > 0L }
+    val total = formatBytes(sel.sumOf { it.usedTraffic })
+    return "\n\n" + context.getString(R.string.us_bulk_preview_reset, sel.size, withUsage, total, sel.size - withUsage)
+}
+
+private fun bulkDeletePreviewText(context: android.content.Context, sel: List<PanelUser>): String {
+    val out = StringBuilder()
+    val activeCount = sel.count { it.status == "active" }
+    if (activeCount > 0) {
+        out.append("\n\n").append(context.getString(R.string.us_bulk_preview_delete_active, activeCount))
+    }
+    val shown = sel.take(10)
+    var names = shown.joinToString(", ") { it.username }
+    if (sel.size > shown.size) {
+        names += context.getString(R.string.us_bulk_preview_more, sel.size - shown.size)
+    }
+    out.append("\n\n").append(context.getString(R.string.us_bulk_preview_names, names))
+    return out.toString()
+}
