@@ -203,7 +203,8 @@ internal fun UserMetaLine(
     fontSize: androidx.compose.ui.unit.TextUnit = 11.sp,
     iconSize: androidx.compose.ui.unit.Dp = 12.dp,
     badgeCompact: Boolean = false,
-    badgeIconOnly: Boolean = false
+    badgeIconOnly: Boolean = false,
+    groupName: String? = null
 ) {
     Row(
         modifier.fillMaxWidth(),
@@ -212,6 +213,9 @@ internal fun UserMetaLine(
     ) {
         user.hwidCount?.let { DeviceBadge(it, compact = badgeCompact, iconOnly = badgeIconOnly) }
         OnlineOrLastSeen(user, fontSize = fontSize, iconSize = iconSize)
+        if (groupName != null) {
+            Text(groupName, fontSize = fontSize, color = DsSemantic.Violet, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
     }
 }
 
@@ -261,7 +265,7 @@ internal fun LuxuryGridCard(
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DsSpacing.Xs)) {
                         MrmText(
                             text = user.username,
-                            fontSize = 12.sp,
+                            fontSize = 13.sp,
                             fontWeight = FontWeight.Normal,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
@@ -270,9 +274,9 @@ internal fun LuxuryGridCard(
                         )
                         if (debtorInfo != null) DebtorBadge(compact = true)
                     }
-                    OnlineOrLastSeen(user, fontSize = 11.sp, iconSize = 12.dp)
                 }
                 if (user.note?.isNotBlank() == true) Box(Modifier.size(16.dp).clip(RoundedCornerShape(5.dp)).background(DsSemantic.Info.copy(0.16f)), contentAlignment = Alignment.Center) { RoundedAppIcon(AppIcon.Note, tint = DsSemantic.Info, size = 11.dp) }
+                UserStatusBadge(user)
             }
             MrmText(
                 text = if (user.dataLimit == 0L) "${formatBytes(user.usedTraffic)} / " + stringResource(R.string.unlimited) else "${formatBytes(user.usedTraffic)} / ${formatBytes(user.dataLimit)}", 
@@ -299,12 +303,17 @@ internal fun LuxuryGridCard(
                 IconGridAction(AppIcon.More, contentDesc = stringResource(R.string.us_more_actions)) { onMore(user) }
                 IconGridAction(AppIcon.Share, contentDesc = stringResource(R.string.us_share_subscription, user.username)) { onShareSubscription(user) }
                 Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm), verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.heightIn(min = 24.dp).clip(DsRadius.Sm).background(if (user.isOnline) GlassGreen.copy(0.12f) else Color.Gray.copy(0.10f)).border(BorderStroke(DsBorder.Hairline, if (user.isOnline) GlassGreen.copy(0.18f) else Color.Gray.copy(0.12f)), DsRadius.Sm).padding(horizontal = DsSpacing.Md), contentAlignment = Alignment.Center) {
+                    Box(Modifier.heightIn(min = 24.dp).clip(DsRadius.Sm).background(if (user.isOnline) GlassGreen.copy(0.12f) else theme.mutedColor.copy(0.10f)).border(BorderStroke(DsBorder.Hairline, if (user.isOnline) GlassGreen.copy(0.18f) else theme.mutedColor.copy(0.12f)), DsRadius.Sm).padding(horizontal = DsSpacing.Md), contentAlignment = Alignment.Center) {
                         OnlineOrLastSeen(user, fontSize = 11.sp, iconSize = 12.dp)
                     }
                     if (user.groupNames.isNotEmpty()) {
-                        Box(Modifier.heightIn(min = 24.dp).clip(RoundedCornerShape(7.dp)).background(DsSemantic.Violet.copy(0.10f)).padding(horizontal = DsSpacing.Md), contentAlignment = Alignment.Center) {
+                        Box(Modifier.heightIn(min = 24.dp).clip(DsRadius.Sm).background(DsSemantic.Violet.copy(0.10f)).padding(horizontal = DsSpacing.Md), contentAlignment = Alignment.Center) {
                             Text(user.groupNames.first(), fontSize = 11.sp, color = DsSemantic.Violet, maxLines = 1)
+                        }
+                    }
+                    if (user.groupNames.size > 1) {
+                        Box(Modifier.heightIn(min = 24.dp).clip(DsRadius.Sm).background(DsSemantic.Violet.copy(0.10f)).padding(horizontal = DsSpacing.Md), contentAlignment = Alignment.Center) {
+                            Text("+${user.groupNames.size - 1}", fontSize = 11.sp, color = DsSemantic.Violet, maxLines = 1)
                         }
                     }
                     // تعداد دستگاه از hwid_count پاسخِ لیست (PasarGuard v5.5).
@@ -444,10 +453,11 @@ internal fun LuxuryCompactRow(
 ) {
     val theme = LocalThemeState.current
     val actualProgress = if (user.dataLimit > 0L) (user.usedTraffic.toFloat() / user.dataLimit.toFloat()).coerceIn(0f, 1f) else 0f
-    val shownProgress = if (user.dataLimit > 0L) actualProgress else .035f
+    val shownProgress = actualProgress
     val progressPercent = (actualProgress * 100).roundToInt()
     val progressColor = when {
-        user.dataLimit <= 0L || progressPercent < 70 -> GlassGreen
+        user.dataLimit <= 0L -> DsNeutral.MutedLight
+        progressPercent < 70 -> GlassGreen
         progressPercent < 90 -> GlassAmber
         else -> GlassRed
     }
@@ -474,7 +484,7 @@ internal fun LuxuryCompactRow(
                         overflow = TextOverflow.Ellipsis,
                         isTechnical = true
                     )
-                    UserMetaLine(user, fontSize = 11.sp, iconSize = 13.dp, badgeCompact = true)
+                    UserMetaLine(user, fontSize = 11.sp, iconSize = 13.dp, badgeCompact = true, groupName = user.groupNames.firstOrNull())
                 }
                 UserStatusBadge(user)
                 if (debtorInfo != null) DebtorBadge()
@@ -527,8 +537,8 @@ internal fun LuxuryMicroRow(
     debtorInfo: DebtorInfo? = null
 ) {
     val theme = LocalThemeState.current
-    val actualProgress = if (user.dataLimit > 0L) (user.usedTraffic.toFloat() / user.dataLimit.toFloat()).coerceIn(0f, 1f) else .035f
-    val progressColor = when { user.dataLimit <= 0L || actualProgress < .70f -> GlassGreen; actualProgress < .90f -> GlassAmber; else -> GlassRed }
+    val actualProgress = if (user.dataLimit > 0L) (user.usedTraffic.toFloat() / user.dataLimit.toFloat()).coerceIn(0f, 1f) else 0f
+    val progressColor = when { user.dataLimit <= 0L -> DsNeutral.MutedLight; actualProgress < .70f -> GlassGreen; actualProgress < .90f -> GlassAmber; else -> GlassRed }
     val traffic = "${formatBytes(user.usedTraffic)}/${if (user.dataLimit == 0L) "∞" else formatBytes(user.dataLimit)}"
     val shape = DsRadius.Lg
 
@@ -544,7 +554,7 @@ internal fun LuxuryMicroRow(
             CheckboxIcon(selected = selected, onToggle = onSelectToggle)
             // عرضِ نام انعطاف‌پذیر است (قبلاً ۹۶dp ثابت = فضای خالیِ بی‌دلیل)؛ ستونِ مصرف عرضِ ثابتِ MICRO_USAGE_WIDTH دارد.
             Column(Modifier.weight(1f).testTag("micro_name"), verticalArrangement = Arrangement.spacedBy(DsSpacing.Xxs)) {
-                MrmText(user.username, fontSize = 11.sp, fontWeight = FontWeight.Normal, maxLines = 1, overflow = TextOverflow.Ellipsis, isTechnical = true)
+                MrmText(user.username, fontSize = 12.sp, fontWeight = FontWeight.Normal, maxLines = 1, overflow = TextOverflow.Ellipsis, isTechnical = true)
                 // در ردیفِ متراکم فقط آیکون+عدد؛ متنِ «دستگاه» جا ندارد و نام را می‌بُرد.
                 UserMetaLine(user, fontSize = 11.sp, iconSize = 11.dp, badgeCompact = true, badgeIconOnly = true)
             }

@@ -179,6 +179,21 @@ internal fun SkeletonCard(modifier: Modifier = Modifier) {
 }
 
 @Composable
+internal fun SkeletonRow(height: androidx.compose.ui.unit.Dp, modifier: Modifier = Modifier) {
+    val theme = LocalThemeState.current
+    val infinite = androidx.compose.animation.core.rememberInfiniteTransition(label = "shimmerRow")
+    val shimmerAlpha = if (com.mrm.pgmanager.ui.designsystem.MotionPrefs.reduceMotion) {
+        androidx.compose.runtime.remember { androidx.compose.runtime.mutableFloatStateOf(0.5f) }
+    } else {
+        infinite.animateFloat(initialValue = 0.35f, targetValue = 0.65f, animationSpec = androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(DsDuration.Shimmer), androidx.compose.animation.core.RepeatMode.Reverse), label = "alphaRow")
+    }
+    val alpha = shimmerAlpha
+    val shape = DsRadius.Lg
+    val cardColor = theme.cardBgColor
+    Box(modifier = modifier.fillMaxWidth().clip(shape).drawBehind { drawRect(cardColor.copy(alpha = alpha.value)) }.border(BorderStroke(DsBorder.Hairline, theme.borderColor), shape).height(height))
+}
+
+@Composable
 internal fun GlassSearchBar(query: String, onQueryChange: (String) -> Unit, modifier: Modifier = Modifier) {
     PGSearchBar(query = query, onQueryChange = onQueryChange, placeholder = stringResource(R.string.search), modifier = modifier)
 }
