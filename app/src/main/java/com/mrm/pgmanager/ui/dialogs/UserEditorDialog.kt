@@ -85,6 +85,7 @@ fun UserEditorDialog(
     var hwid by remember { mutableStateOf(initial?.hwidLimit?.toString() ?: "") }
     var hwidDirty by remember { mutableStateOf(false) }
     var groupIds by remember { mutableStateOf(initial?.groupIds ?: emptyList()) }
+    val initialGroupIds = initial?.groupIds ?: emptyList()
     var nextPlanTemplate by remember { mutableStateOf(initial?.nextPlan?.templateId) }
     var nextPlanCarry by remember { mutableStateOf(initial?.nextPlan?.addRemainingTraffic ?: false) }
     // اگر ادمین به «پلنِ بعدی» دست نزند، همان پلنِ فعلیِ کاربر (حتی نوعِ بدونِ قالب با حجم/مدتِ دستی) عیناً برمی‌گردد.
@@ -157,7 +158,7 @@ fun UserEditorDialog(
     val scope = rememberCoroutineScope()
     var discardConfirm by remember { mutableStateOf(false) }
     val isDirty = limitDirty || daysDirty || durationEdited || noteDirty || hwidDirty || nextPlanDirty || onHoldTimeoutDirty ||
-        username != (initial?.username ?: "") || groupIds.toSet() != (initial?.groupIds?.toSet() ?: emptySet()) ||
+        username != (initial?.username ?: "") || groupIds != initialGroupIds ||
         selectedTemplate != null || editorStatus != initialEditorStatus ||
         resetStrategy != initialResetStrategy || autoDeleteDays != (initial?.autoDeleteDays?.toString() ?: "")
     val requestDismiss: () -> Unit = { if (isDirty) discardConfirm = true else onDismiss() }
