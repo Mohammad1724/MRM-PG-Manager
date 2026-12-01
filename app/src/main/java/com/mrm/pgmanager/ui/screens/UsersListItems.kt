@@ -478,8 +478,13 @@ internal fun LuxuryCompactRow(
                 }
                 UserStatusBadge(user)
                 if (debtorInfo != null) DebtorBadge()
-                IconCardAction(AppIcon.More, Modifier.size(COMPACT_ACTION_SIZE), contentDesc = stringResource(R.string.us_more_actions)) { onMore(user) }
-                IconCardAction(AppIcon.Share, Modifier.size(COMPACT_ACTION_SIZE), contentDesc = stringResource(R.string.us_share_subscription, user.username)) { onShareSubscription(user) }
+                // فاصلهٔ ۲۰dp عمدی است: ناحیهٔ لمسِ هر دو دکمه تا ۴۸dp گسترش می‌یابد
+                // (±۹dp)؛ با فاصلهٔ کمتر، گسترش‌ها هم‌پوشانی می‌کردند و لمسِ لبهٔ
+                // دکمهٔ اشتراک‌گذاری به «بیشتر» می‌رسید (قراردادِ UsersShareActionTest).
+                Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+                    IconCardAction(AppIcon.More, Modifier.size(COMPACT_ACTION_SIZE), contentDesc = stringResource(R.string.us_more_actions)) { onMore(user) }
+                    IconCardAction(AppIcon.Share, Modifier.size(COMPACT_ACTION_SIZE), contentDesc = stringResource(R.string.us_share_subscription, user.username)) { onShareSubscription(user) }
+                }
             }
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(DsSpacing.Xxs)) {
