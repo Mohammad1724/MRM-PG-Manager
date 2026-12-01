@@ -133,7 +133,15 @@ data class PanelAdmin(
      * هویت بررسی می‌کند (ادمینِ `disabled` حتی با رمزِ درست ۴۰۳ می‌گیرد).
      */
     val isDisabled: Boolean = false,
-    val isLimited: Boolean = false
+    val isLimited: Boolean = false,
+    /** `role.id` — برای پر کردنِ انتخاب‌گرِ نقش در ویرایشگر. */
+    val roleId: Int? = null,
+    val telegramId: Long? = null,
+    val discordWebhook: String = "",
+    val note: String = "",
+    val profileTitle: String = "",
+    val supportUrl: String = "",
+    val subDomain: String = ""
 )
 
 /**
@@ -145,6 +153,43 @@ data class PanelAdmin(
  * کار می‌کند: ادمین می‌فهمد چرا یک دکمه برای همکارش پنهان است، و می‌شود
  * نقش‌ها را بدونِ باز کردنِ پنلِ وب مقایسه کرد.
  */
+/** `limits` نقش — همه اختیاری؛ `null` یعنی «بدونِ سقف/ارث‌بری از پیش‌فرض». زمان‌ها ثانیه ذخیره می‌شوند. */
+data class PanelRoleLimits(
+    val maxUsers: Int? = null,
+    val dataLimitMin: Long? = null,
+    val dataLimitMax: Long? = null,
+    val expireMin: Long? = null,
+    val expireMax: Long? = null,
+    val minHwidPerUser: Int? = null,
+    val maxHwidPerUser: Int? = null,
+    val onHoldTimeoutMin: Long? = null,
+    val onHoldTimeoutMax: Long? = null
+)
+
+/** `features` نقش — پرچم‌های قابلیت. */
+data class PanelRoleFeatures(
+    val canUseResetStrategy: Boolean = true,
+    val canUseNextPlan: Boolean = true
+)
+
+/** `access` نقش — قالب/گروهِ مجاز؛ فهرستِ `null` یعنی «همه مجازند». */
+data class PanelRoleAccess(
+    val requireTemplate: Boolean = false,
+    val allowedTemplateIds: List<Int>? = null,
+    val allowedGroupIds: List<Int>? = null
+)
+
+/** `hwid` نقش — حالت (`use_global` | `force_on` | `force_off`) به‌همراهِ سقف‌های HWID. */
+data class PanelRoleHwid(
+    val mode: String = "use_global",
+    val enabled: Boolean = true,
+    val forced: Boolean = false,
+    val requireHwidForManualSub: Boolean = false,
+    val fallbackLimit: Int? = null,
+    val minLimit: Int? = null,
+    val maxLimit: Int? = null
+)
+
 data class PanelAdminRole(
     val id: Int,
     val name: String,
@@ -154,7 +199,16 @@ data class PanelAdminRole(
     /** `limits.max_users` — سقفِ کاربرانِ این نقش، `null` یعنی بی‌سقف. */
     val maxUsers: Int? = null,
     /** `hwid.mode` — `use_global` | `force_on` | `force_off` (نقش‌ها می‌توانند سراسری را رد کنند). */
-    val hwidMode: String? = null
+    val hwidMode: String? = null,
+    val limits: PanelRoleLimits = PanelRoleLimits(),
+    val features: PanelRoleFeatures = PanelRoleFeatures(),
+    val access: PanelRoleAccess = PanelRoleAccess(),
+    val hwid: PanelRoleHwid = PanelRoleHwid(),
+    val disabledWhenLimited: Boolean = false,
+    val disconnectUsersWhenLimited: Boolean = true,
+    val disconnectUsersWhenDisabled: Boolean = true,
+    /** JSON خامِ نقش — ویرایشگر از همین شروع می‌کند تا کلیدهای ناشناخته دست نخورند. */
+    val rawJson: String? = null
 ) {
     /** شمارِ اکشن‌های مجاز — برای خلاصهٔ ردیف، بدونِ باز کردنِ جزئیات. */
     val allowedActionCount: Int get() = permissions.values.sumOf { it.size }

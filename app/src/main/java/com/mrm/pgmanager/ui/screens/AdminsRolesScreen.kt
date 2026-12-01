@@ -81,10 +81,11 @@ import kotlinx.coroutines.launch
  * «چرا دکمهٔ حذف برای من نیست؟» و «این نقش دقیقاً چه می‌تواند بکند؟». حالا
  * هر دو از همین‌جا جواب می‌گیرند، بدونِ باز کردنِ پنلِ وب.
  *
- * ### چرا خواندنی
- * ساخت/ویرایشِ ادمین و نقش در پنل همراهِ رمز، سقفِ حجم و سقفِ تعداد است و
- * فرمِ وب است؛ ساختنِ فرمِ نیمه‌کاره در گوشی فقط ۴۲۲ و «من چه کردم؟» می‌سازد.
- * این صفحه **نقشه** است، نه ویرایشگر.
+ * ### خواندن و نوشتن
+ * فهرست و جزئیات این‌جا دیده می‌شود و ساخت/ویرایش/حذف هم از همین صفحه انجام
+ * می‌شود — ویرایشگرها صفحه‌های درختی‌اند ([AdminEditorPage] و [RoleEditorPage])
+ * و هر دکمه پشتِ همان مجوزی است که پنل برای همان کار می‌خواهد
+ * (`admins:create/update/delete` و `admin_roles:create/update/delete`).
  *
  * ### دسترسی‌ها
  *  • تبِ اپراتورها: `admins.read` (بدونِ آن کارتِ صفحه در «پنلِ من» هم نیست).
@@ -107,6 +108,16 @@ fun AdminsRolesScreen(session: Session, onBack: () -> Unit) {
     var loading by remember(session) { mutableStateOf(admins.isEmpty() && roles.isEmpty()) }
     var loadError by remember(session) { mutableStateOf<String?>(null) }
     var detail by remember { mutableStateOf<PanelAdminRole?>(null) }
+    var creatingAdmin by remember { mutableStateOf(false) }
+    var editingAdmin by remember { mutableStateOf<PanelAdmin?>(null) }
+    var creatingRole by remember { mutableStateOf(false) }
+    var editingRole by remember { mutableStateOf<PanelAdminRole?>(null) }
+    var notice by remember { mutableStateOf<String?>(null) }
+
+    val canCreateAdmins = AdminAccess.can("admins", "create")
+    val canUpdateAdmins = AdminAccess.can("admins", "update")
+    val canCreateRoles = AdminAccess.can("admin_roles", "create")
+    val canUpdateRoles = AdminAccess.can("admin_roles", "update")
 
     suspend fun load() {
         var failure: Throwable? = null
@@ -131,6 +142,40 @@ fun AdminsRolesScreen(session: Session, onBack: () -> Unit) {
     // اگر تبِ نقش‌ها نبود ولی `tab` روی ۱ مانده بود (مجوزها دیر رسیدند)،
     // به تبِ موجود برمی‌گردیم تا صفحهٔ خالی نماند.
     if (tab !in tabs.indices) tab = 0
+
+    if (creatingAdmin || editingAdmin != null) {
+        AdminEditorPage(
+            session = session,
+            initial = editingAdmin,
+            roles = roles,
+            onBack = { creatingAdmin = false; editingAdmin = null },
+            onSaved = { msg ->
+                creatingAdmin = false; editingAdmin = null; notice = msg
+                scope.launch { load() }
+            },
+            onDeleted = { msg ->
+                creatingAdmin = false; editingAdmin = null; notice = msg
+                scope.launch { load() }
+            }
+        )
+        return
+    }
+    if (creatingRole || editingRole != null) {
+        RoleEditorPage(
+            session = session,
+            initial = editingRole,
+            onBack = { creatingRole = false; editingRole = null },
+            onSaved = { msg ->
+                creatingRole = false; editingRole = null; notice = msg
+                scope.launch { load() }
+            },
+            onDeleted = { msg ->
+                creatingRole = false; editingRole = null; notice = msg
+                scope.launch { load() }
+            }
+        )
+        return
+    }
 
     Column(
         Modifier.fillMaxSize().background(theme.backgroundColor).statusBarsPadding()
@@ -160,6 +205,7 @@ fun AdminsRolesScreen(session: Session, onBack: () -> Unit) {
         )
 
         loadError?.let { InfraBanner(text = it, success = false) { loadError = null } }
+        notice?.let { InfraBanner(text = it, success = true) { notice = null } }
 
         when {
             loading -> Box(
@@ -172,11 +218,21 @@ fun AdminsRolesScreen(session: Session, onBack: () -> Unit) {
                 message = loadError
             )
 
-            tab == 0 -> if (admins.isEmpty()) MrmEmptyState(
-                title = stringResource(R.string.ar_admins_empty),
-                subtitle = stringResource(R.string.ar_admins_empty_hint),
-                icon = AppIcon.Users
-            ) else {
+            tab == 0 -> Column(
+                Modifier.fillMaxWidth().weight(1f),
+                verticalArrangement = Arrangement.spacedBy(DsSpacing.Md)
+            ) {
+                if (canCreateAdmins) PGSecondaryButton(
+                    text = stringResource(R.string.ar_add_admin),
+                    onClick = { creatingAdmin = true },
+                    icon = AppIcon.UserAdd,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                if (admins.isEmpty()) MrmEmptyState(
+                    title = stringResource(R.string.ar_admins_empty),
+                    subtitle = stringResource(R.string.ar_admins_empty_hint),
+                    icon = AppIcon.Users
+                ) else {
                 val intro = rememberListIntro()
                 LazyColumn(
                     // نوارِ ناوبریِ پایین: این صفحه تمام‌صفحه است و نوارِ تبِ پایین
@@ -187,16 +243,32 @@ fun AdminsRolesScreen(session: Session, onBack: () -> Unit) {
                     contentPadding = PaddingValues(bottom = DsSpacing.Xl)
                 ) {
                     itemsIndexed(admins, key = { _, a -> a.id }) { index, admin ->
-                        Box(Modifier.listIntro(intro, index)) { AdminRow(admin) }
+                        Box(Modifier.listIntro(intro, index)) {
+                            AdminRow(
+                                admin = admin,
+                                onClick = if (canUpdateAdmins) ({ editingAdmin = admin }) else null
+                            )
+                        }
                     }
+                }
                 }
             }
 
-            else -> if (roles.isEmpty()) MrmEmptyState(
-                title = stringResource(R.string.ar_roles_empty),
-                subtitle = stringResource(R.string.ar_roles_empty_hint),
-                icon = AppIcon.Lock
-            ) else {
+            else -> Column(
+                Modifier.fillMaxWidth().weight(1f),
+                verticalArrangement = Arrangement.spacedBy(DsSpacing.Md)
+            ) {
+                if (canCreateRoles) PGSecondaryButton(
+                    text = stringResource(R.string.ar_add_role),
+                    onClick = { creatingRole = true },
+                    icon = AppIcon.Add,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                if (roles.isEmpty()) MrmEmptyState(
+                    title = stringResource(R.string.ar_roles_empty),
+                    subtitle = stringResource(R.string.ar_roles_empty_hint),
+                    icon = AppIcon.Lock
+                ) else {
                 val intro = rememberListIntro()
                 LazyColumn(
                     // نوارِ ناوبریِ پایین: این صفحه تمام‌صفحه است و نوارِ تبِ پایین
@@ -212,18 +284,26 @@ fun AdminsRolesScreen(session: Session, onBack: () -> Unit) {
                         }
                     }
                 }
+                }
             }
         }
     }
 
     detail?.let { role ->
-        RoleDetailsDialog(role = role, onDismiss = { detail = null })
+        RoleDetailsDialog(
+            role = role,
+            onDismiss = { detail = null },
+            onEdit = if (canUpdateRoles && !role.isOwner) ({
+                detail = null
+                editingRole = role
+            }) else null
+        )
     }
 }
 
 /** یک اپراتور: نام، نقش، وضعیت، تعداد کاربر و مصرف. */
 @Composable
-private fun AdminRow(admin: PanelAdmin) {
+private fun AdminRow(admin: PanelAdmin, onClick: (() -> Unit)? = null) {
     val theme = LocalThemeState.current
     val statusText = when {
         admin.isDisabled -> stringResource(R.string.ar_status_disabled)
@@ -238,6 +318,7 @@ private fun AdminRow(admin: PanelAdmin) {
     Column(
         Modifier.fillMaxWidth().clip(DsRadius.Lg).background(theme.cardSurfaceColor)
             .border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Lg)
+            .then(if (onClick != null) Modifier.clickable { onClick() } else Modifier)
             .padding(DsSpacing.Card),
         verticalArrangement = Arrangement.spacedBy(DsSpacing.Sm)
     ) {
@@ -350,7 +431,11 @@ private fun RoleRow(role: PanelAdminRole, onClick: () -> Unit) {
  * با نقشِ مالک یکی به نظر برسد.
  */
 @Composable
-private fun RoleDetailsDialog(role: PanelAdminRole, onDismiss: () -> Unit) {
+private fun RoleDetailsDialog(
+    role: PanelAdminRole,
+    onDismiss: () -> Unit,
+    onEdit: (() -> Unit)? = null
+) {
     val theme = LocalThemeState.current
     // `context.getString` عمدی است: داخلِ `forEach`/`itemsIndexed` نمی‌شود
     // `stringResource` صدا زد (آن لامبداها @Composable نیستند).
@@ -405,6 +490,12 @@ private fun RoleDetailsDialog(role: PanelAdminRole, onDismiss: () -> Unit) {
                     }
                 }
             }
+            if (onEdit != null) PGSecondaryButton(
+                text = stringResource(R.string.ar_edit),
+                onClick = onEdit,
+                icon = AppIcon.Edit,
+                modifier = Modifier.fillMaxWidth()
+            )
             PGSecondaryButton(
                 text = stringResource(R.string.cd_close),
                 onClick = onDismiss,
@@ -420,7 +511,7 @@ private fun RoleDetailsDialog(role: PanelAdminRole, onDismiss: () -> Unit) {
 // ترجمه‌شان هم در replace‌ها نمی‌گنجد؛ پس یک نگاشتِ صریح داریم و هر کلیدِ
 // ناشناخته (نسخهٔ تازه‌ترِ پنل) به همان نامِ خام برمی‌گردد — بدونِ کرش.
 
-private fun resourceLabelRes(resource: String): Int? = when (resource) {
+internal fun resourceLabelRes(resource: String): Int? = when (resource) {
     "users" -> R.string.ar_res_users
     "admins" -> R.string.ar_res_admins
     "nodes" -> R.string.ar_res_nodes
@@ -438,13 +529,13 @@ private fun resourceLabelRes(resource: String): Int? = when (resource) {
     else -> null
 }
 
-private fun resourceLabelText(context: android.content.Context, resource: String): String =
+internal fun resourceLabelText(context: android.content.Context, resource: String): String =
     resourceLabelRes(resource)?.let { context.getString(it) } ?: resource
 
-private fun actionLabelText(context: android.content.Context, action: String): String =
+internal fun actionLabelText(context: android.content.Context, action: String): String =
     actionLabelRes(action)?.let { context.getString(it) } ?: action
 
-private fun resourceLabelOrder(resource: String): Int {
+internal fun resourceLabelOrder(resource: String): Int {
     val known = listOf(
         "users", "admins", "admin_roles", "groups", "hosts", "nodes", "cores",
         "templates", "client_templates", "hwids", "api_keys", "settings", "system"
@@ -452,7 +543,7 @@ private fun resourceLabelOrder(resource: String): Int {
     return known.indexOf(resource).let { if (it < 0) known.size else it }
 }
 
-private fun actionLabelRes(action: String): Int? = when (action) {
+internal fun actionLabelRes(action: String): Int? = when (action) {
     "create" -> R.string.ar_act_create
     "read" -> R.string.ar_act_read
     "read_simple" -> R.string.ar_act_read_simple
@@ -471,7 +562,7 @@ private fun actionLabelRes(action: String): Int? = when (action) {
     else -> null
 }
 
-private fun actionLabelOrder(action: String): Int {
+internal fun actionLabelOrder(action: String): Int {
     val known = listOf("create", "read", "read_simple", "read_general", "update", "delete")
     return known.indexOf(action).let { if (it < 0) known.size else it }
 }

@@ -10,6 +10,10 @@ import com.mrm.pgmanager.data.model.GroupDetail
 import com.mrm.pgmanager.data.model.AdminRoleList
 import com.mrm.pgmanager.data.model.PanelAdmin
 import com.mrm.pgmanager.data.model.PanelAdminRole
+import com.mrm.pgmanager.data.model.PanelRoleAccess
+import com.mrm.pgmanager.data.model.PanelRoleFeatures
+import com.mrm.pgmanager.data.model.PanelRoleHwid
+import com.mrm.pgmanager.data.model.PanelRoleLimits
 import com.mrm.pgmanager.data.model.NextPlan
 import com.mrm.pgmanager.data.model.NodeRealtime
 import com.mrm.pgmanager.data.model.PanelNode
@@ -1461,21 +1465,7 @@ object PanelApi {
                 val arr = runCatching { JSONObject(body).optJSONArray("admins") }.getOrNull()
                     ?: runCatching { org.json.JSONArray(body) }.getOrNull()
                     ?: return@use emptyList<PanelAdmin>()
-                List(arr.length()) { i ->
-                    val a = arr.getJSONObject(i)
-                    PanelAdmin(
-                        id = a.optInt("id"),
-                        username = a.optString("username"),
-                        totalUsers = a.optInt("total_users", 0),
-                        usedTraffic = a.optLong("used_traffic", 0L),
-                        dataLimit = if (a.isNull("data_limit")) null else a.optLong("data_limit").takeIf { it > 0L },
-                        status = a.optString("status", "active"),
-                        isOwner = a.optJSONObject("role")?.optBoolean("is_owner", false) ?: false,
-                        roleName = a.optJSONObject("role")?.optString("name").orEmpty(),
-                        isDisabled = a.optBoolean("is_disabled", false) || a.optString("status") == "disabled",
-                        isLimited = a.optBoolean("is_limited", false) || a.optString("status") == "limited"
-                    )
-                }
+                List(arr.length()) { i -> parseAdmin(arr.getJSONObject(i)) }
             }
             all.addAll(chunk)
             if (chunk.size < limit) break
@@ -1483,6 +1473,56 @@ object PanelApi {
             if (offset > 10_000) break
         }
         all
+    }
+
+    /** یک آبجکتِ `AdminDetails` پنل → مدلِ اپ (فهرست و پاسخِ ساخت/ویرایش هر دو از همین رد می‌شوند). */
+    private fun parseAdmin(a: JSONObject): PanelAdmin = PanelAdmin(
+        id = a.optInt("id"),
+        username = a.optString("username"),
+        totalUsers = a.optInt("total_users", 0),
+        usedTraffic = a.optLong("used_traffic", 0L),
+        dataLimit = if (a.isNull("data_limit")) null else a.optLong("data_limit").takeIf { it > 0L },
+        status = a.optString("status", "active"),
+        isOwner = a.optJSONObject("role")?.optBoolean("is_owner", false) ?: false,
+        roleName = a.optJSONObject("role")?.optString("name").orEmpty(),
+        isDisabled = a.optBoolean("is_disabled", false) || a.optString("status") == "disabled",
+        isLimited = a.optBoolean("is_limited", false) || a.optString("status") == "limited",
+        roleId = a.optJSONObject("role")?.let { if (it.isNull("id")) null else it.optInt("id") },
+        telegramId = if (a.isNull("telegram_id")) null else a.optLong("telegram_id"),
+        discordWebhook = a.optString("discord_webhook").orEmpty(),
+        note = a.optString("note").orEmpty(),
+        profileTitle = a.optString("profile_title").orEmpty(),
+        supportUrl = a.optString("support_url").orEmpty(),
+        subDomain = a.optString("sub_domain").orEmpty()
+    )
+
+    /**
+     * ساختِ ادمین — `POST /api/admins` (۲۰۱؛ مجوزِ `admins:create`).
+     * بدنه را ویرایشگر می‌سازد: `username` + `password` + `role_id` الزامی‌اند
+     * و رمز باید ≥۱۲ نویسه باشد (قانونِ خودِ پنل).
+     */
+    suspend fun createAdmin(session: Session, body: JSONObject): PanelAdmin = withContext(Dispatchers.IO) {
+        val request = requestBuilder(session, "${session.baseUrl}/api/admins")
+            .post(body.toString().toRequestBody(jsonType)).build()
+        parseAdmin(executeJsonForBody(request))
+    }
+
+    /** ویرایشِ ادمین — `PUT /api/admins/{username}` (مجوزِ `admins:update`). */
+    suspend fun modifyAdmin(session: Session, username: String, body: JSONObject): PanelAdmin = withContext(Dispatchers.IO) {
+        val request = requestBuilder(session, "${session.baseUrl}/api/admins/$username")
+            .put(body.toString().toRequestBody(jsonType)).build()
+        parseAdmin(executeJsonForBody(request))
+    }
+
+    /** حذفِ ادمین — `DELETE /api/admins/{username}` (۲۰۴؛ مجوزِ `admins:delete`). */
+    suspend fun deleteAdmin(session: Session, username: String) = withContext(Dispatchers.IO) {
+        val request = requestBuilder(session, "${session.baseUrl}/api/admins/$username").delete().build()
+        client.newCall(request).execute().use { response ->
+            if (!response.isSuccessful) {
+                val details = errorDetail(response.body?.string())
+                error("Delete admin failed: ${response.code} $details".trim())
+            }
+        }
     }
 
     // ═══════════════════ نقش‌های ادمین (فازِ ۶.۲) ═══════════════════
@@ -1507,15 +1547,86 @@ object PanelApi {
 
     private fun parseAdminRole(r: JSONObject): PanelAdminRole {
         val limits = r.optJSONObject("limits")
+        val features = r.optJSONObject("features")
+        val access = r.optJSONObject("access")
+        val hwid = r.optJSONObject("hwid")
+        fun nullableInt(o: JSONObject?, key: String): Int? =
+            if (o == null || o.isNull(key)) null else o.optInt(key)
+        fun nullableLong(o: JSONObject?, key: String): Long? =
+            if (o == null || o.isNull(key)) null else o.optLong(key)
+        fun intList(o: JSONObject?, key: String): List<Int>? {
+            if (o == null || o.isNull(key)) return null
+            val arr = o.optJSONArray(key) ?: return null
+            return List(arr.length()) { i -> arr.optInt(i) }
+        }
+        val roleLimits = PanelRoleLimits(
+            maxUsers = nullableInt(limits, "max_users"),
+            dataLimitMin = nullableLong(limits, "data_limit_min"),
+            dataLimitMax = nullableLong(limits, "data_limit_max"),
+            expireMin = nullableLong(limits, "expire_min"),
+            expireMax = nullableLong(limits, "expire_max"),
+            minHwidPerUser = nullableInt(limits, "min_hwid_per_user"),
+            maxHwidPerUser = nullableInt(limits, "max_hwid_per_user"),
+            onHoldTimeoutMin = nullableLong(limits, "on_hold_timeout_min"),
+            onHoldTimeoutMax = nullableLong(limits, "on_hold_timeout_max")
+        )
         return PanelAdminRole(
             id = r.optInt("id"),
             name = r.optString("name"),
             isOwner = r.optBoolean("is_owner", false),
             createdAt = optionalString(r, "created_at"),
             permissions = parsePermissionMap(r.optJSONObject("permissions")),
-            maxUsers = limits?.let { if (it.isNull("max_users")) null else it.optInt("max_users") },
-            hwidMode = r.optJSONObject("hwid")?.let { optionalString(it, "mode") }
+            maxUsers = roleLimits.maxUsers,
+            hwidMode = hwid?.let { optionalString(it, "mode") },
+            limits = roleLimits,
+            features = PanelRoleFeatures(
+                canUseResetStrategy = features?.optBoolean("can_use_reset_strategy", true) ?: true,
+                canUseNextPlan = features?.optBoolean("can_use_next_plan", true) ?: true
+            ),
+            access = PanelRoleAccess(
+                requireTemplate = access?.optBoolean("require_template", false) ?: false,
+                allowedTemplateIds = intList(access, "allowed_template_ids"),
+                allowedGroupIds = intList(access, "allowed_group_ids")
+            ),
+            hwid = PanelRoleHwid(
+                mode = hwid?.let { optionalString(it, "mode") } ?: "use_global",
+                enabled = hwid?.optBoolean("enabled", true) ?: true,
+                forced = hwid?.optBoolean("forced", false) ?: false,
+                requireHwidForManualSub = hwid?.optBoolean("require_hwid_for_manual_sub", false) ?: false,
+                fallbackLimit = nullableInt(hwid, "fallback_limit"),
+                minLimit = nullableInt(hwid, "min_limit"),
+                maxLimit = nullableInt(hwid, "max_limit")
+            ),
+            disabledWhenLimited = r.optBoolean("disabled_when_limited", false),
+            disconnectUsersWhenLimited = r.optBoolean("disconnect_users_when_limited", true),
+            disconnectUsersWhenDisabled = r.optBoolean("disconnect_users_when_disabled", true),
+            rawJson = r.toString()
         )
+    }
+
+    /** ساختِ نقش — `POST /api/admin-roles` (۲۰۱؛ مجوزِ `admin_roles:create`). */
+    suspend fun createAdminRole(session: Session, body: JSONObject): PanelAdminRole = withContext(Dispatchers.IO) {
+        val request = requestBuilder(session, "${session.baseUrl}/api/admin-roles")
+            .post(body.toString().toRequestBody(jsonType)).build()
+        parseAdminRole(executeJsonForBody(request))
+    }
+
+    /** ویرایشِ نقش — `PUT /api/admin-roles/{id}` (مجوزِ `admin_roles:update`). */
+    suspend fun modifyAdminRole(session: Session, roleId: Int, body: JSONObject): PanelAdminRole = withContext(Dispatchers.IO) {
+        val request = requestBuilder(session, "${session.baseUrl}/api/admin-roles/$roleId")
+            .put(body.toString().toRequestBody(jsonType)).build()
+        parseAdminRole(executeJsonForBody(request))
+    }
+
+    /** حذفِ نقش — `DELETE /api/admin-roles/{id}` (۲۰۴؛ مجوزِ `admin_roles:delete`). */
+    suspend fun deleteAdminRole(session: Session, roleId: Int) = withContext(Dispatchers.IO) {
+        val request = requestBuilder(session, "${session.baseUrl}/api/admin-roles/$roleId").delete().build()
+        client.newCall(request).execute().use { response ->
+            if (!response.isSuccessful) {
+                val details = errorDetail(response.body?.string())
+                error("Delete role failed: ${response.code} $details".trim())
+            }
+        }
     }
 
     /**
