@@ -616,13 +616,24 @@ internal fun UsersScreenDialogs(
             onCopySub = { ui.copySubWithFetch(u) },
             onQr = { ui.qrWithFetch(u) },
             onEdit = { ui.selectedUser = u },
-            onResetUsage = { ui.runOptimistic(
-                ids = setOf(u.id),
-                notification = context.getString(R.string.us_n_reset_usage) to context.getString(R.string.us_n_reset_usage_body, u.username),
-                // نکته: `lifetimeUsedTraffic` عمداً دست‌نخورده می‌ماند — ریستِ مصرف
-                // تاریخِ مصرفِ کل را پاک نمی‌کند و ردیف هم نباید دروغ بگوید.
-                patch = { row -> row.copy(usedTraffic = 0L) }
-            ) { PanelApi.resetUsage(session, u) } },
+            onResetUsage = {
+                // همان سطحِ ایمنیِ شیتِ جزئیات: ریستِ مصرف از هر ورودی اول تأیید می‌خواهد.
+                ui.quickActionUser = null
+                ui.pendingBulk = PendingBulk(
+                    title = context.getString(R.string.ud_reset_data_title),
+                    message = context.getString(R.string.ud_reset_data_msg),
+                    confirmLabel = context.getString(R.string.us_confirm),
+                    action = {
+                        ui.runOptimistic(
+                            ids = setOf(u.id),
+                            notification = context.getString(R.string.us_n_reset_usage) to context.getString(R.string.us_n_reset_usage_body, u.username),
+                            // نکته: `lifetimeUsedTraffic` عمداً دست‌نخورده می‌ماند — ریستِ مصرف
+                            // تاریخِ مصرفِ کل را پاک نمی‌کند و ردیف هم نباید دروغ بگوید.
+                            patch = { row -> row.copy(usedTraffic = 0L) }
+                        ) { PanelApi.resetUsage(session, u) }
+                    }
+                )
+            },
             onResetExpiry = { ui.resetExpiryTarget = u },
             onDelete = { ui.deleteUser = u },
             onDebtor = { ui.debtorDialogUser = u },

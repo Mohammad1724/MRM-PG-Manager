@@ -493,6 +493,10 @@
     <string name="ud_delete">Delete</string>
     <string name="ud_financial">Billing</string>
     <string name="ud_debt_of">Debt %1$s %2$s</string>
+    <string name="ud_debt_clear_title">Clear this debt?</string>
+    <string name="ud_debt_clear_msg">The debt of %1$s will be cleared.</string>
+    <string name="ud_debt_clear_msg_reenable">The debt of %1$s will be cleared. This user was disabled because of the debt, so they will be enabled again.</string>
+    <string name="ud_debt_clear_action">Settle</string>
     <string name="ud_marked_at">Marked %1$s</string>
     <string name="ud_auto_disabled">Automatically disabled because of overdue debt</string>
     <string name="ud_clear_debt">Settle debt</string>
@@ -543,6 +547,9 @@
     <string name="ue_no_groups">No groups found</string>
     <string name="ue_no_templates">No templates found</string>
     <string name="ue_cancel">Cancel</string>
+    <string name="ue_discard_title">Unsaved changes</string>
+    <string name="ue_discard_msg">This form has changes. If you close it, all changes will be lost.</string>
+    <string name="ue_discard_confirm">Discard</string>
     <string name="ue_create">Create user</string>
     <string name="ue_save">Save changes</string>
     <!-- صفحهٔ کاربران — متن‌هایی که قبلاً در کد هاردکد بودند -->

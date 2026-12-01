@@ -493,6 +493,10 @@
     <string name="ud_delete">حذف کاربر</string>
     <string name="ud_financial">مالی</string>
     <string name="ud_debt_of">بدهی %1$s %2$s</string>
+    <string name="ud_debt_clear_title">تسویه‌ی این بدهی؟</string>
+    <string name="ud_debt_clear_msg">بدهی %1$s تسویه و پاک می‌شود.</string>
+    <string name="ud_debt_clear_msg_reenable">بدهی %1$s تسویه و پاک می‌شود. این کاربر به‌خاطر بدهی غیرفعال شده بود، پس دوباره فعال می‌شود.</string>
+    <string name="ud_debt_clear_action">تسویه</string>
     <string name="ud_marked_at">ثبت‌شده در %1$s</string>
     <string name="ud_auto_disabled">به‌دلیل بدهی به‌صورت خودکار قطع شده است</string>
     <string name="ud_clear_debt">تسویه بدهی</string>
@@ -543,6 +547,9 @@
     <string name="ue_no_groups">گروهی یافت نشد</string>
     <string name="ue_no_templates">تمپلتی یافت نشد</string>
     <string name="ue_cancel">انصراف</string>
+    <string name="ue_discard_title">تغییرات ذخیره نشده</string>
+    <string name="ue_discard_msg">این فرم تغییر کرده است. اگر ببندید، همه‌ی تغییرات از دست می‌رود.</string>
+    <string name="ue_discard_confirm">دور ریختن</string>
     <string name="ue_create">ساخت کاربر</string>
     <string name="ue_save">ذخیره تغییرات</string>
     <!-- صفحهٔ کاربران — متن‌هایی که قبلاً در کد هاردکد بودند -->

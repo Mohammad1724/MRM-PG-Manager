@@ -275,7 +275,11 @@ internal class UsersUiState(
                         offlineAt = cache.second
                         endReached = true
                         error = null
-                    } else if (!silent) error = com.mrm.pgmanager.utils.ApiErrorMapper.friendly(context, it)
+                    } else if (!silent) {
+                        val friendly = com.mrm.pgmanager.utils.ApiErrorMapper.friendly(context, it)
+                        // ردیف‌ها روی صفحه‌اند: خطای رفرش نباید لیست را ببلعد — اسنک‌بار کافی است.
+                        if (users.isNotEmpty()) com.mrm.pgmanager.ui.feedback.AppFeedback.error(friendly) else error = friendly
+                    }
                 }
             }
             // شمارنده‌های سربرگ از خودِ پنل، نه از روی صفحهٔ دانلودشده.
@@ -385,7 +389,9 @@ internal class UsersUiState(
                         error = null
                     } else if (!silent) {
                         // پیامِ انسانی جای متنِ خام: «به پنل دسترسی پیدا نشد…»
-                        error = com.mrm.pgmanager.utils.ApiErrorMapper.friendly(context, it)
+                        val friendly = com.mrm.pgmanager.utils.ApiErrorMapper.friendly(context, it)
+                        // ردیف‌ها روی صفحه‌اند: خطای رفرش نباید لیست را ببلعد — اسنک‌بار کافی است.
+                        if (users.isNotEmpty()) com.mrm.pgmanager.ui.feedback.AppFeedback.error(friendly) else error = friendly
                     }
                 }
             }

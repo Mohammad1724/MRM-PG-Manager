@@ -37,6 +37,7 @@ import com.mrm.pgmanager.ui.designsystem.*
 import com.mrm.pgmanager.ui.theme.*
 import com.mrm.pgmanager.utils.*
 import java.time.LocalDate
+import kotlinx.coroutines.launch
 
 /* ──────────────────────────────────────────────────────────────────────────
  *  ویرایش کاربر — نسخه فشرده داشبوردی v0.8.2
@@ -100,9 +101,8 @@ fun UserEditorDialog(
     var groups by remember { mutableStateOf<List<Group>>(emptyList()) }
     var templates by remember { mutableStateOf<List<UserTemplateItem>>(emptyList()) }
     // وضعیتِ انتخاب‌شده در ویرایشگر: active / on_hold / disabled (پنل فقط همین سه تا را می‌پذیرد).
-    var editorStatus by remember {
-        mutableStateOf(when (initial?.status) { "disabled" -> "disabled"; "on_hold" -> "on_hold"; else -> "active" })
-    }
+    val initialEditorStatus = when (initial?.status) { "disabled" -> "disabled"; "on_hold" -> "on_hold"; else -> "active" }
+    var editorStatus by remember { mutableStateOf(initialEditorStatus) }
     var statusMenuExpanded by remember { mutableStateOf(false) }
     val isOnHold = editorStatus == "on_hold"
     // مهلت فعال‌سازی (on_hold_timeout) به روز؛ فقط اگر کاربر دست بزند فرستاده می‌شود.
@@ -151,8 +151,18 @@ fun UserEditorDialog(
         (initial?.status == "on_hold" || (initial?.status == "disabled" && initial.onHoldExpireDuration != null))
 
     val sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    // محافظِ تغییراتِ ذخیره‌نشده — مثلِ ویرایشگرِ کور: فرمِ کثیف با سوایپ یا × یا لغو
+    // بی‌هشدار دور ریخته نمی‌شود. کثیفی از همان پرچم‌های dirty فیلدها + مقایسه با
+    // مقادیرِ اولیه حساب می‌شود.
+    val scope = rememberCoroutineScope()
+    var discardConfirm by remember { mutableStateOf(false) }
+    val isDirty = limitDirty || daysDirty || durationEdited || noteDirty || hwidDirty || nextPlanDirty || onHoldTimeoutDirty ||
+        username != (initial?.username ?: "") || groupIds != (initial?.groupIds ?: emptyList()) ||
+        selectedTemplate != null || editorStatus != initialEditorStatus ||
+        resetStrategy != initialResetStrategy || autoDeleteDays != (initial?.autoDeleteDays?.toString() ?: "")
+    val requestDismiss: () -> Unit = { if (isDirty) discardConfirm = true else onDismiss() }
     AppModalBottomSheet(
-        onDismissRequest = onDismiss, sheetState = sheetState,
+        onDismissRequest = requestDismiss, sheetState = sheetState,
         containerColor = theme.dialogBgColor, contentColor = theme.inkColor, tonalElevation = 0.dp,
         shape = DsRadius.SheetTop,
         dragHandle = { Box(Modifier.fillMaxWidth().padding(top = DsSpacing.Mid, bottom = DsSpacing.Sm), contentAlignment = Alignment.Center) { Box(Modifier.width(36.dp).height(4.dp).clip(DsRadius.Full).background(theme.borderColor)) } }
@@ -179,7 +189,7 @@ fun UserEditorDialog(
                         Text(stringResource(if (isCreating) R.string.ue_create_sub else R.string.ue_edit_sub), fontSize = 11.sp, color = theme.mutedColor, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                     Box(
-                        Modifier.size(48.dp).clip(RoundedCornerShape(8.dp)).clickable(onClick = onDismiss).background(theme.searchBgColor)
+                        Modifier.size(48.dp).clip(RoundedCornerShape(8.dp)).clickable(onClick = requestDismiss).background(theme.searchBgColor)
                             .semantics { contentDescription = closeLabel }.pressScale(0.9f),
                         contentAlignment = Alignment.Center
                     ) { Text("×", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = theme.mutedColor) }
@@ -492,7 +502,7 @@ fun UserEditorDialog(
 
                 Box(Modifier.fillMaxWidth().height(DsBorder.Hairline).background(theme.borderColor))
                 Row(Modifier.fillMaxWidth().background(theme.cardSurfaceColor).padding(horizontal = DsSpacing.Card, vertical = DsSpacing.Md), horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)) {
-                    PGSecondaryButton(text = stringResource(R.string.ue_cancel), onClick = onDismiss, modifier = Modifier.weight(0.35f))
+                    PGSecondaryButton(text = stringResource(R.string.ue_cancel), onClick = requestDismiss, modifier = Modifier.weight(0.35f))
                     PGPrimaryButton(
                         text = stringResource(if (isCreating) R.string.ue_create else R.string.ue_save), modifier = Modifier.weight(0.65f),
                         icon = if (isCreating) AppIcon.UserAdd else AppIcon.Check, adorned = false,
@@ -556,6 +566,16 @@ fun UserEditorDialog(
         }
     }
 
+    if (discardConfirm) {
+        ConfirmActionDialog(
+            title = stringResource(R.string.ue_discard_title),
+            message = stringResource(R.string.ue_discard_msg),
+            confirmLabel = stringResource(R.string.ue_discard_confirm),
+            danger = true,
+            onDismiss = { discardConfirm = false; scope.launch { sheetState.show() } },
+            onConfirm = { discardConfirm = false; onDismiss() }
+        )
+    }
     if (statusMenuExpanded) {
         val statusChoices = listOf(
             PGChoiceOption("active", stringResource(R.string.active)),
