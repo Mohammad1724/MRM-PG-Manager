@@ -48,6 +48,7 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.res.stringResource
@@ -202,7 +203,8 @@ internal fun UserMetaLine(
     fontSize: androidx.compose.ui.unit.TextUnit = 11.sp,
     iconSize: androidx.compose.ui.unit.Dp = 12.dp,
     badgeCompact: Boolean = false,
-    badgeIconOnly: Boolean = false
+    badgeIconOnly: Boolean = false,
+    groupName: String? = null
 ) {
     Row(
         modifier.fillMaxWidth(),
@@ -211,6 +213,9 @@ internal fun UserMetaLine(
     ) {
         user.hwidCount?.let { DeviceBadge(it, compact = badgeCompact, iconOnly = badgeIconOnly) }
         OnlineOrLastSeen(user, fontSize = fontSize, iconSize = iconSize)
+        if (groupName != null) {
+            Text(groupName, fontSize = fontSize, color = DsSemantic.Violet, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
     }
 }
 
@@ -226,7 +231,16 @@ internal fun cardStatusText(user: PanelUser): String = when (user.status) {
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-internal fun LuxuryGridCard(user: PanelUser, selected: Boolean = false, onSelectToggle: () -> Unit = {}, onClick: () -> Unit, onQrClick: (PanelUser) -> Unit = {}, onCopySub: (PanelUser) -> Unit = {}, onLongClick: (PanelUser) -> Unit = {}, debtorInfo: DebtorInfo? = null) {
+internal fun LuxuryGridCard(
+    user: PanelUser,
+    selected: Boolean = false,
+    onSelectToggle: () -> Unit = {},
+    onClick: () -> Unit,
+    onShareSubscription: (PanelUser) -> Unit = {},
+    onLongClick: (PanelUser) -> Unit = {},
+    onMore: (PanelUser) -> Unit = {},
+    debtorInfo: DebtorInfo? = null
+) {
     // PasarGuard-faithful: compact, no glass, thin progress, subtle status. Matches reference list screenshot.
     val theme = LocalThemeState.current
     val progressPercent = if (user.dataLimit > 0L) ((user.usedTraffic.toDouble() / user.dataLimit.toDouble()) * 100).toInt().coerceIn(0,100) else 0
@@ -251,7 +265,7 @@ internal fun LuxuryGridCard(user: PanelUser, selected: Boolean = false, onSelect
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DsSpacing.Xs)) {
                         MrmText(
                             text = user.username,
-                            fontSize = 12.sp,
+                            fontSize = 13.sp,
                             fontWeight = FontWeight.Normal,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
@@ -260,9 +274,9 @@ internal fun LuxuryGridCard(user: PanelUser, selected: Boolean = false, onSelect
                         )
                         if (debtorInfo != null) DebtorBadge(compact = true)
                     }
-                    OnlineOrLastSeen(user, fontSize = 11.sp, iconSize = 12.dp)
                 }
                 if (user.note?.isNotBlank() == true) Box(Modifier.size(16.dp).clip(RoundedCornerShape(5.dp)).background(DsSemantic.Info.copy(0.16f)), contentAlignment = Alignment.Center) { RoundedAppIcon(AppIcon.Note, tint = DsSemantic.Info, size = 11.dp) }
+                UserStatusBadge(user)
             }
             MrmText(
                 text = if (user.dataLimit == 0L) "${formatBytes(user.usedTraffic)} / " + stringResource(R.string.unlimited) else "${formatBytes(user.usedTraffic)} / ${formatBytes(user.dataLimit)}", 
@@ -284,17 +298,22 @@ internal fun LuxuryGridCard(user: PanelUser, selected: Boolean = false, onSelect
             }
             // نوارِ نازکِ مصرف — ۴dp، انیمیت‌شونده (PGProgressBar در فازِ draw می‌کشد).
             PGProgressBar(progress = displayProgress, modifier = Modifier.fillMaxWidth(), fill = progressColor, track = if (theme.isDark) Color.White.copy(0.12f) else DsNeutral.BackgroundAlt)
-            // کپی/QR بیرون از اسکرول می‌مانند (همیشه دیده شوند)؛ فقط نشان‌های جانبی اسکرول می‌خورند.
+            // Keep the share action visible while the adjacent badges scroll.
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm), verticalAlignment = Alignment.CenterVertically) {
-                IconGridAction(AppIcon.Copy, contentDesc = stringResource(R.string.us_copy_sub_link)) { onCopySub(user) }
-                IconGridAction(AppIcon.Qr, contentDesc = stringResource(R.string.us_show_qr)) { onQrClick(user) }
+                IconGridAction(AppIcon.More, contentDesc = stringResource(R.string.us_more_actions)) { onMore(user) }
+                IconGridAction(AppIcon.Share, contentDesc = stringResource(R.string.us_share_subscription, user.username)) { onShareSubscription(user) }
                 Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm), verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.heightIn(min = 24.dp).clip(DsRadius.Sm).background(if (user.isOnline) GlassGreen.copy(0.12f) else Color.Gray.copy(0.10f)).border(BorderStroke(DsBorder.Hairline, if (user.isOnline) GlassGreen.copy(0.18f) else Color.Gray.copy(0.12f)), DsRadius.Sm).padding(horizontal = DsSpacing.Md), contentAlignment = Alignment.Center) {
+                    Box(Modifier.heightIn(min = 24.dp).clip(DsRadius.Sm).background(if (user.isOnline) GlassGreen.copy(0.12f) else theme.mutedColor.copy(0.10f)).border(BorderStroke(DsBorder.Hairline, if (user.isOnline) GlassGreen.copy(0.18f) else theme.mutedColor.copy(0.12f)), DsRadius.Sm).padding(horizontal = DsSpacing.Md), contentAlignment = Alignment.Center) {
                         OnlineOrLastSeen(user, fontSize = 11.sp, iconSize = 12.dp)
                     }
                     if (user.groupNames.isNotEmpty()) {
-                        Box(Modifier.heightIn(min = 24.dp).clip(RoundedCornerShape(7.dp)).background(DsSemantic.Violet.copy(0.10f)).padding(horizontal = DsSpacing.Md), contentAlignment = Alignment.Center) {
+                        Box(Modifier.heightIn(min = 24.dp).clip(DsRadius.Sm).background(DsSemantic.Violet.copy(0.10f)).padding(horizontal = DsSpacing.Md), contentAlignment = Alignment.Center) {
                             Text(user.groupNames.first(), fontSize = 11.sp, color = DsSemantic.Violet, maxLines = 1)
+                        }
+                    }
+                    if (user.groupNames.size > 1) {
+                        Box(Modifier.heightIn(min = 24.dp).clip(DsRadius.Sm).background(DsSemantic.Violet.copy(0.10f)).padding(horizontal = DsSpacing.Md), contentAlignment = Alignment.Center) {
+                            Text("+${user.groupNames.size - 1}", fontSize = 11.sp, color = DsSemantic.Violet, maxLines = 1)
                         }
                     }
                     // تعداد دستگاه از hwid_count پاسخِ لیست (PasarGuard v5.5).
@@ -389,7 +408,7 @@ internal fun IconCardAction(icon: AppIcon, modifier: Modifier = Modifier, conten
         modifier.clip(DsRadius.Sm)
             .background(theme.searchBgColor)
             .border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Sm)
-            .clickable(onClick = onClick),
+            .clickable(role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
         // ۱۳dp — هم‌اندازهٔ [IconRowAction] تا هر سه نما یک زبانِ آیکونی داشته باشند.
@@ -404,7 +423,7 @@ internal fun IconRowAction(icon: AppIcon, modifier: Modifier = Modifier, content
         modifier.clip(DsRadius.Sm)
             .background(theme.searchBgColor)
             .border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Sm)
-            .clickable(onClick = onClick),
+            .clickable(role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
         // ۱۳dp هم‌خانوادهٔ آیکون‌های کارت‌های آماری است و در کادرِ ۲۶dp تناسب دارد.
@@ -415,20 +434,30 @@ internal fun IconRowAction(icon: AppIcon, modifier: Modifier = Modifier, content
 @Composable
 internal fun IconGridAction(icon: AppIcon, contentDesc: String, onClick: () -> Unit) {
     val theme = LocalThemeState.current
-    Box(Modifier.size(40.dp).clip(DsRadius.Sm).background(theme.searchBgColor).border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Sm).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
+    Box(Modifier.size(40.dp).clip(DsRadius.Sm).background(theme.searchBgColor).border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Sm).clickable(role = Role.Button, onClick = onClick), contentAlignment = Alignment.Center) {
         RoundedAppIcon(icon, contentDescription = contentDesc, tint = theme.inkColor, size = 16.dp)
     }
 }
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-internal fun LuxuryCompactRow(user: PanelUser, selected: Boolean = false, onSelectToggle: () -> Unit = {}, onClick: () -> Unit, onQrClick: (PanelUser) -> Unit = {}, onCopySub: (PanelUser) -> Unit = {}, onLongClick: (PanelUser) -> Unit = {}, debtorInfo: DebtorInfo? = null) {
+internal fun LuxuryCompactRow(
+    user: PanelUser,
+    selected: Boolean = false,
+    onSelectToggle: () -> Unit = {},
+    onClick: () -> Unit,
+    onShareSubscription: (PanelUser) -> Unit = {},
+    onLongClick: (PanelUser) -> Unit = {},
+    onMore: (PanelUser) -> Unit = {},
+    debtorInfo: DebtorInfo? = null
+) {
     val theme = LocalThemeState.current
     val actualProgress = if (user.dataLimit > 0L) (user.usedTraffic.toFloat() / user.dataLimit.toFloat()).coerceIn(0f, 1f) else 0f
-    val shownProgress = if (user.dataLimit > 0L) actualProgress else .035f
+    val shownProgress = actualProgress
     val progressPercent = (actualProgress * 100).roundToInt()
     val progressColor = when {
-        user.dataLimit <= 0L || progressPercent < 70 -> GlassGreen
+        user.dataLimit <= 0L -> DsNeutral.MutedLight
+        progressPercent < 70 -> GlassGreen
         progressPercent < 90 -> GlassAmber
         else -> GlassRed
     }
@@ -455,12 +484,17 @@ internal fun LuxuryCompactRow(user: PanelUser, selected: Boolean = false, onSele
                         overflow = TextOverflow.Ellipsis,
                         isTechnical = true
                     )
-                    UserMetaLine(user, fontSize = 11.sp, iconSize = 13.dp, badgeCompact = true)
+                    UserMetaLine(user, fontSize = 11.sp, iconSize = 13.dp, badgeCompact = true, groupName = user.groupNames.firstOrNull())
                 }
                 UserStatusBadge(user)
                 if (debtorInfo != null) DebtorBadge()
-                IconCardAction(AppIcon.Copy, Modifier.size(COMPACT_ACTION_SIZE), contentDesc = stringResource(R.string.us_copy)) { onCopySub(user) }
-                IconCardAction(AppIcon.Qr, Modifier.size(COMPACT_ACTION_SIZE), contentDesc = stringResource(R.string.us_show_qr)) { onQrClick(user) }
+                // فاصلهٔ ۲۰dp عمدی است: ناحیهٔ لمسِ هر دو دکمه تا ۴۸dp گسترش می‌یابد
+                // (±۹dp)؛ با فاصلهٔ کمتر، گسترش‌ها هم‌پوشانی می‌کردند و لمسِ لبهٔ
+                // دکمهٔ اشتراک‌گذاری به «بیشتر» می‌رسید (قراردادِ UsersShareActionTest).
+                Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
+                    IconCardAction(AppIcon.More, Modifier.size(COMPACT_ACTION_SIZE), contentDesc = stringResource(R.string.us_more_actions)) { onMore(user) }
+                    IconCardAction(AppIcon.Share, Modifier.size(COMPACT_ACTION_SIZE), contentDesc = stringResource(R.string.us_share_subscription, user.username)) { onShareSubscription(user) }
+                }
             }
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(DsSpacing.Xxs)) {
@@ -482,14 +516,9 @@ internal fun LuxuryCompactRow(user: PanelUser, selected: Boolean = false, onSele
 }
 
 /**
- * هندسهٔ ردیفِ micro (گوشیِ ۳۶۰dp): ستونِ مصرف عرضِ ثابتِ کافی دارد تا «used/limit + روزِ مانده» هیچ‌وقت
- * بریده نشود (در رندرِ واقعی دیدیم با weight هر دو ستون «…» می‌خوردند)؛ فقط نام انعطاف‌پذیر است.
- * دکمه‌ها ۲۶dp — ۳۲dp (فاز ۲٫۱ به بعد) از نظرِ کاربر «فضای زیادی اشغال می‌کرد»:
- * دو کادرِ ۳۲dp + فاصله یعنی ۷۰dp از عرضِ ردیف، و کادرها هم‌قدِ ۸۰٪ ارتفاعِ محتوا
- * بودند. ۲۶dp همان آیکون را نگه می‌دارد و ۱۲dp عرض آزاد می‌کند.
- * ارتفاعِ ردیف را این دکمه‌ها تعیین نمی‌کنند (ستونِ متن ۴۰dp است) — عمداً فقط
- * *وزنِ بصری* و عرض کم شد، نه چگالیِ متن.
- * حوزهٔ لمس را خودِ Compose تا ۴۸dp گسترش می‌دهد (تستِ HitArea).
+ * Keep a fixed usage column so traffic and remaining time stay legible; the name uses spare width.
+ * One 26 dp share surface replaces the two former actions without increasing row height.
+ * Compose expands its pointer target toward 48 dp, including within the clickable row.
  */
 internal val MICRO_USAGE_WIDTH = 116.dp
 internal val MICRO_ACTION_SIZE = 26.dp
@@ -497,10 +526,19 @@ internal val COMPACT_ACTION_SIZE = 30.dp
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-internal fun LuxuryMicroRow(user: PanelUser, selected: Boolean = false, onSelectToggle: () -> Unit = {}, onClick: () -> Unit, onQrClick: (PanelUser) -> Unit = {}, onCopySub: (PanelUser) -> Unit = {}, onLongClick: (PanelUser) -> Unit = {}, debtorInfo: DebtorInfo? = null) {
+internal fun LuxuryMicroRow(
+    user: PanelUser,
+    selected: Boolean = false,
+    onSelectToggle: () -> Unit = {},
+    onClick: () -> Unit,
+    onShareSubscription: (PanelUser) -> Unit = {},
+    onLongClick: (PanelUser) -> Unit = {},
+    onMore: (PanelUser) -> Unit = {},
+    debtorInfo: DebtorInfo? = null
+) {
     val theme = LocalThemeState.current
-    val actualProgress = if (user.dataLimit > 0L) (user.usedTraffic.toFloat() / user.dataLimit.toFloat()).coerceIn(0f, 1f) else .035f
-    val progressColor = when { user.dataLimit <= 0L || actualProgress < .70f -> GlassGreen; actualProgress < .90f -> GlassAmber; else -> GlassRed }
+    val actualProgress = if (user.dataLimit > 0L) (user.usedTraffic.toFloat() / user.dataLimit.toFloat()).coerceIn(0f, 1f) else 0f
+    val progressColor = when { user.dataLimit <= 0L -> DsNeutral.MutedLight; actualProgress < .70f -> GlassGreen; actualProgress < .90f -> GlassAmber; else -> GlassRed }
     val traffic = "${formatBytes(user.usedTraffic)}/${if (user.dataLimit == 0L) "∞" else formatBytes(user.dataLimit)}"
     val shape = DsRadius.Lg
 
@@ -516,7 +554,7 @@ internal fun LuxuryMicroRow(user: PanelUser, selected: Boolean = false, onSelect
             CheckboxIcon(selected = selected, onToggle = onSelectToggle)
             // عرضِ نام انعطاف‌پذیر است (قبلاً ۹۶dp ثابت = فضای خالیِ بی‌دلیل)؛ ستونِ مصرف عرضِ ثابتِ MICRO_USAGE_WIDTH دارد.
             Column(Modifier.weight(1f).testTag("micro_name"), verticalArrangement = Arrangement.spacedBy(DsSpacing.Xxs)) {
-                MrmText(user.username, fontSize = 11.sp, fontWeight = FontWeight.Normal, maxLines = 1, overflow = TextOverflow.Ellipsis, isTechnical = true)
+                MrmText(user.username, fontSize = 12.sp, fontWeight = FontWeight.Normal, maxLines = 1, overflow = TextOverflow.Ellipsis, isTechnical = true)
                 // در ردیفِ متراکم فقط آیکون+عدد؛ متنِ «دستگاه» جا ندارد و نام را می‌بُرد.
                 UserMetaLine(user, fontSize = 11.sp, iconSize = 11.dp, badgeCompact = true, badgeIconOnly = true)
             }
@@ -531,8 +569,9 @@ internal fun LuxuryMicroRow(user: PanelUser, selected: Boolean = false, onSelect
                 }
                 PGProgressBar(progress = actualProgress, modifier = Modifier.fillMaxWidth().testTag("micro_bar"), fill = progressColor, track = if (theme.isDark) Color.White.copy(0.12f) else DsNeutral.BackgroundAlt)
             }
-            IconRowAction(AppIcon.Copy, Modifier.size(MICRO_ACTION_SIZE), contentDesc = stringResource(R.string.us_copy)) { onCopySub(user) }
-            IconRowAction(AppIcon.Qr, Modifier.size(MICRO_ACTION_SIZE), contentDesc = stringResource(R.string.us_show_qr)) { onQrClick(user) }
+            // ردیفِ میکرو دکمهٔ «بیشتر» ندارد: قراردادِ چگالی‌اش (عرضِ نام و نوارِ
+            // مصرف) با یک اکشنِ دوم می‌شکند؛ لمسِ طولانی همان منو را باز می‌کند.
+            IconRowAction(AppIcon.Share, Modifier.size(MICRO_ACTION_SIZE), contentDesc = stringResource(R.string.us_share_subscription, user.username)) { onShareSubscription(user) }
         }
     }
 }

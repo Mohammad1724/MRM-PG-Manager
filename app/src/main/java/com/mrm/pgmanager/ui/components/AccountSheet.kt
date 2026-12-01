@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
@@ -29,6 +28,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.mrm.pgmanager.ui.designsystem.AppModalBottomSheet
 import com.mrm.pgmanager.ui.designsystem.DsSpacing
 import androidx.compose.ui.unit.sp
 import com.mrm.pgmanager.R
@@ -57,21 +57,19 @@ fun AccountSheet(
     onSwitch: (Session) -> Unit,
     onAddAccount: () -> Unit,
     onOpenSettings: () -> Unit,
-    /** باز کردنِ صفحهٔ «پنلِ من» (سرور/نسخه/نقش/زیرساخت) — فاز ۳. */
-    onOpenPanel: () -> Unit,
     onLogout: () -> Unit,
     onDismiss: () -> Unit
 ) {
     val theme = LocalThemeState.current
     val closeLabel = stringResource(R.string.cd_close)
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    ModalBottomSheet(
+    AppModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         containerColor = theme.dialogBgColor,
         contentColor = theme.inkColor,
         tonalElevation = 0.dp,
-        shape = androidx.compose.foundation.shape.RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
+        shape = DsRadius.SheetTop,
         dragHandle = {
             Box(Modifier.fillMaxWidth().padding(top = DsSpacing.Mid, bottom = DsSpacing.Sm), contentAlignment = Alignment.Center) {
                 Box(Modifier.width(36.dp).height(4.dp).clip(DsRadius.Full).background(theme.borderColor))
@@ -139,9 +137,7 @@ fun AccountSheet(
             }
             Box(Modifier.fillMaxWidth().height(DsBorder.Hairline).background(theme.borderColor))
 
-            // «پنلِ من» اول می‌آید: این ورقه دربارهٔ هویتِ *همین پنل* است، پس
-            // مدیریتِ آن نزدیک‌تر از تنظیماتِ گوشی است.
-            AccountRow(icon = AppIcon.Storage, label = stringResource(R.string.acct_open_panel)) { onOpenPanel() }
+            // «مدیریتِ پنل» از این ورقه رفت: حالا تبِ جدا در ناوبریِ اصلی است.
             AccountRow(icon = AppIcon.Settings, label = stringResource(R.string.app_settings)) { onOpenSettings() }
             AccountRow(icon = AppIcon.UserAdd, label = stringResource(R.string.acct_add)) { onAddAccount() }
 

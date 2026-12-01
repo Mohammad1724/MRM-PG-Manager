@@ -36,6 +36,14 @@ import com.mrm.pgmanager.data.model.PanelCustomVariable
 import com.mrm.pgmanager.data.model.PanelGeneralSection
 import com.mrm.pgmanager.data.model.PanelHwidSection
 import com.mrm.pgmanager.data.model.PanelNotificationSection
+import com.mrm.pgmanager.data.model.PanelApplicationEntry
+import com.mrm.pgmanager.data.model.PanelKeyValue
+import com.mrm.pgmanager.data.model.PanelNotificationEnableSection
+import com.mrm.pgmanager.data.model.PanelSubRule
+import com.mrm.pgmanager.data.model.PanelTelegramBotSection
+import com.mrm.pgmanager.data.model.PanelWebhookEntry
+import com.mrm.pgmanager.data.model.PanelWebhookSection
+import com.mrm.pgmanager.data.model.PanelRuntimeSettings
 import com.mrm.pgmanager.data.model.PanelSettingsErrors
 import com.mrm.pgmanager.data.model.PanelSubscriptionSection
 import com.mrm.pgmanager.data.model.ShadowsocksMethod
@@ -75,7 +83,9 @@ internal fun GeneralSettingsTab(
     section: PanelGeneralSection,
     canEdit: Boolean,
     saving: Boolean,
-    onSave: (PanelGeneralSection) -> Unit
+    onSave: (PanelGeneralSection) -> Unit,
+    runtime: PanelRuntimeSettings? = null,
+    onSaveRuntime: ((PanelRuntimeSettings, PanelRuntimeSettings) -> Unit)? = null
 ) {
     val theme = LocalThemeState.current
     var draft by remember(section) { mutableStateOf(section) }
@@ -85,13 +95,6 @@ internal fun GeneralSettingsTab(
     val methodLabel = stringResource(R.string.ps_default_method)
     val holdLabel = stringResource(R.string.ps_on_hold_action)
     val holdHint = stringResource(R.string.ps_on_hold_hint)
-    val varsTitle = stringResource(R.string.ps_vars_card)
-    val varsHint = stringResource(R.string.ps_vars_hint)
-    val varKey = stringResource(R.string.ps_var_key)
-    val varValue = stringResource(R.string.ps_var_value)
-    val addLabel = stringResource(R.string.ps_var_add)
-    val emptyLabel = stringResource(R.string.ps_vars_empty)
-    val deleteLabel = stringResource(R.string.ps_var_delete)
     val holdLabels = listOf(
         stringResource(R.string.ps_on_hold_activate),
         stringResource(R.string.ps_on_hold_disable),
@@ -118,41 +121,6 @@ internal fun GeneralSettingsTab(
             Text(holdHint, fontSize = 10.sp, color = theme.mutedColor)
         }
 
-        SettingsCard(title = varsTitle, icon = AppIcon.Note) {
-            Text(varsHint, fontSize = 10.sp, color = theme.mutedColor)
-            if (draft.customVariables.isEmpty()) {
-                Text(emptyLabel, fontSize = 11.sp, color = theme.mutedColor)
-            }
-            draft.customVariables.forEachIndexed { index, variable ->
-                if (canEdit) VariableRow(
-                    variable = variable,
-                    keyLabel = varKey,
-                    valueLabel = varValue,
-                    deleteLabel = deleteLabel,
-                    onChange = { updated ->
-                        draft = draft.copy(
-                            customVariables = draft.customVariables.toMutableList().also { it[index] = updated }
-                        )
-                    },
-                    onDelete = {
-                        draft = draft.copy(
-                            customVariables = draft.customVariables.filterIndexed { i, _ -> i != index }
-                        )
-                    }
-                ) else SettingsInfoRow(
-                    label = variable.normalizedKey().ifBlank { varKey },
-                    value = variable.value
-                )
-            }
-            if (canEdit) PGSecondaryButton(
-                text = addLabel,
-                icon = AppIcon.Add,
-                onClick = {
-                    draft = draft.copy(customVariables = draft.customVariables + PanelCustomVariable(""))
-                }
-            )
-        }
-
         DraftFooter(
             dirty = draft != section,
             canEdit = canEdit,
@@ -168,7 +136,76 @@ internal fun GeneralSettingsTab(
                 error = null
             }
         )
+
+        // پنلِ ۵٫۶ «ضبطِ مصرف» و «سلامتِ نود» را تهِ همین صفحهٔ عمومی دارد؛
+        // متغیرهای سفارشی به تبِ اشتراک‌ها رفته‌اند، همان‌جایی که پنل نشانشان می‌دهد.
+        if (runtime != null && onSaveRuntime != null) {
+            RuntimeSettingsForm(runtime, canEdit, saving, onSaveRuntime)
+        }
     }
+}
+
+/**
+ * کارتِ متغیرهای سفارشی — در پنل زیرِ Subscriptions است، پس در اپ هم همان‌جاست؛
+ * ذخیره‌اش اما از مسیرِ بخشِ عمومی می‌گذرد، چون API پنل آن را همان‌جا می‌پذیرد.
+ */
+@Composable
+private fun CustomVariablesCard(
+    variables: List<PanelCustomVariable>,
+    canEdit: Boolean,
+    saving: Boolean,
+    onSave: (List<PanelCustomVariable>) -> Unit
+) {
+    val theme = LocalThemeState.current
+    var draft by remember(variables) { mutableStateOf(variables) }
+    var error by remember(variables) { mutableStateOf<String?>(null) }
+    val varKey = stringResource(R.string.ps_var_key)
+    val varValue = stringResource(R.string.ps_var_value)
+    val deleteLabel = stringResource(R.string.ps_var_delete)
+
+    SettingsCard(title = stringResource(R.string.ps_vars_card), icon = AppIcon.Note) {
+        Text(stringResource(R.string.ps_vars_hint), fontSize = 10.sp, color = theme.mutedColor)
+        if (draft.isEmpty()) {
+            Text(stringResource(R.string.ps_vars_empty), fontSize = 11.sp, color = theme.mutedColor)
+        }
+        draft.forEachIndexed { index, variable ->
+            if (canEdit) VariableRow(
+                variable = variable,
+                keyLabel = varKey,
+                valueLabel = varValue,
+                deleteLabel = deleteLabel,
+                onChange = { updated ->
+                    draft = draft.toMutableList().also { it[index] = updated }
+                },
+                onDelete = {
+                    draft = draft.filterIndexed { i, _ -> i != index }
+                }
+            ) else SettingsInfoRow(
+                label = variable.normalizedKey().ifBlank { varKey },
+                value = variable.value
+            )
+        }
+        if (canEdit) PGSecondaryButton(
+            text = stringResource(R.string.ps_var_add),
+            icon = AppIcon.Add,
+            onClick = { draft = draft + PanelCustomVariable("") }
+        )
+    }
+    DraftFooter(
+        dirty = draft != variables,
+        canEdit = canEdit,
+        saving = saving,
+        error = error,
+        onSave = {
+            val problem = PanelCustomVariable.validateAll(draft)
+            error = problem
+            if (problem == null) onSave(draft)
+        },
+        onRevert = {
+            draft = variables
+            error = null
+        }
+    )
 }
 
 // ── تبِ ۲: اشتراک ────────────────────────────────────────────────────────────
@@ -178,11 +215,14 @@ internal fun SubscriptionSettingsTab(
     section: PanelSubscriptionSection,
     canEdit: Boolean,
     saving: Boolean,
-    onSave: (PanelSubscriptionSection) -> Unit
+    onSave: (PanelSubscriptionSection) -> Unit,
+    variables: List<PanelCustomVariable> = emptyList(),
+    onSaveVariables: ((List<PanelCustomVariable>) -> Unit)? = null
 ) {
     val theme = LocalThemeState.current
     var draft by remember(section) { mutableStateOf(section) }
     var error by remember(section) { mutableStateOf<String?>(null) }
+    var clientsLimit by remember(section) { mutableStateOf(section.clientsLimit?.toString().orEmpty()) }
 
     val linkTitle = stringResource(R.string.ps_sub_link_card)
     val prefixLabel = stringResource(R.string.ps_url_prefix)
@@ -209,10 +249,6 @@ internal fun SubscriptionSettingsTab(
     val randomizeHint = stringResource(R.string.ps_randomize_order_hint)
     val formatsTitle = stringResource(R.string.ps_formats_card)
     val formatsHint = stringResource(R.string.ps_formats_hint)
-    val webOnly = stringResource(R.string.ps_web_only_hint)
-    val headersCountLabel = stringResource(R.string.ps_headers_count)
-    val rulesCountLabel = stringResource(R.string.ps_rules_count)
-    val appsCountLabel = stringResource(R.string.ps_apps_count)
 
     TabScaffold {
         SettingsCard(title = linkTitle, icon = AppIcon.Link) {
@@ -273,11 +309,11 @@ internal fun SubscriptionSettingsTab(
                 selected = draft.headerPlacement,
                 onSelect = { if (canEdit) draft = draft.copy(headerPlacement = it) }
             )
-            // هدرهای سفارشی آرایهٔ کلید/مقدارند و در پنلِ وب ویرایش می‌شوند؛ اینجا
-            // فقط می‌گوییم چند تا هست تا ادمین بداند چیزی از چشمش پنهان نیست.
-            val headerCount = draft.raw?.optJSONObject("response_headers")?.length() ?: 0
-            if (headerCount > 0) SettingsInfoRow(label = headersCountLabel, value = "$headerCount")
-            Text(webOnly, fontSize = 10.sp, color = theme.mutedColor)
+            KeyValueEditor(
+                entries = draft.responseHeaders,
+                canEdit = canEdit,
+                onChange = { draft = draft.copy(responseHeaders = it) }
+            )
         }
 
         SettingsCard(title = behaviourTitle, icon = AppIcon.Tune) {
@@ -302,6 +338,16 @@ internal fun SubscriptionSettingsTab(
                 enabled = canEdit,
                 onChange = { draft = draft.copy(randomizeOrder = it) }
             )
+            if (section.clientsLimit != null) {
+                LabeledField(
+                    label = stringResource(R.string.ps_clients_limit),
+                    value = clientsLimit,
+                    enabled = canEdit,
+                    keyboardType = KeyboardType.Number,
+                    onChange = { clientsLimit = it.trim(); error = null }
+                )
+                Text(stringResource(R.string.ps_clients_limit_hint), fontSize = 10.sp, color = theme.mutedColor)
+            }
         }
 
         SettingsCard(title = formatsTitle, icon = AppIcon.Template) {
@@ -315,25 +361,175 @@ internal fun SubscriptionSettingsTab(
                     onChange = { draft = draft.copy(manualFormats = draft.manualFormats + (key to it)) }
                 )
             }
-            if (draft.rulesCount > 0) SettingsInfoRow(label = rulesCountLabel, value = "${draft.rulesCount}")
-            if (draft.applicationsCount > 0) SettingsInfoRow(label = appsCountLabel, value = "${draft.applicationsCount}")
+        }
+
+        SettingsCard(title = stringResource(R.string.ps_rules_card), icon = AppIcon.Filter) {
+            Text(stringResource(R.string.ps_rules_hint), fontSize = 10.sp, color = theme.mutedColor)
+            draft.rules.forEachIndexed { index, rule ->
+                Text(
+                    stringResource(R.string.ps_rule_title, index + 1),
+                    fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = theme.inkColor
+                )
+                LabeledField(
+                    label = stringResource(R.string.ps_rule_pattern),
+                    value = rule.pattern,
+                    placeholder = ".*",
+                    enabled = canEdit,
+                    onChange = { value ->
+                        draft = draft.copy(rules = draft.rules.mapIndexed { i, item ->
+                            if (i == index) item.copy(pattern = value) else item
+                        })
+                    }
+                )
+                InfraFieldLabel(stringResource(R.string.ps_rule_target))
+                ChipSelector(
+                    values = PanelSubscriptionSection.RULE_TARGETS,
+                    labels = PanelSubscriptionSection.RULE_TARGETS.map { formatLabel(it) },
+                    selected = rule.target,
+                    onSelect = { target ->
+                        if (canEdit) draft = draft.copy(rules = draft.rules.mapIndexed { i, item ->
+                            if (i == index) item.copy(target = target) else item
+                        })
+                    }
+                )
+                KeyValueEditor(
+                    entries = rule.headers,
+                    canEdit = canEdit,
+                    onChange = { headers ->
+                        draft = draft.copy(rules = draft.rules.mapIndexed { i, item ->
+                            if (i == index) item.copy(headers = headers) else item
+                        })
+                    }
+                )
+                if (canEdit) {
+                    Text(
+                        stringResource(R.string.ps_rule_remove),
+                        fontSize = 12.sp, color = DsSemantic.Danger,
+                        modifier = Modifier.clickable {
+                            draft = draft.copy(rules = draft.rules.filterIndexed { i, _ -> i != index })
+                        }
+                    )
+                }
+            }
+            if (canEdit) {
+                Text(
+                    stringResource(R.string.ps_rule_add),
+                    fontSize = 12.sp, color = theme.accentPrimary,
+                    modifier = Modifier.clickable { draft = draft.copy(rules = draft.rules + PanelSubRule()) }
+                )
+            }
+        }
+
+        SettingsCard(title = stringResource(R.string.ps_apps_card), icon = AppIcon.Device) {
+            Text(stringResource(R.string.ps_apps_hint), fontSize = 10.sp, color = theme.mutedColor)
+            draft.applications.forEachIndexed { index, app ->
+                fun update(transform: (PanelApplicationEntry) -> PanelApplicationEntry) {
+                    draft = draft.copy(applications = draft.applications.mapIndexed { i, item ->
+                        if (i == index) transform(item) else item
+                    })
+                }
+                Text(
+                    app.name.ifBlank { stringResource(R.string.ps_app_title, index + 1) },
+                    fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = theme.inkColor
+                )
+                LabeledField(
+                    label = stringResource(R.string.ps_app_name),
+                    value = app.name,
+                    enabled = canEdit,
+                    onChange = { value -> update { it.copy(name = value.take(32)) } }
+                )
+                InfraFieldLabel(stringResource(R.string.ps_app_platform))
+                ChipSelector(
+                    values = PanelSubscriptionSection.APP_PLATFORMS,
+                    labels = PanelSubscriptionSection.APP_PLATFORMS,
+                    selected = app.platform,
+                    onSelect = { platform -> if (canEdit) update { it.copy(platform = platform) } }
+                )
+                LabeledField(
+                    label = stringResource(R.string.ps_app_icon_url),
+                    value = app.iconUrl,
+                    enabled = canEdit,
+                    keyboardType = KeyboardType.Uri,
+                    onChange = { value -> update { it.copy(iconUrl = value) } }
+                )
+                LabeledField(
+                    label = stringResource(R.string.ps_app_import_url),
+                    value = app.importUrl,
+                    placeholder = "app://import/{url}",
+                    enabled = canEdit,
+                    keyboardType = KeyboardType.Uri,
+                    onChange = { value -> update { it.copy(importUrl = value) } }
+                )
+                SettingsSwitchRow(
+                    title = stringResource(R.string.ps_app_recommended),
+                    checked = app.recommended,
+                    enabled = canEdit,
+                    onChange = { value -> update { it.copy(recommended = value) } }
+                )
+                SettingsSwitchRow(
+                    title = stringResource(R.string.ps_app_hwid_only),
+                    checked = app.showWhenHwid,
+                    enabled = canEdit,
+                    onChange = { value -> update { it.copy(showWhenHwid = value) } }
+                )
+                if (app.downloadLinksCount > 0) {
+                    SettingsInfoRow(
+                        label = stringResource(R.string.ps_app_downloads),
+                        value = "${app.downloadLinksCount}"
+                    )
+                }
+                if (canEdit) {
+                    Text(
+                        stringResource(R.string.ps_app_remove),
+                        fontSize = 12.sp, color = DsSemantic.Danger,
+                        modifier = Modifier.clickable {
+                            draft = draft.copy(applications = draft.applications.filterIndexed { i, _ -> i != index })
+                        }
+                    )
+                }
+            }
+            if (canEdit) {
+                Text(
+                    stringResource(R.string.ps_app_add),
+                    fontSize = 12.sp, color = theme.accentPrimary,
+                    modifier = Modifier.clickable {
+                        draft = draft.copy(applications = draft.applications + PanelApplicationEntry())
+                    }
+                )
+            }
         }
 
         DraftFooter(
-            dirty = draft != section,
+            dirty = draft != section || clientsLimit != section.clientsLimit?.toString().orEmpty(),
             canEdit = canEdit,
             saving = saving,
             error = error,
             onSave = {
-                val problem = draft.validate()
+                val parsedLimit = clientsLimit.toIntOrNull()
+                val candidate = if (section.clientsLimit != null && parsedLimit != null) {
+                    draft.copy(clientsLimit = parsedLimit)
+                } else draft
+                val problem = if (section.clientsLimit != null && parsedLimit == null) {
+                    "settings_err_integer"
+                } else candidate.validate()
                 error = problem
-                if (problem == null) onSave(draft)
+                if (problem == null) onSave(candidate)
             },
             onRevert = {
                 draft = section
+                clientsLimit = section.clientsLimit?.toString().orEmpty()
                 error = null
             }
         )
+
+        if (onSaveVariables != null) {
+            CustomVariablesCard(
+                variables = variables,
+                canEdit = canEdit,
+                saving = saving,
+                onSave = onSaveVariables
+            )
+        }
     }
 }
 
@@ -453,7 +649,9 @@ internal fun NotificationsSettingsTab(
     section: PanelNotificationSection,
     canEdit: Boolean,
     saving: Boolean,
-    onSave: (PanelNotificationSection) -> Unit
+    onSave: (PanelNotificationSection) -> Unit,
+    enableSection: PanelNotificationEnableSection,
+    onSaveEnable: (PanelNotificationEnableSection) -> Unit
 ) {
     val theme = LocalThemeState.current
     var draft by remember(section) { mutableStateOf(section) }
@@ -477,6 +675,17 @@ internal fun NotificationsSettingsTab(
         telegramTopicId = topic.trim().toLongOrNull()
     )
 
+    var enableDraft by remember(enableSection) { mutableStateOf(enableSection) }
+    var percentages by remember(enableSection) {
+        mutableStateOf(enableSection.adminWarningPercentages.joinToString(", "))
+    }
+    var enableError by remember(enableSection) { mutableStateOf<String?>(null) }
+
+    fun draftEnableNow(): PanelNotificationEnableSection = enableDraft.copy(
+        adminWarningPercentages = percentages.split(',')
+            .mapNotNull { it.trim().toIntOrNull() }.filter { it in 1..100 }.distinct().sorted()
+    )
+
     TabScaffold {
         SettingsCard(title = title, icon = AppIcon.Bell) {
             SettingsSwitchRow(
@@ -488,11 +697,30 @@ internal fun NotificationsSettingsTab(
             LabeledField(
                 label = tokenLabel,
                 value = draft.telegramApiToken,
-                placeholder = if (draft.tokenMasked) "********" else "123456789:AA…",
+                placeholder = if (draft.tokenStored && !draft.tokenCleared) "********" else "123456789:AA…",
                 enabled = canEdit,
-                onChange = { draft = draft.copy(telegramApiToken = it) }
+                onChange = { draft = draft.copy(telegramApiToken = it, tokenCleared = false) }
             )
-            Text(tokenHint, fontSize = 10.sp, color = theme.mutedColor)
+            if (draft.tokenCleared) {
+                Text(
+                    stringResource(R.string.ps_tg_token_removed_hint),
+                    fontSize = 10.sp,
+                    color = theme.accentPrimary
+                )
+            } else {
+                Text(tokenHint, fontSize = 10.sp, color = theme.mutedColor)
+                if (canEdit && draft.tokenStored && draft.telegramApiToken.isEmpty()) {
+                    Text(
+                        stringResource(R.string.ps_tg_token_remove),
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = theme.accentPrimary,
+                        modifier = Modifier.clickable {
+                            draft = draft.copy(tokenCleared = true)
+                        }
+                    )
+                }
+            }
             LabeledField(
                 label = chatLabel,
                 value = chat,
@@ -535,6 +763,46 @@ internal fun NotificationsSettingsTab(
             Text(channelsHint, fontSize = 10.sp, color = theme.mutedColor)
         }
 
+        SettingsCard(title = stringResource(R.string.ps_notif_filters_card), icon = AppIcon.Bell) {
+            for ((entity, events) in PanelNotificationEnableSection.ENTITIES) {
+                Text(
+                    notifEntityLabel(entity), fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold, color = theme.inkColor
+                )
+                for (event in events) {
+                    SettingsSwitchRow(
+                        title = notifEventLabel(event),
+                        checked = enableDraft.isEnabled(entity, event),
+                        enabled = canEdit,
+                        onChange = { enableDraft = enableDraft.withEvent(entity, event, it) }
+                    )
+                }
+                if (entity == "admin" && enableDraft.isEnabled("admin", "usage_limit_warning")) {
+                    LabeledField(
+                        label = stringResource(R.string.ps_notif_warning_percentages),
+                        value = percentages,
+                        placeholder = "50, 80, 95",
+                        enabled = canEdit,
+                        keyboardType = KeyboardType.Number,
+                        onChange = { percentages = it }
+                    )
+                }
+            }
+        }
+
+        DraftFooter(
+            dirty = draftEnableNow() != enableSection,
+            canEdit = canEdit,
+            saving = saving,
+            error = enableError,
+            onSave = { onSaveEnable(draftEnableNow()) },
+            onRevert = {
+                enableDraft = enableSection
+                percentages = enableSection.adminWarningPercentages.joinToString(", ")
+                enableError = null
+            }
+        )
+
         DraftFooter(
             dirty = draftNow() != section,
             canEdit = canEdit,
@@ -555,6 +823,310 @@ internal fun NotificationsSettingsTab(
         )
     }
 }
+
+// ── تبِ رباتِ تلگرام ─────────────────────────────────────────────────────────
+
+@Composable
+internal fun TelegramBotSettingsTab(
+    section: PanelTelegramBotSection,
+    canEdit: Boolean,
+    saving: Boolean,
+    onSave: (PanelTelegramBotSection) -> Unit
+) {
+    val theme = LocalThemeState.current
+    var draft by remember(section) { mutableStateOf(section) }
+    var error by remember(section) { mutableStateOf<String?>(null) }
+    val webhookMethod = draft.method != PanelTelegramBotSection.METHOD_LONG_POLLING
+
+    TabScaffold {
+        SettingsCard(title = stringResource(R.string.ps_tgbot_card), icon = AppIcon.Bell) {
+            SettingsSwitchRow(
+                title = stringResource(R.string.ps_tgbot_enable),
+                checked = draft.enable,
+                enabled = canEdit,
+                onChange = { draft = draft.copy(enable = it) }
+            )
+            LabeledField(
+                label = stringResource(R.string.ps_tg_token),
+                value = draft.token,
+                placeholder = if (draft.tokenStored && !draft.tokenCleared) "********" else "123456789:AA…",
+                enabled = canEdit,
+                onChange = { draft = draft.copy(token = it, tokenCleared = false) }
+            )
+            if (draft.tokenCleared) {
+                Text(stringResource(R.string.ps_tg_token_removed_hint), fontSize = 10.sp, color = theme.accentPrimary)
+            } else if (canEdit && draft.tokenStored && draft.token.isEmpty()) {
+                Text(
+                    stringResource(R.string.ps_tg_token_remove),
+                    fontSize = 11.sp, fontWeight = FontWeight.Medium, color = theme.accentPrimary,
+                    modifier = Modifier.clickable { draft = draft.copy(tokenCleared = true) }
+                )
+            }
+            SettingsSwitchRow(
+                title = stringResource(R.string.ps_tgbot_long_polling),
+                subtitle = stringResource(R.string.ps_tgbot_long_polling_hint),
+                checked = !webhookMethod,
+                enabled = canEdit,
+                onChange = {
+                    draft = draft.copy(
+                        method = if (it) PanelTelegramBotSection.METHOD_LONG_POLLING
+                        else PanelTelegramBotSection.METHOD_WEBHOOK
+                    )
+                }
+            )
+            if (webhookMethod) {
+                LabeledField(
+                    label = stringResource(R.string.ps_tgbot_webhook_url),
+                    value = draft.webhookUrl,
+                    placeholder = "https://…",
+                    enabled = canEdit,
+                    keyboardType = KeyboardType.Uri,
+                    onChange = { draft = draft.copy(webhookUrl = it) }
+                )
+                LabeledField(
+                    label = stringResource(R.string.ps_tgbot_webhook_secret),
+                    value = draft.webhookSecret,
+                    placeholder = if (draft.secretStored && !draft.secretCleared) "********" else "",
+                    enabled = canEdit,
+                    onChange = { draft = draft.copy(webhookSecret = it, secretCleared = false) }
+                )
+                if (draft.secretCleared) {
+                    Text(stringResource(R.string.ps_tg_token_removed_hint), fontSize = 10.sp, color = theme.accentPrimary)
+                } else if (canEdit && draft.secretStored && draft.webhookSecret.isEmpty()) {
+                    Text(
+                        stringResource(R.string.ps_secret_remove),
+                        fontSize = 11.sp, fontWeight = FontWeight.Medium, color = theme.accentPrimary,
+                        modifier = Modifier.clickable { draft = draft.copy(secretCleared = true) }
+                    )
+                }
+            }
+            LabeledField(
+                label = stringResource(R.string.ps_proxy_url),
+                value = draft.proxyUrl,
+                placeholder = "socks5://…",
+                enabled = canEdit,
+                keyboardType = KeyboardType.Uri,
+                onChange = { draft = draft.copy(proxyUrl = it) }
+            )
+        }
+
+        SettingsCard(title = stringResource(R.string.ps_tgbot_miniapp_card), icon = AppIcon.Bell) {
+            SettingsSwitchRow(
+                title = stringResource(R.string.ps_tgbot_miniapp_login),
+                checked = draft.miniAppLogin,
+                enabled = canEdit,
+                onChange = { draft = draft.copy(miniAppLogin = it) }
+            )
+            LabeledField(
+                label = stringResource(R.string.ps_tgbot_miniapp_url),
+                value = draft.miniAppWebUrl,
+                placeholder = "https://…",
+                enabled = canEdit,
+                keyboardType = KeyboardType.Uri,
+                onChange = { draft = draft.copy(miniAppWebUrl = it) }
+            )
+            SettingsSwitchRow(
+                title = stringResource(R.string.ps_tgbot_admins_only),
+                checked = draft.forAdminsOnly,
+                enabled = canEdit,
+                onChange = { draft = draft.copy(forAdminsOnly = it) }
+            )
+        }
+
+        DraftFooter(
+            dirty = draft != section,
+            canEdit = canEdit,
+            saving = saving,
+            error = error,
+            onSave = {
+                val problem = draft.validate()
+                error = problem
+                if (problem == null) onSave(draft)
+            },
+            onRevert = { draft = section; error = null }
+        )
+    }
+}
+
+// ── تبِ وبهوکِ سیستمی ────────────────────────────────────────────────────────
+
+private fun parseIntList(text: String, range: IntRange): List<Int> =
+    text.split(',').mapNotNull { it.trim().toIntOrNull() }.filter { it in range }.distinct().sorted()
+
+@Composable
+internal fun WebhookSettingsTab(
+    section: PanelWebhookSection,
+    canEdit: Boolean,
+    saving: Boolean,
+    onSave: (PanelWebhookSection) -> Unit
+) {
+    val theme = LocalThemeState.current
+    var draft by remember(section) { mutableStateOf(section) }
+    var days by remember(section) { mutableStateOf(section.daysLeft.joinToString(", ")) }
+    var percents by remember(section) { mutableStateOf(section.usagePercent.joinToString(", ")) }
+    var timeout by remember(section) { mutableStateOf(section.timeoutSeconds.toString()) }
+    var recurrent by remember(section) { mutableStateOf(section.recurrentSeconds.toString()) }
+    var error by remember(section) { mutableStateOf<String?>(null) }
+
+    fun draftNow(): PanelWebhookSection = draft.copy(
+        daysLeft = parseIntList(days, 0..3650),
+        usagePercent = parseIntList(percents, 1..100),
+        timeoutSeconds = timeout.trim().toIntOrNull() ?: 0,
+        recurrentSeconds = recurrent.trim().toIntOrNull() ?: 0
+    )
+
+    TabScaffold {
+        SettingsCard(title = stringResource(R.string.ps_webhook_card), icon = AppIcon.Language) {
+            SettingsSwitchRow(
+                title = stringResource(R.string.ps_webhook_enable),
+                checked = draft.enable,
+                enabled = canEdit,
+                onChange = { draft = draft.copy(enable = it) }
+            )
+            draft.entries.forEachIndexed { index, entry ->
+                Text(
+                    stringResource(R.string.ps_webhook_entry, index + 1),
+                    fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = theme.inkColor
+                )
+                LabeledField(
+                    label = stringResource(R.string.ps_webhook_entry_url),
+                    value = entry.url,
+                    placeholder = "https://…",
+                    enabled = canEdit,
+                    keyboardType = KeyboardType.Uri,
+                    onChange = { value ->
+                        draft = draft.copy(entries = draft.entries.mapIndexed { i, e ->
+                            if (i == index) e.copy(url = value) else e
+                        })
+                    }
+                )
+                LabeledField(
+                    label = stringResource(R.string.ps_webhook_entry_secret),
+                    value = entry.secret,
+                    placeholder = if (entry.secretStored) "********" else "",
+                    enabled = canEdit,
+                    onChange = { value ->
+                        draft = draft.copy(entries = draft.entries.mapIndexed { i, e ->
+                            if (i == index) e.copy(secret = value) else e
+                        })
+                    }
+                )
+                if (canEdit) {
+                    Text(
+                        stringResource(R.string.ps_webhook_entry_remove),
+                        fontSize = 11.sp, fontWeight = FontWeight.Medium, color = theme.accentPrimary,
+                        modifier = Modifier.clickable {
+                            draft = draft.copy(entries = draft.entries.filterIndexed { i, _ -> i != index })
+                        }
+                    )
+                }
+            }
+            if (canEdit) {
+                Text(
+                    stringResource(R.string.ps_webhook_entry_add),
+                    fontSize = 12.sp, fontWeight = FontWeight.Medium, color = theme.accentPrimary,
+                    modifier = Modifier.clickable { draft = draft.copy(entries = draft.entries + PanelWebhookEntry()) }
+                )
+            }
+            LabeledField(
+                label = stringResource(R.string.ps_webhook_days_left),
+                value = days,
+                placeholder = "1, 3, 7",
+                enabled = canEdit,
+                keyboardType = KeyboardType.Number,
+                onChange = { days = it }
+            )
+            LabeledField(
+                label = stringResource(R.string.ps_webhook_usage_percent),
+                value = percents,
+                placeholder = "80, 95",
+                enabled = canEdit,
+                keyboardType = KeyboardType.Number,
+                onChange = { percents = it }
+            )
+            LabeledField(
+                label = stringResource(R.string.ps_webhook_timeout),
+                value = timeout,
+                enabled = canEdit,
+                keyboardType = KeyboardType.Number,
+                onChange = { timeout = it.filter(Char::isDigit).take(5) }
+            )
+            LabeledField(
+                label = stringResource(R.string.ps_webhook_recurrent),
+                value = recurrent,
+                enabled = canEdit,
+                keyboardType = KeyboardType.Number,
+                onChange = { recurrent = it.filter(Char::isDigit).take(6) }
+            )
+            LabeledField(
+                label = stringResource(R.string.ps_proxy_url),
+                value = draft.proxyUrl,
+                placeholder = "socks5://…",
+                enabled = canEdit,
+                keyboardType = KeyboardType.Uri,
+                onChange = { draft = draft.copy(proxyUrl = it) }
+            )
+        }
+
+        DraftFooter(
+            dirty = draftNow() != section,
+            canEdit = canEdit,
+            saving = saving,
+            error = error,
+            onSave = {
+                val candidate = draftNow()
+                val problem = candidate.validate()
+                error = problem
+                if (problem == null) onSave(candidate)
+            },
+            onRevert = {
+                draft = section
+                days = section.daysLeft.joinToString(", ")
+                percents = section.usagePercent.joinToString(", ")
+                timeout = section.timeoutSeconds.toString()
+                recurrent = section.recurrentSeconds.toString()
+                error = null
+            }
+        )
+    }
+}
+
+@Composable
+private fun notifEntityLabel(entity: String): String = stringResource(
+    when (entity) {
+        "admin" -> R.string.ps_entity_admin
+        "admin_role" -> R.string.ps_entity_admin_role
+        "core" -> R.string.ps_entity_core
+        "group" -> R.string.ps_entity_group
+        "host" -> R.string.ps_entity_host
+        "node" -> R.string.ps_entity_node
+        "user" -> R.string.ps_entity_user
+        "user_template" -> R.string.ps_entity_user_template
+        else -> R.string.ps_entity_user
+    }
+)
+
+@Composable
+private fun notifEventLabel(event: String): String = stringResource(
+    when (event) {
+        "create" -> R.string.ps_event_create
+        "modify" -> R.string.ps_event_modify
+        "delete" -> R.string.ps_event_delete
+        "reset_usage" -> R.string.ps_event_reset_usage
+        "login" -> R.string.ps_event_login
+        "usage_limit_warning" -> R.string.ps_event_usage_warning
+        "modify_hosts" -> R.string.ps_event_modify_hosts
+        "connect" -> R.string.ps_event_connect
+        "recovered" -> R.string.ps_event_recovered
+        "error" -> R.string.ps_event_error
+        "limited" -> R.string.ps_event_limited
+        "status_change" -> R.string.ps_event_status_change
+        "reset_data_usage" -> R.string.ps_event_reset_data_usage
+        "data_reset_by_next" -> R.string.ps_event_data_reset_next
+        "subscription_revoked" -> R.string.ps_event_sub_revoked
+        else -> R.string.ps_event_create
+    }
+)
 
 // ── اجزای مشترک ──────────────────────────────────────────────────────────────
 
@@ -675,6 +1247,65 @@ private fun FormatToggleRow(
 }
 
 /** نامِ نمایشیِ یک فرمتِ `SubFormatEnable` (نام‌های فنی، بدونِ ترجمه). */
+/** ویرایشگرِ سادهٔ کلید/مقدار — هدرهای پاسخِ اشتراک و هر قانون. */
+@Composable
+private fun KeyValueEditor(
+    entries: List<PanelKeyValue>,
+    canEdit: Boolean,
+    onChange: (List<PanelKeyValue>) -> Unit
+) {
+    val theme = LocalThemeState.current
+    entries.forEachIndexed { index, entry ->
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(Modifier.weight(1f)) {
+                LabeledField(
+                    label = stringResource(R.string.ps_kv_key),
+                    value = entry.key,
+                    placeholder = "X-Header",
+                    enabled = canEdit,
+                    onChange = { value ->
+                        onChange(entries.mapIndexed { i, item ->
+                            if (i == index) item.copy(key = value) else item
+                        })
+                    }
+                )
+            }
+            Box(Modifier.weight(1f)) {
+                LabeledField(
+                    label = stringResource(R.string.ps_kv_value),
+                    value = entry.value,
+                    enabled = canEdit,
+                    onChange = { value ->
+                        onChange(entries.mapIndexed { i, item ->
+                            if (i == index) item.copy(value = value) else item
+                        })
+                    }
+                )
+            }
+            if (canEdit) {
+                Text(
+                    stringResource(R.string.ps_kv_remove),
+                    fontSize = 12.sp, color = DsSemantic.Danger,
+                    modifier = Modifier.clickable {
+                        onChange(entries.filterIndexed { i, _ -> i != index })
+                    }
+                )
+            }
+        }
+    }
+    if (canEdit) {
+        Text(
+            stringResource(R.string.ps_kv_add),
+            fontSize = 12.sp, color = theme.accentPrimary,
+            modifier = Modifier.clickable { onChange(entries + PanelKeyValue()) }
+        )
+    }
+}
+
 private fun formatLabel(key: String): String = when (key) {
     "links" -> "links"
     "links_base64" -> "links (base64)"
@@ -746,5 +1377,14 @@ private fun settingsErrorText(code: String): String = when (code) {
     PanelSettingsErrors.URL_INVALID -> stringResource(R.string.settings_err_url)
     PanelSettingsErrors.LIMITS_ORDER -> stringResource(R.string.settings_err_limits)
     PanelSettingsErrors.RETRIES_RANGE -> stringResource(R.string.settings_err_retries)
+    PanelSettingsErrors.TELEGRAM_BOT_NEEDS_TOKEN -> stringResource(R.string.settings_err_telegram_bot_token_required)
+    PanelSettingsErrors.TELEGRAM_BOT_NEEDS_WEBHOOK -> stringResource(R.string.settings_err_telegram_bot_webhook_required)
+    PanelSettingsErrors.WEBHOOK_NEEDS_ENTRY -> stringResource(R.string.settings_err_webhook_entry_required)
+    PanelSettingsErrors.WEBHOOK_NEEDS_URL -> stringResource(R.string.settings_err_webhook_url_required)
+    PanelSettingsErrors.WEBHOOK_TIMING -> stringResource(R.string.settings_err_webhook_timing)
+    PanelSettingsErrors.SUB_RULE_PATTERN -> stringResource(R.string.settings_err_sub_rule_pattern)
+    PanelSettingsErrors.SUB_APP_NAME -> stringResource(R.string.settings_err_sub_app_name)
+    PanelSettingsErrors.SUB_APP_IMPORT_URL -> stringResource(R.string.settings_err_sub_app_import_url)
+    "settings_err_integer" -> stringResource(R.string.settings_err_integer)
     else -> code
 }

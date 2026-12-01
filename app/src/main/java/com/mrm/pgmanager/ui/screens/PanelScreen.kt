@@ -14,11 +14,11 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -30,8 +30,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mrm.pgmanager.R
 import com.mrm.pgmanager.data.model.Session
-import com.mrm.pgmanager.data.storage.SessionStore
 import com.mrm.pgmanager.ui.components.AppIcon
+import com.mrm.pgmanager.ui.components.PGPageHeader
 import com.mrm.pgmanager.ui.components.RoundedAppIcon
 import com.mrm.pgmanager.ui.designsystem.DsBorder
 import com.mrm.pgmanager.ui.designsystem.DsRadius
@@ -50,19 +50,18 @@ import com.mrm.pgmanager.ui.theme.LocalThemeState
  *
  * قاعدهٔ تفکیک (و معیارِ اینکه قلمِ آینده کجا برود):
  *
- *  • **این صفحه** = «هر چیزی که فقط با یک حسابِ فعال معنا دارد و از پنلِ از راهِ
- *    دور می‌آید»: هویتِ سرور، نسخه/سازگاری، نقش و اسکوپ، حساب‌ها، تستِ اتصال،
- *    زیرساخت (هاست/کور/قالبِ کلاینت)، و در فازِ بعد: تنظیماتِ عمومیِ پنل،
- *    کلیدهای API، نقش‌های ادمین.
- *  • **تنظیماتِ اپ** (`SettingsScreen`) = «هر چیزی که مالِ همین گوشی است و
- *    آفلاین هم معنا دارد»: تم، زبان، اعلان‌ها، قفلِ برنامه، پیش‌فرض‌های فرم،
- *    فاکتور، پشتیبان‌گیری.
+ *  • **این صفحه** (حالا تبِ جدا در ناوبریِ اصلی) = ورودی‌های مدیریتِ همان پنل:
+ *    زیرساخت (هاست/کور/قالبِ کلاینت)، تنظیماتِ عمومیِ پنل، کلیدهای API،
+ *    اپراتورها و نقش‌ها، لاگِ نودها.
+ *  • **تنظیماتِ اپ** (`SettingsScreen`) = «هر چیزی که مالِ همین گوشی است»:
+ *    تم، زبان، اعلان‌ها، قفلِ برنامه، پیش‌فرض‌های فرم، فاکتور، پشتیبان‌گیری —
+ *    و از این نسخه، به خواستِ کاربر، بخشِ «اتصال» هم آنجاست: هویتِ سرور،
+ *    نسخه/سازگاری، نقش و اسکوپ، حساب‌های پنل و تستِ اتصال.
  *
  * به همین دلیل خروج از حساب هم اینجا **نیست**: جای درستش ورقهٔ حساب است
  * (`AccountSheet`) که هویت را نشان می‌دهد؛ در تنظیماتِ اپ فقط قفلِ برنامه ماند.
  *
- * @param session حسابِ فعال (اگر null باشد، [ConnectionSection] خودش کارتِ
- *   «اول وارد شوید» را نشان می‌دهد و بقیهٔ صفحه چیزی برای گفتن ندارد).
+ * @param session حسابِ فعال (اگر null باشد، ورودی‌ها نشان داده نمی‌شوند).
  * @param onOpenInfra باز کردنِ «زیرساختِ پنل» (هاست/کور/قالبِ کلاینت).
  * @param onOpenPanelSettings باز کردنِ «تنظیماتِ پنل» (پیش‌فرض‌های سرور،
  *   اشتراک، محدودیتِ دستگاه و اعلان‌ها).
@@ -73,22 +72,17 @@ import com.mrm.pgmanager.ui.theme.LocalThemeState
 @Composable
 fun PanelScreen(
     session: Session?,
-    store: SessionStore?,
     onBack: () -> Unit,
     onOpenInfra: () -> Unit,
     onOpenPanelSettings: () -> Unit = {},
     onOpenApiKeys: () -> Unit = {},
     onOpenAdmins: () -> Unit = {},
-    onOpenNodeLogs: () -> Unit = {},
-    onSwitchAccount: (Session) -> Unit = {},
-    onAddAccount: () -> Unit = {}
+    onOpenNodeLogs: () -> Unit = {}
 ) {
     val theme = LocalThemeState.current
-    val scope = rememberCoroutineScope()
-    val backLabel = stringResource(R.string.cd_back)
 
     Column(
-        Modifier.fillMaxSize().background(theme.backgroundColor).statusBarsPadding()
+        Modifier.fillMaxSize().background(theme.backgroundColor).statusBarsPadding().navigationBarsPadding()
             .padding(
                 start = DsSpacing.Screen, end = DsSpacing.Screen,
                 top = DsSpacing.Screen, bottom = DsSpacing.Mid
@@ -96,55 +90,27 @@ fun PanelScreen(
         verticalArrangement = Arrangement.spacedBy(DsSpacing.Mid)
     ) {
         // ── سربرگ: برگشت + عنوان (هم‌سبکِ سربرگِ تنظیمات و زیرساخت)
-        Row(
-            Modifier.fillMaxWidth().clip(DsRadius.Lg).background(theme.cardSurfaceColor)
-                .border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Lg)
-                .padding(horizontal = DsSpacing.Card, vertical = DsSpacing.Mid),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(DsSpacing.Mid)
-        ) {
-            Box(
-                Modifier.padding(3.dp).size(34.dp).clip(DsRadius.Sm).clickable { onBack() }
-                    .background(theme.searchBgColor)
-                    .border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Sm)
-                    .semantics { contentDescription = backLabel },
-                contentAlignment = Alignment.Center
-            ) { RoundedAppIcon(AppIcon.Prev, tint = theme.mutedColor, size = 16.dp) }
-
-            Column(Modifier.weight(1f)) {
-                Text(
-                    stringResource(R.string.panel_title), fontSize = 15.sp,
-                    fontWeight = FontWeight.Bold, color = theme.inkColor
-                )
-                Text(
-                    stringResource(R.string.panel_subtitle),
-                    fontSize = 11.sp, color = theme.mutedColor
-                )
-            }
-        }
+        PGPageHeader(
+            title = stringResource(R.string.acct_open_panel),
+            subtitle = stringResource(R.string.panel_subtitle),
+            onBack = onBack
+        )
 
         Column(
             Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(DsSpacing.SectionGap)
         ) {
-            // هویتِ سرور، نسخه/سازگاری، نقش و اسکوپ، حساب‌ها و تستِ اتصال —
-            // همان بخشی که قبلاً تبِ اولِ تنظیمات بود و حالا فقط اینجا نشسته است.
-            // `store` (برای خواندنِ کشِ نسخه و فهرستِ حساب‌ها) در MainActivity
-            // همیشه پاس داده می‌شود؛ اگر در پیش‌نمایش null بود، بخش را نمی‌سازیم
-            // به‌جای اینکه صفحه با یک نیمه‌کاره بشکند.
-            val activeStore = store
-            if (activeStore != null) {
-                ConnectionSection(
-                    session = session,
-                    store = activeStore,
-                    scope = scope,
-                    onSwitchAccount = onSwitchAccount,
-                    onAddAccount = onAddAccount
-                )
-            }
+            // هویتِ سرور، حساب‌ها و تستِ اتصال به خواستِ کاربر به بخشِ «اتصال»
+            // در تنظیماتِ اپ رفت؛ اینجا فقط ورودی‌های مدیریتِ پنل می‌ماند.
 
             // زیرساخت: هاست/کور/قالبِ کلاینت. فقط با حسابِ فعال معنا دارد.
             if (session != null) {
+                // ورودی‌ها زیرِ یک برچسبِ گروه می‌آیند تا تهِ صفحه فهرستِ بی‌قاب
+                // به نظر نرسند.
+                Text(
+                    stringResource(R.string.panel_entries_label),
+                    fontSize = 11.sp, fontWeight = FontWeight.Bold, color = theme.mutedColor
+                )
                 PanelEntryCard(
                     icon = AppIcon.Storage,
                     title = stringResource(R.string.infra_settings_entry_title),

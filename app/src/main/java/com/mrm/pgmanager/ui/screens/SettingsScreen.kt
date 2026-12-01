@@ -26,10 +26,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mrm.pgmanager.R
+import com.mrm.pgmanager.data.model.AppFontScale
 import com.mrm.pgmanager.data.model.MonitoringSettings
 import com.mrm.pgmanager.data.model.Session
 import com.mrm.pgmanager.data.storage.SessionStore
 import com.mrm.pgmanager.ui.components.AppIcon
+import com.mrm.pgmanager.ui.components.PGPageHeader
+import com.mrm.pgmanager.ui.components.PGTabBar
 import com.mrm.pgmanager.ui.components.RoundedAppIcon
 import com.mrm.pgmanager.ui.components.PGPrimaryButton
 import com.mrm.pgmanager.ui.components.NotificationPermissionCard
@@ -70,7 +73,7 @@ import com.mrm.pgmanager.ui.theme.ThemeState
 //     قفلِ برنامه اینجا ماند؛
 //   • «پیشرفته» شکست: چهار قابلیت زیرِ یک نامِ مبهم پنهان بود. حالا دو تبِ روشن
 //     دارد: «پیش‌فرض‌های کاربر» (کاربران) و «داده و پشتیبان» (فاکتور + پشتیبان).
-enum class SettingsSection { APPEARANCE, MONITORING, USERS, DATA, SECURITY }
+enum class SettingsSection { CONNECTION, APPEARANCE, MONITORING, USERS, DATA, SECURITY }
 
 /**
  * صفحهٔ تنظیمات — بازطراحی‌شده به‌صورتِ صفحهٔ کامل، هم‌سبک با بقیهٔ صفحه‌ها.
@@ -106,19 +109,21 @@ fun SettingsScreen(
     onLanguageChange: (String) -> Unit = {},
     appVersion: String = "",
     // ── وابستگی‌های بخشِ «پیشرفته» (کاربران/فاکتور/پشتیبان)
-    //  نکته: `session`/`store` هنوز لازم‌اند چون پیش‌فرض‌های فرم (گروه/تمپلت)،
-    //  فاکتور و پشتیبان‌گیری از دادهٔ پنل/دیسک می‌خوانند — ولی هویتِ سرور،
-    //  سوئیچِ حساب و زیرساخت به `PanelScreen` منتقل شده‌اند.
+    //  نکته: `session`/`store` لازم‌اند چون بخشِ «اتصال» (هویتِ سرور و حساب‌ها)،
+    //  پیش‌فرض‌های فرم (گروه/تمپلت)، فاکتور و پشتیبان‌گیری از دادهٔ پنل/دیسک
+    //  می‌خوانند.
     session: Session? = null,
     store: SessionStore? = null,
     onBulkCreate: () -> Unit = {},
     /** پس از بازیابیِ موفقِ پشتیبان، stateهای درون‌حافظه‌ای از روی prefs تازه شوند. */
-    onDataRestored: () -> Unit = {}
+    onDataRestored: () -> Unit = {},
+    // ── بخشِ «اتصال»: سوئیچ/افزودنِ حسابِ پنل (از صفحهٔ «مدیریتِ پنل» آمد).
+    onSwitchAccount: (Session) -> Unit = {},
+    onAddAccount: () -> Unit = {}
 ) {
     val theme = LocalThemeState.current
-    val backLabel = stringResource(R.string.cd_back)
-    // چهار بخش: «ظاهر ← اعلان‌ها و مانیتورینگ ← پیشرفته ← قفلِ برنامه».
-    // «اتصال و حساب‌ها» در نسخهٔ ۰٫۱۲ به صفحهٔ «پنلِ من» منتقل شد.
+    // بخش‌ها: «اتصال ← ظاهر ← اعلان‌ها و مانیتورینگ ← پیشرفته ← قفلِ برنامه».
+    // «اتصال و حساب‌ها» اول در «پنلِ من» بود و به خواستِ کاربر برگشت اینجا.
     var section by rememberSaveable { mutableStateOf(SettingsSection.APPEARANCE) }
     val sections = SettingsSection.entries
     val scope = rememberCoroutineScope()
@@ -129,77 +134,33 @@ fun SettingsScreen(
         initialPage = sections.indexOf(section)
     ) { sections.size }
     LaunchedEffect(pagerState.currentPage) { section = sections[pagerState.currentPage] }
-    // نوارِ تب‌ها اسکرول‌شونده است؛ اگر با سوایپ به تبِ بیرون از دید برسیم باید
-    // خودش را بیاورد جلوی چشم.
-    val tabListState = androidx.compose.foundation.lazy.rememberLazyListState()
-    LaunchedEffect(section) {
-        tabListState.animateScrollToItem(sections.indexOf(section).coerceAtLeast(0))
-    }
 
     Column(
-        Modifier.fillMaxSize().background(theme.backgroundColor).statusBarsPadding()
+        Modifier.fillMaxSize().background(theme.backgroundColor).statusBarsPadding().navigationBarsPadding()
             .padding(start = DsSpacing.Screen, end = DsSpacing.Screen, top = DsSpacing.Screen, bottom = DsSpacing.Mid),
         verticalArrangement = Arrangement.spacedBy(DsSpacing.Mid)
     ) {
         // ── سربرگ: دکمهٔ بازگشت + عنوان (هم‌سبکِ سربرگِ گروه‌ها و تمپلت‌ها)
-        Row(
-            Modifier.fillMaxWidth().clip(DsRadius.Lg).background(theme.cardSurfaceColor)
-                .border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Lg)
-                .padding(horizontal = DsSpacing.Card, vertical = DsSpacing.Mid),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(DsSpacing.Mid)
-        ) {
-            // با Alignment/padding نسبی، در فارسی خودکار سمت راست می‌نشیند.
-            Box(
-                Modifier.padding(3.dp).size(34.dp).clip(DsRadius.Sm).clickable { onBack() }.background(theme.searchBgColor)
-                    .border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Sm)
-                    .semantics { contentDescription = backLabel }
-                    ,
-                contentAlignment = Alignment.Center
-            ) { RoundedAppIcon(AppIcon.Prev, tint = theme.mutedColor, size = 16.dp) }
-
-            Column(Modifier.weight(1f)) {
-                Text(
-                    stringResource(R.string.settings_title), fontSize = 15.sp,
-                    fontWeight = FontWeight.Bold, color = theme.inkColor
-                )
-                Text(stringResource(R.string.appearance_desc), fontSize = 11.sp, color = theme.mutedColor)
-            }
-        }
+        PGPageHeader(
+            title = stringResource(R.string.settings_title),
+            subtitle = stringResource(R.string.appearance_desc),
+            onBack = onBack
+        )
 
         // ── نوار بخش‌ها
         val tabs = listOf(
+            SettingsSection.CONNECTION to stringResource(R.string.set_tab_connection),
             SettingsSection.APPEARANCE to stringResource(R.string.appearance),
             SettingsSection.MONITORING to stringResource(R.string.set_tab_monitoring),
             SettingsSection.USERS to stringResource(R.string.set_tab_users),
             SettingsSection.DATA to stringResource(R.string.set_tab_data),
             SettingsSection.SECURITY to stringResource(R.string.set_tab_security)
         )
-        androidx.compose.foundation.lazy.LazyRow(
-            state = tabListState,
-            modifier = Modifier.fillMaxWidth().clip(DsRadius.Xl).background(theme.searchBgColor)
-                .border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Xl),
-            contentPadding = androidx.compose.foundation.layout.PaddingValues(DsSpacing.Xs),
-            horizontalArrangement = Arrangement.spacedBy(DsSpacing.Xs)
-        ) {
-            items(tabs.size) { index ->
-                val (id, label) = tabs[index]
-                val selected = section == id
-                Box(
-                    Modifier.padding(vertical = 3.dp).height(34.dp).clip(DsRadius.Full).clickable { scope.launch { pagerState.animateScrollToPage(index) } }
-                        .primarySurface(theme, selected, DsRadius.Full, idle = Color.Transparent)
-                        .pressScale(0.95f)
-                        
-                        .padding(horizontal = DsSpacing.Lg),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        label, fontSize = 11.sp, fontWeight = FontWeight.Bold,
-                        color = if (selected) theme.onPrimary else theme.mutedColor, maxLines = 1
-                    )
-                }
-            }
-        }
+        PGTabBar(
+            labels = tabs.map { it.second },
+            selectedIndex = sections.indexOf(section),
+            onSelect = { index -> scope.launch { pagerState.animateScrollToPage(index) } }
+        )
 
         // ── محتوای بخشِ انتخاب‌شده
         //
@@ -216,6 +177,18 @@ fun SettingsScreen(
             verticalArrangement = Arrangement.spacedBy(DsSpacing.SectionGap)
         ) {
             when (sections[page]) {
+                // «اتصال و حساب‌ها»: هویتِ سرور، حساب‌های پنل و تستِ اتصال —
+                // به خواستِ کاربر از تبِ «مدیریتِ پنل» به تنظیماتِ اپ آمد.
+                SettingsSection.CONNECTION -> if (store != null) {
+                    ConnectionSection(
+                        session = session,
+                        store = store,
+                        scope = scope,
+                        onSwitchAccount = onSwitchAccount,
+                        onAddAccount = onAddAccount
+                    )
+                }
+
                 SettingsSection.APPEARANCE -> AppearanceSection(
                     themeState = themeState,
                     onThemeChange = onThemeChange,
@@ -500,6 +473,11 @@ private fun AppearanceSection(
         Text(stringResource(R.string.language_desc), fontSize = 11.sp, color = theme.mutedColor)
     }
 
+    FontSizeSettings(
+        percent = uiPrefs.fontScalePercent,
+        onChange = { onUiPrefsChange(uiPrefs.copy(fontScalePercent = it)) }
+    )
+
     // ── دسترس‌پذیری و حریم خصوصی (فاز ۷)
     // این سه کلید دقیقاً سه یافتهٔ فاز ۷ هستند: کاهش حرکت، هپتیکِ اختیاری و
     // پنهان‌بودنِ محتوا در Recents. جای پیش‌فرضِ هر سه «بی‌آزار» انتخاب شده:
@@ -590,6 +568,31 @@ private fun AppearanceSection(
             }
             Text(stringResource(R.string.set_amoled_disabled), fontSize = 11.sp, color = theme.mutedColor)
         }
+    }
+}
+
+/** Text-size controls apply immediately and can return to the app default. */
+@Composable
+internal fun FontSizeSettings(percent: Int, onChange: (Int) -> Unit) {
+    val theme = LocalThemeState.current
+    val current = AppFontScale.normalize(percent)
+    SettingsCard(stringResource(R.string.set_font_size_title), AppIcon.Accessibility) {
+        Text(stringResource(R.string.set_font_size_description), fontSize = 11.sp, color = theme.mutedColor)
+        SettingsStepper(
+            label = stringResource(R.string.set_font_size_value),
+            value = current,
+            unit = stringResource(R.string.set_unit_percent).replace("%%", "%"),
+            range = AppFontScale.MIN_PERCENT..AppFontScale.MAX_PERCENT,
+            step = AppFontScale.STEP_PERCENT,
+            onChange = onChange
+        )
+        Text(stringResource(R.string.set_font_size_sample), fontSize = 14.sp, color = theme.inkColor)
+        PGSecondaryButton(
+            text = stringResource(R.string.set_font_size_reset),
+            onClick = { onChange(AppFontScale.DEFAULT_PERCENT) },
+            enabled = current != AppFontScale.DEFAULT_PERCENT,
+            modifier = Modifier.fillMaxWidth()
+        )
     }
 }
 

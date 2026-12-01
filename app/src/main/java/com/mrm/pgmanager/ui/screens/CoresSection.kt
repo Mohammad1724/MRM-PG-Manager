@@ -1,29 +1,17 @@
 package com.mrm.pgmanager.ui.screens
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -33,12 +21,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
+import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.viewmodel.compose.viewModel
 import com.mrm.pgmanager.R
 import com.mrm.pgmanager.data.api.PanelApi
 import com.mrm.pgmanager.data.cache.PanelCache
@@ -48,23 +34,15 @@ import com.mrm.pgmanager.data.model.Session
 import com.mrm.pgmanager.ui.components.AppIcon
 import com.mrm.pgmanager.ui.components.MrmEmptyState
 import com.mrm.pgmanager.ui.components.MrmErrorState
-import com.mrm.pgmanager.ui.components.PGBadge
-import com.mrm.pgmanager.ui.components.PGPrimaryButton
 import com.mrm.pgmanager.ui.components.PGSearchBar
 import com.mrm.pgmanager.ui.components.PGSecondaryButton
-import com.mrm.pgmanager.ui.components.RoundedAppIcon
-import com.mrm.pgmanager.ui.designsystem.DsBorder
-import com.mrm.pgmanager.ui.designsystem.DsRadius
-import com.mrm.pgmanager.ui.designsystem.DsSemantic
 import com.mrm.pgmanager.ui.designsystem.DsSpacing
 import com.mrm.pgmanager.ui.designsystem.listIntro
 import com.mrm.pgmanager.ui.designsystem.rememberListIntro
 import com.mrm.pgmanager.ui.designsystem.MrmBusyIndicator
-import com.mrm.pgmanager.ui.dialogs.CheckboxIcon
-import com.mrm.pgmanager.ui.dialogs.ChipSelector
-import com.mrm.pgmanager.ui.dialogs.CompactGlassField
 import com.mrm.pgmanager.ui.dialogs.ConfirmActionDialog
 import com.mrm.pgmanager.ui.theme.LocalThemeState
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 
 /** نام / نوع / تگ‌ها / ترتیب — همان چهار اطلاعاتی که قبلاً سه چیپِ رنگی بود. */
@@ -75,62 +53,125 @@ private val CORE_COLUMNS = listOf(
     InfraColumn(R.string.col_sort, 0.4f)
 )
 
-/**
- * بخشِ «کورها» — فهرست، ویرایشِ فیلدهای کوتاه، ری‌استارتِ نودها و حذف.
- *
- * ### چرا «ساختِ کور» ندارد
- * پنل برای ساخت، یک `config` کاملِ JSON (inbounds/outbounds/routing/…) می‌خواهد و
- * بی‌آن ۴۲۲ می‌دهد. ساختنش در گوشی یعنی ادیتورِ JSON روی صفحهٔ کوچک؛ کاری که
- * ادمین یک‌بار در پنلِ وب انجام می‌دهد. در عوض چیزی که در گوشی واقعاً به‌کار
- * می‌آید اینجاست: تغییرِ نام/نوع، تگ‌های استثنا و فالبک، ری‌استارتِ نودها پس از
- * تغییرِ کانفیگ، و حذف.
- *
- * ### نکتهٔ قرارداد
- * `PUT /api/cores/{id}` دو چیز را **الزامی** می‌خواهد که اگر از قلم بیفتند
- * همیشه ۴۲۲ می‌گیریم: کوئریِ `restart_nodes` (بدونِ پیش‌فرض) و `config` کامل.
- * [PanelCore.config] رشتهٔ خام است و دست‌نخورده برگردانده می‌شود.
- */
+/** Minimal Xray starter for a brand-new core; the panel validates it on create. */
+private const val CORE_STARTER_CONFIG =
+    "{\"log\":{\"loglevel\":\"warning\"},\"inbounds\":[]," +
+        "\"outbounds\":[{\"tag\":\"direct\",\"protocol\":\"freedom\"},{\"tag\":\"block\",\"protocol\":\"blackhole\"}]," +
+        "\"routing\":{\"rules\":[]}}"
+
+private fun newCoreSeed() = PanelCore(id = 0, name = "", type = CoreType.XRAY, config = CORE_STARTER_CONFIG)
+
+/** Core listing, creation, duplication and full editing (metadata + JSON config). */
 @Composable
-internal fun CoresSection(session: Session) {
+internal fun CoresSection(
+    session: Session,
+    sectionTabs: @Composable () -> Unit,
+    pendingEditCoreId: Int? = null,
+    onPendingEditConsumed: () -> Unit = {}
+) {
+    androidx.compose.runtime.key(session) {
+        CoresSectionContent(session, sectionTabs, pendingEditCoreId, onPendingEditConsumed)
+    }
+}
+
+@Composable
+private fun CoresSectionContent(
+    session: Session,
+    sectionTabs: @Composable () -> Unit,
+    pendingEditCoreId: Int? = null,
+    onPendingEditConsumed: () -> Unit = {}
+) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val theme = LocalThemeState.current
     val scope = rememberCoroutineScope()
+    val editorModel: CoreEditorViewModel = viewModel()
+    val editor = editorModel.state
+    val editorSnapshot by editor.snapshot.collectAsState()
+    val saveNotice = editorSnapshot.notice?.takeIf { it.session == session }
 
-    val coresKey = PanelCache.coresKey(session.baseUrl)
-    val inboundsKey = PanelCache.inboundsKey(session.baseUrl)
-    var cores by remember(session) {
-        mutableStateOf(PanelCache.get<List<PanelCore>>(coresKey) ?: emptyList())
-    }
-    var inbounds by remember(session) {
-        mutableStateOf(PanelCache.get<List<String>>(inboundsKey) ?: emptyList())
-    }
-    var loading by remember(session) { mutableStateOf(PanelCache.get<List<PanelCore>>(coresKey) == null) }
+    val coresKey = PanelCache.coresKey(session)
+    val accessState = com.mrm.pgmanager.data.AdminAccess.state
+    val canRead = com.mrm.pgmanager.data.AdminAccess.can("cores", "read")
+    var cores by remember(session) { mutableStateOf(emptyList<PanelCore>()) }
+    var loading by remember(session) { mutableStateOf(true) }
     var loadError by remember { mutableStateOf<String?>(null) }
     var query by remember { mutableStateOf("") }
     var toast by remember { mutableStateOf<String?>(null) }
     var banner by remember { mutableStateOf<String?>(null) }
-    var editing by remember { mutableStateOf<PanelCore?>(null) }
     var deleting by remember { mutableStateOf<PanelCore?>(null) }
     var restarting by remember { mutableStateOf<PanelCore?>(null) }
     var busyId by remember { mutableStateOf<Int?>(null) }
+    var loadRequest by remember { mutableStateOf(0L) }
+    var selectedIds by remember(session) { mutableStateOf<Set<Int>>(emptySet()) }
+    var bulkConfirm by remember(session) { mutableStateOf(false) }
+    var bulkBusy by remember(session) { mutableStateOf(false) }
+    var scanOpen by remember(session) { mutableStateOf(false) }
 
     val msgUpdated = stringResource(R.string.core_updated)
+    val msgCreated = stringResource(R.string.core_created)
     val msgRestarted = stringResource(R.string.core_restarted)
     val msgDeleted = stringResource(R.string.core_deleted)
 
-    suspend fun load() {
-        runCatching { PanelApi.cores(session) }
-            .onSuccess { cores = it; loadError = null; PanelCache.put(coresKey, it) }
-            .onFailure { loadError = com.mrm.pgmanager.utils.ApiErrorMapper.friendly(context, it) }
-        runCatching { PanelApi.inboundTags(session) }
-            .onSuccess { inbounds = it; PanelCache.put(inboundsKey, it) }
-        loading = false
+    // پرش از تبِ Inbounds: وقتی فهرست آماده شد ویرایشگرِ کورِ خواسته‌شده باز
+    // می‌شود و درخواست مصرف می‌شود تا با هر بازترکیب دوباره باز نشود.
+    LaunchedEffect(pendingEditCoreId, cores) {
+        val targetId = pendingEditCoreId ?: return@LaunchedEffect
+        val target = cores.firstOrNull { it.id == targetId } ?: return@LaunchedEffect
+        if (com.mrm.pgmanager.data.AdminAccess.can("cores", "update")) editor.open(session, target)
+        onPendingEditConsumed()
     }
 
-    LaunchedEffect(session) {
-        if (!PanelCache.isFresh(coresKey)) {
-            loading = cores.isEmpty()
+    suspend fun load() {
+        val request = ++loadRequest
+        if (!canRead) {
+            cores = emptyList()
+            loading = false
+            loadError = null
+            return
+        }
+        try {
+            val result = PanelApi.cores(session)
+            kotlinx.coroutines.currentCoroutineContext().ensureActive()
+            if (request == loadRequest) {
+                cores = result
+                loadError = null
+                PanelCache.put(coresKey, result)
+            }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            kotlinx.coroutines.currentCoroutineContext().ensureActive()
+            if (request == loadRequest) {
+                val kind = com.mrm.pgmanager.utils.ApiErrorMapper.kindOf(e)
+                if (kind == com.mrm.pgmanager.utils.ApiErrorKind.FORBIDDEN || kind == com.mrm.pgmanager.utils.ApiErrorKind.UNAUTHORIZED) {
+                    cores = emptyList()
+                    PanelCache.invalidate(coresKey)
+                }
+                loadError = com.mrm.pgmanager.utils.ApiErrorMapper.friendly(context, e)
+            }
+        } finally {
+            if (request == loadRequest) loading = false
+        }
+    }
+
+    LaunchedEffect(session, canRead) {
+        editor.bind(session)
+        if (!canRead) {
             load()
+        } else {
+            // Only restore cached data after this session's read permission is verified.
+            val cached = PanelCache.get<List<PanelCore>>(coresKey)
+            cores = cached ?: emptyList()
+            loading = cached == null
+            if (cached == null || !PanelCache.isFresh(coresKey)) load()
+        }
+    }
+
+    LaunchedEffect(saveNotice) {
+        saveNotice?.let {
+            toast = if (it.created) msgCreated else msgUpdated
+            load()
+            editor.consumeNotice(it.requestId)
         }
     }
 
@@ -146,106 +187,155 @@ internal fun CoresSection(session: Session) {
         if (q.isEmpty()) cores
         else cores.filter { it.name.contains(q, ignoreCase = true) }
     }
-    val canUpdate = com.mrm.pgmanager.data.AdminAccess.can("cores", "update")
-    val canDelete = com.mrm.pgmanager.data.AdminAccess.can("cores", "delete")
 
-    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(DsSpacing.Mid)) {
-        InfraSectionHeader(
-            title = stringResource(R.string.cores_title),
-            subtitle = stringResource(R.string.cores_subtitle),
-            count = cores.size,
-            onRefresh = { scope.launch { loading = cores.isEmpty(); load() } },
-            // ساخت از گوشی ممکن نیست (کانفیگِ JSON کامل لازم است) — توضیحش در حالتِ خالی است.
-            onAdd = null,
-            addLabel = ""
-        )
+    val canUpdate = canRead && com.mrm.pgmanager.data.AdminAccess.can("cores", "update")
+    val canCreate = canRead && com.mrm.pgmanager.data.AdminAccess.can("cores", "create")
 
-        if (toast != null) InfraBanner(text = toast.orEmpty(), success = true)
-        banner?.let { InfraBanner(text = it, success = false) { banner = null } }
-
-        if (cores.isNotEmpty()) {
-            PGSearchBar(
-                query = query, onQueryChange = { query = it },
-                placeholder = stringResource(R.string.search_cores)
-            )
+    // جابه‌جاییِ کورها با درگ از دستگیرهٔ ردیف (جایگزینِ دیالوگِ ترتیب)؛
+    // فقط وقتی جست‌وجو خالی است تا ایندکس‌ها با فهرستِ کامل یکی بمانند.
+    val reorderActive = canUpdate && cores.size > 1 && query.isBlank() && selectedIds.isEmpty()
+    val dragReorder = rememberDragReorder()
+    dragReorder.bind(
+        indexOfKey = { key -> cores.indexOfFirst { it.id == key } },
+        keyAt = { i -> cores[i].id },
+        count = { cores.size },
+        onMove = { from, to -> cores = cores.toMutableList().also { it.add(to, it.removeAt(from)) } },
+        onDrop = {
+            val orderedIds = cores.map { it.id }
+            scope.launch {
+                try {
+                    PanelApi.reorderCores(session, orderedIds)
+                    kotlinx.coroutines.currentCoroutineContext().ensureActive()
+                    toast = context.getString(R.string.core_order_saved)
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    kotlinx.coroutines.currentCoroutineContext().ensureActive()
+                    banner = com.mrm.pgmanager.utils.ApiErrorMapper.friendly(context, e)
+                } finally {
+                    PanelCache.invalidate(coresKey)
+                    load()
+                }
+            }
         }
+    )
+    val canDelete = canRead && com.mrm.pgmanager.data.AdminAccess.can("cores", "delete")
 
+    val intro = if (filtered.isNotEmpty()) rememberListIntro() else null
+    InfraScrollableContent(
+        listTag = "infra_cores_list",
+        header = {
+            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(DsSpacing.Mid)) {
+                sectionTabs()
+                InfraSectionHeader(
+                    title = stringResource(R.string.cores_title),
+                    subtitle = stringResource(R.string.cores_subtitle),
+                    count = if (canRead) cores.size else null,
+                    onRefresh = { if (canRead) scope.launch { loading = cores.isEmpty(); load() } },
+                    onAdd = if (canCreate) ({ editor.openCreate(session, newCoreSeed()) }) else null,
+                    addLabel = stringResource(R.string.core_create_title)
+                )
+                if (toast != null) InfraBanner(text = toast.orEmpty(), success = true)
+                banner?.let { InfraBanner(text = it, success = false) { banner = null } }
+                if (cores.isNotEmpty()) loadError?.let { InfraBanner(text = it, success = false) { loadError = null } }
+                if (cores.isNotEmpty()) {
+                    PGSearchBar(
+                        query = query, onQueryChange = { query = it },
+                        placeholder = stringResource(R.string.search_cores)
+                    )
+                }
+                if (canRead) {
+                    PGSecondaryButton(
+                        stringResource(R.string.core_reality_scan),
+                        onClick = { scanOpen = true },
+                        enabled = busyId == null
+                    )
+                }
+                if (cores.isNotEmpty() && filtered.isNotEmpty()) InfraTableHeader(CORE_COLUMNS)
+            }
+        },
+        overlay = {
+            androidx.compose.animation.AnimatedVisibility(
+                visible = selectedIds.isNotEmpty(),
+                modifier = Modifier.align(Alignment.TopCenter)
+                    .padding(horizontal = DsSpacing.Screen, vertical = DsSpacing.Xs),
+                enter = androidx.compose.animation.fadeIn() +
+                    androidx.compose.animation.slideInVertically { -it / 2 },
+                exit = androidx.compose.animation.fadeOut() +
+                    androidx.compose.animation.slideOutVertically { -it / 2 }
+            ) {
+                InfraBulkPopup(
+                    count = selectedIds.size,
+                    busy = bulkBusy,
+                    onClose = { selectedIds = emptySet() },
+                    actions = listOf(
+                        InfraBulkAction(stringResource(R.string.delete_core), danger = true) { bulkConfirm = true }
+                    )
+                )
+            }
+        }
+    ) {
         when {
-            loading && cores.isEmpty() -> Box(
-                Modifier.fillMaxWidth().height(160.dp),
-                contentAlignment = Alignment.Center
-            ) { MrmBusyIndicator(color = theme.accentPrimary, size = 40.dp, strokeWidth = 2.5.dp) }
-
-            loadError != null && cores.isEmpty() -> MrmErrorState(
-                onRetry = { scope.launch { loading = true; load() } },
-                message = loadError
-            )
-
-            cores.isEmpty() -> MrmEmptyState(
-                title = stringResource(R.string.no_cores),
-                subtitle = stringResource(R.string.no_cores_hint),
-                icon = AppIcon.Storage
-            ) { PGSecondaryButton(stringResource(R.string.refresh), onClick = { scope.launch { loading = true; load() } }) }
-
-            filtered.isEmpty() -> MrmEmptyState(
-                title = stringResource(R.string.no_results),
-                subtitle = stringResource(R.string.no_results_hint),
-                icon = AppIcon.Search
-            ) { PGSecondaryButton(stringResource(R.string.clear_filter), onClick = { query = "" }) }
-
-            else -> {
-                InfraTableHeader(CORE_COLUMNS)
-                val intro = rememberListIntro()
-                LazyColumn(
-                    // نوارِ ناوبریِ پایین: این صفحه تمام‌صفحه است و نوارِ تبِ پایین
-                    // ندارد، پس خودِ لیست باید insetِ پایین را کم کند — وگرنه آخرین
-                    // ردیف زیرِ پیلِ حرکتِ انگشت می‌ماند (گزارشِ همان بریدگیِ پایین).
-                    modifier = Modifier.fillMaxWidth().weight(1f).navigationBarsPadding(),
-                    verticalArrangement = Arrangement.spacedBy(DsSpacing.Xs),
-                    contentPadding = PaddingValues(top = DsSpacing.Xxs, bottom = DsSpacing.Xl)
+            accessState == com.mrm.pgmanager.data.AdminAccessState.Unknown ||
+                accessState == com.mrm.pgmanager.data.AdminAccessState.Loading -> item(key = "cores_access_loading") {
+                InfraSkeletonRows()
+            }
+            !canRead -> item(key = "cores_permission") {
+                MrmEmptyState(
+                    title = stringResource(if (accessState == com.mrm.pgmanager.data.AdminAccessState.Unavailable) R.string.access_unavailable_title else R.string.core_read_permission),
+                    subtitle = stringResource(if (accessState == com.mrm.pgmanager.data.AdminAccessState.Unavailable) R.string.access_unavailable else R.string.core_read_permission_hint),
+                    icon = AppIcon.Lock
+                )
+            }
+            loading && cores.isEmpty() -> item(key = "cores_loading") {
+                InfraSkeletonRows()
+            }
+            loadError != null && cores.isEmpty() -> item(key = "cores_error") {
+                MrmErrorState(onRetry = { scope.launch { loading = true; load() } }, message = loadError)
+            }
+            cores.isEmpty() -> item(key = "cores_empty") {
+                MrmEmptyState(
+                    title = stringResource(R.string.no_cores),
+                    subtitle = stringResource(R.string.no_cores_hint),
+                    icon = AppIcon.Storage
                 ) {
-                    itemsIndexed(filtered, key = { _, c -> c.id }) { index, core ->
-                        Box(Modifier.animateItem().listIntro(intro, index)) {
-                            CoreRow(
-                                core = core,
-                                busy = busyId == core.id,
-                                onEdit = if (canUpdate) ({ editing = core }) else null,
-                                onRestart = if (canUpdate) ({ restarting = core }) else null,
-                                onDelete = if (canDelete) ({ deleting = core }) else null
-                            )
-                        }
-                    }
+                    PGSecondaryButton(stringResource(R.string.refresh), onClick = { scope.launch { loading = true; load() } })
+                }
+            }
+            filtered.isEmpty() -> item(key = "cores_no_results") {
+                MrmEmptyState(
+                    title = stringResource(R.string.no_results),
+                    subtitle = stringResource(R.string.no_results_hint),
+                    icon = AppIcon.Search
+                ) { PGSecondaryButton(stringResource(R.string.clear_filter), onClick = { query = "" }) }
+            }
+            else -> itemsIndexed(filtered, key = { _, core -> core.id }) { index, core ->
+                Box(Modifier.animateItem().listIntro(requireNotNull(intro), index).then(dragReorder.itemModifier(core.id))) {
+                    CoreRow(
+                        core = core,
+                        busy = busyId == core.id,
+                        selected = core.id in selectedIds,
+                        onToggleSelect = if (canDelete) ({
+                            selectedIds = if (core.id in selectedIds) selectedIds - core.id else selectedIds + core.id
+                        }) else null,
+                        onEdit = if (canUpdate && busyId == null) ({ editor.open(session, core) }) else null,
+                        onDuplicate = if (canCreate && busyId == null) ({
+                            editor.openCreate(session, core.copy(
+                                id = 0, name = context.getString(R.string.core_duplicate_name, core.name), sortOrder = 0
+                            ))
+                        }) else null,
+                        onRestart = if (canUpdate && busyId == null) ({ restarting = core }) else null,
+                        onDelete = if (canDelete && core.id > 1 && busyId == null) ({ deleting = core }) else null,
+                        dragHandle = if (reorderActive) {
+                            { ReorderGripHandle(dragReorder.handleModifier(core.id)) }
+                        } else null
+                    )
                 }
             }
         }
     }
 
-    editing?.let { target ->
-        CoreEditorDialog(
-            initial = target,
-            availableTags = inbounds,
-            onDismiss = { editing = null },
-            onSave = { name, type, exclude, fallbacks, restartNodes, onResult ->
-                scope.launch {
-                    runCatching {
-                        PanelApi.modifyCore(
-                            session = session, core = target, name = name, type = type,
-                            excludeInboundTags = exclude, fallbacksInboundTags = fallbacks,
-                            restartNodes = restartNodes
-                        )
-                    }.onSuccess {
-                        editing = null
-                        toast = msgUpdated
-                        load()
-                    }.onFailure { e ->
-                        onResult(com.mrm.pgmanager.utils.ApiErrorMapper.friendly(context, e))
-                    }
-                }
-            }
-        )
-    }
-
-    restarting?.let { target ->
+    restarting?.takeIf { canUpdate }?.let { target ->
         ConfirmActionDialog(
             title = stringResource(R.string.core_restart),
             message = stringResource(R.string.core_restart_confirm, target.name),
@@ -253,18 +343,25 @@ internal fun CoresSection(session: Session) {
             onDismiss = { restarting = null },
             onConfirm = {
                 busyId = target.id
+                restarting = null
                 scope.launch {
-                    runCatching { PanelApi.restartCore(session, target.id) }
-                        .onSuccess { toast = msgRestarted }
-                        .onFailure { banner = com.mrm.pgmanager.utils.ApiErrorMapper.friendly(context, it) }
+                    try {
+                        PanelApi.restartCore(session, target.id)
+                        kotlinx.coroutines.currentCoroutineContext().ensureActive()
+                        toast = msgRestarted
+                    } catch (e: kotlinx.coroutines.CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        kotlinx.coroutines.currentCoroutineContext().ensureActive()
+                        banner = com.mrm.pgmanager.utils.ApiErrorMapper.friendly(context, e)
+                    }
                     busyId = null
-                    restarting = null
                 }
             }
         )
     }
 
-    deleting?.let { target ->
+    deleting?.takeIf { canDelete }?.let { target ->
         ConfirmActionDialog(
             title = stringResource(R.string.delete_core),
             message = stringResource(R.string.delete_core_confirm, target.name),
@@ -272,16 +369,62 @@ internal fun CoresSection(session: Session) {
             danger = true,
             onDismiss = { deleting = null },
             onConfirm = {
+                busyId = target.id
+                deleting = null
                 scope.launch {
-                    runCatching { PanelApi.deleteCore(session, target.id) }
-                        .onSuccess { toast = msgDeleted; load() }
-                        .onFailure { banner = com.mrm.pgmanager.utils.ApiErrorMapper.friendly(context, it) }
-                    deleting = null
+                    try {
+                        // پنل حذفِ تکی را همیشه با ریستارتِ نودهای آن کور انجام می‌دهد.
+                        PanelApi.deleteCore(session, target.id, restartNodes = true)
+                        kotlinx.coroutines.currentCoroutineContext().ensureActive()
+                        toast = msgDeleted
+                        load()
+                    } catch (e: kotlinx.coroutines.CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        kotlinx.coroutines.currentCoroutineContext().ensureActive()
+                        banner = com.mrm.pgmanager.utils.ApiErrorMapper.friendly(context, e)
+                    }
+                    busyId = null
                 }
             }
         )
     }
+
+    if (bulkConfirm && canDelete && selectedIds.isNotEmpty()) {
+        ConfirmActionDialog(
+            title = stringResource(R.string.delete_core),
+            message = stringResource(R.string.core_bulk_confirm, selectedIds.size),
+            confirmLabel = stringResource(R.string.delete_core),
+            danger = true,
+            onDismiss = { bulkConfirm = false },
+            onConfirm = {
+                bulkConfirm = false
+                bulkBusy = true
+                val ids = selectedIds.toList()
+                scope.launch {
+                    try {
+                        val count = PanelApi.bulkDeleteCores(session, ids)
+                        kotlinx.coroutines.currentCoroutineContext().ensureActive()
+                        toast = context.getString(R.string.core_bulk_deleted_fmt, count)
+                        selectedIds = emptySet()
+                        load()
+                    } catch (e: kotlinx.coroutines.CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        kotlinx.coroutines.currentCoroutineContext().ensureActive()
+                        banner = com.mrm.pgmanager.utils.ApiErrorMapper.friendly(context, e)
+                    }
+                    bulkBusy = false
+                }
+            }
+        )
+    }
+    if (scanOpen && canRead) {
+        RealityScanDialog(session = session, onDismiss = { scanOpen = false })
+    }
 }
+
+
 
 /** یک ردیفِ کور: نام، نوع، ترتیب و تعدادِ تگ‌های استثنا/فالبک. */
 @Composable
@@ -289,11 +432,16 @@ private fun CoreRow(
     core: PanelCore,
     busy: Boolean,
     onEdit: (() -> Unit)?,
+    onDuplicate: (() -> Unit)?,
     onRestart: (() -> Unit)?,
-    onDelete: (() -> Unit)?
+    onDelete: (() -> Unit)?,
+    selected: Boolean? = null,
+    onToggleSelect: (() -> Unit)? = null,
+    dragHandle: (@Composable () -> Unit)? = null
 ) {
     val tagCount = core.excludeInboundTags.size + core.fallbacksInboundTags.size
     InfraTableRow(
+        dragHandle = dragHandle,
         columns = CORE_COLUMNS,
         name = core.name,
         cells = listOf(
@@ -305,8 +453,11 @@ private fun CoreRow(
         // می‌ماند تا ستونِ نامِ سه جدول هم‌عرض بماند.
         dot = null,
         busy = busy,
+        selected = selected,
+        onToggleSelect = onToggleSelect,
         actions = buildList {
             if (onEdit != null) add(InfraRowAction(R.string.qa_edit) { onEdit() })
+            if (onDuplicate != null) add(InfraRowAction(R.string.core_duplicate) { onDuplicate() })
             if (onRestart != null) add(InfraRowAction(R.string.core_restart) { onRestart() })
             if (onDelete != null) add(InfraRowAction(R.string.delete_core, danger = true) { onDelete() })
         },
@@ -314,207 +465,13 @@ private fun CoreRow(
     )
 }
 
-/** برچسبِ نوعِ کور؛ null یعنی «پنل خودش تشخیص می‌دهد». */
+/** Known types are localized; null is the panel default and unknown types remain visible. */
 @Composable
-private fun coreTypeLabel(type: String?): String = when (type) {
+internal fun coreTypeLabel(type: String?): String = when (type) {
     CoreType.XRAY -> stringResource(R.string.core_type_xray)
     CoreType.WG -> stringResource(R.string.core_type_wg)
     CoreType.MTPROTO -> stringResource(R.string.core_type_mtproto)
     CoreType.SING_BOX -> stringResource(R.string.core_type_singbox)
-    else -> stringResource(R.string.core_type_unknown)
-}
-
-/**
- * دیالوگِ ویرایشِ کور: نام، نوع، تگ‌های استثنا/فالبک و «نودها هم ری‌استارت شوند».
- * کانفیگ نمایش داده نمی‌شود ولی در بدنهٔ PUT دست‌نخورده فرستاده می‌شود.
- */
-@Composable
-private fun CoreEditorDialog(
-    initial: PanelCore,
-    availableTags: List<String>,
-    onDismiss: () -> Unit,
-    onSave: (
-        name: String,
-        type: String?,
-        exclude: List<String>,
-        fallbacks: List<String>,
-        restartNodes: Boolean,
-        onResult: (String) -> Unit
-    ) -> Unit
-) {
-    val theme = LocalThemeState.current
-    var name by remember(initial.id) { mutableStateOf(initial.name) }
-    var type by remember(initial.id) { mutableStateOf(initial.type ?: "") }
-    var exclude by remember(initial.id) { mutableStateOf(initial.excludeInboundTags.toSet()) }
-    var fallbacks by remember(initial.id) { mutableStateOf(initial.fallbacksInboundTags.toSet()) }
-    var restartNodes by remember(initial.id) { mutableStateOf(false) }
-    var saving by remember { mutableStateOf(false) }
-    var touched by remember { mutableStateOf(false) }
-    var serverError by remember(initial.id) { mutableStateOf<String?>(null) }
-
-    // تگ‌های فعلیِ همین کور هم نمایش داده می‌شوند، حتی اگر دیگر در پنل نباشند؛
-    // وگرنه یک «ذخیره» بی‌صدا آن‌ها را حذف می‌کرد.
-    val allTags = remember(availableTags, initial.excludeInboundTags, initial.fallbacksInboundTags) {
-        (availableTags + initial.excludeInboundTags + initial.fallbacksInboundTags).distinct()
-    }
-    val typeValues = remember { listOf("") + CoreType.ALL }
-    val typeLabels = typeValues.map { if (it.isEmpty()) stringResource(R.string.core_type_unknown) else coreTypeLabel(it) }
-    val errName = stringResource(R.string.err_core_name)
-    val errorText = when {
-        serverError != null -> serverError
-        touched && name.trim().isEmpty() -> errName
-        else -> null
-    }
-    val canSave = name.trim().isNotEmpty() && !saving
-
-    Dialog(onDismissRequest = { if (!saving) onDismiss() }) {
-        Column(
-            Modifier.fillMaxWidth().heightIn(max = 620.dp).imePadding()
-                .clip(DsRadius.Xxl).background(theme.dialogBgColor)
-                .border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Xxl)
-                .verticalScroll(rememberScrollState())
-                .padding(DsSpacing.Xl),
-            verticalArrangement = Arrangement.spacedBy(DsSpacing.Lg)
-        ) {
-            Text(
-                stringResource(R.string.core_edit_title), fontSize = 15.sp,
-                fontWeight = FontWeight.Bold, color = theme.inkColor
-            )
-
-            InfraFieldLabel(stringResource(R.string.core_name))
-            CompactGlassField(
-                value = name,
-                onValueChange = { name = it; touched = true; serverError = null },
-                placeholder = stringResource(R.string.core_name_hint),
-                keyboardType = KeyboardType.Text,
-                leadingAppIcon = AppIcon.Storage
-            )
-
-            InfraFieldLabel(stringResource(R.string.core_type))
-            ChipSelector(
-                values = typeValues,
-                labels = typeLabels,
-                selected = type,
-                onSelect = { type = it; serverError = null }
-            )
-
-            TagPicker(
-                label = stringResource(R.string.core_exclude_tags),
-                allTags = allTags,
-                selected = exclude,
-                onToggle = { tag -> exclude = if (tag in exclude) exclude - tag else exclude + tag }
-            )
-
-            TagPicker(
-                label = stringResource(R.string.core_fallback_tags),
-                allTags = allTags,
-                selected = fallbacks,
-                onToggle = { tag -> fallbacks = if (tag in fallbacks) fallbacks - tag else fallbacks + tag }
-            )
-
-            Row(
-                Modifier.fillMaxWidth().clip(DsRadius.Md).clickable { restartNodes = !restartNodes },
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(DsSpacing.Mid)
-            ) {
-                CheckboxIcon(selected = restartNodes, onToggle = { restartNodes = !restartNodes })
-                Column(Modifier.weight(1f)) {
-                    Text(
-                        stringResource(R.string.core_restart_nodes), fontSize = 12.sp,
-                        color = theme.inkColor
-                    )
-                    Text(
-                        stringResource(R.string.core_restart_nodes_hint),
-                        fontSize = 10.sp, color = theme.mutedColor
-                    )
-                }
-            }
-
-            errorText?.let {
-                Text(it, fontSize = 11.sp, color = DsSemantic.Danger, fontWeight = FontWeight.SemiBold)
-            }
-
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md)) {
-                PGSecondaryButton(
-                    stringResource(R.string.cancel),
-                    onClick = { if (!saving) onDismiss() },
-                    modifier = Modifier.weight(1f)
-                )
-                PGPrimaryButton(
-                    stringResource(R.string.save_changes),
-                    onClick = {
-                        touched = true
-                        if (canSave) {
-                            saving = true
-                            serverError = null
-                            onSave(
-                                name.trim(),
-                                type.ifBlank { null },
-                                exclude.toList(),
-                                fallbacks.toList(),
-                                restartNodes
-                            ) { err ->
-                                saving = false
-                                serverError = err
-                            }
-                        }
-                    },
-                    // بی‌وزن تا متنِ دکمه بریده نشود؛ «لغو» باقیِ جا را می‌گیرد.
-                    enabled = canSave
-                )
-            }
-        }
-    }
-}
-
-/**
- * انتخابگرِ چندگانهٔ تگ‌ها با ارتفاعِ محدود (تا دیالوگ از صفحه بیرون نزند).
- * وقتی تگی موجود نیست، به‌جای لیستِ خالی یک جملهٔ روشن نشان می‌دهد.
- */
-@Composable
-private fun TagPicker(
-    label: String,
-    allTags: List<String>,
-    selected: Set<String>,
-    onToggle: (String) -> Unit
-) {
-    val theme = LocalThemeState.current
-    Column(verticalArrangement = Arrangement.spacedBy(DsSpacing.Sm)) {
-        Row(
-            Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            InfraFieldLabel(label)
-            if (selected.isNotEmpty()) PGBadge("${selected.size}")
-        }
-        if (allTags.isEmpty()) {
-            Text(stringResource(R.string.core_no_tags), fontSize = 11.sp, color = theme.mutedColor)
-        } else {
-            Column(
-                Modifier.fillMaxWidth().heightIn(max = 150.dp).verticalScroll(rememberScrollState())
-                    .clip(DsRadius.Md).background(theme.searchBgColor)
-                    .border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Md)
-                    .padding(vertical = DsSpacing.Xs)
-            ) {
-                allTags.forEach { tag ->
-                    val checked = tag in selected
-                    Row(
-                        Modifier.fillMaxWidth().heightIn(min = 40.dp)
-                            .clickable { onToggle(tag) }
-                            .padding(horizontal = DsSpacing.Mid),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(DsSpacing.Mid)
-                    ) {
-                        CheckboxIcon(selected = checked, onToggle = { onToggle(tag) })
-                        Text(
-                            tag, fontSize = 12.sp,
-                            color = if (checked) theme.inkColor else theme.mutedColor,
-                            fontWeight = if (checked) FontWeight.SemiBold else FontWeight.Normal,
-                            maxLines = 1, overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                }
-            }
-        }
-    }
+    null, "" -> stringResource(R.string.core_type_unknown)
+    else -> type
 }

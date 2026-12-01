@@ -16,6 +16,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import com.mrm.pgmanager.ui.designsystem.DsRadius
+import com.mrm.pgmanager.ui.designsystem.AppModalBottomSheet
 import com.mrm.pgmanager.ui.designsystem.DsNeutral
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -115,7 +117,8 @@ private fun MiniStat(
     icon: AppIcon,
     label: String,
     value: String,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    suffix: String? = null
 ) {
     val theme = LocalThemeState.current
     Row(
@@ -131,7 +134,12 @@ private fun MiniStat(
         RoundedAppIcon(icon, tint = theme.mutedColor, size = 11.dp)
         Column(verticalArrangement = Arrangement.Center) {
             Text(label, fontSize = 11.sp, color = theme.mutedColor, maxLines = 1, lineHeight = 13.sp)
-            MrmText(value, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, isTechnical = true)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DsSpacing.Xs)) {
+                MrmText(value, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, isTechnical = true)
+                if (suffix != null) {
+                    Text(suffix, fontSize = 10.sp, color = theme.mutedColor, maxLines = 1)
+                }
+            }
         }
     }
 }
@@ -230,6 +238,7 @@ fun UserDetailsDialog(
     var revokeConfirm by remember { mutableStateOf(false) }
     var notesSheetOpen by remember { mutableStateOf(false) }
     var nextPlanConfirm by remember { mutableStateOf(false) }
+    var debtConfirm by remember { mutableStateOf(false) }
     var devices by remember(user.id) { mutableStateOf<List<UserDevice>>(emptyList()) }
     var showMore by remember { mutableStateOf(false) }
     // IPهای فعال (nodes.stats) — null یعنی هنوز پرسیده نشده؛ فقط برای کاربرِ آنلاین خودکار پرسیده می‌شود
@@ -242,7 +251,7 @@ fun UserDetailsDialog(
     // تاریخچهٔ گرفتنِ لینکِ اشتراک (users.read) — ۵ موردِ آخر + شمارِ کل.
     var subUpdates by remember(user.id) { mutableStateOf<SubUpdateList?>(null) }
     val nodeNames = remember(session) {
-        session?.let { com.mrm.pgmanager.data.cache.PanelCache.get<List<PanelNode>>(com.mrm.pgmanager.data.cache.PanelCache.nodesKey(it.baseUrl)) }
+        session?.let { com.mrm.pgmanager.data.cache.PanelCache.get<List<PanelNode>>(com.mrm.pgmanager.data.cache.PanelCache.nodesKey(it)) }
             ?.associate { it.id to it.name } ?: emptyMap()
     }
 
@@ -273,6 +282,8 @@ fun UserDetailsDialog(
 
     val copiedMsg = stringResource(R.string.ud_copied)
     val closeLabel = stringResource(R.string.ud_close)
+    val copySubscriptionLabel = stringResource(R.string.us_copy_sub_link)
+    val showQrLabel = stringResource(R.string.us_show_qr)
     val subFailedMsg = stringResource(R.string.ud_sub_failed)
     val unlimitedLabel = stringResource(R.string.ud_unlimited)
     val revokedMsg = stringResource(R.string.ud_revoked)
@@ -292,6 +303,15 @@ fun UserDetailsDialog(
     val percentage = if (currentUser.dataLimit > 0L) ((currentUser.usedTraffic * 100f / currentUser.dataLimit).toInt()).coerceIn(0, 100) else 0
     val usageColor = when { percentage < 70 -> GlassGreen; percentage < 90 -> GlassAmber; else -> GlassRed }
     val remainingData = (currentUser.dataLimit - currentUser.usedTraffic).coerceAtLeast(0L)
+    // دورهٔ کاملِ پلن (ساخت تا انقضا) تا کنارِ «چند روز مانده» معلوم باشد پلن
+    // چندروزه بوده — فقط «۹ روز مانده» کافی نیست (بازخوردِ کاربر).
+    val planTotalDays = remember(currentUser.createdAt, currentUser.expire) {
+        val created = com.mrm.pgmanager.utils.DateLogic.parseOnlineAtMillis(currentUser.createdAt)
+        val expire = com.mrm.pgmanager.utils.DateLogic.parseOnlineAtMillis(currentUser.expire)
+        if (created != null && expire != null && expire > created) {
+            kotlin.math.ceil((expire - created) / 86_400_000.0).toLong()
+        } else null
+    }
     val isDisabled = currentUser.status == "disabled"
     val statusColor = when (currentUser.status) {
         "active" -> GlassGreen; "expired" -> GlassRed; "limited" -> GlassAmber
@@ -310,10 +330,10 @@ fun UserDetailsDialog(
     // «کارت ← جزئیات ← ویرایش» همیشه حداکثر یک لایه باز باشد (معیار UX).
     if (!editOpen) {
     val sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    androidx.compose.material3.ModalBottomSheet(
+    AppModalBottomSheet(
         onDismissRequest = onDismiss, sheetState = sheetState,
         containerColor = theme.dialogBgColor, contentColor = theme.inkColor, tonalElevation = 0.dp,
-        shape = androidx.compose.foundation.shape.RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
+        shape = DsRadius.SheetTop,
         dragHandle = { Box(Modifier.fillMaxWidth().padding(top = DsSpacing.Mid, bottom = DsSpacing.Sm), contentAlignment = Alignment.Center) { Box(Modifier.width(36.dp).height(4.dp).clip(DsRadius.Full).background(theme.borderColor)) } }
     ) {
         LiquidGlassTheme(themeState = theme, drawBackground = false) {
@@ -329,7 +349,7 @@ fun UserDetailsDialog(
                     }
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)) {
-                            MrmText(currentUser.username, fontSize = 13.5.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, isTechnical = true)
+                            MrmText(currentUser.username, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, isTechnical = true)
                             if (currentUser.isOnline) Box(Modifier.size(6.dp).clip(CircleShape).background(GlassGreen))
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm), verticalAlignment = Alignment.CenterVertically) {
@@ -339,9 +359,7 @@ fun UserDetailsDialog(
                             MrmText(lastSeenText(currentUser.onlineAt, currentUser.isOnline), fontSize = 11.sp, color = theme.mutedColor, maxLines = 1, isTechnical = true)
                         }
                     }
-                    Box(Modifier.padding(6.dp).size(28.dp).clip(CircleShape).clickable(onClick = onDismiss).background(theme.searchBgColor).semantics { contentDescription = closeLabel }.pressScale(0.9f), contentAlignment = Alignment.Center) {
-                        Text("×", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = theme.mutedColor)
-                    }
+                    com.mrm.pgmanager.ui.components.PGCloseButton(onClick = onDismiss)
                 }
                 Box(Modifier.fillMaxWidth().height(DsBorder.Hairline).background(theme.borderColor))
 
@@ -354,7 +372,7 @@ fun UserDetailsDialog(
 
                     // کادرهای خیلی کوچک‌تر
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)) {
-                        MiniStat(icon = AppIcon.Timer, label = stringResource(R.string.ud_remaining_time), value = currentUser.onHoldDays?.let { stringResource(R.string.dl_on_hold_days, it) } ?: daysLeftLabel(currentUser.expire), modifier = Modifier.weight(1f))
+                        MiniStat(icon = AppIcon.Timer, label = stringResource(R.string.ud_remaining_time), value = currentUser.onHoldDays?.let { stringResource(R.string.dl_on_hold_days, it) } ?: daysLeftLabel(currentUser.expire), modifier = Modifier.weight(1f), suffix = if (currentUser.onHoldDays == null) planTotalDays?.let { stringResource(R.string.ud_of_total_days_fmt, it.toString()) } else null)
                         MiniStat(icon = AppIcon.Storage, label = stringResource(R.string.ud_remaining_data), value = if (unlimitedData) unlimitedLabel else formatBytes(remainingData), modifier = Modifier.weight(1f))
                     }
 
@@ -368,8 +386,8 @@ fun UserDetailsDialog(
                             RoundedAppIcon(AppIcon.Link, tint = theme.mutedColor, size = 13.dp)
                             MrmText(currentUser.subUrl.ifBlank { "—" }, fontSize = 11.sp, color = theme.mutedColor, maxLines = 1, overflow = TextOverflow.Ellipsis, isTechnical = true, modifier = Modifier.weight(1f))
                             Row {
-                                Box(Modifier.padding(7.dp).size(26.dp).clip(CircleShape).clickable { ensureSub { url -> val cb = context.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager; cb.setPrimaryClip(android.content.ClipData.newPlainText("Sub", url)); com.mrm.pgmanager.ui.feedback.AppFeedback.success(copiedMsg) } }.background(theme.searchBgColor).pressScale(0.9f), contentAlignment = Alignment.Center) { RoundedAppIcon(AppIcon.Copy, tint = theme.inkColor, size = 12.dp) }
-                                Box(Modifier.padding(7.dp).size(26.dp).clip(CircleShape).clickable { ensureSub { qrOpen = true } }.background(theme.searchBgColor).pressScale(0.9f), contentAlignment = Alignment.Center) { RoundedAppIcon(AppIcon.Qr, tint = theme.inkColor, size = 12.dp) }
+                                Box(Modifier.size(48.dp).clip(CircleShape).clickable { ensureSub { url -> val cb = context.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager; cb.setPrimaryClip(android.content.ClipData.newPlainText("Sub", url)); com.mrm.pgmanager.ui.feedback.AppFeedback.success(copiedMsg) } }.background(theme.searchBgColor).semantics { contentDescription = copySubscriptionLabel }.pressScale(0.9f), contentAlignment = Alignment.Center) { RoundedAppIcon(AppIcon.Copy, tint = theme.inkColor, size = 16.dp) }
+                                Box(Modifier.size(48.dp).clip(CircleShape).clickable { ensureSub { qrOpen = true } }.background(theme.searchBgColor).semantics { contentDescription = showQrLabel }.pressScale(0.9f), contentAlignment = Alignment.Center) { RoundedAppIcon(AppIcon.Qr, tint = theme.inkColor, size = 16.dp) }
                             }
                         }
                     }
@@ -394,7 +412,8 @@ fun UserDetailsDialog(
                             text = stringResource(R.string.ud_edit),
                             onClick = { editOpen = true },
                             modifier = Modifier.fillMaxWidth(),
-                            icon = AppIcon.Edit
+                            icon = AppIcon.Edit,
+                            compact = false
                         )
                         // ردیف اول: 3 تایی
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)) {
@@ -438,7 +457,12 @@ fun UserDetailsDialog(
                             SectionLabel(stringResource(R.string.ud_devices))
                             Column(Modifier.fillMaxWidth().clip(DsRadius.Md).background(theme.cardSurfaceColor).border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Md).padding(DsSpacing.Md), verticalArrangement = Arrangement.spacedBy(DsSpacing.Sm)) {
                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)) {
-                                    Text(stringResource(R.string.ud_devices_count, devices.size, currentUser.hwidLimit ?: 0), fontSize = 11.sp, fontWeight = FontWeight.Bold, color = theme.inkColor, modifier = Modifier.weight(1f))
+                                    val deviceCountLabel = when (val limit = currentUser.hwidLimit) {
+                                        null -> stringResource(R.string.ud_devices_count_default, devices.size)
+                                        0 -> stringResource(R.string.ud_devices_count_unlimited, devices.size)
+                                        else -> stringResource(R.string.ud_devices_count, devices.size, limit)
+                                    }
+                                    Text(deviceCountLabel, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = theme.inkColor, modifier = Modifier.weight(1f))
                                     if (onManageDevices != null) Box(Modifier.heightIn(min = 40.dp).clip(DsRadius.Full).clickable { onManageDevices() }.background(theme.accentPrimary.copy(0.10f)).border(BorderStroke(DsBorder.Hairline, theme.accentPrimary.copy(0.26f)), DsRadius.Full).pressScale(0.95f).padding(horizontal = DsSpacing.Md), contentAlignment = Alignment.Center) { Text(stringResource(R.string.ud_devices_manage), fontSize = 11.sp, fontWeight = FontWeight.Bold, color = theme.accentPrimary) }
                                 }
                                 if (devices.isEmpty()) Text(stringResource(R.string.ud_devices_empty), fontSize = 11.sp, color = theme.mutedColor)
@@ -479,7 +503,7 @@ fun UserDetailsDialog(
 
                     if (debtorInfo != null || onMarkDebtor != null) {
                         Row(
-                            Modifier.padding(vertical = 4.dp).fillMaxWidth().clip(DsRadius.Md).clickable { if (debtorInfo != null) onClearDebt?.invoke() else onMarkDebtor?.invoke() }.background(if (debtorInfo != null) GlassRed.copy(0.06f) else theme.cardSurfaceColor).border(BorderStroke(DsBorder.Hairline, if (debtorInfo != null) GlassRed.copy(0.15f) else theme.borderColor), DsRadius.Md)
+                            Modifier.padding(vertical = 4.dp).fillMaxWidth().clip(DsRadius.Md).clickable { if (debtorInfo != null) debtConfirm = true else onMarkDebtor?.invoke() }.background(if (debtorInfo != null) GlassRed.copy(0.06f) else theme.cardSurfaceColor).border(BorderStroke(DsBorder.Hairline, if (debtorInfo != null) GlassRed.copy(0.15f) else theme.borderColor), DsRadius.Md)
                                 .pressScale(0.98f).padding(horizontal = DsSpacing.Mid, vertical = DsSpacing.Mid),
                             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md)
                         ) {
@@ -489,11 +513,6 @@ fun UserDetailsDialog(
                         }
                     }
 
-                    // بستن تنها
-                    Box(
-                        Modifier.padding(vertical = 1.dp).fillMaxWidth().height(38.dp).clip(DsRadius.Md).clickable(onClick = onDismiss).background(theme.searchBgColor).border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Md)
-                            .pressScale(0.98f), contentAlignment = Alignment.Center
-                    ) { Text(closeLabel, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = theme.inkColor) }
                 }
             }
         }
@@ -508,12 +527,13 @@ fun UserDetailsDialog(
         }
         BulkApplyTemplateDialog(templates = availableTemplates, selectedCount = 1, onDismiss = { templatePickerOpen = false }, onApply = { id, note -> templatePickerOpen = false; onApplyTemplate?.invoke(id, note) }, isLoading = templatesLoading, loadFailed = templatesFailed)
     }
-    if (editOpen) UserEditorDialog(initial = currentUser, onDismiss = { editOpen = false }, onSave = onSave, onToggle = onToggle, onApplyTemplateToUser = onApplyTemplate, session = session)
+    if (editOpen) UserEditorDialog(initial = currentUser, onDismiss = { editOpen = false }, onSave = onSave, onApplyTemplateToUser = onApplyTemplate, session = session)
     if (notesSheetOpen) NotesSheetDialog(note = currentUser.note.orEmpty(), onDismiss = { notesSheetOpen = false }, onEdit = { notesSheetOpen = false; editOpen = true })
     if (qrOpen) SubscriptionQrDialog(user = currentUser, onDismiss = { qrOpen = false })
     if (usageConfirm) ConfirmActionDialog(title = stringResource(R.string.ud_reset_data_title), message = stringResource(R.string.ud_reset_data_msg), onDismiss = { usageConfirm = false }, onConfirm = { usageConfirm = false; currentUser = currentUser.copy(usedTraffic = 0L); onResetUsage() })
     if (nextPlanConfirm && session != null) ConfirmActionDialog(title = stringResource(R.string.ud_next_plan_activate_title), message = stringResource(R.string.ud_next_plan_activate_msg), onDismiss = { nextPlanConfirm = false }, onConfirm = { nextPlanConfirm = false; scope.launch { runCatching { PanelApi.activateNextPlan(session, currentUser) }.onSuccess { runCatching { PanelApi.user(session, currentUser) }.onSuccess { currentUser = it } } } })
     if (revokeConfirm && session != null) ConfirmActionDialog(title = stringResource(R.string.ud_revoke_title), message = stringResource(R.string.ud_revoke_msg), onDismiss = { revokeConfirm = false }, onConfirm = { revokeConfirm = false; scope.launch { runCatching { PanelApi.revokeSubscription(session, currentUser) }.onSuccess { currentUser = it; com.mrm.pgmanager.ui.feedback.AppFeedback.success(revokedMsg) }.onFailure { com.mrm.pgmanager.ui.feedback.AppFeedback.error(subFailedMsg) } } })
+    if (debtConfirm && debtorInfo != null) ConfirmActionDialog(title = stringResource(R.string.ud_debt_clear_title), message = if (debtorInfo.autoDisabled) stringResource(R.string.ud_debt_clear_msg_reenable, currentUser.username) else stringResource(R.string.ud_debt_clear_msg, currentUser.username), confirmLabel = stringResource(R.string.ud_debt_clear_action), onDismiss = { debtConfirm = false }, onConfirm = { debtConfirm = false; onClearDebt?.invoke() })
     if (expiryConfirm) ResetExpiryDurationDialog(onDismiss = { expiryConfirm = false }, onConfirm = { days -> expiryConfirm = false; onResetExpiry(days) })
 }
 
@@ -524,10 +544,10 @@ private fun NotesSheetDialog(note: String, onDismiss: () -> Unit, onEdit: () -> 
     val context = LocalContext.current
     val copiedMsg = stringResource(R.string.ud_note_copied)
     val sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    androidx.compose.material3.ModalBottomSheet(
+    AppModalBottomSheet(
         onDismissRequest = onDismiss, sheetState = sheetState,
         containerColor = theme.dialogBgColor, contentColor = theme.inkColor, tonalElevation = 0.dp,
-        shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
+        shape = DsRadius.SheetTop,
         dragHandle = { Box(Modifier.fillMaxWidth().padding(top = DsSpacing.Mid, bottom = DsSpacing.Sm), contentAlignment = Alignment.Center) { Box(Modifier.width(36.dp).height(4.dp).clip(DsRadius.Full).background(theme.borderColor)) } }
     ) {
         Column(Modifier.fillMaxWidth().navigationBarsPadding().imePadding().padding(bottom = DsSpacing.Md)) {
@@ -538,7 +558,7 @@ private fun NotesSheetDialog(note: String, onDismiss: () -> Unit, onEdit: () -> 
             }
             Box(Modifier.fillMaxWidth().height(DsBorder.Hairline).background(theme.borderColor))
             Column(Modifier.fillMaxWidth().heightIn(max = 420.dp).verticalScroll(rememberScrollState()).padding(horizontal = DsSpacing.Xl, vertical = DsSpacing.Screen), verticalArrangement = Arrangement.spacedBy(DsSpacing.Lg)) {
-                androidx.compose.foundation.text.selection.SelectionContainer { Text(note.trim(), fontSize = 13.5.sp, color = theme.inkColor, lineHeight = 20.sp) }
+                androidx.compose.foundation.text.selection.SelectionContainer { Text(note.trim(), fontSize = 14.sp, color = theme.inkColor, lineHeight = 20.sp) }
             }
             Row(Modifier.fillMaxWidth().padding(horizontal = DsSpacing.Lg, vertical = DsSpacing.Lg), horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md)) {
                 PGSecondaryButton(

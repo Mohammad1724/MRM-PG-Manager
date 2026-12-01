@@ -7,6 +7,8 @@ import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -34,6 +36,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -58,7 +61,7 @@ import com.mrm.pgmanager.ui.theme.LocalThemeState
  *
  * سه بخشِ پرکاربرد مستقیم اینجا هستند و بقیه در شیتِ «بیشتر»:
  * ایندکس‌ها عمداً با شاخه‌های `when(selectedTab)` در MainActivity یکی است
- * (۰ داشبورد، ۱ کاربران، ۲ آمار، ۳ گروه‌ها، ۴ تمپلت‌ها) و با `TAB_COUNT`
+ * (۰ داشبورد، ۱ کاربران، ۲ آمار، ۳ گروه‌ها، ۴ تمپلت‌ها، ۵ مدیریتِ پنل) و با `TAB_COUNT`
  * به پیجر می‌رود. چیپِ حساب (آواتار) سمتِ راستِ کپسول اولین آیتم است و
  * در ایندکس‌ها حساب نشده — اسکرولِ خودکار با `selectedTab + 1` جلو می‌رود.
  */
@@ -67,6 +70,7 @@ const val TAB_USERS = 1
 const val TAB_STATISTICS = 2
 const val TAB_GROUPS = 3
 const val TAB_TEMPLATES = 4
+const val TAB_PANEL = 5
 
 /** بخش‌های روی کپسول، به همان ترتیبِ صفحه‌های Pager. */
 private val NAV_ITEMS = listOf(
@@ -74,7 +78,8 @@ private val NAV_ITEMS = listOf(
     TAB_USERS to AppIcon.Users,
     TAB_STATISTICS to AppIcon.Timer,
     TAB_GROUPS to AppIcon.Folder,
-    TAB_TEMPLATES to AppIcon.Template
+    TAB_TEMPLATES to AppIcon.Template,
+    TAB_PANEL to AppIcon.Storage
 )
 
 /** تعداد کل تب‌ها — `pageCount` پیجر در MainActivity از همین‌جا می‌خواند. */
@@ -86,6 +91,7 @@ private fun navLabel(tab: Int): String = when (tab) {
     TAB_USERS -> stringResource(R.string.users)
     TAB_STATISTICS -> stringResource(R.string.statistics)
     TAB_GROUPS -> stringResource(R.string.groups_title)
+    TAB_PANEL -> stringResource(R.string.acct_open_panel)
     else -> stringResource(R.string.templates_title)
 }
 
@@ -130,13 +136,14 @@ fun MrmFloatingNav(
             Modifier
                 .navigationBarsPadding()
                 .padding(horizontal = DsSpacing.Xl, vertical = DsSpacing.Mid)
-                .shadow(10.dp, DsRadius.Full, clip = false)
+                .shadow(4.dp, DsRadius.Full, clip = false)
                 .clip(DsRadius.Full)
                 .background(theme.cardSurfaceColor)
                 .border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Full)
         ) {
             androidx.compose.foundation.lazy.LazyRow(
                 state = listState,
+                modifier = Modifier.selectableGroup(),
                 contentPadding = androidx.compose.foundation.layout.PaddingValues(DsSpacing.Sm),
                 horizontalArrangement = Arrangement.spacedBy(DsSpacing.Xs),
                 verticalAlignment = Alignment.CenterVertically
@@ -171,7 +178,7 @@ private fun AccountNavChip(
     val cd = stringResource(R.string.cd_account)
     Box(
         Modifier
-            .size(46.dp)
+            .size(48.dp)
             .clip(DsRadius.Full)
             .background(theme.searchBgColor)
             .border(BorderStroke(DsBorder.Hairline, theme.controlBorderColor), DsRadius.Full)
@@ -246,7 +253,7 @@ private fun NavChip(
             // آیکون‌محور به contentDescription نیاز داریم (وگرنه TalkBack دوبار می‌خواند).
             .semantics { if (!selected) contentDescription = label }
             .pressScale(0.94f)
-            .clickable(onClick = onClick)
+            .selectable(selected = selected, role = Role.Tab, onClick = onClick)
             .padding(
                 start = DsSpacing.Screen,
                 end = if (selected) DsSpacing.Lg else DsSpacing.Screen

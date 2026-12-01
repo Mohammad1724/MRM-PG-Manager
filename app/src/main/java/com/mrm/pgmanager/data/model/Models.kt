@@ -91,7 +91,7 @@ data class PanelUser(
      * می‌شود تا ذخیرهٔ یک ویرایشِ ساده راهبردِ کاربر را بی‌صدا به no_reset برنگرداند.
      */
     val dataLimitResetStrategy: String? = null,
-    /** حذفِ خودکار N روز پس از انقضا؛ null یعنی هرگز. */
+    /** Auto-delete offset; null inherits the panel setting, a negative value disables cleanup. */
     val autoDeleteDays: Int? = null,
     /**
      * تعداد دستگاه‌های ثبت‌شده (HWID) — از **PasarGuard v5.5** در پاسخِ `/api/users`
@@ -133,7 +133,15 @@ data class PanelAdmin(
      * هویت بررسی می‌کند (ادمینِ `disabled` حتی با رمزِ درست ۴۰۳ می‌گیرد).
      */
     val isDisabled: Boolean = false,
-    val isLimited: Boolean = false
+    val isLimited: Boolean = false,
+    /** `role.id` — برای پر کردنِ انتخاب‌گرِ نقش در ویرایشگر. */
+    val roleId: Int? = null,
+    val telegramId: Long? = null,
+    val discordWebhook: String = "",
+    val note: String = "",
+    val profileTitle: String = "",
+    val supportUrl: String = "",
+    val subDomain: String = ""
 )
 
 /**
@@ -145,6 +153,43 @@ data class PanelAdmin(
  * کار می‌کند: ادمین می‌فهمد چرا یک دکمه برای همکارش پنهان است، و می‌شود
  * نقش‌ها را بدونِ باز کردنِ پنلِ وب مقایسه کرد.
  */
+/** `limits` نقش — همه اختیاری؛ `null` یعنی «بدونِ سقف/ارث‌بری از پیش‌فرض». زمان‌ها ثانیه ذخیره می‌شوند. */
+data class PanelRoleLimits(
+    val maxUsers: Int? = null,
+    val dataLimitMin: Long? = null,
+    val dataLimitMax: Long? = null,
+    val expireMin: Long? = null,
+    val expireMax: Long? = null,
+    val minHwidPerUser: Int? = null,
+    val maxHwidPerUser: Int? = null,
+    val onHoldTimeoutMin: Long? = null,
+    val onHoldTimeoutMax: Long? = null
+)
+
+/** `features` نقش — پرچم‌های قابلیت. */
+data class PanelRoleFeatures(
+    val canUseResetStrategy: Boolean = true,
+    val canUseNextPlan: Boolean = true
+)
+
+/** `access` نقش — قالب/گروهِ مجاز؛ فهرستِ `null` یعنی «همه مجازند». */
+data class PanelRoleAccess(
+    val requireTemplate: Boolean = false,
+    val allowedTemplateIds: List<Int>? = null,
+    val allowedGroupIds: List<Int>? = null
+)
+
+/** `hwid` نقش — حالت (`use_global` | `force_on` | `force_off`) به‌همراهِ سقف‌های HWID. */
+data class PanelRoleHwid(
+    val mode: String = "use_global",
+    val enabled: Boolean = true,
+    val forced: Boolean = false,
+    val requireHwidForManualSub: Boolean = false,
+    val fallbackLimit: Int? = null,
+    val minLimit: Int? = null,
+    val maxLimit: Int? = null
+)
+
 data class PanelAdminRole(
     val id: Int,
     val name: String,
@@ -154,7 +199,16 @@ data class PanelAdminRole(
     /** `limits.max_users` — سقفِ کاربرانِ این نقش، `null` یعنی بی‌سقف. */
     val maxUsers: Int? = null,
     /** `hwid.mode` — `use_global` | `force_on` | `force_off` (نقش‌ها می‌توانند سراسری را رد کنند). */
-    val hwidMode: String? = null
+    val hwidMode: String? = null,
+    val limits: PanelRoleLimits = PanelRoleLimits(),
+    val features: PanelRoleFeatures = PanelRoleFeatures(),
+    val access: PanelRoleAccess = PanelRoleAccess(),
+    val hwid: PanelRoleHwid = PanelRoleHwid(),
+    val disabledWhenLimited: Boolean = false,
+    val disconnectUsersWhenLimited: Boolean = true,
+    val disconnectUsersWhenDisabled: Boolean = true,
+    /** JSON خامِ نقش — ویرایشگر از همین شروع می‌کند تا کلیدهای ناشناخته دست نخورند. */
+    val rawJson: String? = null
 ) {
     /** شمارِ اکشن‌های مجاز — برای خلاصهٔ ردیف، بدونِ باز کردنِ جزئیات. */
     val allowedActionCount: Int get() = permissions.values.sumOf { it.size }
@@ -335,11 +389,44 @@ data class PanelNode(
      */
     val sortOrder: Int = 0,
     val uplink: Long = 0L,
-    val downlink: Long = 0L
+    val downlink: Long = 0L,
+    /** سقفِ مصرفِ نود (بایت)؛ ۰ یعنی نامحدود — برای ستونِ «مصرف» پنل. */
+    val dataLimit: Long = 0L,
+    /** کورِ متصل (`core_config_id`)؛ برای فیلترِ کور و نمایشِ نامِ کور. */
+    val coreConfigId: Int? = null,
+    /** مصرفِ کلِ عمرِ نود (از `lifetime_uplink/downlink` پاسخِ پنل). */
+    val lifetimeUplink: Long = 0L,
+    val lifetimeDownlink: Long = 0L
 ) {
     val isConnected: Boolean get() = status == "connected"
     val isDisabled: Boolean get() = status == "disabled"
 }
+
+/** نتیجهٔ اسکنِ یک هدفِ Reality — `POST /api/core/reality-scan` (مدلِ `RealityScanResult` پنل). */
+data class RealityScanResult(
+    val target: String,
+    val host: String = "",
+    val ip: String? = null,
+    val port: Int = 443,
+    val sni: String? = null,
+    val sniDiscovered: Boolean = false,
+    val feasible: Boolean = false,
+    val tls13: Boolean = false,
+    val tlsVersion: String? = null,
+    val h2: Boolean = false,
+    val alpn: String? = null,
+    val x25519: Boolean? = null,
+    val postQuantum: Boolean? = null,
+    val curve: String? = null,
+    val h3: Boolean = false,
+    val certValid: Boolean = false,
+    val certSubject: String? = null,
+    val certIssuer: String? = null,
+    val notAfter: String? = null,
+    val serverNames: List<String> = emptyList(),
+    val latencyMs: Int? = null,
+    val reason: String? = null
+)
 
 /** آمارِ لحظه‌ایِ یک نود — `GET /api/nodes/realtime_stats`. */
 data class NodeRealtime(
@@ -696,7 +783,7 @@ data class UserEditorValues(
     val nextPlan: NextPlan? = null,
     /** no_reset / day / week / month / year؛ null یعنی «دست نزن» (ویرایش بدونِ تغییرِ این گزینه). */
     val resetStrategy: String? = TemplateOptions.RESET_NO_RESET,
-    /** حذفِ خودکار پس از انقضا؛ null یعنی دست نزن، 0 یعنی بردار، عددِ مثبت یعنی تنظیم کن. */
+    /** Creation offset; panel 5.5.1 does not apply edits to this field. */
     val autoDeleteDays: Int? = null,
     /**
      * در ویرایش: اگر ادمین به فیلدِ زمان دست نزده، `expire` اصلاً فرستاده نمی‌شود.
@@ -712,8 +799,17 @@ data class UserEditorValues(
     val status: String? = null,
     /** مدت اعتبار پس از اولین اتصال (ثانیه) — فقط وقتی [status] برابر `on_hold` است. */
     val onHoldExpireSeconds: Long? = null,
-    /** مهلت فعال‌سازی از الان (ثانیه)؛ 0 یعنی پاکش کن؛ null یعنی دست نزن. */
-    val onHoldTimeoutSeconds: Long? = null
+    /** Activation deadline relative to now; null leaves it untouched on edits. */
+    val onHoldTimeoutSeconds: Long? = null,
+    /** Exact bytes for an explicitly entered limit; display rounding is never used for untouched limits. */
+    val dataLimitBytes: Long? = null,
+    /** Omit data_limit from an edit unless the field was deliberately changed. */
+    val keepDataLimit: Boolean = false,
+    /** Explicit JSON null restores the panel's default device-limit policy. */
+    val clearHwidLimit: Boolean = false,
+    /** Leave unedited note and groups untouched instead of resending stale list snapshots. */
+    val keepNote: Boolean = false,
+    val keepGroupIds: Boolean = false
 )
 
 // ─────────────────────────── زیرساختِ پنل — PasarGuard v5 ───────────────────────────
@@ -750,7 +846,7 @@ data class PanelHost(
     val alpn: List<String> = emptyList(),
     val fingerprint: String = "none",
     val isDisabled: Boolean = false,
-    val priority: Int = 0,
+    val priority: Int? = null,
     /** وضعیت‌هایی که این هاست برایشان ساخته می‌شود (`active`/`disabled`/…). */
     val status: List<String> = emptyList(),
     val useSniAsHost: Boolean = false,
@@ -797,30 +893,21 @@ object HostValidation {
     }
 }
 
-/**
- * یک کور — `GET /api/cores` (مجوزِ `cores.read`).
- *
- * [config] عمداً رشتهٔ خام است: کانفیگِ Xray می‌تواند صدها کیلوبایت JSON باشد و
- * پارس/دوباره‌سازی‌اش در فرمِ موبایل ریسکِ گم‌شدنِ کلیدها را دارد. فقط فیلدهای
- * کوتاه (نام/تگ‌های استثنا/فالبک) در فرم ویرایش می‌شوند و کانفیگ دست‌نخورده
- * دوباره فرستاده می‌شود — پنل هم PUT را کامل می‌خواهد.
- */
+/** A core snapshot; config can contain credentials and must not be logged. */
 data class PanelCore(
     val id: Int,
     val name: String,
-    /** `xray` | `wg` | `mtproto` | `singbox` یا null (پنل از روی کانفیگ حدس می‌زند). */
+    /** Known type or null; the v5.5.1 panel treats null as Xray. */
     val type: String? = null,
     val excludeInboundTags: List<String> = emptyList(),
     val fallbacksInboundTags: List<String> = emptyList(),
     val sortOrder: Int = 0,
     val config: String = "{}"
-)
+) {
+    override fun toString(): String = "PanelCore(id=$id, config=[redacted])"
+}
 
-/**
- * انواعِ کور — عیناً همان مقادیرِ `CoreType` در `app/db/models.py` پنل:
- * `xray`، `wg`، `mtproto`، `singbox`. یک حرف اختلاف در این رشته‌ها یعنی ۴۲۲ در
- * `PUT /api/cores/{id}`؛ پس نه «sing-box» (با خط تیره) و نه «mihomo» درست نیستند.
- */
+/** Known v5.5.1 values; unknown future types are preserved in the editor. */
 object CoreType {
     const val XRAY = "xray"
     const val WG = "wg"
@@ -863,6 +950,7 @@ object ClientTemplateValidation {
     const val ERR_NAME = "name"
     const val ERR_NAME_LONG = "name_long"
     const val ERR_CONTENT = "content"
+    const val ERR_CONTENT_JSON = "content_json"
 
     fun validate(name: String, content: String): String? {
         val n = name.trim()
@@ -871,4 +959,30 @@ object ClientTemplateValidation {
         if (content.isBlank()) return ERR_CONTENT
         return null
     }
+
+    /** فقط نوعِ Clash محتوای YAML دارد؛ بقیه JSON‌اند (قاعدهٔ مودالِ پنل). */
+    fun isYamlType(type: String): Boolean = type == ClientTemplateType.CLASH
+
+    /**
+     * اعتبارسنجیِ محتوا مثلِ پنل: برای نوع‌های JSON، محتوا باید JSONِ معتبر
+     * باشد؛ YAML فقط غیرخالی‌بودنش بررسی می‌شود.
+     */
+    fun validateContent(type: String, content: String): String? {
+        if (content.isBlank()) return ERR_CONTENT
+        if (!isYamlType(type) && prettyJson(content) == null) return ERR_CONTENT_JSON
+        return null
+    }
+
+    /** پنل هنگامِ ذخیره، JSON را با تورفتگیِ ۲تایی مرتب می‌کند؛ YAML دست نمی‌خورد. */
+    fun normalizeContent(type: String, content: String): String =
+        if (isYamlType(type)) content else prettyJson(content) ?: content
+
+    private fun prettyJson(content: String): String? = runCatching {
+        val trimmed = content.trim()
+        when {
+            trimmed.startsWith("{") -> org.json.JSONObject(trimmed).toString(2)
+            trimmed.startsWith("[") -> org.json.JSONArray(trimmed).toString(2)
+            else -> null
+        }
+    }.getOrNull()
 }

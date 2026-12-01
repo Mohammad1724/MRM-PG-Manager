@@ -92,6 +92,15 @@ class NodeLogsLogicTest {
         assertNull(NodeLogs.epochMs(""))
     }
 
+    @Test fun `numeric timezone offsets parse instead of leaving the line headerless`() {
+        // ۱۳:۳۰ به وقتِ ‎+03:30‎ همان ۱۰:۰۰ UTC است.
+        assertEquals(1_733_824_800_000L, NodeLogs.epochMs("2024-12-10T13:30:00.000+03:30"))
+        assertEquals(1_733_824_800_000L, NodeLogs.epochMs("2024-12-10T05:00:00.000-05:00"))
+        val parsed = NodeLogs.parse("2024-12-10T13:30:00.000+03:30 [Info] started", 0L).single()
+        assertEquals(1_733_824_800_000L, parsed.timestampMs)
+        assertEquals("started", parsed.message)
+    }
+
     // ── فیلتر ───────────────────────────────────────────────────────────────
 
     @Test fun `no chip selected means all lines, not none`() {
@@ -230,5 +239,20 @@ class NodeLogsLogicTest {
         val b = NodeLogs.parse("three", 2L)
         assertEquals(listOf(0L, 1L, 2L), (a + b).map { it.id })
         assertTrue("کلیدِ تکراری یعنی ردیف‌های لیست جابه‌جا می‌شوند", (a + b).map { it.id }.distinct().size == 3)
+    }
+
+    @Test fun `discarded label-only lines cannot duplicate the next event id`() {
+        val first = NodeLogs.parse("alpha\n[Info]\nomega", 0L)
+        val second = NodeLogs.parse("next", first.size.toLong())
+        assertEquals(listOf(0L, 1L, 2L), (first + second).map { it.id })
+        assertEquals(listOf("alpha", "omega", "next"), (first + second).map { it.message })
+    }
+
+    @Test fun `trimmed buffer does not retain or depend on the oversized source list`() {
+        val source = (0 until 1_000).map { line("row $it", id = it.toLong()) }.toMutableList()
+        val retained = NodeLogs.appendTrim(emptyList(), source, max = 3)
+        source[999] = line("changed", id = 999L)
+        source.clear()
+        assertEquals(listOf("row 997", "row 998", "row 999"), retained.map { it.message })
     }
 }

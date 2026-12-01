@@ -41,10 +41,10 @@ object DsNeutral {
      */
     val ControlBorderDark = Color(0xFF707174)
     val MutedOnDark = Color(0xFFA6A7AD)
-    val HairlineLight = Color(0xFFE5E7EB) // border
+    val HairlineLight = Color(0xFFDFE3E9) // border — یک پله عمیق‌تر شد تا کارت روی پس‌زمینه مرزِ خوانا داشته باشد
     val HairlineSubtle = Color(0xFFEEF0F3)
     val SurfaceLight = Color(0xFFFFFFFF)  // cards
-    val SurfaceMutedLight = Color(0xFFF9FAFB) // inputs, subtle bg
+    val SurfaceMutedLight = Color(0xFFF2F4F7) // inputs, subtle bg — از سفیدِ کارت یک پلهٔ محسوس تیره‌تر تا فیلد روی شیت گم نشود
     val BackgroundLight = Color(0xFFF8F9FA)   // page bg — very light gray
     val BackgroundAlt = Color(0xFFF3F4F6)
 
