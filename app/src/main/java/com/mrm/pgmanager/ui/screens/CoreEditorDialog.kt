@@ -20,7 +20,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Checkbox
+import androidx.compose.ui.draw.alpha
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -457,7 +457,13 @@ internal fun CoreTagSelectorDialog(
                                 Text(stringResource(R.string.core_tag_unstorable), fontSize = 12.sp, color = theme.mutedColor)
                             }
                         }
-                        Checkbox(checked = checked, onCheckedChange = null, enabled = canToggle)
+                        // مربعِ تیکِ خودِ اپ (CheckboxIcon) — چک‌باکسِ استوکِ
+                        // متریال با رنگ‌های پیش‌فرضش از زبانِ بصریِ اپ بیرون بود.
+                        com.mrm.pgmanager.ui.dialogs.CheckboxIcon(
+                            selected = checked,
+                            onToggle = { if (canToggle) onToggle(tag) },
+                            modifier = if (canToggle) Modifier else Modifier.alpha(0.4f)
+                        )
                     }
                 }
             }

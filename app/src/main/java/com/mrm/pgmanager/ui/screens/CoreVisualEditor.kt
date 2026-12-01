@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -555,7 +556,8 @@ private fun CoreItemRow(
         Modifier.fillMaxWidth().clip(DsRadius.Lg).background(theme.cardSurfaceColor)
             .border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Lg)
             .clickable(enabled = enabled) { onClick() }
-            .padding(horizontal = DsSpacing.Card, vertical = DsSpacing.Mid),
+            .heightIn(min = 44.dp)
+            .padding(horizontal = DsSpacing.Card, vertical = DsSpacing.Sm),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)
     ) {
@@ -575,18 +577,21 @@ private fun CoreItemRow(
             com.mrm.pgmanager.ui.designsystem.AppDropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                 androidx.compose.material3.DropdownMenuItem(
                     text = { Text(stringResource(R.string.ce_edit), fontSize = 12.sp, color = theme.inkColor) },
-                    onClick = { menuOpen = false; onClick() }
+                    onClick = { menuOpen = false; onClick() },
+                    modifier = Modifier.heightIn(min = 40.dp)
                 )
                 if (onDuplicate != null) {
                     androidx.compose.material3.DropdownMenuItem(
                         text = { Text(stringResource(R.string.ce_duplicate), fontSize = 12.sp, color = theme.inkColor) },
-                        onClick = { menuOpen = false; onDuplicate() }
+                        onClick = { menuOpen = false; onDuplicate() },
+                        modifier = Modifier.heightIn(min = 40.dp)
                     )
                 }
                 if (onDelete != null) {
                     androidx.compose.material3.DropdownMenuItem(
                         text = { Text(stringResource(R.string.core_visual_delete_item), fontSize = 12.sp, color = com.mrm.pgmanager.ui.designsystem.DsSemantic.Danger) },
-                        onClick = { menuOpen = false; onDelete() }
+                        onClick = { menuOpen = false; onDelete() },
+                        modifier = Modifier.heightIn(min = 40.dp)
                     )
                 }
             }
@@ -614,7 +619,7 @@ private fun CoreItemEditorPage(
         footer = {
             com.mrm.pgmanager.ui.components.PGTextButton(
                 stringResource(R.string.core_visual_delete_item), onClick = onDelete,
-                modifier = Modifier.weight(1f)
+                modifier = Modifier.weight(1f), danger = true
             )
             com.mrm.pgmanager.ui.components.PGPrimaryButton(
                 stringResource(R.string.action_done), onClick = onClose,
@@ -822,10 +827,10 @@ internal fun CoreInboundsTab(
             }
         }
     }
-    Column(verticalArrangement = Arrangement.spacedBy(DsSpacing.Sm)) {
+    Column(verticalArrangement = Arrangement.spacedBy(DsSpacing.Xs)) {
         com.mrm.pgmanager.ui.components.PGSearchBar(query, { query = it })
         Row(horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)) {
-            com.mrm.pgmanager.ui.components.PGPrimaryButton(
+            com.mrm.pgmanager.ui.components.PGSecondaryButton(
                 stringResource(R.string.ce_add_inbound),
                 onClick = {
                     val count = inbounds?.length() ?: 0
@@ -842,7 +847,7 @@ internal fun CoreInboundsTab(
                     )
                     onEditItem(count)
                 },
-                modifier = Modifier.weight(1f), icon = null, adorned = false, enabled = enabled
+                modifier = Modifier.weight(1f), enabled = enabled
             )
             PGSecondaryButton(
                 stringResource(R.string.core_reality_scan),
@@ -882,8 +887,8 @@ internal fun CoreOutboundsTab(
         return
     }
     val outbounds = root.arr("outbounds")
-    Column(verticalArrangement = Arrangement.spacedBy(DsSpacing.Sm)) {
-        com.mrm.pgmanager.ui.components.PGPrimaryButton(
+    Column(verticalArrangement = Arrangement.spacedBy(DsSpacing.Xs)) {
+        com.mrm.pgmanager.ui.components.PGSecondaryButton(
             stringResource(R.string.ce_add_outbound),
             onClick = {
                 val count = outbounds?.length() ?: 0
@@ -895,7 +900,7 @@ internal fun CoreOutboundsTab(
                 )
                 onEditItem(count)
             },
-            modifier = Modifier.fillMaxWidth(), icon = null, adorned = false, enabled = enabled
+            modifier = Modifier.fillMaxWidth(), enabled = enabled
         )
         if (outbounds != null) for (i in 0 until outbounds.length()) {
             val item = outbounds.objAt(i) ?: continue
@@ -933,7 +938,7 @@ internal fun CoreRoutingTab(
     val routing = root.obj("routing")
     val rules = routing?.arr("rules")
     val outboundTags = remember(root) { outboundTagsOf(configJson) }
-    Column(verticalArrangement = Arrangement.spacedBy(DsSpacing.Sm)) {
+    Column(verticalArrangement = Arrangement.spacedBy(DsSpacing.Xs)) {
         VChoice(
             R.string.ce_domain_strategy, routing?.str("domainStrategy")?.ifBlank { "AsIs" } ?: "AsIs",
             listOf("AsIs", "IPIfNonMatch", "IPOnDemand"), enabled, "routing_strategy", picker, { picker = it }
@@ -942,7 +947,7 @@ internal fun CoreRoutingTab(
             copy.ensureObj("routing").put("domainStrategy", value)
             onChange(copy.toString(2))
         }
-        com.mrm.pgmanager.ui.components.PGPrimaryButton(
+        com.mrm.pgmanager.ui.components.PGSecondaryButton(
             stringResource(R.string.ce_add_rule),
             onClick = {
                 val count = rules?.length() ?: 0
@@ -954,12 +959,12 @@ internal fun CoreRoutingTab(
                 )
                 onEditItem(count)
             },
-            modifier = Modifier.fillMaxWidth(), icon = null, adorned = false, enabled = enabled
+            modifier = Modifier.fillMaxWidth(), enabled = enabled
         )
         if (rules != null) for (i in 0 until rules.length()) {
             val item = rules.objAt(i) ?: continue
             CoreItemRow(
-                title = "→ " + (item.str("outboundTag").ifBlank { item.str("balancerTag") }.ifBlank { "—" }),
+                title = item.str("outboundTag").ifBlank { item.str("balancerTag") }.ifBlank { "—" },
                 subtitle = listOfNotNull(
                     item.arr("domain")?.length()?.let { "domain ×$it" },
                     item.arr("ip")?.length()?.let { "ip ×$it" },
@@ -1002,8 +1007,8 @@ internal fun CoreBalancersTab(
         return
     }
     val balancers = root.obj("routing")?.arr("balancers")
-    Column(verticalArrangement = Arrangement.spacedBy(DsSpacing.Sm)) {
-        com.mrm.pgmanager.ui.components.PGPrimaryButton(
+    Column(verticalArrangement = Arrangement.spacedBy(DsSpacing.Xs)) {
+        com.mrm.pgmanager.ui.components.PGSecondaryButton(
             stringResource(R.string.ce_add_balancer),
             onClick = {
                 val count = balancers?.length() ?: 0
@@ -1017,7 +1022,7 @@ internal fun CoreBalancersTab(
                 )
                 onEditItem(count)
             },
-            modifier = Modifier.fillMaxWidth(), icon = null, adorned = false, enabled = enabled
+            modifier = Modifier.fillMaxWidth(), enabled = enabled
         )
         if (balancers != null) for (i in 0 until balancers.length()) {
             val item = balancers.objAt(i) ?: continue
@@ -1052,7 +1057,7 @@ internal fun CoreDnsTab(
     }
     val servers = root.obj("dns")?.arr("servers")
     var newServer by remember { mutableStateOf("") }
-    Column(verticalArrangement = Arrangement.spacedBy(DsSpacing.Sm)) {
+    Column(verticalArrangement = Arrangement.spacedBy(DsSpacing.Xs)) {
         Text(stringResource(R.string.ce_dns_servers), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = theme.inkColor)
         if (servers != null) for (i in 0 until servers.length()) {
             val entry = servers.opt(i)
@@ -1121,7 +1126,7 @@ internal fun CoreApiTab(
         Text(stringResource(R.string.ce_api_hint), fontSize = 11.sp, color = theme.mutedColor)
         if (api == null) {
             Text(stringResource(R.string.ce_api_off), fontSize = 12.sp, color = theme.mutedColor)
-            com.mrm.pgmanager.ui.components.PGPrimaryButton(
+            com.mrm.pgmanager.ui.components.PGSecondaryButton(
                 stringResource(R.string.ce_api_enable),
                 onClick = {
                     val copy = JSONObject(root.toString())
@@ -1132,7 +1137,7 @@ internal fun CoreApiTab(
                     )
                     onChange(copy.toString(2))
                 },
-                modifier = Modifier.fillMaxWidth(), icon = null, adorned = false, enabled = enabled
+                modifier = Modifier.fillMaxWidth(), enabled = enabled
             )
             return@Column
         }

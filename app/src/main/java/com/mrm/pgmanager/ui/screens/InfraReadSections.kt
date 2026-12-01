@@ -272,7 +272,7 @@ private fun WireGuardChip(text: String) {
     Box(
         Modifier.clip(DsRadius.Sm).background(theme.searchBgColor)
             .border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Sm)
-            .padding(horizontal = 8.dp, vertical = 3.dp)
+            .padding(horizontal = 8.dp, vertical = DsSpacing.Xxs)
     ) {
         Text(text, fontSize = 11.sp, color = theme.inkColor, style = TextStyle(textDirection = TextDirection.Ltr))
     }

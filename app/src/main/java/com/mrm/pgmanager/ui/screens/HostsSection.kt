@@ -610,7 +610,7 @@ private fun HostReadableRow(
             horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)
         ) {
             if (dragHandle != null) {
-                Box(Modifier.width(26.dp), contentAlignment = Alignment.Center) { dragHandle() }
+                Box(Modifier.width(28.dp), contentAlignment = Alignment.Center) { dragHandle() }
             }
             if (onToggleSelect != null) {
                 com.mrm.pgmanager.ui.dialogs.CheckboxIcon(

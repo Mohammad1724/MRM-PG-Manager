@@ -397,7 +397,7 @@ internal fun InfraSkeletonRows(count: Int = 5) {
                 horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md)
             ) {
                 Box(
-                    Modifier.size(10.dp).clip(androidx.compose.foundation.shape.CircleShape)
+                    Modifier.size(7.dp).clip(androidx.compose.foundation.shape.CircleShape)
                         .drawBehind { drawRect(barColor.copy(alpha = shimmerAlpha.value)) }
                 )
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(DsSpacing.Xs)) {
@@ -454,7 +454,7 @@ internal fun InfraTableRow(
             horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)
         ) {
             if (dragHandle != null) {
-                Box(Modifier.width(26.dp), contentAlignment = Alignment.Center) { dragHandle() }
+                Box(Modifier.width(28.dp), contentAlignment = Alignment.Center) { dragHandle() }
             }
             Box(Modifier.width(slotWidth), contentAlignment = Alignment.Center) {
                 if (onToggleSelect != null) {
@@ -493,7 +493,7 @@ internal fun InfraTableRow(
             InfraRowActions(busy = busy, actions = actions)
         }
         if (footer != null) {
-            Box(Modifier.fillMaxWidth().padding(start = slotWidth + DsSpacing.Sm, bottom = DsSpacing.Xs)) {
+            Box(Modifier.fillMaxWidth().padding(start = slotWidth + (if (dragHandle != null) 28.dp + DsSpacing.Sm else 0.dp) + DsSpacing.Sm, bottom = DsSpacing.Xs)) {
                 footer()
             }
         }
@@ -630,7 +630,7 @@ internal fun rememberDragReorder(): DragReorderController = remember { DragReord
 @Composable
 internal fun ReorderGripHandle(modifier: Modifier = Modifier) {
     val theme = LocalThemeState.current
-    Box(modifier.size(width = 28.dp, height = 48.dp), contentAlignment = Alignment.Center) {
+    Box(modifier.size(width = 28.dp, height = 40.dp), contentAlignment = Alignment.Center) {
         RoundedAppIcon(
             icon = AppIcon.Menu,
             contentDescription = stringResource(R.string.cd_drag_reorder),

@@ -593,7 +593,7 @@ private fun NodeVersionUsageFooter(node: PanelNode) {
     val hasVersion = !node.xrayVersion.isNullOrBlank() || !node.nodeVersion.isNullOrBlank()
     val hasUsage = used > 0 || node.dataLimit > 0 || lifetime > 0
     if (!hasVersion && !hasUsage) return
-    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(DsSpacing.Xs)) {
         if (hasVersion) {
             val parts = buildList {
                 node.xrayVersion?.takeIf { it.isNotBlank() }?.let { add(stringResource(R.string.node_ver_core) + " " + it) }

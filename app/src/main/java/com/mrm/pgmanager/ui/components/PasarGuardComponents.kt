@@ -692,7 +692,7 @@ fun PGDangerButton(text: String, onClick: () -> Unit, modifier: Modifier = Modif
  * گرفته نشود؛ قبلاً هر دو خاکستریِ پُر بودند و معلوم نبود کدام اصلی است.
  */
 @Composable
-fun PGTextButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
+fun PGTextButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, danger: Boolean = false) {
     val theme = LocalThemeState.current
     Box(
         modifier.heightIn(min = com.mrm.pgmanager.ui.designsystem.DsComponent.ButtonCompact)
@@ -703,7 +703,8 @@ fun PGTextButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifie
     ) {
         Text(
             text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
-            color = if (enabled) theme.mutedColor else theme.mutedColor.copy(alpha = 0.5f),
+            color = if (danger) com.mrm.pgmanager.ui.designsystem.DsSemantic.Danger
+                else if (enabled) theme.mutedColor else theme.mutedColor.copy(alpha = 0.5f),
             maxLines = 1
         )
     }
