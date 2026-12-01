@@ -296,8 +296,8 @@ internal fun LuxuryGridCard(
             PGProgressBar(progress = displayProgress, modifier = Modifier.fillMaxWidth(), fill = progressColor, track = if (theme.isDark) Color.White.copy(0.12f) else DsNeutral.BackgroundAlt)
             // Keep the share action visible while the adjacent badges scroll.
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm), verticalAlignment = Alignment.CenterVertically) {
-                IconGridAction(AppIcon.Share, contentDesc = stringResource(R.string.us_share_subscription, user.username)) { onShareSubscription(user) }
                 IconGridAction(AppIcon.More, contentDesc = stringResource(R.string.us_more_actions)) { onMore(user) }
+                IconGridAction(AppIcon.Share, contentDesc = stringResource(R.string.us_share_subscription, user.username)) { onShareSubscription(user) }
                 Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm), verticalAlignment = Alignment.CenterVertically) {
                     Box(Modifier.heightIn(min = 24.dp).clip(DsRadius.Sm).background(if (user.isOnline) GlassGreen.copy(0.12f) else Color.Gray.copy(0.10f)).border(BorderStroke(DsBorder.Hairline, if (user.isOnline) GlassGreen.copy(0.18f) else Color.Gray.copy(0.12f)), DsRadius.Sm).padding(horizontal = DsSpacing.Md), contentAlignment = Alignment.Center) {
                         OnlineOrLastSeen(user, fontSize = 11.sp, iconSize = 12.dp)
@@ -478,8 +478,8 @@ internal fun LuxuryCompactRow(
                 }
                 UserStatusBadge(user)
                 if (debtorInfo != null) DebtorBadge()
-                IconCardAction(AppIcon.Share, Modifier.size(COMPACT_ACTION_SIZE), contentDesc = stringResource(R.string.us_share_subscription, user.username)) { onShareSubscription(user) }
                 IconCardAction(AppIcon.More, Modifier.size(COMPACT_ACTION_SIZE), contentDesc = stringResource(R.string.us_more_actions)) { onMore(user) }
+                IconCardAction(AppIcon.Share, Modifier.size(COMPACT_ACTION_SIZE), contentDesc = stringResource(R.string.us_share_subscription, user.username)) { onShareSubscription(user) }
             }
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(DsSpacing.Xxs)) {
@@ -554,8 +554,9 @@ internal fun LuxuryMicroRow(
                 }
                 PGProgressBar(progress = actualProgress, modifier = Modifier.fillMaxWidth().testTag("micro_bar"), fill = progressColor, track = if (theme.isDark) Color.White.copy(0.12f) else DsNeutral.BackgroundAlt)
             }
+            // ردیفِ میکرو دکمهٔ «بیشتر» ندارد: قراردادِ چگالی‌اش (عرضِ نام و نوارِ
+            // مصرف) با یک اکشنِ دوم می‌شکند؛ لمسِ طولانی همان منو را باز می‌کند.
             IconRowAction(AppIcon.Share, Modifier.size(MICRO_ACTION_SIZE), contentDesc = stringResource(R.string.us_share_subscription, user.username)) { onShareSubscription(user) }
-            IconRowAction(AppIcon.More, Modifier.size(MICRO_ACTION_SIZE), contentDesc = stringResource(R.string.us_more_actions)) { onMore(user) }
         }
     }
 }

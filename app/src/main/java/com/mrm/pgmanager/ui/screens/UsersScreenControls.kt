@@ -258,6 +258,7 @@ internal fun FilterAndControlBar(
         UserSort.CREATED -> stringResource(R.string.created)
         UserSort.LAST_ONLINE -> stringResource(R.string.us_sort_last_online)
     }
+    Column(Modifier.fillMaxWidth()) {
     PGWrapRow(
         modifier = Modifier.fillMaxWidth(),
         horizontalGap = DsSpacing.Xxs,
@@ -359,6 +360,7 @@ internal fun FilterAndControlBar(
                 ActiveFilterChip(label = stringResource(R.string.us_owner_filter) + ": " + ownerFilter) { onOwnerFilterChange(null) }
             }
         }
+    }
     }
     if (showFilterSheet) {
         AppDialog(onDismissRequest = { showFilterSheet = false }) {
