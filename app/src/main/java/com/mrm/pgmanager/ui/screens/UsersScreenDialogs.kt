@@ -770,25 +770,19 @@ internal fun UsersScreenDialogs(
         ui.createUser = false; ui.runAction(notification = context.getString(R.string.us_n_created) to context.getString(R.string.us_n_created_tpl_body, username)) { PanelApi.createUserFromTemplate(session, username, templateId, note) }
     }, session = session)
     ui.deleteUser?.let { user ->
-        val theme = LocalThemeState.current
-        AppDialog(onDismissRequest = { ui.deleteUser = null }) {
-            Box(Modifier.fillMaxWidth().padding(horizontal = DsSpacing.Lg).clip(DsRadius.Lg).background(theme.dialogBgColor).border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Lg).padding(DsSpacing.Xxxl)) {
-                Column(verticalArrangement = Arrangement.spacedBy(DsSpacing.Screen)) {
-                    Text(stringResource(R.string.us_delete_user_title, user.username), style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.ExtraBold, color = theme.inkColor)
-                    Text(stringResource(R.string.us_delete_user_msg), color = theme.mutedColor, fontSize = 13.sp)
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                        PGSecondaryButton(stringResource(R.string.us_cancel), onClick = { ui.deleteUser = null }, modifier = Modifier.weight(1f))
-                        Spacer(Modifier.width(DsSpacing.Mid))
-                        PGDangerButton(stringResource(R.string.us_delete), onClick = {
-                            // ردیف بلافاصله برود؛ اگر پنل نپذیرد، رفرشِ بی‌صدا برمی‌گرداندش.
-                            ui.removeRows(setOf(user.id))
-                            ui.runAction(notification = context.getString(R.string.us_n_deleted) to context.getString(R.string.us_n_deleted_body, user.username)) { PanelApi.deleteUser(session, user) }
-                            ui.deleteUser = null
-                        }, modifier = Modifier.weight(1f))
-                    }
-                }
+        ConfirmActionDialog(
+            title = stringResource(R.string.us_delete_user_title, user.username),
+            message = stringResource(R.string.us_delete_user_msg),
+            confirmLabel = stringResource(R.string.us_delete),
+            danger = true,
+            onDismiss = { ui.deleteUser = null },
+            onConfirm = {
+                // ردیف بلافاصله برود؛ اگر پنل نپذیرد، رفرشِ بی‌صدا برمی‌گرداندش.
+                ui.removeRows(setOf(user.id))
+                ui.runAction(notification = context.getString(R.string.us_n_deleted) to context.getString(R.string.us_n_deleted_body, user.username)) { PanelApi.deleteUser(session, user) }
+                ui.deleteUser = null
             }
-        }
+        )
     }
     // مدیریتِ دستگاه‌ها (HWID) — عمداً بعد از ورقهٔ جزئیات رندر می‌شود تا رویش
     // بنشیند؛ بستنش کاربر را به همان ورقه برمی‌گرداند.

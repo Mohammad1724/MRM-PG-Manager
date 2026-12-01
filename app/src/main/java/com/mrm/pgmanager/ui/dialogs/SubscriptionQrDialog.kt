@@ -190,7 +190,7 @@ fun SubscriptionQrDialog(user: PanelUser, onDismiss: () -> Unit) {
                             enabled = !busy,
                             loading = busy
                         )
-                        TextButton(onClick = onDismiss) { Text(stringResource(R.string.qr_close), color = theme.mutedColor) }
+                        PGTextButton(text = stringResource(R.string.qr_close), onClick = onDismiss)
                     }
                 }
             }

@@ -349,7 +349,7 @@ fun UserDetailsDialog(
                     }
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)) {
-                            MrmText(currentUser.username, fontSize = 13.5.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, isTechnical = true)
+                            MrmText(currentUser.username, fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, isTechnical = true)
                             if (currentUser.isOnline) Box(Modifier.size(6.dp).clip(CircleShape).background(GlassGreen))
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm), verticalAlignment = Alignment.CenterVertically) {
@@ -513,11 +513,6 @@ fun UserDetailsDialog(
                         }
                     }
 
-                    // بستن تنها
-                    Box(
-                        Modifier.padding(vertical = 1.dp).fillMaxWidth().height(38.dp).clip(DsRadius.Md).clickable(onClick = onDismiss).background(theme.searchBgColor).border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Md)
-                            .pressScale(0.98f), contentAlignment = Alignment.Center
-                    ) { Text(closeLabel, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = theme.inkColor) }
                 }
             }
         }
@@ -563,7 +558,7 @@ private fun NotesSheetDialog(note: String, onDismiss: () -> Unit, onEdit: () -> 
             }
             Box(Modifier.fillMaxWidth().height(DsBorder.Hairline).background(theme.borderColor))
             Column(Modifier.fillMaxWidth().heightIn(max = 420.dp).verticalScroll(rememberScrollState()).padding(horizontal = DsSpacing.Xl, vertical = DsSpacing.Screen), verticalArrangement = Arrangement.spacedBy(DsSpacing.Lg)) {
-                androidx.compose.foundation.text.selection.SelectionContainer { Text(note.trim(), fontSize = 13.5.sp, color = theme.inkColor, lineHeight = 20.sp) }
+                androidx.compose.foundation.text.selection.SelectionContainer { Text(note.trim(), fontSize = 14.sp, color = theme.inkColor, lineHeight = 20.sp) }
             }
             Row(Modifier.fillMaxWidth().padding(horizontal = DsSpacing.Lg, vertical = DsSpacing.Lg), horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md)) {
                 PGSecondaryButton(

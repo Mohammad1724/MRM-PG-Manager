@@ -186,14 +186,10 @@ fun UserEditorDialog(
                         RoundedAppIcon(if (isCreating) AppIcon.UserAdd else AppIcon.Edit, tint = theme.mutedColor, size = 14.dp)
                     }
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                        Text(stringResource(if (isCreating) R.string.ue_create_title else R.string.ue_edit_title), fontSize = 13.5.sp, fontWeight = FontWeight.Bold, color = theme.inkColor, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(stringResource(if (isCreating) R.string.ue_create_title else R.string.ue_edit_title), fontSize = 14.sp, fontWeight = FontWeight.Bold, color = theme.inkColor, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text(stringResource(if (isCreating) R.string.ue_create_sub else R.string.ue_edit_sub), fontSize = 11.sp, color = theme.mutedColor, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
-                    Box(
-                        Modifier.size(48.dp).clip(RoundedCornerShape(8.dp)).clickable(onClick = requestDismiss).background(theme.searchBgColor)
-                            .semantics { contentDescription = closeLabel }.pressScale(0.9f),
-                        contentAlignment = Alignment.Center
-                    ) { Text("×", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = theme.mutedColor) }
+                    PGCloseButton(onClick = requestDismiss)
                 }
                 Box(Modifier.fillMaxWidth().height(DsBorder.Hairline).background(theme.borderColor))
 
@@ -357,17 +353,17 @@ fun UserEditorDialog(
                                 listOf(stringResource(R.string.ue_groups) to AppIcon.Users, stringResource(R.string.ue_templates) to AppIcon.Template).forEachIndexed { index, (label, icon) ->
                                     val sel = activeTab == index
                                     Row(
-                                        Modifier.weight(1f).fillMaxHeight().clip(DsRadius.Full).background(if (sel) theme.inkColor else Color.Transparent)
-                                            .pressScale(0.96f).clickable { activeTab = index; if (index == 0) selectedTemplate = null },
+                                        Modifier.weight(1f).fillMaxHeight().clip(DsRadius.Full).background(if (sel) theme.accentPrimary else Color.Transparent)
+                                            .pressScale(0.96f).clickable { activeTab = index },
                                         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center
                                     ) {
-                                        RoundedAppIcon(icon, tint = if (sel) theme.cardSurfaceColor else theme.mutedColor, size = 12.dp)
+                                        RoundedAppIcon(icon, tint = if (sel) theme.onPrimary else theme.mutedColor, size = 12.dp)
                                         Spacer(Modifier.width(DsSpacing.Sm))
-                                        Text(label, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = if (sel) theme.cardSurfaceColor else theme.mutedColor)
+                                        Text(label, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = if (sel) theme.onPrimary else theme.mutedColor)
                                         if (index == 0 && groupIds.isNotEmpty()) {
                                             Spacer(Modifier.width(DsSpacing.Sm))
-                                            Box(Modifier.defaultMinSize(minWidth = 14.dp, minHeight = 14.dp).clip(RoundedCornerShape(50)).background(if (sel) theme.cardSurfaceColor else theme.inkColor).padding(horizontal = DsSpacing.Xs), contentAlignment = Alignment.Center) {
-                                                Text("${groupIds.size}", fontSize = 11.sp, fontWeight = FontWeight.ExtraBold, color = if (sel) theme.inkColor else theme.cardSurfaceColor, style = TextStyle(platformStyle = androidx.compose.ui.text.PlatformTextStyle(includeFontPadding = false)))
+                                            Box(Modifier.defaultMinSize(minWidth = 14.dp, minHeight = 14.dp).clip(RoundedCornerShape(50)).background(if (sel) theme.onPrimary else theme.inkColor).padding(horizontal = DsSpacing.Xs), contentAlignment = Alignment.Center) {
+                                                Text("${groupIds.size}", fontSize = 11.sp, fontWeight = FontWeight.ExtraBold, color = if (sel) theme.accentPrimary else theme.cardSurfaceColor, style = TextStyle(platformStyle = androidx.compose.ui.text.PlatformTextStyle(includeFontPadding = false)))
                                             }
                                         }
                                     }
@@ -391,7 +387,7 @@ fun UserEditorDialog(
                                         if (templates.isEmpty()) EmptyHint(stringResource(R.string.ue_no_templates))
                                         else templates.forEach { t ->
                                             val picked = selectedTemplate == t.id
-                                            PickerRow(icon = AppIcon.Template, label = t.name, selected = picked, onClick = {
+                                            val pickTemplate = {
                                                 selectedTemplate = t.id
                                                 t.dataLimit?.let { limitGb = UserEditorFields.formatDataLimit(it); templateLimitBytes = it; limitDirty = true }
                                                 t.expireDuration?.let {
@@ -400,10 +396,9 @@ fun UserEditorDialog(
                                                     daysDirty = true
                                                     durationEdited = true
                                                 }
-                                            }) {
-                                                androidx.compose.animation.AnimatedVisibility(visible = picked, enter = androidx.compose.animation.scaleIn(DsAnim.bouncy()) + androidx.compose.animation.fadeIn(DsAnim.fast()), exit = androidx.compose.animation.scaleOut(DsAnim.exit()) + androidx.compose.animation.fadeOut(DsAnim.exit())) {
-                                                    Box(Modifier.size(16.dp).clip(RoundedCornerShape(50)).background(theme.inkColor), contentAlignment = Alignment.Center) { RoundedAppIcon(AppIcon.Check, tint = theme.cardSurfaceColor, size = 10.dp) }
-                                                }
+                                            }
+                                            PickerRow(icon = AppIcon.Template, label = t.name, selected = picked, onClick = pickTemplate) {
+                                                CheckboxIcon(selected = picked, onToggle = pickTemplate)
                                             }
                                         }
                                     }
@@ -437,7 +432,7 @@ fun UserEditorDialog(
                                             else -> stringResource(R.string.ue_next_plan_none)
                                         }
                                         Text(planLabel, fontSize = 11.sp, fontWeight = FontWeight.Medium, color = if (nextPlanTemplate != null || customPlanPreserved) theme.inkColor else theme.mutedColor, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                                        Text("▾", fontSize = 11.sp, color = theme.mutedColor)
+                                        RoundedAppIcon(AppIcon.ChevronDown, tint = theme.mutedColor, size = 12.dp)
                                     }
                                 }
                                 if (nextPlanTemplate != null) {
@@ -503,7 +498,7 @@ fun UserEditorDialog(
 
                 Box(Modifier.fillMaxWidth().height(DsBorder.Hairline).background(theme.borderColor))
                 Row(Modifier.fillMaxWidth().background(theme.cardSurfaceColor).padding(horizontal = DsSpacing.Card, vertical = DsSpacing.Md), horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)) {
-                    PGSecondaryButton(text = stringResource(R.string.ue_cancel), onClick = requestDismiss, modifier = Modifier.weight(0.35f))
+                    PGTextButton(text = stringResource(R.string.ue_cancel), onClick = requestDismiss, modifier = Modifier.weight(0.35f))
                     PGPrimaryButton(
                         text = stringResource(if (isCreating) R.string.ue_create else R.string.ue_save), modifier = Modifier.weight(0.65f),
                         icon = if (isCreating) AppIcon.UserAdd else AppIcon.Check, adorned = false,

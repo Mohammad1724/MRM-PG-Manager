@@ -93,7 +93,7 @@ fun QuickActionSheet(
                         Box(Modifier.size(36.dp).clip(DsRadius.Xxl).background(if (user.isOnline) GlassGreen.copy(.14f) else Color.Gray.copy(.12f)), contentAlignment = Alignment.Center) { Box(Modifier.size(12.dp).clip(DsRadius.Xs).background(if (user.isOnline) GlassGreen else Color.Gray)) }
                         Spacer(Modifier.width(DsSpacing.Lg))
                         Column(Modifier.weight(1f)) { 
-                            MrmText(user.username, fontWeight = FontWeight.ExtraBold, fontSize = 17.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, isTechnical = true)
+                            MrmText(user.username, fontWeight = FontWeight.ExtraBold, fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, isTechnical = true)
                             MrmText(lastSeenText(user.onlineAt, user.isOnline), fontSize = 11.sp, color = if (user.isOnline) theme.successTextColor else theme.mutedColor, isTechnical = true)
                         }
                         run {
@@ -130,7 +130,7 @@ fun QuickActionSheet(
                             }
                         }
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(DsSpacing.Mid)) {
-                            QuickActionRow(AppIcon.Note, stringResource(R.string.qa_invoice) + " 🧾", theme.accentPrimary, Modifier.weight(1f)) {
+                            QuickActionRow(AppIcon.Note, stringResource(R.string.qa_invoice), theme.accentPrimary, Modifier.weight(1f)) {
                                 if (onInvoice != null) { onInvoice(); onDismiss() } else { onDismiss() }
                             }
                             QuickActionRow(if (isDebtor) AppIcon.CheckCircle else AppIcon.Warning, stringResource(if (isDebtor) R.string.qa_settle_debt else R.string.qa_debtor), GlassRed, Modifier.weight(1f)) {
