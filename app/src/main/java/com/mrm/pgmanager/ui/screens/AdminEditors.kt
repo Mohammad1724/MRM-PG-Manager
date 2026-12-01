@@ -31,6 +31,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.mrm.pgmanager.R
 import com.mrm.pgmanager.data.AdminAccess
 import com.mrm.pgmanager.data.api.PanelApi
@@ -126,7 +127,7 @@ private fun CheckRow(label: String, checked: Boolean, onToggle: () -> Unit) {
         horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md)
     ) {
         CheckboxIcon(selected = checked, onToggle = onToggle, modifier = Modifier.size(22.dp))
-        MrmText(label, fontSize = 13, color = theme.inkColor, modifier = Modifier.weight(1f))
+        MrmText(label, fontSize = 13.sp, color = theme.inkColor, modifier = Modifier.weight(1f))
     }
 }
 
@@ -273,7 +274,7 @@ fun AdminEditorPage(
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 MrmText(
                     stringResource(if (isCreate) R.string.ar_admin_password else R.string.ar_admin_password_new),
-                    fontSize = 12, color = LocalThemeState.current.mutedColor
+                    fontSize = 12.sp, color = LocalThemeState.current.mutedColor
                 )
                 PGFormInput(
                     value = password,
@@ -351,7 +352,7 @@ fun AdminEditorPage(
             ) {
                 MrmText(
                     stringResource(R.string.ar_admin_role),
-                    fontSize = 14, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                    fontSize = 14.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
                     color = theme.inkColor
                 )
                 roles.forEach { role ->
@@ -744,12 +745,12 @@ fun RoleEditorPage(
         SettingsCard(title = stringResource(R.string.ar_role_permissions), icon = AppIcon.Lock) {
             MrmText(
                 stringResource(R.string.ar_perm_hint),
-                fontSize = 11, color = LocalThemeState.current.mutedColor
+                fontSize = 11.sp, color = LocalThemeState.current.mutedColor
             )
             PERMISSION_GROUPS.forEach { group ->
                 MrmText(
                     stringResource(group.labelRes),
-                    fontSize = 13, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                    fontSize = 13.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
                     color = LocalThemeState.current.inkColor
                 )
                 group.actions.forEach { pa ->
@@ -757,7 +758,7 @@ fun RoleEditorPage(
                     val title = resourceLabelText(context, pa.resource) + " · " + actionLabelText(context, pa.action)
                     if (pa.scoped) {
                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            MrmText(title, fontSize = 12, color = LocalThemeState.current.inkColor)
+                            MrmText(title, fontSize = 12.sp, color = LocalThemeState.current.inkColor)
                             PGSegmentedControl(
                                 labels = listOf(
                                     stringResource(R.string.ar_scope_none),
@@ -788,7 +789,7 @@ fun RoleEditorPage(
         SettingsCard(title = stringResource(R.string.ar_role_limits), icon = AppIcon.Gauge) {
             MrmText(
                 stringResource(R.string.ar_role_limits_hint),
-                fontSize = 11, color = LocalThemeState.current.mutedColor
+                fontSize = 11.sp, color = LocalThemeState.current.mutedColor
             )
             HostEditorTextField(
                 label = stringResource(R.string.ar_role_limit_max_users),
@@ -858,11 +859,11 @@ fun RoleEditorPage(
             )
             MrmText(
                 stringResource(R.string.ar_role_allowed_templates),
-                fontSize = 12, color = LocalThemeState.current.mutedColor
+                fontSize = 12.sp, color = LocalThemeState.current.mutedColor
             )
             MrmText(
                 stringResource(R.string.ar_role_access_hint),
-                fontSize = 11, color = LocalThemeState.current.mutedColor
+                fontSize = 11.sp, color = LocalThemeState.current.mutedColor
             )
             templates.forEach { t ->
                 CheckRow(
@@ -873,7 +874,7 @@ fun RoleEditorPage(
             }
             MrmText(
                 stringResource(R.string.ar_role_allowed_groups),
-                fontSize = 12, color = LocalThemeState.current.mutedColor
+                fontSize = 12.sp, color = LocalThemeState.current.mutedColor
             )
             groups.forEach { g ->
                 CheckRow(
@@ -887,7 +888,7 @@ fun RoleEditorPage(
         SettingsCard(title = stringResource(R.string.ar_role_hwid), icon = AppIcon.Device) {
             MrmText(
                 stringResource(R.string.ar_role_hwid_mode),
-                fontSize = 12, color = LocalThemeState.current.mutedColor
+                fontSize = 12.sp, color = LocalThemeState.current.mutedColor
             )
             PGSegmentedControl(
                 labels = listOf(
