@@ -431,7 +431,6 @@ internal fun FilterChipItem(label: String, selected: Boolean, onClick: () -> Uni
 }
 
 @Composable
-@Composable
 internal fun ActiveFilterChip(label: String, onClear: () -> Unit) {
     val theme = LocalThemeState.current
     Row(
