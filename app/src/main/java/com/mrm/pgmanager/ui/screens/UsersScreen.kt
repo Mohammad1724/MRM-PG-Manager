@@ -364,7 +364,7 @@ fun UsersScreen(
                         message = ui.error
                     )
                     processedUsers.isEmpty() -> {
-                        val noMatches = ui.query.isNotBlank() || ui.currentFilter != com.mrm.pgmanager.data.model.UserFilter.ALL
+                        val noMatches = ui.query.isNotBlank() || ui.currentFilter != com.mrm.pgmanager.data.model.UserFilter.ALL || ui.groupFilterId != null || ui.ownerFilter != null
                         MrmEmptyState(
                             modifier = Modifier,
                             title = if (noMatches) stringResource(R.string.no_results) else stringResource(R.string.no_user_found),
@@ -372,7 +372,7 @@ fun UsersScreen(
                             icon = if (noMatches) AppIcon.Search else AppIcon.Users
                         ) {
                             if (noMatches) {
-                                com.mrm.pgmanager.ui.components.PGSecondaryButton(stringResource(R.string.clear_filter), onClick = { ui.query = ""; ui.currentFilter = com.mrm.pgmanager.data.model.UserFilter.ALL }, modifier = Modifier.height(36.dp))
+                                com.mrm.pgmanager.ui.components.PGSecondaryButton(stringResource(R.string.clear_filter), onClick = { ui.query = ""; ui.currentFilter = com.mrm.pgmanager.data.model.UserFilter.ALL; ui.groupFilterId = null; ui.ownerFilter = null }, modifier = Modifier.height(36.dp))
                             }
                             if (com.mrm.pgmanager.data.AdminAccess.can("users", "create")) com.mrm.pgmanager.ui.components.PGPrimaryButton(stringResource(R.string.create_user), onClick = { ui.createUser = true }, icon = AppIcon.UserAdd)
                         }
@@ -387,7 +387,7 @@ fun UsersScreen(
                                 if (index >= processedUsers.lastIndex - 4) {
                                     LaunchedEffect(index, processedUsers.size) { ui.loadMore() }
                                 }
-                                Box(Modifier.animateItem().listIntro(listIntro, index)) { LuxuryGridCard(user, selected = ui.selectedUserIds.contains(user.id), onSelectToggle = { ui.selectedUserIds = if (ui.selectedUserIds.contains(user.id)) ui.selectedUserIds - user.id else ui.selectedUserIds + user.id }, onClick = { ui.selectedUser = user }, onShareSubscription = { ui.qrWithFetch(it) }, onLongClick = { ui.quickActionUser = user }, debtorInfo = ui.debtorByUsername[user.username]) }
+                                Box(Modifier.animateItem().listIntro(listIntro, index)) { LuxuryGridCard(user, selected = ui.selectedUserIds.contains(user.id), onSelectToggle = { ui.selectedUserIds = if (ui.selectedUserIds.contains(user.id)) ui.selectedUserIds - user.id else ui.selectedUserIds + user.id }, onClick = { ui.selectedUser = user }, onShareSubscription = { ui.qrWithFetch(it) }, onLongClick = { ui.quickActionUser = user }, onMore = { ui.quickActionUser = user }, debtorInfo = ui.debtorByUsername[user.username]) }
                             }
                             if (ui.loadingMore) {
                                 item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) {
@@ -402,7 +402,7 @@ fun UsersScreen(
                                 if (index >= processedUsers.lastIndex - 4) {
                                     LaunchedEffect(index, processedUsers.size) { ui.loadMore() }
                                 }
-                                Box(Modifier.animateItem().listIntro(listIntro, index)) { LuxuryCompactRow(user, selected = ui.selectedUserIds.contains(user.id), onSelectToggle = { ui.selectedUserIds = if (ui.selectedUserIds.contains(user.id)) ui.selectedUserIds - user.id else ui.selectedUserIds + user.id }, onClick = { ui.selectedUser = user }, onShareSubscription = { ui.qrWithFetch(it) }, onLongClick = { ui.quickActionUser = user }, debtorInfo = ui.debtorByUsername[user.username]) }
+                                Box(Modifier.animateItem().listIntro(listIntro, index)) { LuxuryCompactRow(user, selected = ui.selectedUserIds.contains(user.id), onSelectToggle = { ui.selectedUserIds = if (ui.selectedUserIds.contains(user.id)) ui.selectedUserIds - user.id else ui.selectedUserIds + user.id }, onClick = { ui.selectedUser = user }, onShareSubscription = { ui.qrWithFetch(it) }, onLongClick = { ui.quickActionUser = user }, onMore = { ui.quickActionUser = user }, debtorInfo = ui.debtorByUsername[user.username]) }
                             }
                             if (ui.loadingMore) {
                                 item {
@@ -417,7 +417,7 @@ fun UsersScreen(
                                 if (index >= processedUsers.lastIndex - 4) {
                                     LaunchedEffect(index, processedUsers.size) { ui.loadMore() }
                                 }
-                                Box(Modifier.animateItem().listIntro(listIntro, index)) { LuxuryMicroRow(user, selected = ui.selectedUserIds.contains(user.id), onSelectToggle = { ui.selectedUserIds = if (ui.selectedUserIds.contains(user.id)) ui.selectedUserIds - user.id else ui.selectedUserIds + user.id }, onClick = { ui.selectedUser = user }, onShareSubscription = { ui.qrWithFetch(it) }, onLongClick = { ui.quickActionUser = user }, debtorInfo = ui.debtorByUsername[user.username]) }
+                                Box(Modifier.animateItem().listIntro(listIntro, index)) { LuxuryMicroRow(user, selected = ui.selectedUserIds.contains(user.id), onSelectToggle = { ui.selectedUserIds = if (ui.selectedUserIds.contains(user.id)) ui.selectedUserIds - user.id else ui.selectedUserIds + user.id }, onClick = { ui.selectedUser = user }, onShareSubscription = { ui.qrWithFetch(it) }, onLongClick = { ui.quickActionUser = user }, onMore = { ui.quickActionUser = user }, debtorInfo = ui.debtorByUsername[user.username]) }
                             }
                             if (ui.loadingMore) {
                                 item {
@@ -520,9 +520,9 @@ fun UsersScreen(
                         expiringWindowDays = com.mrm.pgmanager.data.model.UserQuery.expiringWindowDays(monitoringSettings.nearExpiryDays)
                     )
                     // چند تا از چند تا — با صفحه‌بندی، دانستنش لازم است.
-                    if (serverMode && ui.totalMatches > processedUsers.size) {
+                    if (ui.query.isNotBlank() || ui.currentFilter != com.mrm.pgmanager.data.model.UserFilter.ALL || ui.groupFilterId != null || ui.ownerFilter != null || ui.currentSort != com.mrm.pgmanager.data.model.UserSort.CREATED) {
                         Text(
-                            stringResource(R.string.us_showing_count, processedUsers.size, ui.totalMatches),
+                            stringResource(R.string.us_showing_count, processedUsers.size, if (serverMode) ui.totalMatches else ui.users.size),
                             fontSize = 11.sp, color = themeState.mutedColor,
                             modifier = Modifier.padding(top = DsSpacing.Sm, start = DsSpacing.Xxs)
                         )
@@ -600,12 +600,13 @@ fun UsersScreen(
                         store.markHintShown(SessionStore.HINT_MULTI_SELECT)
                     }
                 }
-                Box(
-                    Modifier
-                        .align(Alignment.TopCenter)
-                        // ۴۶dp کمتر از قبل، چون فضای رزروشدهٔ همبرگری آزاد شد.
-                        .padding(top = 64.dp)
-                ) {
+            }
+            androidx.compose.animation.AnimatedVisibility(
+                visible = ui.selectedUserIds.isNotEmpty(),
+                modifier = Modifier.align(Alignment.TopCenter).padding(top = 64.dp),
+                enter = com.mrm.pgmanager.ui.designsystem.DsTransition.bannerEnter,
+                exit = com.mrm.pgmanager.ui.designsystem.DsTransition.bannerExit
+            ) {
                     BulkActionsBar(
                         selectedCount = ui.selectedUserIds.size,
                         onClear = { ui.selectedUserIds = emptySet() },
@@ -655,7 +656,6 @@ fun UsersScreen(
                         canResetUsage = com.mrm.pgmanager.data.AdminAccess.can("users", "reset_usage"),
                         canRevokeSubs = com.mrm.pgmanager.data.AdminAccess.can("users", "revoke_sub")
                     )
-                }
             }
         }
     }

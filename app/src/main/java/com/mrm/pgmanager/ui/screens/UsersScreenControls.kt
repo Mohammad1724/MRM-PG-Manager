@@ -340,6 +340,26 @@ internal fun FilterAndControlBar(
             }
         }
     }
+    // ردیفِ چیپ‌های فعال: مقدارِ فیلتر/مرتب‌سازی/گروه/مالک روی صفحه دیده می‌شود
+    // (نه فقط در contentDescription دکمه‌های آیکونی) و هر چیپ با یک لمس همان
+    // بُعد را به پیش‌فرض برمی‌گرداند.
+    val activeGroupName = groups.firstOrNull { it.id == groupFilterId }?.name
+    if (currentFilter != UserFilter.ALL || currentSort != UserSort.CREATED || groupFilterId != null || ownerFilter != null) {
+        PGWrapRow(modifier = Modifier.fillMaxWidth().padding(top = DsSpacing.Sm), horizontalGap = DsSpacing.Sm, verticalGap = DsSpacing.Sm) {
+            if (currentFilter != UserFilter.ALL) {
+                ActiveFilterChip(label = stringResource(R.string.filter) + ": " + filterLabel(currentFilter, expiringWindowDays)) { onFilterChange(UserFilter.ALL) }
+            }
+            if (currentSort != UserSort.CREATED) {
+                ActiveFilterChip(label = stringResource(R.string.sort) + ": " + sortLabel) { onSortChange(UserSort.CREATED) }
+            }
+            if (groupFilterId != null) {
+                ActiveFilterChip(label = stringResource(R.string.us_group_filter) + ": " + (activeGroupName ?: "")) { onGroupFilterChange(null) }
+            }
+            if (ownerFilter != null) {
+                ActiveFilterChip(label = stringResource(R.string.us_owner_filter) + ": " + ownerFilter) { onOwnerFilterChange(null) }
+            }
+        }
+    }
     if (showFilterSheet) {
         AppDialog(onDismissRequest = { showFilterSheet = false }) {
             // فهرست بلندتر شده (فیلترهای سمتِ سرور + مالک)؛ روی صفحه‌های کوتاه اسکرول می‌شود.
@@ -407,6 +427,24 @@ internal fun FilterChipItem(label: String, selected: Boolean, onClick: () -> Uni
         contentAlignment = Alignment.Center
     ) {
         Text(label, color = if (selected) theme.onPrimary else theme.mutedColor, fontSize = 11.sp, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium, maxLines = 1)
+    }
+}
+
+@Composable
+@Composable
+internal fun ActiveFilterChip(label: String, onClear: () -> Unit) {
+    val theme = LocalThemeState.current
+    Row(
+        Modifier.heightIn(min = 36.dp).clip(DsRadius.Full)
+            .background(theme.accentPrimary.copy(0.16f))
+            .border(BorderStroke(DsBorder.Hairline, theme.accentPrimary.copy(0.34f)), DsRadius.Full)
+            .clickable(onClick = onClear)
+            .padding(horizontal = DsSpacing.Md, vertical = DsSpacing.Xs),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(DsSpacing.Xs)
+    ) {
+        Text(label, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = theme.accentTextColor, maxLines = 1)
+        RoundedAppIcon(AppIcon.Close, tint = theme.accentTextColor, size = 12.dp)
     }
 }
 

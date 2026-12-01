@@ -488,6 +488,29 @@ fun BulkActionsBar(
             // Vertical divider
             Box(Modifier.width(1.dp).height(16.dp).background(theme.borderColor))
 
+            // اکشن‌های اصلی روی خودِ نوارند — قبلاً همه داخلِ منوی «•••» دفن بودند
+            // و «انتخاب همه» دقیقاً موقعِ انتخاب‌کردن در دسترس نبود.
+            val selectAllLabel = if (isFa) stringResource(R.string.cc_select_all) else "Select All"
+            val enableLabel = if (isFa) stringResource(R.string.cc_enable) else "Enable"
+            val disableLabel = if (isFa) stringResource(R.string.cc_disable) else "Disable"
+            val resetLabel = if (isFa) stringResource(R.string.cc_reset_data) else "Reset Usage"
+            IconButton(onClick = onSelectAll, modifier = Modifier.size(40.dp).semantics { contentDescription = selectAllLabel }) {
+                RoundedAppIcon(AppIcon.Users, tint = theme.inkColor, size = 15.dp)
+            }
+            if (canToggle) {
+                IconButton(onClick = onEnable, modifier = Modifier.size(40.dp).semantics { contentDescription = enableLabel }) {
+                    RoundedAppIcon(AppIcon.Check, tint = GlassGreen, size = 15.dp)
+                }
+                IconButton(onClick = onDisable, modifier = Modifier.size(40.dp).semantics { contentDescription = disableLabel }) {
+                    RoundedAppIcon(AppIcon.User, tint = theme.mutedColor, size = 15.dp)
+                }
+            }
+            if (canResetUsage) {
+                IconButton(onClick = onResetUsage, modifier = Modifier.size(40.dp).semantics { contentDescription = resetLabel }) {
+                    RoundedAppIcon(AppIcon.Reset, tint = theme.accentPrimary, size = 15.dp)
+                }
+            }
+
             // Trash action (Delete) — `users.delete`
             if (canDelete) {
                 IconButton(onClick = onDelete, modifier = Modifier.size(40.dp)) {
@@ -504,63 +527,43 @@ fun BulkActionsBar(
                     expanded = expanded,
                     onDismissRequest = { expanded = false }
                 ) {
-                    if (canToggle) {
-                        DropdownMenuItem(
-                            text = { Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md)) { RoundedAppIcon(AppIcon.Check, tint = GlassGreen, size = 14.dp); Text(if (isFa) stringResource(R.string.cc_enable) else "Enable", color = theme.inkColor) } },
-                            onClick = { onEnable(); expanded = false }
-                        )
-                        DropdownMenuItem(
-                            text = { Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md)) { RoundedAppIcon(AppIcon.User, tint = theme.mutedColor, size = 14.dp); Text(if (isFa) stringResource(R.string.cc_disable) else "Disable", color = theme.inkColor) } },
-                            onClick = { onDisable(); expanded = false }
-                        )
-                    }
-                    if (canResetUsage) {
-                        DropdownMenuItem(
-                            text = { Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md)) { RoundedAppIcon(AppIcon.Reset, tint = theme.accentPrimary, size = 14.dp); Text(if (isFa) stringResource(R.string.cc_reset_data) else "Reset Usage", color = theme.inkColor) } },
-                            onClick = { onResetUsage(); expanded = false }
-                        )
-                    }
-                    DropdownMenuItem(
+                    DropdownMenuItem(modifier = Modifier.heightIn(min = 40.dp),
                         text = { Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md)) { RoundedAppIcon(AppIcon.Template, tint = theme.accentPrimary, size = 14.dp); Text(if (isFa) stringResource(R.string.cc_apply_template) else "Apply Template", color = theme.inkColor) } },
                         onClick = { onApplyTemplate(); expanded = false }
                     )
                     // تمدید و افزودنِ حجم به‌صورت گروهی — پنل این‌ها را دارد
                     // (`bulk/expire` و `bulk/data_limit`) و اپ نداشت.
                     if (showAddDays) {
-                        DropdownMenuItem(
+                        DropdownMenuItem(modifier = Modifier.heightIn(min = 40.dp),
                             text = { Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md)) { RoundedAppIcon(AppIcon.Calendar, tint = theme.accentPrimary, size = 14.dp); Text(stringResource(R.string.us_bulk_days), color = theme.inkColor) } },
                             onClick = { onAddDays(); expanded = false }
                         )
                     }
                     if (showAddData) {
-                        DropdownMenuItem(
+                        DropdownMenuItem(modifier = Modifier.heightIn(min = 40.dp),
                             text = { Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md)) { RoundedAppIcon(AppIcon.Storage, tint = theme.accentPrimary, size = 14.dp); Text(stringResource(R.string.us_bulk_data), color = theme.inkColor) } },
                             onClick = { onAddData(); expanded = false }
                         )
                     }
                     if (canRevokeSubs) {
-                        DropdownMenuItem(
+                        DropdownMenuItem(modifier = Modifier.heightIn(min = 40.dp),
                             text = { Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md)) { RoundedAppIcon(AppIcon.Reset, tint = GlassAmber, size = 14.dp); Text(stringResource(R.string.us_bulk_revoke), color = theme.inkColor) } },
                             onClick = { onRevokeSubs(); expanded = false }
                         )
                     }
                     // افزودن/برداشتنِ گروه برای چند کاربر یک‌جا — قبلاً باید
                     // تک‌تکِ کاربرها را ویرایش می‌کردی.
-                    DropdownMenuItem(
+                    DropdownMenuItem(modifier = Modifier.heightIn(min = 40.dp),
                         text = { Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md)) { RoundedAppIcon(AppIcon.Folder, tint = theme.accentPrimary, size = 14.dp); Text(stringResource(R.string.us_bulk_group_add), color = theme.inkColor) } },
                         onClick = { onGroupAdd(); expanded = false }
                     )
-                    DropdownMenuItem(
+                    DropdownMenuItem(modifier = Modifier.heightIn(min = 40.dp),
                         text = { Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md)) { RoundedAppIcon(AppIcon.Folder, tint = theme.mutedColor, size = 14.dp); Text(stringResource(R.string.us_bulk_group_remove), color = theme.inkColor) } },
                         onClick = { onGroupRemove(); expanded = false }
                     )
-                    DropdownMenuItem(
+                    DropdownMenuItem(modifier = Modifier.heightIn(min = 40.dp),
                         text = { Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md)) { RoundedAppIcon(AppIcon.Download, tint = GlassGreen, size = 14.dp); Text(if (isFa) stringResource(R.string.cc_export) else "Export", color = theme.inkColor) } },
                         onClick = { onExport(); expanded = false }
-                    )
-                    DropdownMenuItem(
-                        text = { Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md)) { RoundedAppIcon(AppIcon.Users, tint = theme.inkColor, size = 14.dp); Text(if (isFa) stringResource(R.string.cc_select_all) else "Select All", color = theme.inkColor) } },
-                        onClick = { onSelectAll(); expanded = false }
                     )
                 }
             }
