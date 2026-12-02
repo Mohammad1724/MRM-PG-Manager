@@ -1089,7 +1089,10 @@
     <string name="set_conn_panel_compat_full">سازگار — پشتیبانیِ کامل، از جمله تنظیماتِ پاسارگارد %1$s</string>
     <string name="set_conn_panel_compat_old">قدیمی — پنل را به %1$s یا بالاتر به‌روزرسانی کنید</string>
     <string name="set_conn_panel_compat_unknown">نامعلوم — برای خواندنِ نسخه، مجوزِ سیستمیِ پنل لازم است</string>
-    <string name="us_devices_fmt">%1$d دستگاه</string>
+    <plurals name="us_devices_fmt">
+        <item quantity="one">%1$d دستگاه</item>
+        <item quantity="other">%1$d دستگاه</item>
+    </plurals>
     <string name="us_cleanup_inactive">پاک‌سازیِ بی‌فعال‌ها</string>
     <string name="us_cleanup_inactive_title">کاربرانِ بی‌فعال</string>
     <string name="us_cleanup_inactive_desc">کاربرانی که در این تعداد روز هیچ فعالیتی نداشته‌اند (آخرین اتصال، یا اگر هرگز آنلاین نشده‌اند تاریخِ ساخت).</string>

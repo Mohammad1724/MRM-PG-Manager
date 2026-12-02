@@ -49,6 +49,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import com.mrm.pgmanager.R
 import androidx.compose.ui.text.TextStyle
@@ -167,12 +168,12 @@ internal fun DeviceBadge(count: Int, compact: Boolean = false, iconOnly: Boolean
         ) {
             RoundedAppIcon(
                 AppIcon.Device,
-                contentDescription = if (iconOnly) stringResource(R.string.us_devices_fmt, count) else null,
+                contentDescription = if (iconOnly) pluralStringResource(R.plurals.us_devices_fmt, count, count) else null,
                 tint = tint,
                 size = if (compact) 10.dp else 11.dp
             )
             MrmText(
-                text = if (iconOnly) "$count" else stringResource(R.string.us_devices_fmt, count),
+                text = if (iconOnly) "$count" else pluralStringResource(R.plurals.us_devices_fmt, count, count),
                 fontSize = DsFont.Caption,
                 fontWeight = FontWeight.Medium,
                 color = tint,

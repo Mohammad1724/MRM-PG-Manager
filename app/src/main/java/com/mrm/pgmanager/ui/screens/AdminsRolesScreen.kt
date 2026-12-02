@@ -56,6 +56,7 @@ import com.mrm.pgmanager.ui.components.MrmEmptyState
 import com.mrm.pgmanager.ui.components.MrmErrorState
 import com.mrm.pgmanager.ui.components.MrmText
 import com.mrm.pgmanager.ui.components.PGBadge
+import com.mrm.pgmanager.ui.components.PGPrimaryButton
 import com.mrm.pgmanager.ui.components.PGSecondaryButton
 import com.mrm.pgmanager.ui.components.RoundedAppIcon
 import com.mrm.pgmanager.ui.designsystem.DsBorder
@@ -223,7 +224,7 @@ fun AdminsRolesScreen(session: Session, onBack: () -> Unit) {
                 Modifier.fillMaxWidth().weight(1f),
                 verticalArrangement = Arrangement.spacedBy(DsSpacing.Md)
             ) {
-                if (canCreateAdmins) PGSecondaryButton(
+                if (canCreateAdmins) PGPrimaryButton(
                     text = stringResource(R.string.ar_add_admin),
                     onClick = { creatingAdmin = true },
                     icon = AppIcon.UserAdd,
@@ -259,7 +260,7 @@ fun AdminsRolesScreen(session: Session, onBack: () -> Unit) {
                 Modifier.fillMaxWidth().weight(1f),
                 verticalArrangement = Arrangement.spacedBy(DsSpacing.Md)
             ) {
-                if (canCreateRoles) PGSecondaryButton(
+                if (canCreateRoles) PGPrimaryButton(
                     text = stringResource(R.string.ar_add_role),
                     onClick = { creatingRole = true },
                     icon = AppIcon.Add,
@@ -325,7 +326,7 @@ private fun AdminRow(admin: PanelAdmin, onClick: (() -> Unit)? = null) {
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)) {
             RoundedAppIcon(
-                icon = if (admin.isOwner) AppIcon.CheckCircle else AppIcon.User,
+                icon = AppIcon.User,
                 tint = if (admin.isOwner) theme.accentPrimary else theme.mutedColor,
                 size = 16.dp
             )

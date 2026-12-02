@@ -201,16 +201,21 @@ fun SegmentedControl(
     }
 }
 
-/** کارت استاندارد هر بخش تنظیمات؛ همان surface خنثی + border ظریفِ کارت‌های داشبورد. */
+/** کارت استاندارد هر بخش تنظیمات؛ همان surface خنثی + border ظریفِ کارت‌های داشبورد.
+ *  با `collapsible` سربرگ کلیک‌خور می‌شود و محتوا تا می‌خورد — برای تب‌های
+ *  بلندِ تنظیمات (اشتراک‌ها، اعلان‌ها) که اسکرولشان تمامی نداشت. */
 @Composable
 fun SettingsCard(
     title: String,
     icon: AppIcon,
     accent: Color? = null,
+    collapsible: Boolean = false,
+    initiallyExpanded: Boolean = true,
     content: @Composable () -> Unit
 ) {
     val theme = LocalThemeState.current
     val ac = accent ?: theme.accentPrimary
+    var expanded by remember { mutableStateOf(initiallyExpanded) }
     Column(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp))
             .background(theme.cardSurfaceColor)
@@ -218,13 +223,26 @@ fun SettingsCard(
             .padding(DsSpacing.Xl),
         verticalArrangement = Arrangement.spacedBy(DsSpacing.Lg)
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DsSpacing.Mid)) {
+        Row(
+            Modifier.then(if (collapsible) Modifier.fillMaxWidth().clickable { expanded = !expanded } else Modifier),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DsSpacing.Mid)
+        ) {
             Box(Modifier.size(32.dp).clip(DsRadius.Md).background(ac.copy(.12f)), contentAlignment = Alignment.Center) {
                 RoundedAppIcon(icon, tint = ac, size = 16.dp)
             }
             Text(title, fontSize = DsFont.Base, fontWeight = FontWeight.ExtraBold, color = theme.inkColor)
+            if (collapsible) {
+                Spacer(Modifier.weight(1f))
+                RoundedAppIcon(if (expanded) AppIcon.ChevronUp else AppIcon.ChevronDown, tint = theme.mutedColor, size = 18.dp)
+            }
         }
-        content()
+        if (collapsible) {
+            androidx.compose.animation.AnimatedVisibility(visible = expanded) {
+                Column(verticalArrangement = Arrangement.spacedBy(DsSpacing.Lg)) { content() }
+            }
+        } else {
+            content()
+        }
     }
 }
 

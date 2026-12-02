@@ -252,7 +252,7 @@ internal fun SubscriptionSettingsTab(
     val formatsHint = stringResource(R.string.ps_formats_hint)
 
     TabScaffold {
-        SettingsCard(title = linkTitle, icon = AppIcon.Link) {
+        SettingsCard(title = linkTitle, icon = AppIcon.Link, collapsible = true) {
             LabeledField(
                 label = prefixLabel,
                 value = draft.urlPrefix,
@@ -284,7 +284,7 @@ internal fun SubscriptionSettingsTab(
             )
         }
 
-        SettingsCard(title = announceTitle, icon = AppIcon.Note) {
+        SettingsCard(title = announceTitle, icon = AppIcon.Note, collapsible = true, initiallyExpanded = false) {
             LabeledField(
                 label = announceLabel,
                 value = draft.announce,
@@ -302,7 +302,7 @@ internal fun SubscriptionSettingsTab(
             )
         }
 
-        SettingsCard(title = headersTitle, icon = AppIcon.GridView) {
+        SettingsCard(title = headersTitle, icon = AppIcon.GridView, collapsible = true, initiallyExpanded = false) {
             InfraFieldLabel(placementLabel)
             ChipSelector(
                 values = HeaderPlacement.all,
@@ -317,7 +317,7 @@ internal fun SubscriptionSettingsTab(
             )
         }
 
-        SettingsCard(title = behaviourTitle, icon = AppIcon.Tune) {
+        SettingsCard(title = behaviourTitle, icon = AppIcon.Tune, collapsible = true, initiallyExpanded = false) {
             SettingsSwitchRow(
                 title = allowBrowser,
                 subtitle = allowBrowserHint,
@@ -351,7 +351,7 @@ internal fun SubscriptionSettingsTab(
             }
         }
 
-        SettingsCard(title = formatsTitle, icon = AppIcon.Template) {
+        SettingsCard(title = formatsTitle, icon = AppIcon.Template, collapsible = true, initiallyExpanded = false) {
             Text(formatsHint, fontSize = DsFont.Small, color = theme.mutedColor)
             draft.manualFormats.keys.forEach { key ->
                 val on = draft.manualFormats[key] ?: true
@@ -364,7 +364,7 @@ internal fun SubscriptionSettingsTab(
             }
         }
 
-        SettingsCard(title = stringResource(R.string.ps_rules_card), icon = AppIcon.Filter) {
+        SettingsCard(title = stringResource(R.string.ps_rules_card), icon = AppIcon.Filter, collapsible = true, initiallyExpanded = false) {
             Text(stringResource(R.string.ps_rules_hint), fontSize = DsFont.Small, color = theme.mutedColor)
             draft.rules.forEachIndexed { index, rule ->
                 Text(
@@ -421,7 +421,7 @@ internal fun SubscriptionSettingsTab(
             }
         }
 
-        SettingsCard(title = stringResource(R.string.ps_apps_card), icon = AppIcon.Device) {
+        SettingsCard(title = stringResource(R.string.ps_apps_card), icon = AppIcon.Device, collapsible = true, initiallyExpanded = false) {
             Text(stringResource(R.string.ps_apps_hint), fontSize = DsFont.Small, color = theme.mutedColor)
             draft.applications.forEachIndexed { index, app ->
                 fun update(transform: (PanelApplicationEntry) -> PanelApplicationEntry) {
@@ -688,7 +688,7 @@ internal fun NotificationsSettingsTab(
     )
 
     TabScaffold {
-        SettingsCard(title = title, icon = AppIcon.Bell) {
+        SettingsCard(title = title, icon = AppIcon.Bell, collapsible = true) {
             SettingsSwitchRow(
                 title = telegramLabel,
                 checked = draft.notifyTelegram,
@@ -739,7 +739,7 @@ internal fun NotificationsSettingsTab(
             )
         }
 
-        SettingsCard(title = discordLabel, icon = AppIcon.Language) {
+        SettingsCard(title = discordLabel, icon = AppIcon.Language, collapsible = true, initiallyExpanded = false) {
             SettingsSwitchRow(
                 title = discordLabel,
                 checked = draft.notifyDiscord,
@@ -785,7 +785,7 @@ internal fun NotificationsSettingsTab(
             }
         )
 
-        SettingsCard(title = stringResource(R.string.ps_notif_filters_card), icon = AppIcon.Bell) {
+        SettingsCard(title = stringResource(R.string.ps_notif_filters_card), icon = AppIcon.Bell, collapsible = true, initiallyExpanded = false) {
             for ((entity, events) in PanelNotificationEnableSection.ENTITIES) {
                 Text(
                     notifEntityLabel(entity), fontSize = DsFont.BodyLg,
