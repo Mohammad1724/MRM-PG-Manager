@@ -65,6 +65,7 @@ internal fun AppDropdownMenu(
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 private class SheetStateRef {
     var state: SheetState? = null
 
