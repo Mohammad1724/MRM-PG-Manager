@@ -438,7 +438,7 @@ fun UserDetailsDialog(
                         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                             SectionLabel(stringResource(R.string.ud_more))
                             Spacer(Modifier.weight(1f))
-                            Text(if (showMore) "▴" else "▾", fontSize = DsFont.Caption, color = theme.mutedColor, modifier = Modifier.pressScale(0.9f).clickable { showMore = !showMore }.padding(start = 30.dp, top = 13.dp, end = DsSpacing.Xs, bottom = 13.dp))
+                            Text(if (showMore) "▴" else "▾", fontSize = DsFont.Caption, color = theme.mutedColor, modifier = Modifier.pressScale(0.9f).clickable { showMore = !showMore }.padding(start = 30.dp, top = DsSpacing.Lg, end = DsSpacing.Xs, bottom = DsSpacing.Lg))
                         }
                         AnimatedVisibility(visible = showMore, enter = DsTransition.expandEnter, exit = DsTransition.expandExit) {
                             Column(Modifier.fillMaxWidth().clip(DsRadius.Md).background(theme.cardSurfaceColor).border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Md).padding(horizontal = DsSpacing.Mid, vertical = DsSpacing.Xxs)) {
@@ -768,7 +768,7 @@ internal fun SubscriptionFetchesCard(list: SubUpdateList, initiallyExpanded: Boo
             list.updates.take(SUB_FETCH_ROWS).forEach { u ->
                 Row(
                     Modifier.fillMaxWidth().clip(DsRadius.Sm).background(theme.searchBgColor)
-                        .padding(horizontal = DsSpacing.Md, vertical = 5.dp)
+                        .padding(horizontal = DsSpacing.Md, vertical = DsSpacing.Sm)
                         .testTag("sub_fetch_row"),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)

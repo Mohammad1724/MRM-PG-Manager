@@ -329,7 +329,7 @@ fun StatisticsScreen(
                             ringSize = 44.dp
                         )
                     }
-                    Row(Modifier.fillMaxWidth().clip(DsRadius.Md).background(theme.searchBgColor).border(BorderStroke(0.7.dp, theme.borderSubtle), DsRadius.Md).padding(DsSpacing.Mid), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md)) {
+                    Row(Modifier.fillMaxWidth().clip(DsRadius.Md).background(theme.searchBgColor).border(BorderStroke(DsBorder.Hairline, theme.borderSubtle), DsRadius.Md).padding(DsSpacing.Mid), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md)) {
                         Box(Modifier.size(22.dp).clip(DsRadius.Sm).background(theme.accentPrimary.copy(alpha = 0.12f)).border(BorderStroke(DsBorder.Hairline, theme.accentPrimary.copy(alpha = 0.24f)), DsRadius.Sm), contentAlignment = Alignment.Center) { RoundedAppIcon(AppIcon.Timer, tint = theme.accentPrimary, size = 12.dp) }
                         Column { Text(stringResource(R.string.uptime), fontSize = DsFont.Caption, color = theme.mutedColor); MrmText(com.mrm.pgmanager.utils.uptimeText(s.uptimeSeconds), fontSize = DsFont.Body, fontWeight = FontWeight.Bold) }
                     }
@@ -418,7 +418,7 @@ fun StatisticsScreen(
                             verticalArrangement = Arrangement.spacedBy(DsSpacing.Sm)
                         ) {
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md)) {
-                                Box(Modifier.size(7.dp).clip(RoundedCornerShape(50)).background(statusColor))
+                                Box(Modifier.size(7.dp).clip(DsRadius.Full).background(statusColor))
                                 MrmText(n.name, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, maxLines = 1, modifier = Modifier.weight(1f))
                                 Text(statusText, fontSize = DsFont.Caption, fontWeight = FontWeight.SemiBold, color = statusColor, maxLines = 1)
                                 // N1: پنل برای reconnect مجوز nodes.reconnect می‌خواهد؛ دکمه فقط برای نقشِ مجاز.
@@ -524,7 +524,7 @@ fun StatisticsScreen(
                     }
                     UsageChart(points = trafficPoints, accent = theme.accentPrimary, themeIsDark = theme.isDark, emptyActionLabel = stringResource(R.string.chart_empty_refresh), onEmptyAction = { scope.launch { load(silent = true) } }, valueFormatter = ::formatBytes)
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
-                        Box(Modifier.clip(DsRadius.Xs).background(theme.accentPrimary.copy(alpha = 0.12f)).border(BorderStroke(0.7.dp, theme.accentPrimary.copy(alpha = 0.24f)), DsRadius.Xs).padding(horizontal = DsSpacing.Md, vertical = DsSpacing.Xs)) {
+                        Box(Modifier.clip(DsRadius.Xs).background(theme.accentPrimary.copy(alpha = 0.12f)).border(BorderStroke(DsBorder.Hairline, theme.accentPrimary.copy(alpha = 0.24f)), DsRadius.Xs).padding(horizontal = DsSpacing.Md, vertical = DsSpacing.Xs)) {
                             Text(selectedNode?.name ?: stringResource(R.string.all_nodes), fontSize = DsFont.Caption, color = theme.accentTextColor, fontWeight = FontWeight.Medium)
                         }
                     }
@@ -635,8 +635,8 @@ private fun NodeTrafficCard(
                             isTechnical = true, fontSize = DsFont.Caption, color = theme.mutedColor, maxLines = 1
                         )
                     }
-                    Box(Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(50)).background(if (theme.isDark) Color.White.copy(0.10f) else DsNeutral.BackgroundAlt)) {
-                        if (share > 0.005f) Box(Modifier.fillMaxWidth(share).fillMaxHeight().background(DsSemantic.Success, RoundedCornerShape(50)))
+                    Box(Modifier.fillMaxWidth().height(4.dp).clip(DsRadius.Full).background(if (theme.isDark) Color.White.copy(0.10f) else DsNeutral.BackgroundAlt)) {
+                        if (share > 0.005f) Box(Modifier.fillMaxWidth(share).fillMaxHeight().background(DsSemantic.Success, DsRadius.Full))
                     }
                 }
             }

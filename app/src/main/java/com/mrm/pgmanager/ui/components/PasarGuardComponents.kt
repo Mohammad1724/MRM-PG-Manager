@@ -782,10 +782,10 @@ fun PGProgressBar(progress: Float, modifier: Modifier = Modifier, height: Dp = 4
 @Composable
 fun PGStatusChip(text: String, dot: Color = DsSemantic.Success) {
     Row(
-        Modifier.clip(RoundedCornerShape(50)).background(DsSemantic.SuccessBg).border(BorderStroke(0.5.dp, DsSemantic.SuccessBorder), RoundedCornerShape(50)).padding(horizontal = DsSpacing.Md, vertical = DsSpacing.Xs),
+        Modifier.clip(DsRadius.Full).background(DsSemantic.SuccessBg).border(BorderStroke(0.5.dp, DsSemantic.SuccessBorder), DsRadius.Full).padding(horizontal = DsSpacing.Md, vertical = DsSpacing.Xs),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DsSpacing.Xs)
     ) {
-        Box(Modifier.size(6.dp).clip(RoundedCornerShape(50)).background(dot))
+        Box(Modifier.size(6.dp).clip(DsRadius.Full).background(dot))
         Text(text, fontSize = DsFont.Caption, fontWeight = FontWeight.SemiBold, color = DsSemantic.OnSuccess)
     }
 }

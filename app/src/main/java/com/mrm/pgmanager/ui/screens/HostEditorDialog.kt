@@ -248,7 +248,7 @@ internal fun HostEditorContent(
                     Modifier.fillMaxWidth().heightIn(min = 24.dp).testTag("host_editor_drag_handle"),
                     contentAlignment = Alignment.Center
                 ) {
-                    Box(Modifier.size(width = 36.dp, height = 4.dp).background(theme.mutedColor.copy(alpha = 0.35f), RoundedCornerShape(50)))
+                    Box(Modifier.size(width = 36.dp, height = 4.dp).background(theme.mutedColor.copy(alpha = 0.35f), DsRadius.Full))
                 }
             }
         ) {

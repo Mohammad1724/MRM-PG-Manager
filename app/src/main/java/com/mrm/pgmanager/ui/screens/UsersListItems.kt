@@ -129,9 +129,9 @@ internal fun daysLeftText(expire: String?): String = com.mrm.pgmanager.utils.day
 internal fun DebtorBadge(compact: Boolean = false) {
     val size = if (compact) 16.dp else 18.dp
     Box(
-        Modifier.size(size).clip(RoundedCornerShape(50))
+        Modifier.size(size).clip(DsRadius.Full)
             .background(GlassRed.copy(0.14f))
-            .border(BorderStroke(0.8.dp, GlassRed.copy(0.32f)), RoundedCornerShape(50)),
+            .border(BorderStroke(0.8.dp, GlassRed.copy(0.32f)), DsRadius.Full),
         contentAlignment = Alignment.Center
     ) {
         RoundedAppIcon(AppIcon.Money, tint = GlassRed, size = if (compact) 10.dp else 11.dp)
@@ -381,7 +381,7 @@ internal fun UserStatusBadge(user: PanelUser, modifier: Modifier = Modifier, com
     // آیکونِ کلید (ToggleOn/Off) پهن است، پس کادر بیضی‌شکل است نه دایره تا آیکون بریده نشود
     val h = if (compact) 18.dp else 22.dp
     val w = if (compact) 24.dp else 28.dp
-    val shape = RoundedCornerShape(50)
+    val shape = DsRadius.Full
     Box(
         modifier
             .width(w)

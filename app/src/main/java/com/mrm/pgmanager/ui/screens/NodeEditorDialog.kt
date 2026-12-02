@@ -130,7 +130,7 @@ internal fun NodeEditorDialog(
         dragHandle = {
             Box(Modifier.fillMaxWidth().heightIn(min = 24.dp), contentAlignment = Alignment.Center) {
                 Box(Modifier.size(width = 36.dp, height = 4.dp)
-                    .background(theme.mutedColor.copy(alpha = 0.35f), RoundedCornerShape(50)))
+                    .background(theme.mutedColor.copy(alpha = 0.35f), DsRadius.Full))
             }
         }
     ) {
@@ -345,7 +345,7 @@ private fun NodeKeepAliveField(
             ).forEach { (factor, labelRes) ->
                 val selectedUnit = unit == factor
                 Box(
-                    Modifier.clip(RoundedCornerShape(50))
+                    Modifier.clip(DsRadius.Full)
                         .background(if (selectedUnit) theme.accentPrimary else theme.cardSurfaceColor)
                         .then(if (enabled) Modifier.clickable { unit = factor } else Modifier)
                         .padding(horizontal = 10.dp, vertical = 5.dp)

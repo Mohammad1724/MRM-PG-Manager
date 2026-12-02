@@ -345,7 +345,7 @@ internal fun FilterAndControlBar(
         // View modes wrap to a second line when the group filter needs the available width.
         Box {
             Box(
-                Modifier.matchParentSize().padding(6.dp).testTag("users_view_modes_background")
+                Modifier.matchParentSize().padding(DsSpacing.Sm).testTag("users_view_modes_background")
                     .clip(DsRadius.Sm).background(theme.searchBgColor)
                     .border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Sm)
             )

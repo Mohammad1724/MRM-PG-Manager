@@ -525,7 +525,7 @@ internal fun NodeLogsContent(
                                     MrmBusyIndicator(color = theme.accentPrimary, size = 12.dp, strokeWidth = 1.6.dp)
                                 } else {
                                     Box(
-                                        Modifier.size(7.dp).clip(RoundedCornerShape(50)).background(
+                                        Modifier.size(7.dp).clip(DsRadius.Full).background(
                                             when (stream) {
                                                 NodeLogStream.Streaming -> DsSemantic.Success
                                                 NodeLogStream.Failed -> DsSemantic.Danger
@@ -784,7 +784,7 @@ private fun NodeLogRow(line: NodeLogLine, expanded: Boolean, onClick: () -> Unit
         verticalArrangement = Arrangement.spacedBy(DsSpacing.Xxs)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)) {
-            Box(Modifier.size(6.dp).clip(RoundedCornerShape(50)).background(logColor(line.level)))
+            Box(Modifier.size(6.dp).clip(DsRadius.Full).background(logColor(line.level)))
             Text(levelLabel, fontSize = DsFont.Caption, color = theme.inkColor, fontWeight = FontWeight.SemiBold)
             // سوییچِ «زمان» خاموش باشد، ساعت اصلاً رندر نمی‌شود (رفتارِ پنل)؛
             // روشن باشد، خطِ بی‌مهرِ زمانی هم جایِ ساعت را خالی نمی‌گذارد تا

@@ -255,7 +255,7 @@ fun UserEditorDialog(
                                             .padding(horizontal = DsSpacing.Md),
                                         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)
                                     ) {
-                                        Box(Modifier.size(5.dp).clip(RoundedCornerShape(50)).background(statusColor))
+                                        Box(Modifier.size(5.dp).clip(DsRadius.Full).background(statusColor))
                                         Text(stringResource(statusLabel), fontSize = DsFont.Caption, fontWeight = FontWeight.Bold, color = statusColor, modifier = Modifier.weight(1f), maxLines = 1)
                                         RoundedAppIcon(AppIcon.ChevronDown, tint = statusColor, size = 11.dp)
                                     }
@@ -369,7 +369,7 @@ fun UserEditorDialog(
                                         Text(label, fontSize = DsFont.Caption, fontWeight = FontWeight.Bold, color = if (sel) theme.onPrimary else theme.mutedColor)
                                         if (index == 0 && groupIds.isNotEmpty()) {
                                             Spacer(Modifier.width(DsSpacing.Sm))
-                                            Box(Modifier.defaultMinSize(minWidth = 14.dp, minHeight = 14.dp).clip(RoundedCornerShape(50)).background(if (sel) theme.onPrimary else theme.inkColor).padding(horizontal = DsSpacing.Xs), contentAlignment = Alignment.Center) {
+                                            Box(Modifier.defaultMinSize(minWidth = 14.dp, minHeight = 14.dp).clip(DsRadius.Full).background(if (sel) theme.onPrimary else theme.inkColor).padding(horizontal = DsSpacing.Xs), contentAlignment = Alignment.Center) {
                                                 Text("${groupIds.size}", fontSize = DsFont.Caption, fontWeight = FontWeight.ExtraBold, color = if (sel) theme.accentPrimary else theme.cardSurfaceColor, style = TextStyle(platformStyle = androidx.compose.ui.text.PlatformTextStyle(includeFontPadding = false)))
                                             }
                                         }
