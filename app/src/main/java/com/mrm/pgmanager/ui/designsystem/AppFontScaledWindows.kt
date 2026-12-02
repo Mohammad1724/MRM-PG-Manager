@@ -10,7 +10,9 @@ import androidx.compose.material3.SheetValue
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
@@ -65,6 +67,13 @@ internal fun AppDropdownMenu(
 
 private class SheetStateRef {
     var state: SheetState? = null
+
+    // لنگرها از خودِ API عمومی خوانده نمی‌شوند (anchoredDraggableState در
+    // متریال ۱.۳ internal است)، پس از تاریخچهٔ آفستِ خودِ استیت یاد گرفته
+    // می‌شوند: بیشترین آفست هنگامِ Hidden لنگرِ بسته است و آفستِ هنگامِ
+    // settle در Expanded لنگرِ باز.
+    var hiddenPos: Float = Float.NaN
+    var expandedPos: Float = Float.NaN
 }
 
 /**
@@ -89,7 +98,7 @@ internal fun rememberAppSheetState(
     val state = rememberModalBottomSheetState(
         skipPartiallyExpanded = true,
         confirmValueChange = { target ->
-            if (target == SheetValue.Hidden && !sheetDragDismissAllowed(ref.state)) {
+            if (target == SheetValue.Hidden && !sheetDragDismissAllowed(ref)) {
                 false
             } else {
                 confirmValueChange(target)
@@ -97,18 +106,29 @@ internal fun rememberAppSheetState(
         }
     )
     ref.state = state
+    LaunchedEffect(state) {
+        snapshotFlow { runCatching { state.requireOffset() }.getOrNull() to state.currentValue }
+            .collect { (offset, value) ->
+                if (offset == null) return@collect
+                if (value == SheetValue.Hidden && (ref.hiddenPos.isNaN() || offset > ref.hiddenPos)) {
+                    ref.hiddenPos = offset
+                }
+                if (value == SheetValue.Expanded) ref.expandedPos = offset
+            }
+    }
     return state
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
-private fun sheetDragDismissAllowed(state: SheetState?): Boolean {
-    if (state == null) return true
-    val anchors = state.anchoredDraggableState.anchors
-    val expanded = anchors.positionOf(SheetValue.Expanded)
-    val hidden = anchors.positionOf(SheetValue.Hidden)
+private fun sheetDragDismissAllowed(ref: SheetStateRef): Boolean {
+    val state = ref.state ?: return true
+    val offset = runCatching { state.requireOffset() }.getOrNull() ?: return true
+    val expanded = ref.expandedPos
+    val hidden = ref.hiddenPos
+    if (expanded.isNaN() || hidden.isNaN()) return true
     val span = hidden - expanded
-    if (!expanded.isFinite() || !hidden.isFinite() || span <= 0f) return true
-    val fraction = (state.requireOffset() - expanded) / span
+    if (span <= 0f) return true
+    val fraction = (offset - expanded) / span
     return fraction <= 0.002f || fraction >= 0.35f
 }
 
