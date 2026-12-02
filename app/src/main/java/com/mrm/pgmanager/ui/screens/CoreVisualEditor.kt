@@ -264,8 +264,10 @@ private fun FinalMaskField(
     if (invalid) {
         Text(stringResource(R.string.host_editor_final_mask_invalid), fontSize = DsFont.Caption, color = GlassRed)
     }
+    // «اعمال» است نه «تمام» — این دکمه JSONِ همین فیلد را روی آیتم می‌نشاند؛
+    // «تمام»ِ صفحه در فوتر است و قبلاً هر دو یکی دیده می‌شدند.
     PGSecondaryButton(
-        stringResource(R.string.action_done),
+        stringResource(R.string.action_apply),
         modifier = Modifier.fillMaxWidth(),
         onClick = {
             onEdit { item ->
@@ -297,7 +299,7 @@ private fun RawItemEditor(item: JSONObject, enabled: Boolean, tagPrefix: String,
         )
         val parsed = remember(rawText) { runCatching { JSONObject(rawText) }.getOrNull() }
         PGSecondaryButton(
-            stringResource(R.string.action_done),
+            stringResource(R.string.action_apply),
             modifier = Modifier.fillMaxWidth(),
             onClick = {
                 if (parsed != null) onEdit { target ->

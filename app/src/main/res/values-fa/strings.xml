@@ -163,6 +163,7 @@
     <string name="no_chart_data">داده‌ای برای این بازه موجود نیست</string>
     <!-- فاز ۴ — اعتماد و ایمنی: بازگردانی، پیش‌نمایش، تأییدِ تایپی -->
     <string name="action_done">انجام شد</string>
+    <string name="action_apply">اعمال</string>
     <string name="undo">بازگرداندن</string>
     <string name="undo_done">بازگردانده شد</string>
     <string name="us_preview_checking">در حال بررسی تعداد کاربران…</string>
