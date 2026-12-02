@@ -30,6 +30,7 @@ import com.mrm.pgmanager.ui.components.PGPrimaryButton
 import com.mrm.pgmanager.ui.components.PGSecondaryButton
 import com.mrm.pgmanager.ui.designsystem.AppDialog
 import com.mrm.pgmanager.ui.designsystem.DsBorder
+import com.mrm.pgmanager.ui.designsystem.DsFont
 import com.mrm.pgmanager.ui.designsystem.DsRadius
 import com.mrm.pgmanager.ui.designsystem.DsSpacing
 import com.mrm.pgmanager.ui.dialogs.CompactGlassField
@@ -59,16 +60,16 @@ internal fun ApiKeyQuotaDialog(
                 .verticalScroll(rememberScrollState()).imePadding().padding(DsSpacing.Xl),
             verticalArrangement = Arrangement.spacedBy(DsSpacing.Md)
         ) {
-            Text(stringResource(R.string.ak_edit_quota), fontSize = 16.sp,
+            Text(stringResource(R.string.ak_edit_quota), fontSize = DsFont.Headline,
                 fontWeight = FontWeight.ExtraBold, color = theme.inkColor)
-            Text(key.name, fontSize = 12.sp, color = theme.inkColor)
+            Text(key.name, fontSize = DsFont.Body, color = theme.inkColor)
             key.requestCount?.let {
-                Text(stringResource(R.string.ak_request_usage, it.toString()), fontSize = 11.sp, color = theme.mutedColor)
+                Text(stringResource(R.string.ak_request_usage, it.toString()), fontSize = DsFont.Caption, color = theme.mutedColor)
             }
             InfraFieldLabel(stringResource(R.string.ak_max_requests))
             CompactGlassField(value = limit, onValueChange = { limit = it.trim(); error = null },
                 placeholder = stringResource(R.string.ak_quota_unlimited), keyboardType = KeyboardType.Number)
-            Text(stringResource(R.string.ak_quota_hint), fontSize = 10.sp, color = theme.mutedColor)
+            Text(stringResource(R.string.ak_quota_hint), fontSize = DsFont.Small, color = theme.mutedColor)
             SettingsSwitchRow(title = stringResource(R.string.ak_delete_on_limit),
                 subtitle = stringResource(R.string.ak_delete_on_limit_hint), checked = deleteOnLimit,
                 enabled = !busy, onChange = { deleteOnLimit = it })

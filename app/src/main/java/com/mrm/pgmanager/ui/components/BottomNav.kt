@@ -43,6 +43,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.mrm.pgmanager.ui.designsystem.DsFont
 import com.mrm.pgmanager.ui.designsystem.DsSpacing
 import androidx.compose.ui.unit.sp
 import com.mrm.pgmanager.R
@@ -189,7 +190,7 @@ private fun AccountNavChip(
     ) {
         Text(
             label.trim().firstOrNull()?.uppercase() ?: "?",
-            fontSize = 14.sp,
+            fontSize = DsFont.Base,
             fontWeight = FontWeight.Bold,
             color = theme.inkColor
         )
@@ -272,7 +273,7 @@ private fun NavChip(
         ) {
             Text(
                 label,
-                fontSize = 12.sp,
+                fontSize = DsFont.Body,
                 fontWeight = FontWeight.Bold,
                 color = tint,
                 maxLines = 1,

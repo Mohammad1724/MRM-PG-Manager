@@ -21,6 +21,7 @@ import androidx.compose.ui.unit.sp
 import com.mrm.pgmanager.R
 import com.mrm.pgmanager.data.model.HostSecurity
 import com.mrm.pgmanager.ui.components.AppIcon
+import com.mrm.pgmanager.ui.designsystem.DsFont
 import com.mrm.pgmanager.ui.dialogs.SettingsSwitchRow
 import com.mrm.pgmanager.ui.theme.LocalThemeState
 import com.mrm.pgmanager.utils.normalizePersianDigits
@@ -70,7 +71,7 @@ internal fun HostEditorAdvancedSections(draft: HostDraft, enabled: Boolean, onCh
             ),
             onChange = { onChange(draft.withField("allowinsecure", it)) }
         )
-        Text(stringResource(R.string.host_editor_allow_insecure_hint), fontSize = 12.sp, color = theme.mutedColor)
+        Text(stringResource(R.string.host_editor_allow_insecure_hint), fontSize = DsFont.Body, color = theme.mutedColor)
         DraftSwitch(draft, "use_sni_as_host", enabled, onChange)
         DraftText(draft, "pinned_peer_cert_sha256", enabled, onChange)
         DraftText(draft, "verify_peer_cert_by_name", enabled, onChange, hint = commaHint, singleLine = false)
@@ -87,7 +88,7 @@ internal fun HostEditorAdvancedSections(draft: HostDraft, enabled: Boolean, onCh
         }
     }
     HostEditorSection(stringResource(R.string.host_editor_transport), "transport", enabled) {
-        Text(stringResource(R.string.host_editor_transport_hint), fontSize = 12.sp, color = theme.mutedColor)
+        Text(stringResource(R.string.host_editor_transport_hint), fontSize = DsFont.Body, color = theme.mutedColor)
         HostTransportSections(draft, enabled, onChange)
     }
     HostEditorSection(stringResource(R.string.host_editor_camouflage), "camouflage", enabled) {
@@ -95,9 +96,9 @@ internal fun HostEditorAdvancedSections(draft: HostDraft, enabled: Boolean, onCh
             label = stringResource(R.string.host_editor_xray_fragment), tag = "host_editor_fragment",
             help = stringResource(R.string.host_editor_help_fragment)
         )
-        Text(stringResource(R.string.host_editor_xray_fragment_hint), fontSize = 12.sp, color = theme.mutedColor)
+        Text(stringResource(R.string.host_editor_xray_fragment_hint), fontSize = DsFont.Body, color = theme.mutedColor)
         if (listOf("packets", "length", "interval").any { draft.field("fragment_settings.xray.$it").isNotBlank() } || draft.noise.isNotEmpty()) {
-            Text(stringResource(R.string.host_editor_fragment_deprecated), fontSize = 12.sp, color = theme.inkColor)
+            Text(stringResource(R.string.host_editor_fragment_deprecated), fontSize = DsFont.Body, color = theme.inkColor)
         }
         listOf("packets", "length", "interval").forEach { key ->
             DraftText(draft, "fragment_settings.xray.$key", enabled, onChange)
@@ -112,7 +113,7 @@ internal fun HostEditorAdvancedSections(draft: HostDraft, enabled: Boolean, onCh
         DraftSwitch(draft, "fragment_settings.sing_box.record_fragment", enabled, onChange)
     }
     HostEditorSection(stringResource(R.string.host_editor_mux), "mux", enabled) {
-        Text(stringResource(R.string.host_editor_mux_exclusive), fontSize = 12.sp, color = theme.mutedColor)
+        Text(stringResource(R.string.host_editor_mux_exclusive), fontSize = DsFont.Body, color = theme.mutedColor)
         DraftMuxSwitch(draft, "mux_settings.xray.enabled", enabled, onChange)
         DraftText(draft, "mux_settings.xray.concurrency", enabled, onChange, number = true)
         DraftText(draft, "mux_settings.xray.xudp_concurrency", enabled, onChange, number = true)
@@ -129,7 +130,7 @@ internal fun HostEditorAdvancedSections(draft: HostDraft, enabled: Boolean, onCh
             help = stringResource(R.string.host_editor_help_vless))
     }
     HostEditorSection(stringResource(R.string.host_editor_wireguard), "wireguard", enabled) {
-        Text(stringResource(R.string.host_editor_wireguard_hint), fontSize = 12.sp, color = theme.mutedColor)
+        Text(stringResource(R.string.host_editor_wireguard_hint), fontSize = DsFont.Body, color = theme.mutedColor)
         DraftText(draft, "wireguard_overrides.allowed_ips", enabled, onChange, hint = commaHint, singleLine = false)
         DraftText(draft, "wireguard_overrides.mtu", enabled, onChange, number = true)
         DraftText(draft, "wireguard_overrides.keepalive_seconds", enabled, onChange, number = true)
@@ -151,13 +152,13 @@ private fun HostHttpHeadersEditor(draft: HostDraft, enabled: Boolean, onChange: 
             )
         }
         if (!draft.httpHeadersSupported) {
-            Text(stringResource(R.string.host_editor_http_headers_unsupported), fontSize = 12.sp, color = theme.mutedColor)
+            Text(stringResource(R.string.host_editor_http_headers_unsupported), fontSize = DsFont.Body, color = theme.mutedColor)
         } else {
-            Text(stringResource(R.string.host_editor_http_headers_hint), fontSize = 12.sp, color = theme.mutedColor)
+            Text(stringResource(R.string.host_editor_http_headers_hint), fontSize = DsFont.Body, color = theme.mutedColor)
             draft.httpHeaders.forEachIndexed { index, header ->
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text(stringResource(R.string.host_editor_http_header_number, index + 1), Modifier.weight(1f),
-                        fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = theme.inkColor)
+                        fontSize = DsFont.BodyLg, fontWeight = FontWeight.SemiBold, color = theme.inkColor)
                     HostEditorSmallIconButton(
                         icon = AppIcon.Close, label = stringResource(R.string.host_editor_http_header_remove, index + 1),
                         enabled = enabled, tag = "host_editor_http_header_remove_$index",
@@ -271,7 +272,7 @@ private fun HostAlpnFilter(draft: HostDraft, enabled: Boolean, onChange: (HostDr
     val selected = hostStringValues(draft.field("alpn"))
     val values = (listOf("h3", "h2", "http/1.1") + selected).distinct()
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-        Text(stringResource(R.string.host_editor_alpn), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = theme.inkColor)
+        Text(stringResource(R.string.host_editor_alpn), fontSize = DsFont.BodyLg, fontWeight = FontWeight.SemiBold, color = theme.inkColor)
         values.forEach { value ->
             Row(
                 Modifier.fillMaxWidth().heightIn(min = 48.dp)
@@ -282,7 +283,7 @@ private fun HostAlpnFilter(draft: HostDraft, enabled: Boolean, onChange: (HostDr
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Checkbox(checked = value in selected, onCheckedChange = null, enabled = enabled)
-                Text(value, color = theme.inkColor, fontSize = 13.sp)
+                Text(value, color = theme.inkColor, fontSize = DsFont.BodyLg)
             }
         }
     }

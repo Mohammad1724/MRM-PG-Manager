@@ -396,7 +396,7 @@ fun UsersScreen(
                             if (ui.loadingMore) {
                                 item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) {
                                     Box(Modifier.fillMaxWidth().padding(DsSpacing.Lg), contentAlignment = Alignment.Center) {
-                                        Text(stringResource(R.string.us_loading_more), fontSize = 11.sp, color = themeState.mutedColor)
+                                        Text(stringResource(R.string.us_loading_more), fontSize = DsFont.Caption, color = themeState.mutedColor)
                                     }
                                 }
                             }
@@ -411,7 +411,7 @@ fun UsersScreen(
                             if (ui.loadingMore) {
                                 item {
                                     Box(Modifier.fillMaxWidth().padding(DsSpacing.Lg), contentAlignment = Alignment.Center) {
-                                        Text(stringResource(R.string.us_loading_more), fontSize = 11.sp, color = themeState.mutedColor)
+                                        Text(stringResource(R.string.us_loading_more), fontSize = DsFont.Caption, color = themeState.mutedColor)
                                     }
                                 }
                             }
@@ -426,7 +426,7 @@ fun UsersScreen(
                             if (ui.loadingMore) {
                                 item {
                                     Box(Modifier.fillMaxWidth().padding(DsSpacing.Lg), contentAlignment = Alignment.Center) {
-                                        Text(stringResource(R.string.us_loading_more), fontSize = 11.sp, color = themeState.mutedColor)
+                                        Text(stringResource(R.string.us_loading_more), fontSize = DsFont.Caption, color = themeState.mutedColor)
                                     }
                                 }
                             }
@@ -527,7 +527,7 @@ fun UsersScreen(
                     if (ui.query.isNotBlank() || ui.currentFilter != com.mrm.pgmanager.data.model.UserFilter.ALL || ui.groupFilterId != null || ui.ownerFilter != null || ui.currentSort != com.mrm.pgmanager.data.model.UserSort.CREATED) {
                         Text(
                             stringResource(R.string.us_showing_count, processedUsers.size, if (serverMode) ui.totalMatches else ui.users.size),
-                            fontSize = 11.sp, color = themeState.mutedColor,
+                            fontSize = DsFont.Caption, color = themeState.mutedColor,
                             modifier = Modifier.padding(top = DsSpacing.Sm, start = DsSpacing.Xxs)
                         )
                     }
@@ -554,7 +554,7 @@ fun UsersScreen(
                             horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)
                         ) {
                             RoundedAppIcon(AppIcon.Delete, tint = GlassRed, size = 13.dp)
-                            Text(stringResource(R.string.us_cleanup), fontSize = 11.sp, fontWeight = FontWeight.Bold, color = GlassRed)
+                            Text(stringResource(R.string.us_cleanup), fontSize = DsFont.Caption, fontWeight = FontWeight.Bold, color = GlassRed)
                         }
                         // PasarGuard v5.5: پاک‌سازیِ کاربرانی که مدتی هیچ فعالیتی نداشته‌اند
                         // (`target=inactive`). فقط روی پنلِ 5.5.1+ و برای نقشِ مجاز نشان داده
@@ -571,7 +571,7 @@ fun UsersScreen(
                                 horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)
                             ) {
                                 RoundedAppIcon(AppIcon.Timer, tint = GlassAmber, size = 13.dp)
-                                Text(stringResource(R.string.us_cleanup_inactive), fontSize = 11.sp, fontWeight = FontWeight.Bold, color = themeState.warningTextColor)
+                                Text(stringResource(R.string.us_cleanup_inactive), fontSize = DsFont.Caption, fontWeight = FontWeight.Bold, color = themeState.warningTextColor)
                             }
                         }
                     }
@@ -584,7 +584,7 @@ fun UsersScreen(
                             RoundedAppIcon(AppIcon.Warning, tint = GlassAmber, size = 14.dp)
                             Text(
                                 stringResource(R.string.offline_data, java.text.SimpleDateFormat("HH:mm", java.util.Locale.US).format(java.util.Date(cachedAt))),
-                                fontSize = 11.sp, fontWeight = FontWeight.Bold,
+                                fontSize = DsFont.Caption, fontWeight = FontWeight.Bold,
                                 color = LocalThemeState.current.warningTextColor, maxLines = 1,
                                 // ظهورِ این بنر یعنی «دادهٔ زنده نیست» — باید اعلام شود.
                                 modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }

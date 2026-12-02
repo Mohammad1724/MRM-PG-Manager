@@ -59,6 +59,7 @@ import com.mrm.pgmanager.ui.components.PGBadge
 import com.mrm.pgmanager.ui.components.PGSecondaryButton
 import com.mrm.pgmanager.ui.components.RoundedAppIcon
 import com.mrm.pgmanager.ui.designsystem.DsBorder
+import com.mrm.pgmanager.ui.designsystem.DsFont
 import com.mrm.pgmanager.ui.designsystem.DsRadius
 import com.mrm.pgmanager.ui.designsystem.DsSemantic
 import com.mrm.pgmanager.ui.designsystem.DsSpacing
@@ -330,11 +331,11 @@ private fun AdminRow(admin: PanelAdmin, onClick: (() -> Unit)? = null) {
             )
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
                 Text(
-                    admin.username, fontSize = 12.sp, fontWeight = FontWeight.Bold,
+                    admin.username, fontSize = DsFont.Body, fontWeight = FontWeight.Bold,
                     color = theme.inkColor, maxLines = 1, overflow = TextOverflow.Ellipsis
                 )
                 if (admin.roleName.isNotBlank()) MrmText(
-                    admin.roleName, fontSize = 10.sp, color = theme.mutedColor,
+                    admin.roleName, fontSize = DsFont.Small, color = theme.mutedColor,
                     maxLines = 1, overflow = TextOverflow.Ellipsis
                 )
             }
@@ -381,10 +382,10 @@ private fun AdminStat(value: String, label: String, modifier: Modifier = Modifie
     val theme = LocalThemeState.current
     Column(modifier, verticalArrangement = Arrangement.spacedBy(DsSpacing.Xxs)) {
         MrmText(
-            value, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold,
+            value, fontSize = DsFont.Headline, fontWeight = FontWeight.ExtraBold,
             color = theme.inkColor, maxLines = 1, overflow = TextOverflow.Ellipsis, isTechnical = true
         )
-        Text(label, fontSize = 10.sp, color = theme.mutedColor, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(label, fontSize = DsFont.Small, color = theme.mutedColor, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -407,7 +408,7 @@ private fun RoleRow(role: PanelAdminRole, onClick: () -> Unit) {
         ) { RoundedAppIcon(AppIcon.Lock, tint = theme.accentPrimary, size = 15.dp) }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
             Text(
-                role.name, fontSize = 12.sp, fontWeight = FontWeight.Bold,
+                role.name, fontSize = DsFont.Body, fontWeight = FontWeight.Bold,
                 color = theme.inkColor, maxLines = 1, overflow = TextOverflow.Ellipsis
             )
             Text(
@@ -415,7 +416,7 @@ private fun RoleRow(role: PanelAdminRole, onClick: () -> Unit) {
                     append(stringResource(R.string.ar_role_actions, role.allowedActionCount))
                     role.maxUsers?.let { append(" · "); append(stringResource(R.string.ar_role_max_users, it)) }
                 },
-                fontSize = 10.sp, color = theme.mutedColor, maxLines = 1
+                fontSize = DsFont.Small, color = theme.mutedColor, maxLines = 1
             )
         }
         if (role.isOwner) PGBadge(stringResource(R.string.ar_owner), color = theme.accentPrimary)
@@ -451,16 +452,16 @@ private fun RoleDetailsDialog(
             verticalArrangement = Arrangement.spacedBy(DsSpacing.Md)
         ) {
             Text(
-                role.name, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold,
+                role.name, fontSize = DsFont.BaseLg, fontWeight = FontWeight.ExtraBold,
                 color = theme.inkColor, maxLines = 2
             )
             if (role.isOwner) Text(
                 stringResource(R.string.ar_owner_hint),
-                fontSize = 10.sp, color = theme.mutedColor
+                fontSize = DsFont.Small, color = theme.mutedColor
             )
             if (resources.isEmpty()) Text(
                 stringResource(R.string.ar_role_no_perms),
-                fontSize = 11.sp, color = theme.mutedColor
+                fontSize = DsFont.Caption, color = theme.mutedColor
             ) else LazyColumn(
                 Modifier.fillMaxWidth().weight(1f, fill = false),
                 verticalArrangement = Arrangement.spacedBy(DsSpacing.Sm),
@@ -475,7 +476,7 @@ private fun RoleDetailsDialog(
                     ) {
                         Text(
                             resourceLabelText(context, resource),
-                            fontSize = 11.sp, fontWeight = FontWeight.Bold, color = theme.inkColor
+                            fontSize = DsFont.Caption, fontWeight = FontWeight.Bold, color = theme.inkColor
                         )
                         Row(horizontalArrangement = Arrangement.spacedBy(DsSpacing.Xs)) {
                             actions.keys.sortedBy { actionLabelOrder(it) }.forEach { action ->

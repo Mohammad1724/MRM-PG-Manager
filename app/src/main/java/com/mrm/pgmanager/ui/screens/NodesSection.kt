@@ -45,6 +45,7 @@ import com.mrm.pgmanager.ui.components.PGFilterChip
 import com.mrm.pgmanager.ui.components.PGSearchBar
 import com.mrm.pgmanager.ui.components.PGSecondaryButton
 import com.mrm.pgmanager.ui.designsystem.DsBorder
+import com.mrm.pgmanager.ui.designsystem.DsFont
 import com.mrm.pgmanager.ui.designsystem.DsRadius
 import com.mrm.pgmanager.ui.designsystem.DsSemantic
 import com.mrm.pgmanager.ui.designsystem.DsSpacing
@@ -601,7 +602,7 @@ private fun NodeVersionUsageFooter(node: PanelNode) {
             }
             androidx.compose.material3.Text(
                 parts.joinToString("  ·  "),
-                fontSize = 10.sp, color = theme.mutedColor,
+                fontSize = DsFont.Small, color = theme.mutedColor,
                 style = androidx.compose.ui.text.TextStyle(textDirection = androidx.compose.ui.text.style.TextDirection.Ltr)
             )
         }
@@ -630,7 +631,7 @@ private fun NodeVersionUsageFooter(node: PanelNode) {
                     append("  ↓ ").append(com.mrm.pgmanager.utils.formatBytes(node.downlink))
                 }
             }
-            androidx.compose.material3.Text(usageText, fontSize = 10.sp, color = theme.mutedColor)
+            androidx.compose.material3.Text(usageText, fontSize = DsFont.Small, color = theme.mutedColor)
         }
     }
 }
@@ -673,12 +674,12 @@ private fun NodeFilterRow(
                 )
                 com.mrm.pgmanager.ui.designsystem.AppDropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                     androidx.compose.material3.DropdownMenuItem(
-                        text = { androidx.compose.material3.Text(stringResource(R.string.node_filter_all_cores), fontSize = 12.sp) },
+                        text = { androidx.compose.material3.Text(stringResource(R.string.node_filter_all_cores), fontSize = DsFont.Body) },
                         onClick = { menuOpen = false; onCoreFilter(null) }
                     )
                     cores.forEach { core ->
                         androidx.compose.material3.DropdownMenuItem(
-                            text = { androidx.compose.material3.Text(core.name, fontSize = 12.sp) },
+                            text = { androidx.compose.material3.Text(core.name, fontSize = DsFont.Body) },
                             onClick = { menuOpen = false; onCoreFilter(core.id) }
                         )
                     }

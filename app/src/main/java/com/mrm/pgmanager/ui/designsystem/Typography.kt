@@ -11,6 +11,8 @@ object DsFont {
     val Body = 12.sp
     val BodyLg = 13.sp
     val Base = 14.sp
+    /** عنوانِ کارت/دیالوگ/هدر — در عمل استانداردِ کلِ اپ بود ولی توکن نداشت (پاسِ UI مرحلهٔ ۲). */
+    val BaseLg = 15.sp
     val Headline = 16.sp
     val Title = 18.sp
     val Display = 20.sp
@@ -23,22 +25,12 @@ object DsFont {
     val ExtraBold = FontWeight.ExtraBold
 }
 
-object DsTypeRole {
-    val DisplaySize = DsFont.Display
-    val TitleSize = DsFont.Title
-    val HeadlineSize = DsFont.Headline
-    val BodySize = DsFont.Body
-    val CaptionSize = DsFont.BodyLg
-    val MicroSize = DsFont.Small
-    val TagSize = DsFont.Micro
-}
-
 /**
  * سبک‌های متنیِ **معنایی** — لایهٔ بالایِ [DsFont].
  *
  * کامپوننت‌های جدید به‌جایِ `fontSize = 13.sp` هاردکد، از این سبک‌ها
- * استفاده می‌کنند تا مقیاس تایپوگرافی سراسری بماند. مهاجرتِ تدریجیِ
- * کامپوننت‌های قدیمی در فاز ۲ نقشه راه UX انجام می‌شود.
+ * استفاده می‌کنند تا مقیاس تایپوگرافی سراسری بماند. مهاجرتِ اندازه‌های
+ * خام به توکن‌های [DsFont] در پاسِ UI (مرحلهٔ ۱) انجام شد.
  */
 object DsTextStyle {
     /** پیامِ بازخوردِ سراسری (Snackbar). */

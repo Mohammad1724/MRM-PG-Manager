@@ -1,8 +1,8 @@
 package com.mrm.pgmanager.ui.designsystem
 
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 
 /**
  * PasarGuard faithful design tokens — clean, minimal, light, professional.
@@ -47,6 +47,14 @@ object DsNeutral {
     val SurfaceMutedLight = Color(0xFFF2F4F7) // inputs, subtle bg — از سفیدِ کارت یک پلهٔ محسوس تیره‌تر تا فیلد روی شیت گم نشود
     val BackgroundLight = Color(0xFFF8F9FA)   // page bg — very light gray
     val BackgroundAlt = Color(0xFFF3F4F6)
+
+    // رنگ‌هایی که پیش‌تر در کامپوننت‌ها هاردکد بودند (پاس UI مرحلهٔ ۱ — مقدارها عیناً حفظ شده‌اند).
+    val TileBorderDark = Color(0xFF606068)     // بوردرِ کاشی‌ها، تمِ تیره (DialogComponents)
+    val TileBorderLight = Color(0xFF9C978C)    // بوردرِ کاشی‌ها، تمِ روشن
+    val CheckboxBgDark = Color(0xFF383842)     // پس‌زمینهٔ چک‌باکسِ انتخاب‌نشده، تمِ تیره
+    val CheckboxBorderDark = Color(0xFF8E8C98) // بوردرِ چک‌باکسِ انتخاب‌نشده، تمِ تیره
+    val CheckboxBorderLight = Color(0xFFB8BBC2) // بوردرِ چک‌باکسِ انتخاب‌نشده، تمِ روشن
+    val ChartGridDark = Color(0xFF374151)      // خطوطِ گریدِ نمودارِ مصرف، تمِ تیره
 
     val SurfaceDark = Color(0xFF191A1E)
     val SurfaceSoftDark = Color(0xFF222327)
@@ -93,27 +101,38 @@ object DsAccent {
     val IconBg = Color(0xFFFFFBEB)        // faint yellow icon container bg
 }
 
-/** Border & surface helpers */
+/**
+ * پالتِ پیش‌نمایشِ چاپیِ فاکتور — عمداً جدا از تمِ اپ است (شبیه‌سازیِ برگهٔ چاپی،
+ * همیشه روشن)، ولی از پاسِ UI مرحلهٔ ۴ دیگر هاردکدِ پراکنده نیست و همین‌جا
+ * کنارِ بقیهٔ توکن‌ها زندگی می‌کند. مقدارها عیناً همان‌های قبلی‌اند.
+ */
+object DsInvoice {
+    val Paper = Color(0xFFFFFFFF)
+    val Border = Color(0xFFE8E8EC)
+    val RowBg = Color(0xFFF8F8FA)
+    val BrandBg = Color(0xFFFFF8E1)
+    val Brand = Color(0xFFF4C928)
+    val BrandDeep = Color(0xFFD4A800)
+    val Ink = Color(0xFF202124)
+    val Muted = Color(0xFF74757B)
+    val Danger = Color(0xFFC93B3B)
+    val Success = Color(0xFF1A8C5B)
+    val Faint = Color(0xFFA09C94)
+    /** پس‌زمینهٔ ردیف‌های فرمِ فاکتور در تمِ تیره (در تمِ روشن [RowBg]). */
+    val DarkRowTint: Color = Color.White.copy(alpha = 0.04f)
+    /** اندازهٔ نشانِ برندِ فروشنده روی برگه — بیرون از مقیاسِ تایپوگرافیِ اپ، مخصوصِ چاپ. */
+    val BrandMark = 26.sp
+}
+
+/** آلفاهای معناییِ کامپوننت‌های شیشه‌ای (فقط ثابت‌هایی که واقعاً استفاده می‌شوند). */
 object DsGlass {
-    const val SurfaceAlphaHigh = 1f
-    const val SurfaceAlphaMid = 1f
-    const val SurfaceAlphaLow = 1f
-    const val BorderStrong = 1f
-    const val BorderDefault = 1f
-    const val BorderFaint = 1f
-    const val BorderDarkStrong = 0.32f
-    const val BorderDarkDefault = 0.18f
-    const val BorderDarkFaint = 0.10f
     const val RippleContentAlpha = 0.22f
     const val DisabledAlpha = 0.50f
 
-    // دکمهٔ شیشه‌ای: برقِ بالای سطح، پرکننده و لبهٔ «سکه»ی آیکون، شفافیتِ فلش.
-    const val GlossTopAlpha = 0.30f
-    const val GlossBottomAlpha = 0.03f
+    // دکمهٔ شیشه‌ای: پرکننده و لبهٔ «سکه»ی آیکون، شفافیتِ فلش.
     const val CoinFillAlpha = 0.22f
     const val CoinEdgeAlpha = 0.60f
     const val ChevronAlpha = 0.75f
-    const val PressedOverlayAlpha = 0.12f
 }
 
 /** Elevation — extremely subtle, barely there. */
@@ -125,14 +144,6 @@ object DsElevation {
     val High = Shadow(2f, 6f)
 }
 
-/** Blur — keep but not used in light theme */
-object DsBlur {
-    val Subtle = 0.dp
-    val Soft = 0.dp
-    val Ambient = 0.dp
-    val Halo = 0.dp
-}
-
 /** Border widths — thin & precise. */
 object DsBorder {
     val Hairline = 0.7.dp
@@ -141,12 +152,3 @@ object DsBorder {
     val Focus = 1.2.dp
 }
 
-/** Motion — fast & subtle */
-
-object DsGradients {
-    fun accentVertical(primary: Color, light: Color): Brush =
-        Brush.verticalGradient(listOf(primary, light))
-    fun accentSoft(primary: Color, light: Color): Brush =
-        Brush.verticalGradient(listOf(primary.copy(alpha = 0.08f), light.copy(alpha = 0.02f)))
-    fun gloss(): Brush = Brush.verticalGradient(0.0f to Color.Transparent, 1.0f to Color.Transparent)
-}

@@ -76,10 +76,10 @@ fun BulkApplyTemplateDialog(
                 if (isLoading) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md)) {
                         MrmBusyIndicator(color = theme.accentPrimary, size = 13.dp, strokeWidth = 2.dp)
-                        Text(stringResource(R.string.bt_loading), fontSize = 11.sp, color = theme.mutedColor)
+                        Text(stringResource(R.string.bt_loading), fontSize = DsFont.Caption, color = theme.mutedColor)
                     }
                 } else if (loadFailed) {
-                    Text(stringResource(R.string.bt_load_failed), fontSize = 11.sp, color = GlassRed)
+                    Text(stringResource(R.string.bt_load_failed), fontSize = DsFont.Caption, color = GlassRed)
                 } else if (templates.isNotEmpty()) {
                     Column(verticalArrangement = Arrangement.spacedBy(DsSpacing.Sm), modifier = Modifier.fillMaxWidth().heightIn(max = 200.dp).verticalScroll(rememberScrollState())) {
                         templates.forEach { t ->
@@ -92,19 +92,19 @@ fun BulkApplyTemplateDialog(
                                 contentAlignment = Alignment.CenterStart
                             ) {
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                    Text(t.name, fontSize = 12.sp, fontWeight = if (sel) FontWeight.ExtraBold else FontWeight.Bold, color = if (sel) theme.onPrimary else theme.inkColor)
-                                    if (sel) Text(stringResource(R.string.bt_selected), fontSize = 11.sp, color = theme.onPrimary.copy(alpha = 0.85f), fontWeight = FontWeight.Bold)
+                                    Text(t.name, fontSize = DsFont.Body, fontWeight = if (sel) FontWeight.ExtraBold else FontWeight.Bold, color = if (sel) theme.onPrimary else theme.inkColor)
+                                    if (sel) Text(stringResource(R.string.bt_selected), fontSize = DsFont.Caption, color = theme.onPrimary.copy(alpha = 0.85f), fontWeight = FontWeight.Bold)
                                 }
                             }
                         }
                     }
                 } else {
-                    Text(stringResource(R.string.bt_none), fontSize = 11.sp, color = GlassRed)
+                    Text(stringResource(R.string.bt_none), fontSize = DsFont.Caption, color = GlassRed)
                 }
 
                 CompactGlassField(value = note, onValueChange = { note = it }, placeholder = stringResource(R.string.bt_note_hint), leading = "")
 
-                formError?.let { Text(it, color = GlassRed, fontSize = 11.sp) }
+                formError?.let { Text(it, color = GlassRed, fontSize = DsFont.Caption) }
 
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(DsSpacing.Mid)) {
                     PGSecondaryButton(stringResource(R.string.bt_cancel), onClick = onDismiss, modifier = Modifier.weight(1f))

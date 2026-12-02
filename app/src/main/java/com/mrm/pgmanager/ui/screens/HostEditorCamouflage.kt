@@ -15,6 +15,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mrm.pgmanager.R
 import com.mrm.pgmanager.ui.components.AppIcon
+import com.mrm.pgmanager.ui.designsystem.DsFont
 import com.mrm.pgmanager.ui.theme.LocalThemeState
 import com.mrm.pgmanager.utils.normalizePersianDigits
 
@@ -36,15 +37,15 @@ internal fun HostNoiseEditor(draft: HostDraft, enabled: Boolean, onChange: (Host
             )
         }
         when {
-            !draft.noiseSupported -> Text(stringResource(R.string.host_editor_noise_unsupported), fontSize = 12.sp, color = theme.mutedColor)
-            draft.noise.isEmpty() -> Text(stringResource(R.string.host_editor_noise_empty), fontSize = 12.sp, color = theme.mutedColor)
+            !draft.noiseSupported -> Text(stringResource(R.string.host_editor_noise_unsupported), fontSize = DsFont.Body, color = theme.mutedColor)
+            draft.noise.isEmpty() -> Text(stringResource(R.string.host_editor_noise_empty), fontSize = DsFont.Body, color = theme.mutedColor)
             else -> draft.noise.forEachIndexed { index, item ->
                 fun replace(updated: HostNoiseItem) {
                     onChange(draft.withNoise(draft.noise.toMutableList().also { it[index] = updated }))
                 }
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text(stringResource(R.string.host_editor_noise_number, index + 1), Modifier.weight(1f),
-                        fontWeight = FontWeight.SemiBold, fontSize = 13.sp, color = theme.inkColor)
+                        fontWeight = FontWeight.SemiBold, fontSize = DsFont.BodyLg, color = theme.inkColor)
                     HostEditorSmallIconButton(
                         icon = AppIcon.Copy, label = stringResource(R.string.host_editor_noise_duplicate, index + 1),
                         enabled = enabled, tag = "host_editor_noise_duplicate_$index",
@@ -99,9 +100,9 @@ internal fun HostNoiseEditor(draft: HostDraft, enabled: Boolean, onChange: (Host
 internal fun HostFinalMaskEditor(draft: HostDraft, enabled: Boolean, onChange: (HostDraft) -> Unit) {
     val theme = LocalThemeState.current
     HostEditorSection(stringResource(R.string.host_editor_final_mask), "final_mask", enabled) {
-        Text(stringResource(R.string.host_editor_final_mask_hint), fontSize = 12.sp, color = theme.mutedColor)
+        Text(stringResource(R.string.host_editor_final_mask_hint), fontSize = DsFont.Body, color = theme.mutedColor)
         if (!draft.finalMaskSupported) {
-            Text(stringResource(R.string.host_editor_final_mask_unsupported), fontSize = 12.sp, color = theme.inkColor)
+            Text(stringResource(R.string.host_editor_final_mask_unsupported), fontSize = DsFont.Body, color = theme.inkColor)
         }
         HostEditorTextField(
             label = stringResource(R.string.host_editor_final_mask), value = draft.finalMaskText,

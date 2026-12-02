@@ -186,7 +186,7 @@ private fun AppSnackbarSurface(
             ) {
                 Text(
                     event.actionLabel,
-                    fontSize = 12.sp,
+                    fontSize = DsFont.Body,
                     fontWeight = FontWeight.ExtraBold,
                     color = LocalThemeState.current.accentTextColor
                 )
@@ -201,7 +201,7 @@ private fun AppSnackbarSurface(
                 ,
             contentAlignment = Alignment.Center
         ) {
-            Text("✕", fontSize = 13.sp, color = theme.mutedColor)
+            Text("✕", fontSize = DsFont.BodyLg, color = theme.mutedColor)
         }
     }
         // راهنمای کشف‌پذیری + متنِ فنی. متنِ فنی برای صفحه‌خوان هم در
@@ -211,20 +211,20 @@ private fun AppSnackbarSurface(
             if (expanded) {
                 Text(
                     stringResource(R.string.err_technical),
-                    fontSize = 10.sp,
+                    fontSize = DsFont.Small,
                     fontWeight = FontWeight.ExtraBold,
                     color = theme.mutedColor
                 )
                 Text(
                     detail,
-                    fontSize = 11.sp,
+                    fontSize = DsFont.Caption,
                     color = theme.mutedColor,
                     fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace
                 )
             } else {
                 Text(
                     detailHint,
-                    fontSize = 10.sp,
+                    fontSize = DsFont.Small,
                     color = theme.mutedColor,
                     modifier = Modifier.semantics { contentDescription = detailHint + ": " + detail }
                 )
@@ -261,7 +261,7 @@ fun MrmErrorState(
         RoundedAppIcon(AppIcon.Warning, tint = DsSemantic.Danger, size = 26.dp)
         Text(
             stringResource(R.string.load_failed),
-            fontSize = 13.sp,
+            fontSize = DsFont.BodyLg,
             fontWeight = FontWeight.Bold,
             color = theme.inkColor
         )
@@ -312,7 +312,7 @@ fun MrmEmptyState(
         ) {
             RoundedAppIcon(icon, tint = theme.mutedColor, size = 28.dp)
         }
-        Text(title, fontWeight = FontWeight.Bold, color = theme.inkColor, fontSize = 15.sp)
+        Text(title, fontWeight = FontWeight.Bold, color = theme.inkColor, fontSize = DsFont.BaseLg)
         Text(
             subtitle,
             fontSize = DsFont.Caption,

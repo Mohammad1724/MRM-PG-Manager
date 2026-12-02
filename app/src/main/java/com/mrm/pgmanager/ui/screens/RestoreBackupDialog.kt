@@ -15,6 +15,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.mrm.pgmanager.ui.designsystem.AppModalBottomSheet
+import com.mrm.pgmanager.ui.designsystem.DsFont
 import com.mrm.pgmanager.ui.designsystem.DsSpacing
 import androidx.compose.ui.unit.sp
 import com.mrm.pgmanager.R
@@ -101,7 +102,7 @@ internal fun RestoreBackupDialog(
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(DsSpacing.Lg)) {
                 Text(
-                    stringResource(R.string.set_rs_title), fontSize = 16.sp,
+                    stringResource(R.string.set_rs_title), fontSize = DsFont.Headline,
                     fontWeight = FontWeight.ExtraBold, color = theme.inkColor
                 )
 
@@ -115,43 +116,43 @@ internal fun RestoreBackupDialog(
                         verticalArrangement = Arrangement.spacedBy(DsSpacing.Xs)
                     ) {
                         Text(
-                            stringResource(R.string.set_rs_file_info), fontSize = 11.sp,
+                            stringResource(R.string.set_rs_file_info), fontSize = DsFont.Caption,
                             fontWeight = FontWeight.Bold, color = theme.mutedColor
                         )
                         Text(
                             stringResource(R.string.set_rs_created, sdf.format(java.util.Date(info.createdAt))),
-                            fontSize = 11.sp, color = theme.inkColor
+                            fontSize = DsFont.Caption, color = theme.inkColor
                         )
                         Text(
                             stringResource(R.string.set_rs_appver, info.appVersion.ifBlank { "-" }),
-                            fontSize = 11.sp, color = theme.inkColor
+                            fontSize = DsFont.Caption, color = theme.inkColor
                         )
                         Text(
                             stringResource(R.string.set_rs_accounts_n, info.accountsCount.toString()),
-                            fontSize = 11.sp, color = theme.inkColor
+                            fontSize = DsFont.Caption, color = theme.inkColor
                         )
                         Text(
                             stringResource(R.string.set_rs_debtors_n, info.debtorsCount.toString()),
-                            fontSize = 11.sp, color = theme.inkColor
+                            fontSize = DsFont.Caption, color = theme.inkColor
                         )
                         if (info.sellerName.isNotBlank()) {
                             Text(
                                 stringResource(R.string.set_rs_seller, info.sellerName),
-                                fontSize = 11.sp, color = theme.inkColor
+                                fontSize = DsFont.Caption, color = theme.inkColor
                             )
                         }
                         if (info.hasLogo) {
-                            Text(stringResource(R.string.set_rs_has_logo), fontSize = 11.sp, color = theme.inkColor)
+                            Text(stringResource(R.string.set_rs_has_logo), fontSize = DsFont.Caption, color = theme.inkColor)
                         }
                         if (info.encrypted) {
                             Text(
-                                stringResource(R.string.set_rs_encrypted), fontSize = 11.sp,
+                                stringResource(R.string.set_rs_encrypted), fontSize = DsFont.Caption,
                                 color = theme.successTextColor, fontWeight = FontWeight.Bold
                             )
                         }
                     }
                 } else {
-                    Text(stringResource(R.string.set_rs_selected), fontSize = 11.sp, color = theme.mutedColor)
+                    Text(stringResource(R.string.set_rs_selected), fontSize = DsFont.Caption, color = theme.mutedColor)
                 }
 
                 if (needsPassword) {
@@ -165,7 +166,7 @@ internal fun RestoreBackupDialog(
                 }
 
                 Text(
-                    stringResource(R.string.set_rs_choose), fontSize = 11.sp,
+                    stringResource(R.string.set_rs_choose), fontSize = DsFont.Caption,
                     fontWeight = FontWeight.Bold, color = theme.inkColor
                 )
                 Column(verticalArrangement = Arrangement.spacedBy(DsSpacing.Sm)) {
@@ -176,7 +177,7 @@ internal fun RestoreBackupDialog(
                 }
 
                 result?.let {
-                    Text(it, fontSize = 11.sp, color = theme.successTextColor, fontWeight = FontWeight.Bold)
+                    Text(it, fontSize = DsFont.Caption, color = theme.successTextColor, fontWeight = FontWeight.Bold)
                 }
 
                 Row(horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md), modifier = Modifier.fillMaxWidth()) {
@@ -196,7 +197,7 @@ internal fun RestoreBackupDialog(
                                 Text(
                                     stringResource(R.string.set_rs_cancel),
                                     color = theme.mutedColor.copy(0.5f),
-                                    fontWeight = FontWeight.Bold, fontSize = 14.sp
+                                    fontWeight = FontWeight.Bold, fontSize = DsFont.Base
                                 )
                             }
                         }
@@ -262,6 +263,6 @@ private fun RestoreCheckRow(label: String, checked: Boolean, onCheckedChange: (B
         horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md)
     ) {
         CheckboxIcon(selected = checked, onToggle = { onCheckedChange(!checked) })
-        Text(label, fontSize = 11.sp, color = theme.inkColor, fontWeight = FontWeight.Bold)
+        Text(label, fontSize = DsFont.Caption, color = theme.inkColor, fontWeight = FontWeight.Bold)
     }
 }

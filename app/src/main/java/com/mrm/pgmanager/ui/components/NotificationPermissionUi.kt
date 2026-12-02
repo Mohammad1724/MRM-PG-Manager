@@ -31,6 +31,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.LifecycleOwner
 import com.mrm.pgmanager.ui.designsystem.AppDialog
 import com.mrm.pgmanager.R
+import com.mrm.pgmanager.ui.designsystem.DsFont
 import com.mrm.pgmanager.ui.designsystem.DsRadius
 import com.mrm.pgmanager.ui.designsystem.DsSpacing
 import com.mrm.pgmanager.ui.dialogs.SettingsCard
@@ -112,7 +113,7 @@ fun NotificationPermissionCard(state: NotificationPermissionState) {
     SettingsCard(title = stringResource(R.string.notif_perm_off_title), icon = AppIcon.Bell) {
         Text(
             stringResource(R.string.notif_perm_off_body),
-            fontSize = 12.sp,
+            fontSize = DsFont.Body,
             color = theme.mutedColor,
             lineHeight = 18.sp
         )
@@ -161,14 +162,14 @@ fun NotificationPermissionDialog(
                 RoundedAppIcon(AppIcon.Bell, tint = theme.inkColor, size = 22.dp)
                 Text(
                     title,
-                    fontSize = 15.sp,
+                    fontSize = DsFont.BaseLg,
                     fontWeight = FontWeight.ExtraBold,
                     color = theme.inkColor
                 )
             }
             Text(
                 stringResource(R.string.notif_perm_body),
-                fontSize = 12.sp,
+                fontSize = DsFont.Body,
                 color = theme.mutedColor,
                 lineHeight = 19.sp
             )

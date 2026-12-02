@@ -15,6 +15,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import com.mrm.pgmanager.ui.designsystem.DsFont
 import com.mrm.pgmanager.ui.designsystem.DsNeutral
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
@@ -86,7 +87,7 @@ internal fun ConnectionSection(
         SettingsCard(stringResource(R.string.set_conn_panel), AppIcon.Wifi) {
             Text(
                 stringResource(R.string.set_conn_login_first),
-                fontSize = 11.sp, color = theme.mutedColor
+                fontSize = DsFont.Caption, color = theme.mutedColor
             )
         }
         return
@@ -159,7 +160,7 @@ internal fun ConnectionSection(
     SettingsCard(stringResource(R.string.set_conn_accounts), AppIcon.Users) {
         var accounts by remember { mutableStateOf(store.readAccounts()) }
         if (accounts.isEmpty()) {
-            Text(stringResource(R.string.set_conn_no_accounts), fontSize = 11.sp, color = theme.mutedColor)
+            Text(stringResource(R.string.set_conn_no_accounts), fontSize = DsFont.Caption, color = theme.mutedColor)
         } else accounts.forEach { acc ->
             val isActive = acc.baseUrl == session.baseUrl && acc.username == session.username
             Row(
@@ -175,14 +176,14 @@ internal fun ConnectionSection(
             ) {
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
                     MrmText(
-                        acc.username, fontSize = 11.sp, fontWeight = FontWeight.Bold,
+                        acc.username, fontSize = DsFont.Caption, fontWeight = FontWeight.Bold,
                         maxLines = 1, overflow = TextOverflow.Ellipsis, isTechnical = true
                     )
                     // حسابِ فعال همان کارتِ بالای صفحه است؛ تکرارِ آدرسش این‌جا
                     // فقط شلوغی بود. حساب‌های دیگر آدرس می‌خواهند تا از هم
                     // شناخته شوند.
                     if (!isActive) MrmText(
-                        acc.baseUrl, fontSize = 11.sp, color = theme.mutedColor,
+                        acc.baseUrl, fontSize = DsFont.Caption, color = theme.mutedColor,
                         maxLines = 1, overflow = TextOverflow.Ellipsis, isTechnical = true
                     )
                 }
@@ -192,7 +193,7 @@ internal fun ConnectionSection(
                             .padding(horizontal = DsSpacing.Md, vertical = DsSpacing.Xs)
                     ) {
                         Text(
-                            stringResource(R.string.set_conn_active), fontSize = 11.sp,
+                            stringResource(R.string.set_conn_active), fontSize = DsFont.Caption,
                             fontWeight = FontWeight.Bold, color = theme.inkColor
                         )
                     }
@@ -203,12 +204,12 @@ internal fun ConnectionSection(
                         }.background(GlassGreen.copy(.16f)).padding(horizontal = DsSpacing.Md, vertical = DsSpacing.Xs)
                     ) {
                         Text(
-                            stringResource(R.string.set_conn_connect), fontSize = 11.sp,
+                            stringResource(R.string.set_conn_connect), fontSize = DsFont.Caption,
                             fontWeight = FontWeight.Bold, color = theme.successTextColor
                         )
                     }
                     Box(
-                        Modifier.padding(8.dp).size(24.dp).clip(DsRadius.Sm).clickable {
+                        Modifier.padding(DsSpacing.Md).size(24.dp).clip(DsRadius.Sm).clickable {
                             store.removeAccount(acc.baseUrl, acc.username); accounts = store.readAccounts()
                         }.background(GlassRed.copy(.12f)),
                         contentAlignment = Alignment.Center
@@ -222,13 +223,13 @@ internal fun ConnectionSection(
             AppIcon.UserAdd,
             theme.accentPrimary
         ) { onAddAccount() }
-        Text(stringResource(R.string.set_conn_note), fontSize = 11.sp, color = theme.mutedColor)
+        Text(stringResource(R.string.set_conn_note), fontSize = DsFont.Caption, color = theme.mutedColor)
     }
 
     SettingsCard(stringResource(R.string.set_conn_test), AppIcon.CheckCircle, accent = GlassGreen) {
         val okTemplate = stringResource(R.string.set_conn_ok)
 
-        Text(stringResource(R.string.set_conn_test_desc), fontSize = 11.sp, color = theme.mutedColor)
+        Text(stringResource(R.string.set_conn_test_desc), fontSize = DsFont.Caption, color = theme.mutedColor)
         PGPrimaryButton(
             text = stringResource(
                 if (testing) R.string.set_conn_testing else R.string.set_conn_test_btn
@@ -268,7 +269,7 @@ internal fun ConnectionSection(
                 horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md)
             ) {
                 RoundedAppIcon(if (ok) AppIcon.CheckCircle else AppIcon.Warning, tint = color, size = 17.dp)
-                Text(message, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = color)
+                Text(message, fontSize = DsFont.Caption, fontWeight = FontWeight.Bold, color = color)
             }
         }
     }
@@ -296,11 +297,11 @@ private fun ConnectionInfoLine(
         horizontalArrangement = Arrangement.spacedBy(DsSpacing.Mid)
     ) {
         Text(
-            label, fontSize = 11.sp, color = theme.mutedColor, fontWeight = FontWeight.Bold,
+            label, fontSize = DsFont.Caption, color = theme.mutedColor, fontWeight = FontWeight.Bold,
             modifier = Modifier.width(92.dp)
         )
         MrmText(
-            value, fontSize = 12.sp, fontWeight = FontWeight.Bold,
+            value, fontSize = DsFont.Body, fontWeight = FontWeight.Bold,
             maxLines = valueMaxLines, overflow = TextOverflow.Ellipsis, isTechnical = true,
             modifier = Modifier.weight(1f)
         )
@@ -392,10 +393,10 @@ internal fun UsersSettingsSection(
     }
 
     SettingsCard(stringResource(R.string.set_usr_pattern), AppIcon.User) {
-        Text(stringResource(R.string.set_usr_pattern_desc), fontSize = 11.sp, color = theme.mutedColor)
+        Text(stringResource(R.string.set_usr_pattern_desc), fontSize = DsFont.Caption, color = theme.mutedColor)
         Column(verticalArrangement = Arrangement.spacedBy(DsSpacing.Sm)) {
             Text(
-                stringResource(R.string.set_usr_mode), fontSize = 11.sp,
+                stringResource(R.string.set_usr_mode), fontSize = DsFont.Caption,
                 fontWeight = FontWeight.Bold, color = theme.inkColor
             )
             SegmentedControl(
@@ -440,12 +441,12 @@ internal fun UsersSettingsSection(
                 R.string.set_usr_sample,
                 if (pattern.sequential) pattern.sequentialName(0) else pattern.randomName()
             ),
-            fontSize = 11.sp, color = theme.accentTextColor, fontWeight = FontWeight.Bold
+            fontSize = DsFont.Caption, color = theme.accentTextColor, fontWeight = FontWeight.Bold
         )
     }
 
     SettingsCard(stringResource(R.string.set_usr_debtor_cut), AppIcon.Warning, accent = GlassRed) {
-        Text(stringResource(R.string.set_usr_debtor_desc), fontSize = 11.sp, color = theme.mutedColor)
+        Text(stringResource(R.string.set_usr_debtor_desc), fontSize = DsFont.Caption, color = theme.mutedColor)
         SettingsSwitchRow(
             stringResource(R.string.set_usr_debtor_switch),
             stringResource(R.string.set_usr_debtor_switch_desc),
@@ -460,7 +461,7 @@ internal fun UsersSettingsSection(
             enabled = monitoringSettings.debtorAutoDisableEnabled
         ) { onMonitoringChange(monitoringSettings.copy(debtorAutoDisableAfterHours = it)) }
         if (monitoringSettings.debtorAutoDisableEnabled) {
-            Text(stringResource(R.string.set_usr_debtor_example), fontSize = 11.sp, color = theme.mutedColor)
+            Text(stringResource(R.string.set_usr_debtor_example), fontSize = DsFont.Caption, color = theme.mutedColor)
         }
         // نمایش تعداد بدهکاران فعلی این پنل — readDebtors هر بار JSON پارس می‌کند،
         // پس داخل remember می‌ماند تا با هر recomposition (تپ استپر/تایپ) تکرار نشود.
@@ -470,7 +471,7 @@ internal fun UsersSettingsSection(
         if (debtorCount > 0) {
             Text(
                 stringResource(R.string.set_usr_debtor_count, debtorCount.toString()),
-                fontSize = 11.sp, fontWeight = FontWeight.Bold, color = GlassRed
+                fontSize = DsFont.Caption, fontWeight = FontWeight.Bold, color = GlassRed
             )
         }
     }
@@ -485,7 +486,7 @@ internal fun UsersSettingsSection(
     }
 
     SettingsCard(stringResource(R.string.set_usr_export), AppIcon.Download, accent = theme.accentPrimary) {
-        Text(stringResource(R.string.set_usr_export_desc), fontSize = 11.sp, color = theme.mutedColor)
+        Text(stringResource(R.string.set_usr_export_desc), fontSize = DsFont.Caption, color = theme.mutedColor)
         SettingsActionRow(
             stringResource(if (exportBusy) R.string.set_usr_preparing else R.string.set_usr_export_csv),
             stringResource(R.string.set_usr_export_csv_desc),
@@ -570,7 +571,7 @@ internal fun InvoiceSection(store: SessionStore, scope: CoroutineScope) {
     }
 
     SettingsCard(stringResource(R.string.set_inv_logo), AppIcon.Image, accent = theme.accentPrimary) {
-        Text(stringResource(R.string.set_inv_logo_desc), fontSize = 11.sp, color = theme.mutedColor)
+        Text(stringResource(R.string.set_inv_logo_desc), fontSize = DsFont.Caption, color = theme.mutedColor)
         Box(
             Modifier.fillMaxWidth().clip(DsRadius.Xl)
                 .background(if (theme.isDark) Color.White.copy(0.06f) else DsNeutral.BackgroundLight)
@@ -592,7 +593,7 @@ internal fun InvoiceSection(store: SessionStore, scope: CoroutineScope) {
                     verticalArrangement = Arrangement.spacedBy(DsSpacing.Sm)
                 ) {
                     RoundedAppIcon(AppIcon.Image, tint = theme.mutedColor, size = 32.dp)
-                    Text(stringResource(R.string.set_inv_no_logo), fontSize = 11.sp, color = theme.mutedColor)
+                    Text(stringResource(R.string.set_inv_no_logo), fontSize = DsFont.Caption, color = theme.mutedColor)
                 }
             }
         }
@@ -621,11 +622,11 @@ internal fun InvoiceSection(store: SessionStore, scope: CoroutineScope) {
                 ) { RoundedAppIcon(AppIcon.Delete, tint = GlassRed, size = 18.dp) }
             }
         }
-        Text(stringResource(R.string.set_inv_logo_hint), fontSize = 11.sp, color = theme.mutedColor)
+        Text(stringResource(R.string.set_inv_logo_hint), fontSize = DsFont.Caption, color = theme.mutedColor)
     }
 
     SettingsCard(stringResource(R.string.set_inv_seller), AppIcon.Receipt) {
-        Text(stringResource(R.string.set_inv_seller_desc), fontSize = 11.sp, color = theme.mutedColor)
+        Text(stringResource(R.string.set_inv_seller_desc), fontSize = DsFont.Caption, color = theme.mutedColor)
         CompactGlassField(
             value = invoiceSeller,
             onValueChange = { v ->
@@ -773,7 +774,7 @@ internal fun BackupSection(
     }
 
     SettingsCard(stringResource(R.string.set_bk_folder), AppIcon.Folder) {
-        Text(stringResource(R.string.set_bk_folder_desc), fontSize = 11.sp, color = theme.mutedColor)
+        Text(stringResource(R.string.set_bk_folder_desc), fontSize = DsFont.Caption, color = theme.mutedColor)
         val pickLabel = stringResource(R.string.set_bk_pick_folder)
         Box(
             Modifier.fillMaxWidth().height(44.dp).clip(DsRadius.Lg)
@@ -790,7 +791,7 @@ internal fun BackupSection(
                 RoundedAppIcon(AppIcon.Folder, tint = theme.accentPrimary, size = 17.dp)
                 Text(
                     backupFolderName ?: pickLabel,
-                    fontSize = 11.sp,
+                    fontSize = DsFont.Caption,
                     fontWeight = FontWeight.Bold,
                     color = if (backupFolderName != null) theme.inkColor else theme.mutedColor,
                     modifier = Modifier.weight(1f),
@@ -801,7 +802,7 @@ internal fun BackupSection(
         }
         if (backupFolderUri != null) {
             Box(
-                Modifier.padding(vertical = 4.dp).fillMaxWidth().height(32.dp).clip(DsRadius.Sm).clickable {
+                Modifier.padding(vertical = DsSpacing.Xs).fillMaxWidth().height(32.dp).clip(DsRadius.Sm).clickable {
                         store.saveBackupUri(null)
                         backupFolderUri = null
                     }
@@ -811,7 +812,7 @@ internal fun BackupSection(
                 contentAlignment = Alignment.Center
             ) {
                 Text(
-                    stringResource(R.string.set_bk_clear_folder), fontSize = 11.sp,
+                    stringResource(R.string.set_bk_clear_folder), fontSize = DsFont.Caption,
                     fontWeight = FontWeight.Bold, color = GlassRed
                 )
             }
@@ -819,7 +820,7 @@ internal fun BackupSection(
     }
 
     SettingsCard(stringResource(R.string.set_bk_auto), AppIcon.Backup, accent = theme.accentPrimary) {
-        Text(stringResource(R.string.set_bk_auto_desc), fontSize = 11.sp, color = theme.mutedColor)
+        Text(stringResource(R.string.set_bk_auto_desc), fontSize = DsFont.Caption, color = theme.mutedColor)
         SettingsSwitchRow(stringResource(R.string.set_bk_auto_switch), null, backupEnabled) { v ->
             backupEnabled = v
             store.saveBackupEnabled(v)
@@ -827,7 +828,7 @@ internal fun BackupSection(
         }
         Column(verticalArrangement = Arrangement.spacedBy(DsSpacing.Sm)) {
             Text(
-                stringResource(R.string.set_bk_interval), fontSize = 11.sp, fontWeight = FontWeight.Bold,
+                stringResource(R.string.set_bk_interval), fontSize = DsFont.Caption, fontWeight = FontWeight.Bold,
                 color = if (backupEnabled) theme.inkColor else theme.mutedColor
             )
             val values = listOf(6, 12, 24, 72, 168)
@@ -849,7 +850,7 @@ internal fun BackupSection(
         }
         Column(verticalArrangement = Arrangement.spacedBy(DsSpacing.Sm)) {
             Text(
-                stringResource(R.string.set_bk_keep), fontSize = 11.sp,
+                stringResource(R.string.set_bk_keep), fontSize = DsFont.Caption,
                 fontWeight = FontWeight.Bold, color = theme.inkColor
             )
             val keepValues = listOf(3, 5, 7, 14, 30)
@@ -866,12 +867,12 @@ internal fun BackupSection(
                 backupKeep = keepValues[i]
                 store.saveBackupKeepCount(backupKeep)
             }
-            Text(stringResource(R.string.set_bk_keep_desc), fontSize = 11.sp, color = theme.mutedColor)
+            Text(stringResource(R.string.set_bk_keep_desc), fontSize = DsFont.Caption, color = theme.mutedColor)
         }
     }
 
     SettingsCard(stringResource(R.string.set_bk_encryption), AppIcon.Lock, accent = GlassGreen) {
-        Text(stringResource(R.string.set_bk_enc_desc), fontSize = 11.sp, color = theme.mutedColor)
+        Text(stringResource(R.string.set_bk_enc_desc), fontSize = DsFont.Caption, color = theme.mutedColor)
         CompactGlassField(
             value = backupPassword,
             onValueChange = { value -> backupPassword = value; store.saveBackupPassword(value) },
@@ -882,7 +883,7 @@ internal fun BackupSection(
         // بکاپ بدون رمز شامل توکن‌های ورود به پنل‌هاست؛ هشدار صریح بده.
         if (backupPassword.isBlank()) {
             Text(
-                stringResource(R.string.set_bk_warn_plain), fontSize = 11.sp,
+                stringResource(R.string.set_bk_warn_plain), fontSize = DsFont.Caption,
                 color = GlassRed, fontWeight = FontWeight.Bold
             )
         }
@@ -890,7 +891,7 @@ internal fun BackupSection(
 
     SettingsCard(stringResource(R.string.set_bk_ops), AppIcon.Settings) {
         if (backupLastMsg.isNotBlank()) {
-            Text(backupLastMsg, fontSize = 11.sp, color = theme.mutedColor)
+            Text(backupLastMsg, fontSize = DsFont.Caption, color = theme.mutedColor)
         }
         Row(horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md), modifier = Modifier.fillMaxWidth()) {
             PGPrimaryButton(
@@ -915,7 +916,7 @@ internal fun BackupSection(
             val sdf = java.text.SimpleDateFormat("yyyy/MM/dd HH:mm", java.util.Locale.US)
             Text(
                 stringResource(R.string.set_bk_last, sdf.format(java.util.Date(lastAt))),
-                fontSize = 11.sp, color = theme.mutedColor
+                fontSize = DsFont.Caption, color = theme.mutedColor
             )
         }
     }

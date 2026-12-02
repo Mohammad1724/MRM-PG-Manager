@@ -45,6 +45,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mrm.pgmanager.ui.designsystem.AppDialog
+import com.mrm.pgmanager.ui.designsystem.DsFont
 import com.mrm.pgmanager.ui.designsystem.pgFieldSurface
 import com.mrm.pgmanager.R
 import com.mrm.pgmanager.data.api.PanelApi
@@ -458,7 +459,7 @@ private fun ClientTemplateEditorDialog(
         ) {
             Text(
                 stringResource(if (isCreate) R.string.ct_create else R.string.ct_edit),
-                fontSize = 15.sp, fontWeight = FontWeight.Bold, color = theme.inkColor
+                fontSize = DsFont.BaseLg, fontWeight = FontWeight.Bold, color = theme.inkColor
             )
 
             InfraFieldLabel(stringResource(R.string.ct_name))
@@ -491,7 +492,7 @@ private fun ClientTemplateEditorDialog(
                     PGBadge(templateTypeLabel(type), theme.accentPrimary)
                     Text(
                         stringResource(R.string.ct_type_locked),
-                        fontSize = 10.sp, color = theme.mutedColor
+                        fontSize = DsFont.Small, color = theme.mutedColor
                     )
                 }
             }
@@ -502,7 +503,7 @@ private fun ClientTemplateEditorDialog(
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
                 InfraFieldLabel(stringResource(R.string.ct_content))
-                Text(charCount, fontSize = 10.sp, color = theme.mutedColor)
+                Text(charCount, fontSize = DsFont.Small, color = theme.mutedColor)
             }
             Box(
                 Modifier.fillMaxWidth().heightIn(min = 150.dp, max = 220.dp)
@@ -513,7 +514,7 @@ private fun ClientTemplateEditorDialog(
                     value = content,
                     onValueChange = { content = it; touched = true; serverError = null },
                     textStyle = TextStyle(
-                        color = theme.inkColor, fontSize = 11.sp,
+                        color = theme.inkColor, fontSize = DsFont.Caption,
                         fontFamily = FontFamily.Monospace, textDirection = TextDirection.Ltr
                     ),
                     interactionSource = contentInteraction,
@@ -524,7 +525,7 @@ private fun ClientTemplateEditorDialog(
                 )
                 if (content.isEmpty()) Text(
                     stringResource(R.string.ct_content_hint),
-                    fontSize = 11.sp, color = theme.tertiaryColor
+                    fontSize = DsFont.Caption, color = theme.tertiaryColor
                 )
             }
 
@@ -535,12 +536,12 @@ private fun ClientTemplateEditorDialog(
             ) {
                 CheckboxIcon(selected = isDefault, onToggle = { isDefault = !isDefault })
                 Text(
-                    stringResource(R.string.ct_default), fontSize = 12.sp, color = theme.inkColor
+                    stringResource(R.string.ct_default), fontSize = DsFont.Body, color = theme.inkColor
                 )
             }
 
             errorText?.let {
-                Text(it, fontSize = 11.sp, color = DsSemantic.Danger, fontWeight = FontWeight.SemiBold)
+                Text(it, fontSize = DsFont.Caption, color = DsSemantic.Danger, fontWeight = FontWeight.SemiBold)
             }
 
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md)) {

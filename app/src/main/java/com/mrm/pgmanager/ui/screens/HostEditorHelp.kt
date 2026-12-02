@@ -48,6 +48,7 @@ import com.mrm.pgmanager.ui.components.PGChoiceDialogFrame
 import com.mrm.pgmanager.ui.components.PGSecondaryButton
 import com.mrm.pgmanager.ui.components.RoundedAppIcon
 import com.mrm.pgmanager.ui.designsystem.DsBorder
+import com.mrm.pgmanager.ui.designsystem.DsFont
 import com.mrm.pgmanager.ui.designsystem.DsRadius
 import com.mrm.pgmanager.ui.theme.LocalThemeState
 
@@ -71,7 +72,7 @@ internal fun HostEditorLabel(
     val customAccess = LocalHostCustomVariables.current
     val hasCustom = customVariables && customAccess != null
     if (help == null && !variables && !hasCustom) {
-        Text(label, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = theme.inkColor)
+        Text(label, fontSize = DsFont.Body, fontWeight = FontWeight.SemiBold, color = theme.inkColor)
         return
     }
     var expanded by rememberSaveable(tag) { mutableStateOf(false) }
@@ -85,7 +86,7 @@ internal fun HostEditorLabel(
     }
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(label, Modifier.weight(1f, fill = false), fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = theme.inkColor)
+            Text(label, Modifier.weight(1f, fill = false), fontSize = DsFont.Body, fontWeight = FontWeight.SemiBold, color = theme.inkColor)
             if (help != null || variables) {
                 Box(
                     Modifier.size(48.dp).testTag("${tag}_help")
@@ -116,7 +117,7 @@ internal fun HostEditorLabel(
                             .border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Sm),
                         contentAlignment = Alignment.Center
                     ) {
-                        Text("{}", style = TextStyle(fontSize = 12.sp, textDirection = TextDirection.Ltr), color = theme.mutedColor)
+                        Text("{}", style = TextStyle(fontSize = DsFont.Body, textDirection = TextDirection.Ltr), color = theme.mutedColor)
                     }
                 }
             }
@@ -131,7 +132,7 @@ internal fun HostEditorLabel(
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 if (expanded && help != null) {
-                    Text(help, fontSize = 13.sp, lineHeight = 20.sp, color = theme.inkColor)
+                    Text(help, fontSize = DsFont.BodyLg, lineHeight = 20.sp, color = theme.inkColor)
                 } else if (customAccess != null) {
                     HostCustomVariablesContent(tag, customAccess)
                 }
@@ -145,15 +146,15 @@ private fun HostCustomVariablesContent(tag: String, access: HostCustomVariablesA
     val theme = LocalThemeState.current
     val clipboard = LocalClipboardManager.current
     var copied by rememberSaveable(tag) { mutableStateOf<String?>(null) }
-    Text(stringResource(R.string.host_editor_custom_variables_title), fontWeight = FontWeight.SemiBold, fontSize = 13.sp, color = theme.inkColor)
+    Text(stringResource(R.string.host_editor_custom_variables_title), fontWeight = FontWeight.SemiBold, fontSize = DsFont.BodyLg, color = theme.inkColor)
     when (val state = access.state) {
-        null, HostOptions.Loading -> Text(stringResource(R.string.host_editor_loading_options), fontSize = 12.sp, color = theme.inkColor)
+        null, HostOptions.Loading -> Text(stringResource(R.string.host_editor_loading_options), fontSize = DsFont.Body, color = theme.inkColor)
         is HostOptions.Failed -> {
-            Text(stringResource(R.string.host_editor_custom_variables_failed, state.message), fontSize = 12.sp, color = theme.inkColor)
+            Text(stringResource(R.string.host_editor_custom_variables_failed, state.message), fontSize = DsFont.Body, color = theme.inkColor)
             PGSecondaryButton(stringResource(R.string.retry), onClick = access.load, modifier = Modifier.testTag("${tag}_custom_retry"))
         }
         is HostOptions.Ready -> {
-            if (state.values.isEmpty()) Text(stringResource(R.string.host_editor_custom_variables_empty), fontSize = 12.sp, color = theme.inkColor)
+            if (state.values.isEmpty()) Text(stringResource(R.string.host_editor_custom_variables_empty), fontSize = DsFont.Body, color = theme.inkColor)
             val emptyValue = stringResource(R.string.host_editor_custom_empty_value)
             state.values.forEach { variable ->
                 val token = "{${variable.key}}"
@@ -166,8 +167,8 @@ private fun HostCustomVariablesContent(tag: String, access: HostCustomVariablesA
                         .padding(vertical = 4.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(token, style = TextStyle(fontSize = 12.sp, textDirection = TextDirection.Ltr), fontWeight = FontWeight.SemiBold, color = theme.inkColor)
-                    Text(value, Modifier.weight(1f), fontSize = 12.sp, lineHeight = 18.sp, color = theme.inkColor)
+                    Text(token, style = TextStyle(fontSize = DsFont.Body, textDirection = TextDirection.Ltr), fontWeight = FontWeight.SemiBold, color = theme.inkColor)
+                    Text(value, Modifier.weight(1f), fontSize = DsFont.Body, lineHeight = 18.sp, color = theme.inkColor)
                 }
             }
         }
@@ -175,7 +176,7 @@ private fun HostCustomVariablesContent(tag: String, access: HostCustomVariablesA
     copied?.let {
         Text(stringResource(R.string.host_editor_variable_copied, it),
             Modifier.semantics { liveRegion = LiveRegionMode.Polite }.testTag("${tag}_custom_copied"),
-            fontSize = 12.sp, color = theme.inkColor)
+            fontSize = DsFont.Body, color = theme.inkColor)
     }
 }
 
@@ -215,13 +216,13 @@ private fun HostBuiltInVariablesDialog(label: String, tag: String, help: String?
             )
         }
     ) {
-        if (help != null) Text(help, fontSize = 12.sp, lineHeight = 18.sp, color = theme.inkColor)
+        if (help != null) Text(help, fontSize = DsFont.Body, lineHeight = 18.sp, color = theme.inkColor)
         Text(
             stringResource(R.string.host_editor_variables_compact_hint),
-            fontSize = 12.sp, lineHeight = 16.sp, color = theme.inkColor
+            fontSize = DsFont.Body, lineHeight = 16.sp, color = theme.inkColor
         )
         if (filtered.isEmpty()) {
-            Text(stringResource(R.string.no_results), fontSize = 13.sp, color = theme.inkColor)
+            Text(stringResource(R.string.no_results), fontSize = DsFont.BodyLg, color = theme.inkColor)
         } else {
             BoxWithConstraints(Modifier.fillMaxWidth().weight(1f, fill = false)) {
                 val twoColumns = useTwoHostVariableColumns(maxWidth.value, LocalDensity.current.fontScale)
@@ -248,10 +249,10 @@ private fun HostBuiltInVariablesDialog(label: String, tag: String, help: String?
                                 ) {
                                     Text(
                                         variable.token,
-                                        style = TextStyle(fontSize = 12.sp, lineHeight = 16.sp, textDirection = TextDirection.Ltr),
+                                        style = TextStyle(fontSize = DsFont.Body, lineHeight = 16.sp, textDirection = TextDirection.Ltr),
                                         fontWeight = FontWeight.SemiBold, color = theme.inkColor
                                     )
-                                    Text(variable.description, fontSize = 12.sp, lineHeight = 16.sp, color = theme.inkColor)
+                                    Text(variable.description, fontSize = DsFont.Body, lineHeight = 16.sp, color = theme.inkColor)
                                 }
                             }
                         }
@@ -262,7 +263,7 @@ private fun HostBuiltInVariablesDialog(label: String, tag: String, help: String?
         copied?.let {
             Text(stringResource(R.string.host_editor_variable_copied, it),
                 Modifier.semantics { liveRegion = LiveRegionMode.Polite }.testTag("${tag}_variable_copied"),
-                fontSize = 12.sp, color = theme.inkColor)
+                fontSize = DsFont.Body, color = theme.inkColor)
         }
     }
 }

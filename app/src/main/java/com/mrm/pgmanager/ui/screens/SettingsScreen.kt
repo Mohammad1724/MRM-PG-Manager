@@ -42,6 +42,7 @@ import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.ui.graphics.graphicsLayer
 import com.mrm.pgmanager.ui.designsystem.DsAnim
 import com.mrm.pgmanager.ui.designsystem.DsBorder
+import com.mrm.pgmanager.ui.designsystem.DsFont
 import com.mrm.pgmanager.ui.designsystem.DsTransition
 import com.mrm.pgmanager.ui.designsystem.pressScale
 import com.mrm.pgmanager.ui.designsystem.DsRadius
@@ -375,8 +376,8 @@ private fun ExpandableSettingsGroup(
                 contentAlignment = Alignment.Center
             ) { RoundedAppIcon(icon, tint = accent, size = 16.dp) }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                Text(title, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold, color = theme.inkColor)
-                Text(subtitle, fontSize = 11.sp, color = theme.mutedColor)
+                Text(title, fontSize = DsFont.BodyLg, fontWeight = FontWeight.ExtraBold, color = theme.inkColor)
+                Text(subtitle, fontSize = DsFont.Caption, color = theme.mutedColor)
             }
             // به‌جای عوض‌کردنِ آیکون (که پرش داشت) خودِ شِوران می‌چرخد.
             val chevronRotation by animateFloatAsState(
@@ -415,7 +416,7 @@ private fun AboutFooter(appVersion: String) {
     ) {
         Text(
             stringResource(R.string.set_version, appVersion.ifBlank { "—" }),
-            fontSize = 11.sp, fontWeight = FontWeight.Bold,
+            fontSize = DsFont.Caption, fontWeight = FontWeight.Bold,
             color = theme.mutedColor, modifier = Modifier.weight(1f)
         )
         Row(
@@ -436,7 +437,7 @@ private fun AboutFooter(appVersion: String) {
         ) {
             RoundedAppIcon(AppIcon.OpenNew, tint = theme.mutedColor, size = 11.dp)
             Text(
-                stringResource(R.string.set_github), fontSize = 11.sp,
+                stringResource(R.string.set_github), fontSize = DsFont.Caption,
                 fontWeight = FontWeight.Bold, color = theme.mutedColor
             )
         }
@@ -470,7 +471,7 @@ private fun AppearanceSection(
                 onLanguageChange(when (idx) { 1 -> "fa"; 2 -> "en"; else -> "system" })
             }
         )
-        Text(stringResource(R.string.language_desc), fontSize = 11.sp, color = theme.mutedColor)
+        Text(stringResource(R.string.language_desc), fontSize = DsFont.Caption, color = theme.mutedColor)
     }
 
     FontSizeSettings(
@@ -519,7 +520,7 @@ private fun AppearanceSection(
             },
             icons = listOf(AppIcon.LightMode, AppIcon.DarkMode, AppIcon.AutoMode)
         )
-        Text(stringResource(R.string.set_mode_desc), fontSize = 11.sp, color = theme.mutedColor)
+        Text(stringResource(R.string.set_mode_desc), fontSize = DsFont.Caption, color = theme.mutedColor)
     }
 
     SettingsCard(stringResource(R.string.set_primary_color), AppIcon.Palette) {
@@ -562,11 +563,11 @@ private fun AppearanceSection(
             ) {
                 RoundedAppIcon(AppIcon.DarkMode, tint = theme.mutedColor, size = 14.dp)
                 Text(
-                    stringResource(R.string.set_amoled), fontSize = 12.sp,
+                    stringResource(R.string.set_amoled), fontSize = DsFont.Body,
                     fontWeight = FontWeight.SemiBold, color = theme.mutedColor
                 )
             }
-            Text(stringResource(R.string.set_amoled_disabled), fontSize = 11.sp, color = theme.mutedColor)
+            Text(stringResource(R.string.set_amoled_disabled), fontSize = DsFont.Caption, color = theme.mutedColor)
         }
     }
 }
@@ -577,7 +578,7 @@ internal fun FontSizeSettings(percent: Int, onChange: (Int) -> Unit) {
     val theme = LocalThemeState.current
     val current = AppFontScale.normalize(percent)
     SettingsCard(stringResource(R.string.set_font_size_title), AppIcon.Accessibility) {
-        Text(stringResource(R.string.set_font_size_description), fontSize = 11.sp, color = theme.mutedColor)
+        Text(stringResource(R.string.set_font_size_description), fontSize = DsFont.Caption, color = theme.mutedColor)
         SettingsStepper(
             label = stringResource(R.string.set_font_size_value),
             value = current,
@@ -586,7 +587,7 @@ internal fun FontSizeSettings(percent: Int, onChange: (Int) -> Unit) {
             step = AppFontScale.STEP_PERCENT,
             onChange = onChange
         )
-        Text(stringResource(R.string.set_font_size_sample), fontSize = 14.sp, color = theme.inkColor)
+        Text(stringResource(R.string.set_font_size_sample), fontSize = DsFont.Base, color = theme.inkColor)
         PGSecondaryButton(
             text = stringResource(R.string.set_font_size_reset),
             onClick = { onChange(AppFontScale.DEFAULT_PERCENT) },
@@ -640,7 +641,7 @@ private fun LampSwatch(
                     LampColor.EMERALD -> R.string.lamp_emerald
                 }
             ),
-            fontSize = 11.sp,
+            fontSize = DsFont.Caption,
             fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
             color = if (selected) theme.inkColor else theme.mutedColor,
             maxLines = 1
@@ -687,9 +688,9 @@ private fun CustomColorCard(themeState: ThemeState, onThemeChange: (ThemeState) 
                     stringResource(
                         if (activeCustom != null) R.string.set_custom_active else R.string.set_custom_hint
                     ),
-                    fontSize = 11.sp, fontWeight = FontWeight.Bold, color = theme.inkColor
+                    fontSize = DsFont.Caption, fontWeight = FontWeight.Bold, color = theme.inkColor
                 )
-                Text(stringResource(R.string.set_custom_applied), fontSize = 11.sp, color = theme.mutedColor)
+                Text(stringResource(R.string.set_custom_applied), fontSize = DsFont.Caption, color = theme.mutedColor)
             }
         }
 
@@ -712,7 +713,7 @@ private fun CustomColorCard(themeState: ThemeState, onThemeChange: (ThemeState) 
                 contentAlignment = Alignment.Center
             ) {
                 Text(
-                    stringResource(R.string.set_apply_color), fontSize = 11.sp,
+                    stringResource(R.string.set_apply_color), fontSize = DsFont.Caption,
                     fontWeight = FontWeight.Bold, color = theme.inkColor
                 )
             }
@@ -725,7 +726,7 @@ private fun CustomColorCard(themeState: ThemeState, onThemeChange: (ThemeState) 
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
-                        stringResource(R.string.set_remove_color), fontSize = 11.sp,
+                        stringResource(R.string.set_remove_color), fontSize = DsFont.Caption,
                         fontWeight = FontWeight.Bold, color = GlassRed
                     )
                 }
@@ -748,7 +749,7 @@ private fun ColorSlider(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)
     ) {
-        Text(label, fontSize = 11.sp, color = theme.mutedColor, modifier = Modifier.width(56.dp))
+        Text(label, fontSize = DsFont.Caption, color = theme.mutedColor, modifier = Modifier.width(56.dp))
         Slider(
             value = value, onValueChange = onChange, valueRange = range,
             onValueChangeFinished = onDone,
@@ -787,18 +788,18 @@ private fun ThemePreviewCard(themeState: ThemeState) {
                         contentAlignment = Alignment.Center
                     ) { RoundedAppIcon(AppIcon.Gauge, tint = theme.accentPrimary, size = 12.dp) }
                     Text(
-                        stringResource(R.string.set_sample_card), fontSize = 11.sp,
+                        stringResource(R.string.set_sample_card), fontSize = DsFont.Caption,
                         color = theme.inkColor, fontWeight = FontWeight.Medium
                     )
                 }
-                Text(stringResource(R.string.set_preview_desc), fontSize = 11.sp, color = theme.mutedColor)
+                Text(stringResource(R.string.set_preview_desc), fontSize = DsFont.Caption, color = theme.mutedColor)
             }
             Box(
                 Modifier.weight(1f).height(66.dp).clip(DsRadius.Lg).background(theme.searchBgColor)
                     .border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Lg),
                 contentAlignment = Alignment.Center
             ) {
-                Text(stringResource(R.string.search), fontSize = 11.sp, color = theme.mutedColor)
+                Text(stringResource(R.string.search), fontSize = DsFont.Caption, color = theme.mutedColor)
             }
         }
         // نمونهٔ دکمه‌ها — تا اثرِ «سبکِ دکمه» بدون رفتن به صفحه‌های دیگر دیده شود.
@@ -811,7 +812,7 @@ private fun ThemePreviewCard(themeState: ThemeState) {
                 icon = AppIcon.Check
             )
         }
-        Text(stringResource(R.string.set_preview_hint), fontSize = 11.sp, color = theme.mutedColor)
+        Text(stringResource(R.string.set_preview_hint), fontSize = DsFont.Caption, color = theme.mutedColor)
     }
 }
 
@@ -843,7 +844,7 @@ private fun MonitoringSection(
 
         Column(verticalArrangement = Arrangement.spacedBy(DsSpacing.Sm)) {
             Text(
-                stringResource(R.string.set_scope), fontSize = 11.sp,
+                stringResource(R.string.set_scope), fontSize = DsFont.Caption,
                 fontWeight = FontWeight.Bold, color = theme.inkColor
             )
             SegmentedControl(
@@ -949,7 +950,7 @@ private fun NotificationsSection(
             checked = monitoringSettings.notifyDebtorOverdue, enabled = master
         ) { onMonitoringChange(monitoringSettings.copy(notifyDebtorOverdue = it)) }
 
-        Text(stringResource(R.string.set_debtor_desc), fontSize = 11.sp, color = theme.mutedColor)
+        Text(stringResource(R.string.set_debtor_desc), fontSize = DsFont.Caption, color = theme.mutedColor)
     }
 
     SettingsCard(stringResource(R.string.set_health), AppIcon.Warning, accent = GlassRed) {
@@ -1025,12 +1026,12 @@ private fun SecuritySection(
 
         Text(
             stringResource(if (isAppLockEnabled) R.string.set_app_lock_on else R.string.set_app_lock_off),
-            fontSize = 11.sp, color = theme.mutedColor
+            fontSize = DsFont.Caption, color = theme.mutedColor
         )
 
         Column(verticalArrangement = Arrangement.spacedBy(DsSpacing.Sm)) {
             Text(
-                stringResource(R.string.set_lock_timeout), fontSize = 11.sp,
+                stringResource(R.string.set_lock_timeout), fontSize = DsFont.Caption,
                 fontWeight = FontWeight.Bold,
                 color = if (isAppLockEnabled) theme.inkColor else theme.mutedColor
             )
@@ -1048,7 +1049,7 @@ private fun SecuritySection(
             if (isAppLockEnabled) {
                 Text(
                     stringResource(R.string.set_lock_timeout_hint),
-                    fontSize = 11.sp, color = theme.mutedColor
+                    fontSize = DsFont.Caption, color = theme.mutedColor
                 )
             }
         }

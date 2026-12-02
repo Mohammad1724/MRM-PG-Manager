@@ -41,6 +41,7 @@ import com.mrm.pgmanager.data.model.TemplateValidation
 import com.mrm.pgmanager.data.model.UserTemplateItem
 import com.mrm.pgmanager.ui.components.*
 import com.mrm.pgmanager.ui.designsystem.DsBorder
+import com.mrm.pgmanager.ui.designsystem.DsFont
 import com.mrm.pgmanager.ui.designsystem.pressScale
 import com.mrm.pgmanager.ui.designsystem.spinWhile
 import com.mrm.pgmanager.ui.designsystem.DsTransition
@@ -209,7 +210,7 @@ fun TemplatesScreen(session: Session, onOpenSettings: () -> Unit = {}) {
                         horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)
                     ) {
                         RoundedAppIcon(AppIcon.CheckCircle, tint = DsSemantic.Success, size = 14.dp)
-                        Text(msg, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = theme.successTextColor)
+                        Text(msg, fontSize = DsFont.Caption, fontWeight = FontWeight.SemiBold, color = theme.successTextColor)
                     }
                 }
 
@@ -225,14 +226,14 @@ fun TemplatesScreen(session: Session, onOpenSettings: () -> Unit = {}) {
                     ) {
                         RoundedAppIcon(AppIcon.Warning, tint = DsSemantic.Danger, size = 14.dp)
                         Text(
-                            msg, fontSize = 11.sp, fontWeight = FontWeight.SemiBold,
+                            msg, fontSize = DsFont.Caption, fontWeight = FontWeight.SemiBold,
                             color = DsSemantic.Danger, maxLines = 2,
                             overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f)
                         )
                         Box(
                             Modifier.padding(10.dp).size(20.dp).clip(DsRadius.Xs).clickable { banner = null },
                             contentAlignment = Alignment.Center
-                        ) { Text("×", fontSize = 13.sp, color = DsSemantic.Danger) }
+                        ) { Text("×", fontSize = DsFont.BodyLg, color = DsSemantic.Danger) }
                     }
                 }
 
@@ -393,7 +394,7 @@ private fun TemplateRow(
                 horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)
             ) {
                 Text(
-                    template.name, fontSize = 13.sp, fontWeight = FontWeight.Bold,
+                    template.name, fontSize = DsFont.BodyLg, fontWeight = FontWeight.Bold,
                     color = theme.inkColor, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f, fill = false)
                 )
@@ -402,7 +403,7 @@ private fun TemplateRow(
                 }
             }
             Text(
-                summary, fontSize = 11.sp, color = theme.mutedColor,
+                summary, fontSize = DsFont.Caption, color = theme.mutedColor,
                 maxLines = 1, overflow = TextOverflow.Ellipsis
             )
         }
@@ -427,7 +428,7 @@ private fun TemplateRow(
 @Composable
 private fun FieldLabel(text: String) {
     val theme = LocalThemeState.current
-    Text(text, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = theme.mutedColor)
+    Text(text, fontSize = DsFont.Caption, fontWeight = FontWeight.SemiBold, color = theme.mutedColor)
 }
 
 /**
@@ -535,7 +536,7 @@ private fun TemplateEditorDialog(
         ) {
             Text(
                 stringResource(if (isCreate) R.string.create_template else R.string.edit_template),
-                fontSize = 15.sp, fontWeight = FontWeight.Bold, color = theme.inkColor
+                fontSize = DsFont.BaseLg, fontWeight = FontWeight.Bold, color = theme.inkColor
             )
 
             // فرم بلند است؛ محتوا داخل ناحیهٔ اسکرول‌شونده می‌ماند تا دکمه‌ها
@@ -599,7 +600,7 @@ private fun TemplateEditorDialog(
                     if (availableGroups.isEmpty()) {
                         Text(
                             stringResource(R.string.tpl_no_groups_available),
-                            fontSize = 11.sp, color = theme.mutedColor
+                            fontSize = DsFont.Caption, color = theme.mutedColor
                         )
                     } else {
                         Column(
@@ -630,7 +631,7 @@ private fun TemplateEditorDialog(
                                         }
                                     )
                                     Text(
-                                        g.name, fontSize = 12.sp,
+                                        g.name, fontSize = DsFont.Body,
                                         color = if (checked) theme.inkColor else theme.mutedColor,
                                         fontWeight = if (checked) FontWeight.SemiBold else FontWeight.Normal,
                                         maxLines = 1, overflow = TextOverflow.Ellipsis
@@ -655,7 +656,7 @@ private fun TemplateEditorDialog(
                         tint = theme.mutedColor, size = 14.dp
                     )
                     Text(
-                        stringResource(R.string.tpl_advanced), fontSize = 11.sp,
+                        stringResource(R.string.tpl_advanced), fontSize = DsFont.Caption,
                         fontWeight = FontWeight.SemiBold, color = theme.mutedColor
                     )
                 }
@@ -759,7 +760,7 @@ private fun TemplateEditorDialog(
                         horizontalArrangement = Arrangement.spacedBy(DsSpacing.Mid)
                     ) {
                         CheckboxIcon(selected = resetUsages, onToggle = { resetUsages = !resetUsages })
-                        Text(stringResource(R.string.tpl_reset_usages), fontSize = 12.sp, color = theme.inkColor)
+                        Text(stringResource(R.string.tpl_reset_usages), fontSize = DsFont.Body, color = theme.inkColor)
                     }
                     Row(
                         Modifier.fillMaxWidth().clip(DsRadius.Md)
@@ -769,13 +770,13 @@ private fun TemplateEditorDialog(
                         horizontalArrangement = Arrangement.spacedBy(DsSpacing.Mid)
                     ) {
                         CheckboxIcon(selected = isDisabled, onToggle = { isDisabled = !isDisabled })
-                        Text(stringResource(R.string.tpl_is_disabled), fontSize = 12.sp, color = theme.inkColor)
+                        Text(stringResource(R.string.tpl_is_disabled), fontSize = DsFont.Body, color = theme.inkColor)
                     }
                 }
             }
 
             errorText?.let {
-                Text(it, fontSize = 11.sp, color = DsSemantic.Danger, fontWeight = FontWeight.SemiBold)
+                Text(it, fontSize = DsFont.Caption, color = DsSemantic.Danger, fontWeight = FontWeight.SemiBold)
             }
 
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md)) {

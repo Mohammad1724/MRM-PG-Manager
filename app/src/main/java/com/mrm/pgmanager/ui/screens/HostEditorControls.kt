@@ -59,7 +59,9 @@ import com.mrm.pgmanager.ui.components.PGSecondaryButton
 import com.mrm.pgmanager.ui.components.RoundedAppIcon
 import com.mrm.pgmanager.ui.designsystem.DsBorder
 import com.mrm.pgmanager.ui.designsystem.DsComponent
+import com.mrm.pgmanager.ui.designsystem.DsFont
 import com.mrm.pgmanager.ui.designsystem.DsRadius
+import com.mrm.pgmanager.ui.designsystem.DsSpacing
 import com.mrm.pgmanager.ui.designsystem.pgFieldSurface
 import com.mrm.pgmanager.ui.theme.LocalThemeState
 
@@ -113,7 +115,7 @@ internal fun HostEditorTextField(
     customVariables: Boolean = false,
     modifier: Modifier = Modifier.fillMaxWidth()
 ) {
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(DsSpacing.Xs)) {
         HostEditorLabel(label, tag, help, variablesHelp, customVariables)
         PGFormInput(
             value = value,
@@ -128,7 +130,7 @@ internal fun HostEditorTextField(
                 imeAction = if (singleLine) ImeAction.Next else ImeAction.Default
             ),
             textStyle = TextStyle(
-                fontSize = 14.sp, lineHeight = 20.sp,
+                fontSize = DsFont.Base, lineHeight = 20.sp,
                 textDirection = if (technical) TextDirection.Ltr else TextDirection.Content
             ),
             modifier = if (tag.isNotEmpty()) Modifier.testTag(tag) else Modifier
@@ -149,7 +151,7 @@ internal fun HostEditorPickerField(
 ) {
     val theme = LocalThemeState.current
     val expandedState = expanded?.let { stringResource(if (it) R.string.host_editor_expanded else R.string.host_editor_collapsed) }
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(DsSpacing.Xs)) {
         HostEditorLabel(label, tag, help)
         Row(
             Modifier.fillMaxWidth().heightIn(min = DsComponent.Field).pgFieldSurface(theme)
@@ -158,11 +160,11 @@ internal fun HostEditorPickerField(
                     contentDescription = "$label: $value"
                     if (expandedState != null) stateDescription = expandedState
                 }
-                .testTag(tag).padding(horizontal = 12.dp, vertical = 8.dp),
+                .testTag(tag).padding(horizontal = DsSpacing.Lg, vertical = DsSpacing.Md),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md)
         ) {
-            Text(value, Modifier.weight(1f), fontSize = 14.sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
+            Text(value, Modifier.weight(1f), fontSize = DsFont.Base, maxLines = 2, overflow = TextOverflow.Ellipsis,
                 color = if (enabled) theme.inkColor else theme.mutedColor, textAlign = PGStartAlign())
             RoundedAppIcon(AppIcon.ChevronDown, tint = theme.mutedColor, size = 18.dp)
         }
@@ -178,10 +180,10 @@ internal fun <T> HostOptionsFeedback(
 ) {
     val theme = LocalThemeState.current
     when (state) {
-        HostOptions.Loading -> Text(stringResource(R.string.host_editor_loading_options), fontSize = 12.sp, color = theme.mutedColor)
-        is HostOptions.Failed -> Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(stringResource(R.string.host_editor_options_failed, state.message), fontSize = 12.sp, color = theme.mutedColor)
-            Text(stringResource(R.string.host_editor_options_retained), fontSize = 12.sp, color = theme.mutedColor)
+        HostOptions.Loading -> Text(stringResource(R.string.host_editor_loading_options), fontSize = DsFont.Body, color = theme.mutedColor)
+        is HostOptions.Failed -> Column(verticalArrangement = Arrangement.spacedBy(DsSpacing.Xs)) {
+            Text(stringResource(R.string.host_editor_options_failed, state.message), fontSize = DsFont.Body, color = theme.mutedColor)
+            Text(stringResource(R.string.host_editor_options_retained), fontSize = DsFont.Body, color = theme.mutedColor)
             PGSecondaryButton(stringResource(R.string.retry), onClick = onRetry, enabled = enabled)
         }
         is HostOptions.Ready -> ready(state.values)
@@ -229,12 +231,12 @@ internal fun HostStatusFilter(selected: List<String>, enabled: Boolean, onChange
     } else {
         selected.distinct().joinToString(", ") { status -> options.firstOrNull { it.first == status }?.second ?: status }
     }
-    Column(Modifier.fillMaxWidth().testTag("host_editor_status_filter"), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    Column(Modifier.fillMaxWidth().testTag("host_editor_status_filter"), verticalArrangement = Arrangement.spacedBy(DsSpacing.Xs)) {
         HostEditorPickerField(
             label = stringResource(R.string.host_editor_user_status), value = summary,
             enabled = enabled, tag = "host_editor_status_dropdown", expanded = expanded
         ) { expanded = true }
-        Text(stringResource(R.string.host_editor_status_hint), fontSize = 12.sp, color = theme.mutedColor)
+        Text(stringResource(R.string.host_editor_status_hint), fontSize = DsFont.Body, color = theme.mutedColor)
     }
     if (expanded && enabled) {
         HostStatusDialog(
@@ -266,7 +268,7 @@ private fun HostStatusDialog(
         tag = "host_editor_status_dialog"
     ) {
         if (filtered.isEmpty()) {
-            Text(stringResource(R.string.no_results), fontSize = 13.sp, color = theme.mutedColor, modifier = Modifier.padding(8.dp))
+            Text(stringResource(R.string.no_results), fontSize = DsFont.BodyLg, color = theme.mutedColor, modifier = Modifier.padding(DsSpacing.Md))
         } else {
             LazyColumn(Modifier.weight(1f, fill = false).testTag("host_editor_status_list")) {
                 items(filtered, key = { it.first }) { (value, label) ->
@@ -275,17 +277,17 @@ private fun HostStatusDialog(
                         Modifier.fillMaxWidth().heightIn(min = 48.dp)
                             .toggleable(value = checked, role = Role.Checkbox) {
                                 onChange(if (it) selected + value else selected.filterNot { old -> old == value })
-                            }.testTag("host_editor_status_$value").padding(horizontal = 8.dp),
+                            }.testTag("host_editor_status_$value").padding(horizontal = DsSpacing.Md),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md)
                     ) {
-                        Text(label, Modifier.weight(1f), fontSize = 14.sp, color = theme.inkColor, textAlign = PGStartAlign())
+                        Text(label, Modifier.weight(1f), fontSize = DsFont.Base, color = theme.inkColor, textAlign = PGStartAlign())
                         Checkbox(checked = checked, onCheckedChange = null)
                     }
                 }
             }
         }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md), verticalAlignment = Alignment.CenterVertically) {
             PGSecondaryButton(
                 text = stringResource(R.string.host_editor_status_clear),
                 onClick = { onChange(emptyList()) },
@@ -320,11 +322,11 @@ internal fun HostEditorSection(
             Modifier.fillMaxWidth().heightIn(min = DsComponent.Field)
                 .clickable(enabled = enabled, role = Role.Button) { expanded = !expanded }
                 .semantics { stateDescription = state }.testTag("host_editor_section_$tag")
-                .padding(horizontal = 12.dp, vertical = 8.dp),
+                .padding(horizontal = DsSpacing.Lg, vertical = DsSpacing.Md),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md)
         ) {
-            Text(title, Modifier.weight(1f), fontSize = 14.sp, fontWeight = FontWeight.Bold, color = theme.inkColor)
+            Text(title, Modifier.weight(1f), fontSize = DsFont.Base, fontWeight = FontWeight.Bold, color = theme.inkColor)
             RoundedAppIcon(if (expanded) AppIcon.ChevronUp else AppIcon.ChevronDown, tint = theme.mutedColor, size = 18.dp)
         }
         if (expanded) Column(

@@ -186,15 +186,15 @@ fun UserEditorDialog(
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md)
                 ) {
                     Box(
-                        Modifier.size(28.dp).clip(RoundedCornerShape(8.dp)).background(theme.searchBgColor)
-                            .border(BorderStroke(DsBorder.Hairline, theme.borderColor), RoundedCornerShape(8.dp)),
+                        Modifier.size(28.dp).clip(DsRadius.Sm).background(theme.searchBgColor)
+                            .border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Sm),
                         contentAlignment = Alignment.Center
                     ) {
                         RoundedAppIcon(if (isCreating) AppIcon.UserAdd else AppIcon.Edit, tint = theme.mutedColor, size = 14.dp)
                     }
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                        Text(stringResource(if (isCreating) R.string.ue_create_title else R.string.ue_edit_title), fontSize = 14.sp, fontWeight = FontWeight.Bold, color = theme.inkColor, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(stringResource(if (isCreating) R.string.ue_create_sub else R.string.ue_edit_sub), fontSize = 11.sp, color = theme.mutedColor, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(stringResource(if (isCreating) R.string.ue_create_title else R.string.ue_edit_title), fontSize = DsFont.Base, fontWeight = FontWeight.Bold, color = theme.inkColor, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(stringResource(if (isCreating) R.string.ue_create_sub else R.string.ue_edit_sub), fontSize = DsFont.Caption, color = theme.mutedColor, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                     PGCloseButton(onClick = requestDismiss)
                 }
@@ -226,7 +226,7 @@ fun UserEditorDialog(
                                             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)
                                         ) {
                                             RoundedAppIcon(AppIcon.Lock, tint = theme.mutedColor, size = 11.dp)
-                                            MrmText(initial?.username.orEmpty(), fontSize = 12.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, isTechnical = true)
+                                            MrmText(initial?.username.orEmpty(), fontSize = DsFont.Body, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, isTechnical = true)
                                         }
                                     }
                                 }
@@ -238,7 +238,7 @@ fun UserEditorDialog(
                                             UsernameValidation.ERR_CHARS -> stringResource(R.string.ue_username_err_chars)
                                             else -> stringResource(R.string.ue_username_err_consecutive)
                                         },
-                                        fontSize = 11.sp, color = GlassRed, fontWeight = FontWeight.Medium
+                                        fontSize = DsFont.Caption, color = GlassRed, fontWeight = FontWeight.Medium
                                     )
                                 }
                             }
@@ -248,22 +248,22 @@ fun UserEditorDialog(
                                 val statusLabel = when (editorStatus) { "active" -> R.string.active; "on_hold" -> R.string.on_hold; else -> R.string.disabled }
                                 Box {
                                     Row(
-                                        Modifier.padding(vertical = 4.dp).fillMaxWidth().heightIn(min = 48.dp).clip(DsRadius.Md)
+                                        Modifier.padding(vertical = DsSpacing.Xs).fillMaxWidth().heightIn(min = 48.dp).clip(DsRadius.Md)
                                             .clickable(role = Role.Button) { statusMenuExpanded = true }.testTag("user_editor_status")
                                             .background(statusColor.copy(0.10f))
                                             .border(BorderStroke(DsBorder.Hairline, statusColor.copy(0.25f)), DsRadius.Md).pressScale(0.96f)
                                             .padding(horizontal = DsSpacing.Md),
                                         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)
                                     ) {
-                                        Box(Modifier.size(5.dp).clip(RoundedCornerShape(50)).background(statusColor))
-                                        Text(stringResource(statusLabel), fontSize = 11.sp, fontWeight = FontWeight.Bold, color = statusColor, modifier = Modifier.weight(1f), maxLines = 1)
+                                        Box(Modifier.size(5.dp).clip(DsRadius.Full).background(statusColor))
+                                        Text(stringResource(statusLabel), fontSize = DsFont.Caption, fontWeight = FontWeight.Bold, color = statusColor, modifier = Modifier.weight(1f), maxLines = 1)
                                         RoundedAppIcon(AppIcon.ChevronDown, tint = statusColor, size = 11.dp)
                                     }
                                 }
                             }
                         }
                         if (unsupportedHoldActivation) {
-                            Text(stringResource(R.string.ue_on_hold_activation_unavailable), fontSize = 11.sp, color = GlassRed)
+                            Text(stringResource(R.string.ue_on_hold_activation_unavailable), fontSize = DsFont.Caption, color = GlassRed)
                         }
                     }
 
@@ -279,7 +279,7 @@ fun UserEditorDialog(
                             )
                             if ((isCreating || limitDirty) && templateLimitBytes == null &&
                                 UserEditorFields.parseDataLimit(normalizePersianDigits(limitGb)) == null) {
-                                Text(stringResource(R.string.ue_data_limit_invalid), fontSize = 11.sp, color = GlassRed)
+                                Text(stringResource(R.string.ue_data_limit_invalid), fontSize = DsFont.Caption, color = GlassRed)
                             }
                         }
                         Column(verticalArrangement = Arrangement.spacedBy(DsSpacing.Xs)) {
@@ -301,7 +301,7 @@ fun UserEditorDialog(
                                 val validDuration = durationSeconds != null && durationSeconds in 1L..UserEditorFields.MaxDurationSeconds
                                 Text(
                                     stringResource(if (validDuration) R.string.ue_on_hold_hint else R.string.ue_on_hold_days_required),
-                                    fontSize = 11.sp, color = if (validDuration) theme.mutedColor else GlassRed, fontWeight = FontWeight.Medium
+                                    fontSize = DsFont.Caption, color = if (validDuration) theme.mutedColor else GlassRed, fontWeight = FontWeight.Medium
                                 )
                             }
                             // Preset actions wrap while retaining a full touch target.
@@ -312,7 +312,7 @@ fun UserEditorDialog(
                                             .border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Full).pressScale(0.93f)
                                             
                                             .padding(horizontal = DsSpacing.Mid), contentAlignment = Alignment.Center
-                                    ) { Text(stringResource(R.string.ue_add_days, value), fontSize = 11.sp, fontWeight = FontWeight.Bold, color = theme.mutedColor) }
+                                    ) { Text(stringResource(R.string.ue_add_days, value), fontSize = DsFont.Caption, fontWeight = FontWeight.Bold, color = theme.mutedColor) }
                                 }
                             }
                         }
@@ -323,11 +323,11 @@ fun UserEditorDialog(
                                 onValueChange = { raw -> onHoldTimeoutDays = normalizePersianDigits(raw); onHoldTimeoutDirty = true },
                                 placeholder = stringResource(R.string.ue_expiry_hint), keyboardType = KeyboardType.Number, leading = AppIcon.Calendar
                             )
-                            Text(stringResource(R.string.ue_on_hold_timeout_hint), fontSize = 11.sp, color = theme.mutedColor, fontWeight = FontWeight.Medium)
+                            Text(stringResource(R.string.ue_on_hold_timeout_hint), fontSize = DsFont.Caption, color = theme.mutedColor, fontWeight = FontWeight.Medium)
                             if (unsupportedTimeoutClear) {
-                                Text(stringResource(R.string.ue_on_hold_timeout_clear_unavailable), fontSize = 11.sp, color = GlassRed)
+                                Text(stringResource(R.string.ue_on_hold_timeout_clear_unavailable), fontSize = DsFont.Caption, color = GlassRed)
                             } else if (onHoldTimeoutDirty && timeoutSeconds == null) {
-                                Text(stringResource(R.string.ue_on_hold_timeout_invalid), fontSize = 11.sp, color = GlassRed)
+                                Text(stringResource(R.string.ue_on_hold_timeout_invalid), fontSize = DsFont.Caption, color = GlassRed)
                             }
                             // اقدامِ پنل پس از پایانِ مهلت (v5.5) — فقط وقتی خوانده شده باشد.
                             onHoldAction?.let { action ->
@@ -338,7 +338,7 @@ fun UserEditorDialog(
                                 }
                                 Text(
                                     stringResource(R.string.ue_on_hold_action_fmt, actionText),
-                                    fontSize = 11.sp, color = theme.mutedColor, fontWeight = FontWeight.Medium
+                                    fontSize = DsFont.Caption, color = theme.mutedColor, fontWeight = FontWeight.Medium
                                 )
                             }
                         }
@@ -366,11 +366,11 @@ fun UserEditorDialog(
                                     ) {
                                         RoundedAppIcon(icon, tint = if (sel) theme.onPrimary else theme.mutedColor, size = 12.dp)
                                         Spacer(Modifier.width(DsSpacing.Sm))
-                                        Text(label, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = if (sel) theme.onPrimary else theme.mutedColor)
+                                        Text(label, fontSize = DsFont.Caption, fontWeight = FontWeight.Bold, color = if (sel) theme.onPrimary else theme.mutedColor)
                                         if (index == 0 && groupIds.isNotEmpty()) {
                                             Spacer(Modifier.width(DsSpacing.Sm))
-                                            Box(Modifier.defaultMinSize(minWidth = 14.dp, minHeight = 14.dp).clip(RoundedCornerShape(50)).background(if (sel) theme.onPrimary else theme.inkColor).padding(horizontal = DsSpacing.Xs), contentAlignment = Alignment.Center) {
-                                                Text("${groupIds.size}", fontSize = 11.sp, fontWeight = FontWeight.ExtraBold, color = if (sel) theme.accentPrimary else theme.cardSurfaceColor, style = TextStyle(platformStyle = androidx.compose.ui.text.PlatformTextStyle(includeFontPadding = false)))
+                                            Box(Modifier.defaultMinSize(minWidth = 14.dp, minHeight = 14.dp).clip(DsRadius.Full).background(if (sel) theme.onPrimary else theme.inkColor).padding(horizontal = DsSpacing.Xs), contentAlignment = Alignment.Center) {
+                                                Text("${groupIds.size}", fontSize = DsFont.Caption, fontWeight = FontWeight.ExtraBold, color = if (sel) theme.accentPrimary else theme.cardSurfaceColor, style = TextStyle(platformStyle = androidx.compose.ui.text.PlatformTextStyle(includeFontPadding = false)))
                                             }
                                         }
                                     }
@@ -422,10 +422,10 @@ fun UserEditorDialog(
                                     .border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Lg).padding(DsSpacing.Md),
                                 verticalArrangement = Arrangement.spacedBy(DsSpacing.Sm)
                             ) {
-                                Text(stringResource(R.string.ue_next_plan_desc), fontSize = 11.sp, color = theme.mutedColor)
+                                Text(stringResource(R.string.ue_next_plan_desc), fontSize = DsFont.Caption, color = theme.mutedColor)
                                 Box {
                                     Row(
-                                        Modifier.padding(vertical = 4.dp).fillMaxWidth().heightIn(min = 48.dp).pgFieldSurface(theme)
+                                        Modifier.padding(vertical = DsSpacing.Xs).fillMaxWidth().heightIn(min = 48.dp).pgFieldSurface(theme)
                                             .clickable(role = Role.Button) { nextPlanMenu = true }.testTag("user_editor_next_plan")
                                             .pressScale(0.98f)
                                             .padding(horizontal = DsSpacing.Md, vertical = DsSpacing.Sm),
@@ -438,14 +438,14 @@ fun UserEditorDialog(
                                             customPlanPreserved -> stringResource(R.string.ue_next_plan_custom)
                                             else -> stringResource(R.string.ue_next_plan_none)
                                         }
-                                        Text(planLabel, fontSize = 11.sp, fontWeight = FontWeight.Medium, color = if (nextPlanTemplate != null || customPlanPreserved) theme.inkColor else theme.mutedColor, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                                        Text(planLabel, fontSize = DsFont.Caption, fontWeight = FontWeight.Medium, color = if (nextPlanTemplate != null || customPlanPreserved) theme.inkColor else theme.mutedColor, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                                         RoundedAppIcon(AppIcon.ChevronDown, tint = theme.mutedColor, size = 12.dp)
                                     }
                                 }
                                 if (nextPlanTemplate != null) {
                                     Row(Modifier.fillMaxWidth().clip(DsRadius.Md).pressScale(0.99f).clickable { nextPlanCarry = !nextPlanCarry; nextPlanDirty = true }.padding(vertical = 1.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)) {
                                         CheckboxIcon(selected = nextPlanCarry, onToggle = { nextPlanCarry = !nextPlanCarry; nextPlanDirty = true })
-                                        Text(stringResource(R.string.ue_next_plan_carry), fontSize = 11.sp, color = theme.inkColor, modifier = Modifier.weight(1f))
+                                        Text(stringResource(R.string.ue_next_plan_carry), fontSize = DsFont.Caption, color = theme.inkColor, modifier = Modifier.weight(1f))
                                     }
                                 }
                             }
@@ -460,11 +460,11 @@ fun UserEditorDialog(
                             verticalArrangement = Arrangement.spacedBy(DsSpacing.Sm)
                         ) {
                             Row(
-                                Modifier.padding(vertical = 4.dp).fillMaxWidth().heightIn(min = 48.dp).clip(DsRadius.Md).clickable { advancedOpen = !advancedOpen }.pressScale(0.985f).padding(horizontal = DsSpacing.Md),
+                                Modifier.padding(vertical = DsSpacing.Xs).fillMaxWidth().heightIn(min = 48.dp).clip(DsRadius.Md).clickable { advancedOpen = !advancedOpen }.pressScale(0.985f).padding(horizontal = DsSpacing.Md),
                                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md)
                             ) {
                                 RoundedAppIcon(AppIcon.Tune, tint = theme.mutedColor, size = 13.dp)
-                                Text(stringResource(R.string.ue_advanced), fontSize = 11.sp, fontWeight = FontWeight.Bold, color = theme.inkColor, modifier = Modifier.weight(1f))
+                                Text(stringResource(R.string.ue_advanced), fontSize = DsFont.Caption, fontWeight = FontWeight.Bold, color = theme.inkColor, modifier = Modifier.weight(1f))
                                 val rot by animateFloatAsState(targetValue = if (advancedOpen) 180f else 0f, animationSpec = DsAnim.normal(), label = "advChevron")
                                 RoundedAppIcon(AppIcon.ChevronDown, tint = theme.mutedColor, size = 12.dp, modifier = Modifier.graphicsLayer { rotationZ = rot })
                             }
@@ -473,9 +473,9 @@ fun UserEditorDialog(
                                     Column(verticalArrangement = Arrangement.spacedBy(DsSpacing.Xs)) {
                                         FieldLabel(stringResource(R.string.ue_hwid))
                                         UserFormTextField(value = hwid, onValueChange = { raw -> hwid = normalizePersianDigits(raw); hwidDirty = true }, placeholder = stringResource(R.string.ue_hwid_hint), keyboardType = KeyboardType.Number, leading = AppIcon.Device)
-                                        Text(stringResource(R.string.ue_hwid_help), fontSize = 11.sp, color = theme.mutedColor, modifier = Modifier.padding(start = DsSpacing.Xxs))
+                                        Text(stringResource(R.string.ue_hwid_help), fontSize = DsFont.Caption, color = theme.mutedColor, modifier = Modifier.padding(start = DsSpacing.Xxs))
                                         if (!UserEditorFields.validHwidLimit(normalizePersianDigits(hwid))) {
-                                            Text(stringResource(R.string.ue_hwid_invalid), fontSize = 11.sp, color = GlassRed)
+                                            Text(stringResource(R.string.ue_hwid_invalid), fontSize = DsFont.Caption, color = GlassRed)
                                         }
                                     }
                                     Column(verticalArrangement = Arrangement.spacedBy(DsSpacing.Xs)) {
@@ -488,9 +488,9 @@ fun UserEditorDialog(
                                             placeholder = stringResource(R.string.ue_auto_delete_default), keyboardType = KeyboardType.Number,
                                             leading = AppIcon.Delete, enabled = isCreating)
                                         Text(stringResource(if (isCreating) R.string.ue_auto_delete_hint else R.string.ue_auto_delete_edit_unavailable),
-                                            fontSize = 11.sp, color = theme.mutedColor, modifier = Modifier.padding(start = DsSpacing.Xxs))
+                                            fontSize = DsFont.Caption, color = theme.mutedColor, modifier = Modifier.padding(start = DsSpacing.Xxs))
                                         if (isCreating && autoDeleteDays.isNotBlank() && autoDeleteDays.toIntOrNull() == null) {
-                                            Text(stringResource(R.string.ue_auto_delete_invalid), fontSize = 11.sp, color = GlassRed)
+                                            Text(stringResource(R.string.ue_auto_delete_invalid), fontSize = DsFont.Caption, color = GlassRed)
                                         }
                                     }
                                     Column(verticalArrangement = Arrangement.spacedBy(DsSpacing.Xs)) {
@@ -634,7 +634,7 @@ fun UserEditorDialog(
 
 @Composable
 private fun EditorSectionLabel(text: String) {
-    Text(text, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = LocalThemeState.current.mutedColor.copy(0.7f), letterSpacing = 0.3.sp, modifier = Modifier.padding(start = DsSpacing.Xxs))
+    Text(text, fontSize = DsFont.Caption, fontWeight = FontWeight.Bold, color = LocalThemeState.current.mutedColor.copy(0.7f), letterSpacing = 0.3.sp, modifier = Modifier.padding(start = DsSpacing.Xxs))
 }
 
 @Composable
@@ -648,13 +648,13 @@ private fun EditorSection(title: String, content: @Composable ColumnScope.() -> 
 
 @Composable
 private fun FieldLabel(text: String) {
-    Text(text, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = LocalThemeState.current.mutedColor.copy(0.8f))
+    Text(text, fontSize = DsFont.Caption, fontWeight = FontWeight.Bold, color = LocalThemeState.current.mutedColor.copy(0.8f))
 }
 
 @Composable
 private fun EmptyHint(text: String) {
     val theme = LocalThemeState.current
-    Box(Modifier.fillMaxWidth().clip(DsRadius.Md).background(theme.searchBgColor).padding(vertical = DsSpacing.Mid), contentAlignment = Alignment.Center) { Text(text, fontSize = 11.sp, color = theme.mutedColor) }
+    Box(Modifier.fillMaxWidth().clip(DsRadius.Md).background(theme.searchBgColor).padding(vertical = DsSpacing.Mid), contentAlignment = Alignment.Center) { Text(text, fontSize = DsFont.Caption, color = theme.mutedColor) }
 }
 
 @Composable
@@ -666,7 +666,7 @@ private fun PickerRow(icon: AppIcon, label: String, selected: Boolean, onClick: 
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md)
     ) {
         RoundedAppIcon(icon, tint = if (selected) theme.inkColor else theme.mutedColor, size = 13.dp)
-        Text(label, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = theme.inkColor, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+        Text(label, fontSize = DsFont.Caption, fontWeight = FontWeight.Bold, color = theme.inkColor, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
         trailing()
     }
 }
@@ -676,6 +676,6 @@ private fun UserFormTextField(value: String, onValueChange: (String) -> Unit, pl
     PGFormInput(
         value = value, onValueChange = onValueChange, label = placeholder, placeholder = placeholder,
         modifier = modifier, enabled = enabled, singleLine = singleLine, keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
-        leading = leading, textStyle = TextStyle(fontSize = 12.sp, lineHeight = 14.sp, fontWeight = FontWeight.Medium)
+        leading = leading, textStyle = TextStyle(fontSize = DsFont.Body, lineHeight = 14.sp, fontWeight = FontWeight.Medium)
     )
 }

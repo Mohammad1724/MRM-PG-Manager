@@ -6,6 +6,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.sp
 import com.mrm.pgmanager.R
 import com.mrm.pgmanager.data.PanelSupport
+import com.mrm.pgmanager.ui.designsystem.DsFont
 import com.mrm.pgmanager.utils.PanelVersion
 import com.mrm.pgmanager.ui.theme.LocalThemeState
 
@@ -70,7 +71,7 @@ internal fun HostTransportSections(draft: HostDraft, enabled: Boolean, onChange:
     }
     HostEditorSection(stringResource(R.string.host_editor_masque), "transport_masque", enabled) {
         val prefix = "transport_settings.masque_settings."
-        Text(stringResource(R.string.host_editor_masque_hint), fontSize = 12.sp, color = theme.mutedColor)
+        Text(stringResource(R.string.host_editor_masque_hint), fontSize = DsFont.Body, color = theme.mutedColor)
         DraftText(draft, prefix + "remote_dns", enabled, onChange,
             hint = stringResource(R.string.host_editor_comma_list), singleLine = false)
         HostEditorSection(stringResource(R.string.host_editor_xmux), "transport_masque_xmux", enabled) {
@@ -79,7 +80,7 @@ internal fun HostTransportSections(draft: HostDraft, enabled: Boolean, onChange:
     }
     if (draft.xdriveReported || PanelVersion.isAtLeast(PanelSupport.version, "5.6.0") == true) {
         HostEditorSection(stringResource(R.string.host_editor_xdrive), "transport_xdrive", enabled) {
-            Text(stringResource(R.string.host_editor_xdrive_hint), fontSize = 12.sp, color = theme.mutedColor)
+            Text(stringResource(R.string.host_editor_xdrive_hint), fontSize = DsFont.Body, color = theme.mutedColor)
             HostXmuxFields(draft, "transport_settings.xdrive_settings.xmux.", enabled, onChange)
         }
     }

@@ -22,6 +22,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import com.mrm.pgmanager.ui.designsystem.AppDropdownMenu
+import com.mrm.pgmanager.ui.designsystem.DsFont
 import com.mrm.pgmanager.ui.designsystem.DsNeutral
 import com.mrm.pgmanager.ui.designsystem.DsSemantic
 import androidx.compose.ui.res.stringResource
@@ -309,14 +310,14 @@ fun DashboardScreen(
             }
             if (error != null && stats == null) {
                 MrmErrorState(onRetry = { scope.launch { load() } }, message = error)
-            } else error?.let { Text(it, color = com.mrm.pgmanager.ui.theme.GlassRed, fontSize = 11.sp) }
+            } else error?.let { Text(it, color = com.mrm.pgmanager.ui.theme.GlassRed, fontSize = DsFont.Caption) }
             offlineAt?.let { cachedAt ->
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm),
                     modifier = Modifier.fillMaxWidth().clip(DsRadius.Md).background(theme.accentPrimary.copy(alpha = 0.12f)).border(BorderStroke(DsBorder.Hairline, theme.accentPrimary.copy(alpha = 0.24f)), DsRadius.Md).padding(horizontal = DsSpacing.Mid, vertical = DsSpacing.Md)) {
                     RoundedAppIcon(AppIcon.Warning, tint = if (theme.isDark) theme.accentPrimary else GlassAmber, size = 12.dp)
                     Text(
                         stringResource(R.string.offline_state, java.text.SimpleDateFormat("HH:mm", java.util.Locale.US).format(java.util.Date(cachedAt))),
-                        color = theme.accentTextColor, fontSize = 11.sp, fontWeight = FontWeight.Medium,
+                        color = theme.accentTextColor, fontSize = DsFont.Caption, fontWeight = FontWeight.Medium,
                         modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
                     )
                 }
@@ -342,7 +343,7 @@ fun DashboardScreen(
                                 R.string.panel_ver_outdated_title,
                                 com.mrm.pgmanager.data.PanelSupport.minSupported
                             ),
-                            color = theme.warningTextColor, fontSize = 11.sp, fontWeight = FontWeight.Bold,
+                            color = theme.warningTextColor, fontSize = DsFont.Caption, fontWeight = FontWeight.Bold,
                             modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
                         )
                         Text(
@@ -350,7 +351,7 @@ fun DashboardScreen(
                                 R.string.panel_ver_outdated_body,
                                 com.mrm.pgmanager.data.PanelSupport.minSupported
                             ),
-                            color = theme.mutedColor, fontSize = 11.sp, lineHeight = 13.sp
+                            color = theme.mutedColor, fontSize = DsFont.Caption, lineHeight = 13.sp
                         )
                     }
                 }
@@ -371,16 +372,16 @@ fun DashboardScreen(
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(DsSpacing.CardGap)) {
                     Column(Modifier.weight(1f).clip(DsRadius.Lg).background(theme.cardSurfaceColor).border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Lg).padding(DsSpacing.Card), verticalArrangement = Arrangement.spacedBy(DsSpacing.Sm)) {
                         Row(horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm), verticalAlignment = Alignment.CenterVertically) {
-                            RoundedAppIcon(AppIcon.Users, tint = theme.accentPrimary, size = 12.dp); Text(stringResource(R.string.users_section), fontSize = 11.sp, color = theme.mutedColor, fontWeight = FontWeight.Medium)
+                            RoundedAppIcon(AppIcon.Users, tint = theme.accentPrimary, size = 12.dp); Text(stringResource(R.string.users_section), fontSize = DsFont.Caption, color = theme.mutedColor, fontWeight = FontWeight.Medium)
                         }
-                        Text("${animatedCount(s.totalUsers)}", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = theme.inkColor)
+                        Text("${animatedCount(s.totalUsers)}", fontSize = DsFont.Title, fontWeight = FontWeight.Bold, color = theme.inkColor)
                     }
                     Row(Modifier.weight(1f).clip(DsRadius.Lg).background(theme.cardSurfaceColor).border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Lg).padding(DsSpacing.Card), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
                         Column(verticalArrangement = Arrangement.spacedBy(DsSpacing.Xs), modifier = Modifier.weight(1f)) {
                             Row(horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm), verticalAlignment = Alignment.CenterVertically) {
-                                RoundedAppIcon(AppIcon.CheckCircle, tint = theme.accentPrimary, size = 12.dp); Text(stringResource(R.string.active_users), fontSize = 11.sp, color = theme.mutedColor, fontWeight = FontWeight.Medium, maxLines = 1)
+                                RoundedAppIcon(AppIcon.CheckCircle, tint = theme.accentPrimary, size = 12.dp); Text(stringResource(R.string.active_users), fontSize = DsFont.Caption, color = theme.mutedColor, fontWeight = FontWeight.Medium, maxLines = 1)
                             }
-                            Text("${animatedCount(s.activeUsers)}", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = theme.inkColor)
+                            Text("${animatedCount(s.activeUsers)}", fontSize = DsFont.Title, fontWeight = FontWeight.Bold, color = theme.inkColor)
                         }
                         // این بَج قبلاً عددِ ثابتِ «93.2%» بود و با دادهٔ واقعی جور
                         // درنمی‌آمد؛ حالا از خودِ آمار حساب می‌شود.
@@ -392,9 +393,9 @@ fun DashboardScreen(
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
                     Column(verticalArrangement = Arrangement.spacedBy(DsSpacing.Xs)) {
                         Row(horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm), verticalAlignment = Alignment.CenterVertically) {
-                            RoundedAppIcon(AppIcon.Wifi, tint = theme.accentPrimary, size = 12.dp); Text(stringResource(R.string.online_users), fontSize = 11.sp, color = theme.mutedColor, fontWeight = FontWeight.Medium)
+                            RoundedAppIcon(AppIcon.Wifi, tint = theme.accentPrimary, size = 12.dp); Text(stringResource(R.string.online_users), fontSize = DsFont.Caption, color = theme.mutedColor, fontWeight = FontWeight.Medium)
                         }
-                        Text("${animatedCount(s.onlineUsers)}", fontSize = 18.sp, fontWeight = FontWeight.Bold, color = theme.inkColor)
+                        Text("${animatedCount(s.onlineUsers)}", fontSize = DsFont.Title, fontWeight = FontWeight.Bold, color = theme.inkColor)
                     }
                     PGBadge(percentOf(s.onlineUsers, s.totalUsers))
                 }
@@ -468,15 +469,15 @@ fun DashboardScreen(
                 // Uptime — full width
                 Row(Modifier.fillMaxWidth().clip(DsRadius.Lg).background(theme.cardSurfaceColor).border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Lg).padding(DsSpacing.Card),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DsSpacing.Mid)) {
-                    Box(Modifier.size(28.dp).clip(RoundedCornerShape(8.dp)).background(theme.accentPrimary.copy(alpha = 0.12f)).border(BorderStroke(0.7.dp, theme.accentPrimary.copy(alpha = 0.24f)), RoundedCornerShape(8.dp)), contentAlignment = Alignment.Center) {
+                    Box(Modifier.size(28.dp).clip(DsRadius.Sm).background(theme.accentPrimary.copy(alpha = 0.12f)).border(BorderStroke(DsBorder.Hairline, theme.accentPrimary.copy(alpha = 0.24f)), DsRadius.Sm), contentAlignment = Alignment.Center) {
                         RoundedAppIcon(AppIcon.Timer, tint = theme.accentPrimary, size = 15.dp)
                     }
                     Column(Modifier.weight(1f)) {
-                        Text(stringResource(R.string.uptime), fontSize = 11.sp, color = theme.mutedColor, fontWeight = FontWeight.Medium)
+                        Text(stringResource(R.string.uptime), fontSize = DsFont.Caption, color = theme.mutedColor, fontWeight = FontWeight.Medium)
                         // قبلاً اینجا «3 day, 4 hour» دستی ساخته می‌شد و در حالتِ
                         // فارسی هم انگلیسی می‌ماند؛ حالا از همان مسیرِ ترجمه‌شدهٔ
                         // صفحهٔ آمار رد می‌شود.
-                        MrmText(com.mrm.pgmanager.utils.uptimeText(s.uptimeSeconds), isTechnical = true, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                        MrmText(com.mrm.pgmanager.utils.uptimeText(s.uptimeSeconds), isTechnical = true, fontSize = DsFont.Base, fontWeight = FontWeight.Bold)
                     }
                     // نسخهٔ پنل (از GET /api/system) — قبلاً فقط تهِ تنظیمات دیده می‌شد.
                     if (s.version.isNotBlank()) PGBadge("PasarGuard v${s.version}")
@@ -487,12 +488,12 @@ fun DashboardScreen(
                 // این بخش قبلاً عنوانِ «Total Admins» داشت در حالی که هیچ دادهٔ
                 // ادمینی درش نبود؛ عنوان با محتوا جور نبود. ادمین‌های واقعی حالا
                 // بخشِ جداگانهٔ خودشان را دارند (پایین‌تر).
-                Text(stringResource(R.string.users_section), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = theme.inkColor)
+                Text(stringResource(R.string.users_section), fontSize = DsFont.BodyLg, fontWeight = FontWeight.SemiBold, color = theme.inkColor)
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(DsSpacing.CardGap)) {
                     // Left: Users breakdown card
                     Column(Modifier.weight(1f).clip(DsRadius.Lg).background(theme.cardSurfaceColor).border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Lg).padding(DsSpacing.Mid), verticalArrangement = Arrangement.spacedBy(DsSpacing.Sm)) {
-                        Text(stringResource(R.string.users_section), fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = theme.inkColor)
-                        Text(stringResource(R.string.monitor_users), fontSize = 11.sp, color = theme.mutedColor)
+                        Text(stringResource(R.string.users_section), fontSize = DsFont.Caption, fontWeight = FontWeight.SemiBold, color = theme.inkColor)
+                        Text(stringResource(R.string.monitor_users), fontSize = DsFont.Caption, color = theme.mutedColor)
                         // رنگِ نقطه قبلاً با مقایسهٔ متنِ انگلیسیِ برچسب انتخاب می‌شد
                         // و در حالتِ فارسی همهٔ نقطه‌ها بی‌رنگ می‌شدند؛ حالا رنگ
                         // کنارِ خودِ ردیف تعریف شده و به زبان کاری ندارد.
@@ -510,13 +511,13 @@ fun DashboardScreen(
                             Row(Modifier.fillMaxWidth().clip(DsRadius.Sm).background(theme.searchBgColor).border(BorderStroke(DsBorder.Hairline, theme.borderSubtle), DsRadius.Sm).padding(horizontal = DsSpacing.Md, vertical = DsSpacing.Sm),
                                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
                                 Row(horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm), verticalAlignment = Alignment.CenterVertically) {
-                                    if (row.dot != Color.Transparent) Box(Modifier.size(7.dp).clip(RoundedCornerShape(50)).background(row.dot))
+                                    if (row.dot != Color.Transparent) Box(Modifier.size(7.dp).clip(DsRadius.Full).background(row.dot))
                                     else RoundedAppIcon(AppIcon.Users, tint = theme.mutedColor, size = 12.dp)
-                                    Text(row.label, fontSize = 11.sp, color = theme.inkColor, fontWeight = FontWeight.Medium)
+                                    Text(row.label, fontSize = DsFont.Caption, color = theme.inkColor, fontWeight = FontWeight.Medium)
                                 }
                                 Row(horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm), verticalAlignment = Alignment.CenterVertically) {
-                                    if (pct != null) Text(pct, fontSize = 11.sp, color = theme.mutedColor)
-                                    Text("${animatedCount(row.count)}", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = theme.inkColor)
+                                    if (pct != null) Text(pct, fontSize = DsFont.Caption, color = theme.mutedColor)
+                                    Text("${animatedCount(row.count)}", fontSize = DsFont.Caption, fontWeight = FontWeight.Bold, color = theme.inkColor)
                                 }
                             }
                         }
@@ -524,7 +525,7 @@ fun DashboardScreen(
                     // Right: Usage chart card
                     Column(Modifier.weight(1f).clip(DsRadius.Lg).background(theme.cardSurfaceColor).border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Lg).padding(DsSpacing.Mid), verticalArrangement = Arrangement.spacedBy(DsSpacing.Md)) {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                            Column { Text(stringResource(R.string.usage), fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = theme.inkColor); Text(stringResource(R.string.monitor_traffic_desc), fontSize = 11.sp, color = theme.mutedColor, lineHeight = 12.sp) }
+                            Column { Text(stringResource(R.string.usage), fontSize = DsFont.Caption, fontWeight = FontWeight.SemiBold, color = theme.inkColor); Text(stringResource(R.string.monitor_traffic_desc), fontSize = DsFont.Caption, color = theme.mutedColor, lineHeight = 12.sp) }
                         }
                         // انتخابگرِ بازه. قبلاً دو کادرِ «7 days ▾» و «Auto ▾» بود
                         // که هیچ‌کدام کلیک نمی‌شدند — شکلِ منوی پنل کپی شده بود
@@ -533,16 +534,16 @@ fun DashboardScreen(
                             // I1: بدون شرح، TalkBack فقط «▾» می‌خواند؛ حالا نقش و بازهٔ فعلی اعلام می‌شود.
                             val rangeSelectorDescription = stringResource(R.string.chart_range_selector, chartRange.label)
                             Row(
-                                Modifier.padding(vertical = 8.dp).clip(RoundedCornerShape(6.dp)).clickable { chartMenuOpen = true }.background(theme.searchBgColor)
-                                    .border(BorderStroke(0.5.dp, theme.borderColor), RoundedCornerShape(6.dp))
+                                Modifier.padding(vertical = 8.dp).clip(DsRadius.Xs).clickable { chartMenuOpen = true }.background(theme.searchBgColor)
+                                    .border(BorderStroke(0.5.dp, theme.borderColor), DsRadius.Xs)
                                     .pressScale(0.95f)
                                     .semantics { contentDescription = rangeSelectorDescription }
                                     .padding(horizontal = DsSpacing.Md, vertical = DsSpacing.Sm),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(DsSpacing.Xs)
                             ) {
-                                Text(chartRange.label, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = theme.inkColor)
-                                Text("▾", fontSize = 11.sp, color = theme.mutedColor)
+                                Text(chartRange.label, fontSize = DsFont.Caption, fontWeight = FontWeight.SemiBold, color = theme.inkColor)
+                                Text("▾", fontSize = DsFont.Caption, color = theme.mutedColor)
                             }
                             AppDropdownMenu(
                                 expanded = chartMenuOpen,
@@ -550,7 +551,7 @@ fun DashboardScreen(
                             ) {
                                 StatsRange.entries.forEach { r ->
                                     androidx.compose.material3.DropdownMenuItem(
-                                        text = { Text(r.label, fontSize = 12.sp) },
+                                        text = { Text(r.label, fontSize = DsFont.Body) },
                                         onClick = { chartRange = r; chartMenuOpen = false }
                                     )
                                 }
@@ -585,8 +586,8 @@ fun DashboardScreen(
                                 else -> DsSemantic.Danger
                             }
                             Column(verticalArrangement = Arrangement.spacedBy(DsSpacing.Xxs)) {
-                                Text(trendingText, fontSize = 11.sp, color = trendingColor, fontWeight = FontWeight.SemiBold)
-                                Text(stringResource(R.string.usage_during_period, formatBytes(totalPeriod)) + "\n" + stringResource(R.string.total_traffic_desc), fontSize = 11.sp, color = theme.mutedColor, lineHeight = 12.sp)
+                                Text(trendingText, fontSize = DsFont.Caption, color = trendingColor, fontWeight = FontWeight.SemiBold)
+                                Text(stringResource(R.string.usage_during_period, formatBytes(totalPeriod)) + "\n" + stringResource(R.string.total_traffic_desc), fontSize = DsFont.Caption, color = theme.mutedColor, lineHeight = 12.sp)
                             }
                         }
                     }
@@ -594,14 +595,14 @@ fun DashboardScreen(
 
                 // ── ادمین‌های واقعیِ پنل
                 admins?.takeIf { it.isNotEmpty() }?.let { list ->
-                    Text(stringResource(R.string.db_admins), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = theme.inkColor)
+                    Text(stringResource(R.string.db_admins), fontSize = DsFont.BodyLg, fontWeight = FontWeight.SemiBold, color = theme.inkColor)
                     Column(
                         Modifier.fillMaxWidth().clip(DsRadius.Lg).background(theme.cardSurfaceColor)
                             .border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Lg)
                             .padding(DsSpacing.Mid),
                         verticalArrangement = Arrangement.spacedBy(DsSpacing.Sm)
                     ) {
-                        Text(stringResource(R.string.db_admins_desc), fontSize = 11.sp, color = theme.mutedColor)
+                        Text(stringResource(R.string.db_admins_desc), fontSize = DsFont.Caption, color = theme.mutedColor)
                         list.forEach { a ->
                             Row(
                                 Modifier.fillMaxWidth().clip(DsRadius.Sm).background(theme.searchBgColor)
@@ -617,18 +618,18 @@ fun DashboardScreen(
                                 )
                                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(DsSpacing.Xxs)) {
                                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)) {
-                                        MrmText(a.username, fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1, isTechnical = true)
+                                        MrmText(a.username, fontSize = DsFont.Caption, fontWeight = FontWeight.Bold, maxLines = 1, isTechnical = true)
                                         if (a.isOwner) PGBadge(stringResource(R.string.db_admin_owner))
                                     }
                                     Text(
                                         stringResource(R.string.db_admin_users, a.totalUsers),
-                                        fontSize = 11.sp, color = theme.mutedColor, maxLines = 1
+                                        fontSize = DsFont.Caption, color = theme.mutedColor, maxLines = 1
                                     )
                                 }
                                 MrmText(
                                     if (a.dataLimit != null) "${formatBytes(a.usedTraffic)}/${formatBytes(a.dataLimit)}"
                                     else formatBytes(a.usedTraffic),
-                                    fontSize = 11.sp, fontWeight = FontWeight.Bold, maxLines = 1, isTechnical = true
+                                    fontSize = DsFont.Caption, fontWeight = FontWeight.Bold, maxLines = 1, isTechnical = true
                                 )
                             }
                         }
@@ -637,7 +638,7 @@ fun DashboardScreen(
 
                 // Debtor block
                 if (debtorCount > 0) {
-                    Text(stringResource(R.string.debtors), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = theme.inkColor)
+                    Text(stringResource(R.string.debtors), fontSize = DsFont.BodyLg, fontWeight = FontWeight.SemiBold, color = theme.inkColor)
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(DsSpacing.CardGap)) {
                         PGStatCard(label = stringResource(R.string.db_debtor_count), value = stringResource(R.string.db_debtor_people, debtorCount), icon = AppIcon.Warning, modifier = Modifier.weight(1f), accent = com.mrm.pgmanager.ui.theme.GlassRed)
                         PGStatCard(label = stringResource(R.string.db_debt_total), value = "${formatDebtorAmountFull(debtorTotalAmount)} $debtorCurrency", icon = AppIcon.Money, modifier = Modifier.weight(1f), accent = com.mrm.pgmanager.ui.theme.GlassRed)

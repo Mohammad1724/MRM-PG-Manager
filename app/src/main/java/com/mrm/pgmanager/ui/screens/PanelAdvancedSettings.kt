@@ -30,6 +30,7 @@ import com.mrm.pgmanager.ui.components.AppIcon
 import com.mrm.pgmanager.ui.components.PGPrimaryButton
 import com.mrm.pgmanager.ui.components.PGSecondaryButton
 import com.mrm.pgmanager.ui.components.PGSingleChoiceDialog
+import com.mrm.pgmanager.ui.designsystem.DsFont
 import com.mrm.pgmanager.utils.ApiErrorMapper
 import kotlinx.coroutines.launch
 import com.mrm.pgmanager.ui.dialogs.CompactGlassField
@@ -149,7 +150,7 @@ private fun CleanupToolsCard(session: Session) {
             preview?.takeIf { it.isNotEmpty() }?.let { names ->
                 Text(
                     names.take(5).joinToString("، ") + if (names.size > 5) " …" else "",
-                    fontSize = 11.sp, color = theme.mutedColor
+                    fontSize = DsFont.Caption, color = theme.mutedColor
                 )
             }
         }
@@ -175,7 +176,7 @@ private fun CleanupToolsCard(session: Session) {
                 onClick = { clearTable = "node_usages" }
             )
         }
-        Text(stringResource(R.string.ps_cleanup_tools_hint), fontSize = 10.sp, color = theme.mutedColor)
+        Text(stringResource(R.string.ps_cleanup_tools_hint), fontSize = DsFont.Small, color = theme.mutedColor)
     }
 
     if (picker) {
@@ -276,7 +277,7 @@ internal fun RuntimeSettingsForm(
         AdvancedNumberField(stringResource(R.string.ps_health_recover), recover, canEdit) { recover = it; error = false }
         AdvancedNumberField(stringResource(R.string.ps_health_timeout), timeout, canEdit) { timeout = it; error = false }
         AdvancedNumberField(stringResource(R.string.ps_health_backoff), backoff, canEdit) { backoff = it; error = false }
-        Text(stringResource(R.string.ps_health_hint), fontSize = 10.sp, color = theme.mutedColor)
+        Text(stringResource(R.string.ps_health_hint), fontSize = DsFont.Small, color = theme.mutedColor)
         SettingsSwitchRow(stringResource(R.string.ps_stop_nodes), checked = draft.stopNodesOnShutdown, enabled = canEdit,
             onChange = { draft = draft.copy(stopNodesOnShutdown = it) })
     }
@@ -333,13 +334,13 @@ private fun CleanupSettingsForm(
     val theme = LocalThemeState.current
 
     SettingsCard(title = stringResource(R.string.ps_cleanup_title), icon = AppIcon.Storage) {
-        Text(stringResource(R.string.ps_cleanup_hint), fontSize = 11.sp, color = theme.mutedColor)
+        Text(stringResource(R.string.ps_cleanup_hint), fontSize = DsFont.Caption, color = theme.mutedColor)
         AdvancedNumberField(stringResource(R.string.ps_cleanup_expired), expired, canEdit, stringResource(R.string.ps_field_keep_forever)) { expired = it; error = false }
         SettingsSwitchRow(stringResource(R.string.ps_cleanup_limited), checked = draft.includeLimitedUsers, enabled = canEdit,
             onChange = { draft = draft.copy(includeLimitedUsers = it) })
         AdvancedNumberField(stringResource(R.string.ps_cleanup_history), history, canEdit, stringResource(R.string.ps_field_keep_forever)) { history = it; error = false }
         AdvancedNumberField(stringResource(R.string.ps_cleanup_nodes), nodeStats, canEdit, stringResource(R.string.ps_field_keep_forever)) { nodeStats = it; error = false }
-        Text(stringResource(R.string.ps_rollup_hint), fontSize = 11.sp, color = theme.mutedColor)
+        Text(stringResource(R.string.ps_rollup_hint), fontSize = DsFont.Caption, color = theme.mutedColor)
         AdvancedNumberField(stringResource(R.string.ps_rollup_hourly), hourly, canEdit, stringResource(R.string.ps_field_keep_forever)) { hourly = it; error = false }
         AdvancedNumberField(stringResource(R.string.ps_rollup_half_day), halfDay, canEdit, stringResource(R.string.ps_field_keep_forever)) { halfDay = it; error = false }
         AdvancedNumberField(stringResource(R.string.ps_rollup_daily), daily, canEdit, stringResource(R.string.ps_field_keep_forever)) { daily = it; error = false }
@@ -401,7 +402,7 @@ private fun AdvancedFooter(
     val theme = LocalThemeState.current
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(DsSpacing.Sm)) {
         if (error) InfraBanner(text = stringResource(errorRes), success = false)
-        if (!canEdit) Text(stringResource(R.string.ps_readonly), fontSize = 10.sp, color = theme.mutedColor)
+        if (!canEdit) Text(stringResource(R.string.ps_readonly), fontSize = DsFont.Small, color = theme.mutedColor)
         if (canEdit) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md)) {
             PGSecondaryButton(text = stringResource(R.string.ps_revert), onClick = onRevert,
                 enabled = dirty && !saving, modifier = Modifier.weight(1f))

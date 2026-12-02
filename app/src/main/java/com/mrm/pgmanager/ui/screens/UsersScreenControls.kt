@@ -150,10 +150,10 @@ internal fun StatGlassCard(icon: AppIcon, label: String, value: String, accent: 
                 Box(Modifier.size(24.dp).clip(DsRadius.Sm).background(iconBg).border(BorderStroke(DsBorder.Hairline, iconBorder), DsRadius.Sm), contentAlignment = Alignment.Center) {
                     RoundedAppIcon(icon, tint = iconTint, size = 13.dp)
                 }
-                Text(label, fontSize = 12.sp, color = theme.mutedColor, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(label, fontSize = DsFont.Body, color = theme.mutedColor, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis)
             }
             TechnicalContainer {
-                Text(text = value, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = theme.inkColor, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(text = value, fontSize = DsFont.Headline, fontWeight = FontWeight.Bold, color = theme.inkColor, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
     }
@@ -321,7 +321,7 @@ internal fun FilterAndControlBar(
                         RoundedAppIcon(AppIcon.Folder, tint = if (groupFilterId != null) theme.accentTextColor else theme.mutedColor, size = 14.dp, modifier = Modifier.testTag("users_group_icon"))
                         Text(
                             selectedName ?: stringResource(R.string.us_group_filter),
-                            fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+                            fontSize = DsFont.Body, fontWeight = FontWeight.SemiBold,
                             color = if (groupFilterId != null) theme.accentTextColor else theme.mutedColor,
                             maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                             modifier = Modifier.widthIn(max = 84.dp)
@@ -330,12 +330,12 @@ internal fun FilterAndControlBar(
                 }
                 AppDropdownMenu(expanded = groupMenu, onDismissRequest = { groupMenu = false }) {
                     androidx.compose.material3.DropdownMenuItem(
-                        text = { Text(stringResource(R.string.us_group_all), fontSize = 12.sp) },
+                        text = { Text(stringResource(R.string.us_group_all), fontSize = DsFont.Body) },
                         onClick = { onGroupFilterChange(null); groupMenu = false }
                     )
                     groups.forEach { g ->
                         androidx.compose.material3.DropdownMenuItem(
-                            text = { Text(g.name, fontSize = 12.sp) },
+                            text = { Text(g.name, fontSize = DsFont.Body) },
                             onClick = { onGroupFilterChange(g.id); groupMenu = false }
                         )
                     }
@@ -345,7 +345,7 @@ internal fun FilterAndControlBar(
         // View modes wrap to a second line when the group filter needs the available width.
         Box {
             Box(
-                Modifier.matchParentSize().padding(6.dp).testTag("users_view_modes_background")
+                Modifier.matchParentSize().padding(DsSpacing.Sm).testTag("users_view_modes_background")
                     .clip(DsRadius.Sm).background(theme.searchBgColor)
                     .border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Sm)
             )
@@ -381,7 +381,7 @@ internal fun FilterAndControlBar(
         AppDialog(onDismissRequest = { showFilterSheet = false }) {
             // فهرست بلندتر شده (فیلترهای سمتِ سرور + مالک)؛ روی صفحه‌های کوتاه اسکرول می‌شود.
             Column(Modifier.fillMaxWidth().clip(DsRadius.Xxl).background(theme.cardSurfaceColor).border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Xxl).padding(DsSpacing.Xl).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(DsSpacing.Md)) {
-                Text(stringResource(R.string.filter), fontSize = 14.sp, fontWeight = FontWeight.Bold, color = theme.inkColor)
+                Text(stringResource(R.string.filter), fontSize = DsFont.Base, fontWeight = FontWeight.Bold, color = theme.inkColor)
                 listOf(
                     stringResource(R.string.all) to UserFilter.ALL,
                     stringResource(R.string.active) to UserFilter.ACTIVE,
@@ -399,12 +399,12 @@ internal fun FilterAndControlBar(
                 ).forEach { (label, f) ->
                     val sel = currentFilter == f
                     Box(Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(DsRadius.Sm).primarySurface(theme, sel, DsRadius.Sm, idle = theme.searchBgColor, idleBorder = theme.borderColor).selectable(selected = sel, role = Role.RadioButton, onClick = { onFilterChange(f); showFilterSheet = false }).padding(horizontal = DsSpacing.FieldHorizontal, vertical = DsSpacing.Sm), contentAlignment = Alignment.CenterStart) {
-                        Text(label, fontSize = 12.sp, fontWeight = if(sel) FontWeight.SemiBold else FontWeight.Medium, color = if(sel) theme.onPrimary else theme.inkColor)
+                        Text(label, fontSize = DsFont.Body, fontWeight = if(sel) FontWeight.SemiBold else FontWeight.Medium, color = if(sel) theme.onPrimary else theme.inkColor)
                     }
                 }
                 // مالک (`admin=`) — فقط وقتی پنل بیش از یک ادمین دارد.
                 if (admins.size > 1) {
-                    Text(stringResource(R.string.us_owner_filter), fontSize = 12.sp, fontWeight = FontWeight.Bold, color = theme.inkColor, modifier = Modifier.padding(top = DsSpacing.Xs))
+                    Text(stringResource(R.string.us_owner_filter), fontSize = DsFont.Body, fontWeight = FontWeight.Bold, color = theme.inkColor, modifier = Modifier.padding(top = DsSpacing.Xs))
                     // ردیفِ ادمین‌ها کران‌دار نیست (هر ادمین یک چیپ)؛ با اسکرولِ افقی
                     // فقط دو-سه چیپ دیده می‌شد و هیچ نوارِ اسکرولی هم خبر نمی‌داد.
                     PGWrapRow(modifier = Modifier.fillMaxWidth().selectableGroup(), horizontalGap = DsSpacing.Sm, verticalGap = 0.dp) {
@@ -420,11 +420,11 @@ internal fun FilterAndControlBar(
     if (showSortSheet) {
         AppDialog(onDismissRequest = { showSortSheet = false }) {
             Column(Modifier.fillMaxWidth().clip(DsRadius.Xxl).background(theme.cardSurfaceColor).border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Xxl).padding(DsSpacing.Xl).verticalScroll(rememberScrollState()).selectableGroup(), verticalArrangement = Arrangement.spacedBy(DsSpacing.Md)) {
-                Text(stringResource(R.string.sort), fontSize = 14.sp, fontWeight = FontWeight.Bold, color = theme.inkColor)
+                Text(stringResource(R.string.sort), fontSize = DsFont.Base, fontWeight = FontWeight.Bold, color = theme.inkColor)
                 listOf(stringResource(R.string.name) to UserSort.NAME, stringResource(R.string.usage_sort) to UserSort.USAGE, stringResource(R.string.expiry) to UserSort.EXPIRY, stringResource(R.string.created) to UserSort.CREATED, stringResource(R.string.us_sort_last_online) to UserSort.LAST_ONLINE).forEach { (label, s) ->
                     val sel = currentSort == s
                     Box(Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(DsRadius.Sm).primarySurface(theme, sel, DsRadius.Sm, idle = theme.searchBgColor, idleBorder = theme.borderColor).selectable(selected = sel, role = Role.RadioButton, onClick = { onSortChange(s); showSortSheet = false }).padding(horizontal = DsSpacing.FieldHorizontal, vertical = DsSpacing.Sm), contentAlignment = Alignment.CenterStart) {
-                        Text(label, fontSize = 12.sp, fontWeight = if(sel) FontWeight.SemiBold else FontWeight.Medium, color = if(sel) theme.onPrimary else theme.inkColor)
+                        Text(label, fontSize = DsFont.Body, fontWeight = if(sel) FontWeight.SemiBold else FontWeight.Medium, color = if(sel) theme.onPrimary else theme.inkColor)
                     }
                 }
             }
@@ -443,7 +443,7 @@ internal fun FilterChipItem(label: String, selected: Boolean, onClick: () -> Uni
         .padding(horizontal = DsSpacing.Lg, vertical = DsSpacing.Sm),
         contentAlignment = Alignment.Center
     ) {
-        Text(label, color = if (selected) theme.onPrimary else theme.mutedColor, fontSize = 11.sp, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium, maxLines = 1)
+        Text(label, color = if (selected) theme.onPrimary else theme.mutedColor, fontSize = DsFont.Caption, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium, maxLines = 1)
     }
 }
 
@@ -459,7 +459,7 @@ internal fun ActiveFilterChip(label: String, onClear: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(DsSpacing.Xs)
     ) {
-        Text(label, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = theme.accentTextColor, maxLines = 1)
+        Text(label, fontSize = DsFont.Body, fontWeight = FontWeight.SemiBold, color = theme.accentTextColor, maxLines = 1)
         RoundedAppIcon(AppIcon.Close, tint = theme.accentTextColor, size = 12.dp)
     }
 }
@@ -469,7 +469,7 @@ internal fun SortPill(label: String, selected: Boolean, onClick: () -> Unit) {
     val theme = LocalThemeState.current
     val shape = DsRadius.Sm
     Box(modifier = Modifier.heightIn(min = 48.dp).clip(shape).primarySurface(theme, selected, shape, idle = Color.Transparent).selectable(selected = selected, role = Role.RadioButton, onClick = onClick).padding(horizontal = DsSpacing.Mid, vertical = DsSpacing.Sm), contentAlignment = Alignment.Center) {
-        Text(label, color = if (selected) theme.onPrimary else theme.mutedColor, fontSize = 11.sp, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium)
+        Text(label, color = if (selected) theme.onPrimary else theme.mutedColor, fontSize = DsFont.Caption, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium)
     }
 }
 

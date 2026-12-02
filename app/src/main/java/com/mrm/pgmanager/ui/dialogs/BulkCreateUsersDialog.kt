@@ -22,6 +22,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.res.stringResource
 import com.mrm.pgmanager.ui.designsystem.AppDialog
 import com.mrm.pgmanager.R
+import com.mrm.pgmanager.ui.designsystem.DsFont
 import com.mrm.pgmanager.ui.dialogs.paneTitle
 import androidx.compose.ui.unit.dp
 import com.mrm.pgmanager.ui.designsystem.DsSpacing
@@ -163,8 +164,8 @@ fun BulkCreateUsersDialog(
                         RoundedAppIcon(AppIcon.Users, tint = theme.inkColor, size = 19.dp)
                     }
                     Column(Modifier.weight(1f)) {
-                        Text(stringResource(R.string.bc_title), fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, color = theme.inkColor)
-                        Text(stringResource(R.string.bc_subtitle), fontSize = 11.sp, color = theme.mutedColor)
+                        Text(stringResource(R.string.bc_title), fontSize = DsFont.Headline, fontWeight = FontWeight.ExtraBold, color = theme.inkColor)
+                        Text(stringResource(R.string.bc_subtitle), fontSize = DsFont.Caption, color = theme.mutedColor)
                     }
                 }
 
@@ -180,7 +181,7 @@ fun BulkCreateUsersDialog(
                         )
                         if (pattern.sequential) SettingsStepper(stringResource(R.string.bc_start_from), pattern.sequentialStart, stringResource(R.string.bc_number), 1..999000) { pattern = pattern.copy(sequentialStart = it) }
                         else SettingsStepper(stringResource(R.string.bc_digits), pattern.randomDigits, stringResource(R.string.bc_digit), 3..6) { pattern = pattern.copy(randomDigits = it) }
-                        Text(stringResource(R.string.bc_examples, if (pattern.sequential) "${pattern.sequentialName(0)} · ${pattern.sequentialName(1)}" else "${pattern.randomName()} · ${pattern.randomName()}"), fontSize = 11.sp, color = theme.accentTextColor, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(stringResource(R.string.bc_examples, if (pattern.sequential) "${pattern.sequentialName(0)} · ${pattern.sequentialName(1)}" else "${pattern.randomName()} · ${pattern.randomName()}"), fontSize = DsFont.Caption, color = theme.accentTextColor, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                     // کارت مشخصات
                     SettingsCard(stringResource(R.string.bc_plan), AppIcon.Template) {
@@ -192,10 +193,10 @@ fun BulkCreateUsersDialog(
                         if (templatesLoading) {
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md)) {
                                 MrmBusyIndicator(color = theme.accentPrimary, size = 13.dp, strokeWidth = 2.dp)
-                                Text(stringResource(R.string.bc_loading_templates), fontSize = 11.sp, color = theme.mutedColor)
+                                Text(stringResource(R.string.bc_loading_templates), fontSize = DsFont.Caption, color = theme.mutedColor)
                             }
                         } else if (useTemplate && templates.isEmpty()) {
-                            Text(stringResource(R.string.bc_no_templates), fontSize = 11.sp, color = GlassRed)
+                            Text(stringResource(R.string.bc_no_templates), fontSize = DsFont.Caption, color = GlassRed)
                         }
                         if (useTemplate && templates.isNotEmpty()) {
                             // نامِ تمپلیت‌ها معمولاً فارسیِ کش‌دار است و تعدادشان هم
@@ -204,7 +205,7 @@ fun BulkCreateUsersDialog(
                                 templates.forEach { t ->
                                     val picked = selectedTemplate == t.id
                                     Box(Modifier.padding(vertical = 5.dp).height(30.dp).clip(DsRadius.Sm).clickable { selectedTemplate = t.id }.primarySurface(theme, picked, DsRadius.Sm, idle = theme.searchBgColor, idleBorder = theme.borderColor).padding(horizontal = DsSpacing.Mid), contentAlignment = Alignment.Center) {
-                                        Text(t.name, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = if (picked) theme.onPrimary else theme.inkColor, maxLines = 1)
+                                        Text(t.name, fontSize = DsFont.Caption, fontWeight = FontWeight.Bold, color = if (picked) theme.onPrimary else theme.inkColor, maxLines = 1)
                                     }
                                 }
                             }
@@ -236,7 +237,7 @@ fun BulkCreateUsersDialog(
                     SettingsCard(if (done) stringResource(R.string.bc_result) else stringResource(R.string.bc_creating), AppIcon.Users, accent = if (done) GlassGreen else theme.accentPrimary) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md)) {
                             if (!done) MrmBusyIndicator(color = theme.accentPrimary, size = 16.dp, strokeWidth = 2.dp)
-                            Text(stringResource(R.string.bc_progress, progress, count), fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, color = theme.inkColor)
+                            Text(stringResource(R.string.bc_progress, progress, count), fontSize = DsFont.Body, fontWeight = FontWeight.ExtraBold, color = theme.inkColor)
                         }
                         Box(Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(4.dp)).background(theme.searchBgColor)) {
                             Box(Modifier.fillMaxWidth(if (count > 0) progress.toFloat() / count else 0f).fillMaxHeight().clip(RoundedCornerShape(4.dp)).background(if (errors.isEmpty()) GlassGreen else GlassAmber))
@@ -247,9 +248,9 @@ fun BulkCreateUsersDialog(
                                 Text(stringResource(R.string.bc_created_n, successCount), fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = theme.successTextColor)
                             }
                             if (errors.isNotEmpty()) {
-                                Text(stringResource(R.string.bc_errors_n, errors.size), fontSize = 11.sp, fontWeight = FontWeight.Bold, color = GlassRed)
+                                Text(stringResource(R.string.bc_errors_n, errors.size), fontSize = DsFont.Caption, fontWeight = FontWeight.Bold, color = GlassRed)
                                 Column(Modifier.fillMaxWidth().heightIn(max = 150.dp).clip(DsRadius.Md).background(GlassRed.copy(.06f)).border(BorderStroke(DsBorder.Hairline, GlassRed.copy(.20f)), DsRadius.Md).padding(DsSpacing.Md).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(DsSpacing.Xs)) {
-                                    errors.forEach { com.mrm.pgmanager.ui.components.MrmText(it, fontSize = 11.sp, isTechnical = true) }
+                                    errors.forEach { com.mrm.pgmanager.ui.components.MrmText(it, fontSize = DsFont.Caption, isTechnical = true) }
                                 }
                             }
                         }

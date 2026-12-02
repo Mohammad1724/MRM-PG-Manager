@@ -32,6 +32,7 @@ import com.mrm.pgmanager.R
 import com.mrm.pgmanager.ui.components.AppIcon
 import com.mrm.pgmanager.ui.components.PGSecondaryButton
 import com.mrm.pgmanager.ui.designsystem.DsBorder
+import com.mrm.pgmanager.ui.designsystem.DsFont
 import com.mrm.pgmanager.ui.designsystem.DsRadius
 import com.mrm.pgmanager.ui.designsystem.DsSpacing
 import com.mrm.pgmanager.ui.theme.GlassRed
@@ -259,9 +260,9 @@ private fun FinalMaskField(
     val parsed = remember(text) { if (trimmed.isEmpty()) null else runCatching { JSONObject(trimmed) }.getOrNull() }
     val invalid = trimmed.isNotEmpty() && parsed == null
     VText(R.string.host_editor_final_mask, text, enabled, "${tagPrefix}_finalmask", singleLine = false) { text = it }
-    Text(stringResource(R.string.host_editor_final_mask_hint), fontSize = 11.sp, color = theme.mutedColor)
+    Text(stringResource(R.string.host_editor_final_mask_hint), fontSize = DsFont.Caption, color = theme.mutedColor)
     if (invalid) {
-        Text(stringResource(R.string.host_editor_final_mask_invalid), fontSize = 11.sp, color = GlassRed)
+        Text(stringResource(R.string.host_editor_final_mask_invalid), fontSize = DsFont.Caption, color = GlassRed)
     }
     PGSecondaryButton(
         stringResource(R.string.action_done),
@@ -615,11 +616,11 @@ private fun CoreItemRow(
         horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)
     ) {
         Column(Modifier.weight(1f)) {
-            Text(title, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = theme.inkColor)
-            if (subtitle.isNotBlank()) Text(subtitle, fontSize = 11.sp, color = theme.mutedColor)
+            Text(title, fontSize = DsFont.BodyLg, fontWeight = FontWeight.SemiBold, color = theme.inkColor)
+            if (subtitle.isNotBlank()) Text(subtitle, fontSize = DsFont.Caption, color = theme.mutedColor)
         }
         if (!trailing.isNullOrBlank()) {
-            Text(trailing, fontSize = 12.sp, color = theme.inkColor)
+            Text(trailing, fontSize = DsFont.Body, color = theme.inkColor)
         }
         if (onMoveUp != null || onMoveDown != null) {
             HostEditorSmallIconButton(AppIcon.ChevronUp, stringResource(R.string.st_node_move_up), enabled && onMoveUp != null, "") { onMoveUp?.invoke() }
@@ -629,20 +630,20 @@ private fun CoreItemRow(
             HostEditorSmallIconButton(AppIcon.More, stringResource(R.string.act_more), enabled, "") { menuOpen = true }
             com.mrm.pgmanager.ui.designsystem.AppDropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
                 androidx.compose.material3.DropdownMenuItem(
-                    text = { Text(stringResource(R.string.ce_edit), fontSize = 12.sp, color = theme.inkColor) },
+                    text = { Text(stringResource(R.string.ce_edit), fontSize = DsFont.Body, color = theme.inkColor) },
                     onClick = { menuOpen = false; onClick() },
                     modifier = Modifier.heightIn(min = 40.dp)
                 )
                 if (onDuplicate != null) {
                     androidx.compose.material3.DropdownMenuItem(
-                        text = { Text(stringResource(R.string.ce_duplicate), fontSize = 12.sp, color = theme.inkColor) },
+                        text = { Text(stringResource(R.string.ce_duplicate), fontSize = DsFont.Body, color = theme.inkColor) },
                         onClick = { menuOpen = false; onDuplicate() },
                         modifier = Modifier.heightIn(min = 40.dp)
                     )
                 }
                 if (onDelete != null) {
                     androidx.compose.material3.DropdownMenuItem(
-                        text = { Text(stringResource(R.string.core_visual_delete_item), fontSize = 12.sp, color = com.mrm.pgmanager.ui.designsystem.DsSemantic.Danger) },
+                        text = { Text(stringResource(R.string.core_visual_delete_item), fontSize = DsFont.Body, color = com.mrm.pgmanager.ui.designsystem.DsSemantic.Danger) },
                         onClick = { menuOpen = false; onDelete() },
                         modifier = Modifier.heightIn(min = 40.dp)
                     )
@@ -866,7 +867,7 @@ internal fun CoreInboundsTab(
     val theme = LocalThemeState.current
     val root = remember(configJson) { parseRoot(configJson) }
     if (root == null) {
-        Text(stringResource(R.string.core_visual_invalid), fontSize = 12.sp, color = theme.mutedColor)
+        Text(stringResource(R.string.core_visual_invalid), fontSize = DsFont.Body, color = theme.mutedColor)
         return
     }
     val inbounds = root.arr("inbounds")
@@ -936,7 +937,7 @@ internal fun CoreOutboundsTab(
     val theme = LocalThemeState.current
     val root = remember(configJson) { parseRoot(configJson) }
     if (root == null) {
-        Text(stringResource(R.string.core_visual_invalid), fontSize = 12.sp, color = theme.mutedColor)
+        Text(stringResource(R.string.core_visual_invalid), fontSize = DsFont.Body, color = theme.mutedColor)
         return
     }
     val outbounds = root.arr("outbounds")
@@ -984,7 +985,7 @@ internal fun CoreRoutingTab(
     val theme = LocalThemeState.current
     val root = remember(configJson) { parseRoot(configJson) }
     if (root == null) {
-        Text(stringResource(R.string.core_visual_invalid), fontSize = 12.sp, color = theme.mutedColor)
+        Text(stringResource(R.string.core_visual_invalid), fontSize = DsFont.Body, color = theme.mutedColor)
         return
     }
     var picker by remember { mutableStateOf<VisualPicker?>(null) }
@@ -1056,7 +1057,7 @@ internal fun CoreBalancersTab(
     val theme = LocalThemeState.current
     val root = remember(configJson) { parseRoot(configJson) }
     if (root == null) {
-        Text(stringResource(R.string.core_visual_invalid), fontSize = 12.sp, color = theme.mutedColor)
+        Text(stringResource(R.string.core_visual_invalid), fontSize = DsFont.Body, color = theme.mutedColor)
         return
     }
     val balancers = root.obj("routing")?.arr("balancers")
@@ -1105,13 +1106,13 @@ internal fun CoreDnsTab(
     val theme = LocalThemeState.current
     val root = remember(configJson) { parseRoot(configJson) }
     if (root == null) {
-        Text(stringResource(R.string.core_visual_invalid), fontSize = 12.sp, color = theme.mutedColor)
+        Text(stringResource(R.string.core_visual_invalid), fontSize = DsFont.Body, color = theme.mutedColor)
         return
     }
     val servers = root.obj("dns")?.arr("servers")
     var newServer by remember { mutableStateOf("") }
     Column(verticalArrangement = Arrangement.spacedBy(DsSpacing.Xs)) {
-        Text(stringResource(R.string.ce_dns_servers), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = theme.inkColor)
+        Text(stringResource(R.string.ce_dns_servers), fontSize = DsFont.BodyLg, fontWeight = FontWeight.SemiBold, color = theme.inkColor)
         if (servers != null) for (i in 0 until servers.length()) {
             val entry = servers.opt(i)
             val obj = entry as? JSONObject
@@ -1154,7 +1155,7 @@ internal fun CoreDnsTab(
                 enabled = enabled && newServer.isNotBlank()
             )
         }
-        Text(stringResource(R.string.ce_dns_hint), fontSize = 11.sp, color = theme.mutedColor)
+        Text(stringResource(R.string.ce_dns_hint), fontSize = DsFont.Caption, color = theme.mutedColor)
     }
 }
 
@@ -1170,15 +1171,15 @@ internal fun CoreApiTab(
     val theme = LocalThemeState.current
     val root = remember(configJson) { parseRoot(configJson) }
     if (root == null) {
-        Text(stringResource(R.string.core_visual_invalid), fontSize = 12.sp, color = theme.mutedColor)
+        Text(stringResource(R.string.core_visual_invalid), fontSize = DsFont.Body, color = theme.mutedColor)
         return
     }
     val api = root.obj("api")
     Column(verticalArrangement = Arrangement.spacedBy(DsSpacing.Sm)) {
-        Text(stringResource(R.string.ce_api_title), fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = theme.inkColor)
-        Text(stringResource(R.string.ce_api_hint), fontSize = 11.sp, color = theme.mutedColor)
+        Text(stringResource(R.string.ce_api_title), fontSize = DsFont.BodyLg, fontWeight = FontWeight.SemiBold, color = theme.inkColor)
+        Text(stringResource(R.string.ce_api_hint), fontSize = DsFont.Caption, color = theme.mutedColor)
         if (api == null) {
-            Text(stringResource(R.string.ce_api_off), fontSize = 12.sp, color = theme.mutedColor)
+            Text(stringResource(R.string.ce_api_off), fontSize = DsFont.Body, color = theme.mutedColor)
             com.mrm.pgmanager.ui.components.PGSecondaryButton(
                 stringResource(R.string.ce_api_enable),
                 onClick = {
@@ -1229,7 +1230,7 @@ internal fun CoreApiTab(
         if (unknown.isNotEmpty()) {
             Text(
                 stringResource(R.string.ce_api_unknown, unknown.joinToString(", ")),
-                fontSize = 11.sp, color = com.mrm.pgmanager.ui.designsystem.DsSemantic.Warning
+                fontSize = DsFont.Caption, color = com.mrm.pgmanager.ui.designsystem.DsSemantic.Warning
             )
         }
     }

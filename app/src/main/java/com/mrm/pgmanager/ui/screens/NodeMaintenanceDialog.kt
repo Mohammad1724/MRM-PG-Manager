@@ -30,6 +30,7 @@ import com.mrm.pgmanager.ui.components.PGFormInput
 import com.mrm.pgmanager.ui.components.PGPrimaryButton
 import com.mrm.pgmanager.ui.components.PGSecondaryButton
 import com.mrm.pgmanager.ui.designsystem.AppDialog
+import com.mrm.pgmanager.ui.designsystem.DsFont
 import com.mrm.pgmanager.ui.designsystem.DsRadius
 import com.mrm.pgmanager.ui.designsystem.DsSpacing
 import com.mrm.pgmanager.ui.dialogs.paneTitle
@@ -65,14 +66,14 @@ internal fun NodeMaintenanceDialog(
                 .padding(DsSpacing.Dialog).paneTitle(title).testTag("node_maintenance_dialog"),
             verticalArrangement = Arrangement.spacedBy(DsSpacing.Lg)
         ) {
-            Text(title, fontSize = 17.sp, fontWeight = FontWeight.Bold, color = theme.inkColor)
-            Text(stringResource(R.string.node_maintenance_warning, nodeName), fontSize = 13.sp, color = theme.mutedColor)
+            Text(title, fontSize = DsFont.BaseLg, fontWeight = FontWeight.Bold, color = theme.inkColor)
+            Text(stringResource(R.string.node_maintenance_warning, nodeName), fontSize = DsFont.BodyLg, color = theme.mutedColor)
             if (isCore) {
                 val label = stringResource(R.string.node_core_version)
-                Text(label, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = theme.inkColor)
+                Text(label, fontSize = DsFont.BodyLg, fontWeight = FontWeight.SemiBold, color = theme.inkColor)
                 PGFormInput(value = value, onValueChange = { value = it }, label = label,
                     placeholder = "latest", modifier = Modifier.testTag("node_core_version"))
-                Text(stringResource(R.string.node_core_version_hint), fontSize = 12.sp, color = theme.mutedColor)
+                Text(stringResource(R.string.node_core_version_hint), fontSize = DsFont.Body, color = theme.mutedColor)
             } else {
                 val label = stringResource(R.string.node_geofiles_region)
                 HostEditorPickerField(label = label, value = regions.first { it.value == value }.label,

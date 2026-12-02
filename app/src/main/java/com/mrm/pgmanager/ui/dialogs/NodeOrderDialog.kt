@@ -26,6 +26,7 @@ import com.mrm.pgmanager.ui.components.PGPrimaryButton
 import com.mrm.pgmanager.ui.components.PGSecondaryButton
 import com.mrm.pgmanager.ui.components.RoundedAppIcon
 import com.mrm.pgmanager.ui.designsystem.DsBorder
+import com.mrm.pgmanager.ui.designsystem.DsFont
 import com.mrm.pgmanager.ui.designsystem.DsRadius
 import com.mrm.pgmanager.ui.designsystem.DsSpacing
 import com.mrm.pgmanager.ui.designsystem.pressScale
@@ -70,8 +71,8 @@ fun NodeOrderDialog(
                 .padding(DsSpacing.Xl),
             verticalArrangement = Arrangement.spacedBy(DsSpacing.Md)
         ) {
-            Text(stringResource(R.string.st_node_order_title), fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, color = theme.inkColor)
-            Text(stringResource(R.string.st_node_order_desc), fontSize = 11.sp, color = theme.mutedColor)
+            Text(stringResource(R.string.st_node_order_title), fontSize = DsFont.Headline, fontWeight = FontWeight.ExtraBold, color = theme.inkColor)
+            Text(stringResource(R.string.st_node_order_desc), fontSize = DsFont.Caption, color = theme.mutedColor)
             Column(
                 Modifier.fillMaxWidth().heightIn(max = 320.dp).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(DsSpacing.Sm)
@@ -89,7 +90,7 @@ fun NodeOrderDialog(
                         // شمارهٔ ترتیب: «چندم» را بدونِ شمردنِ ردیف‌ها نشان می‌دهد.
                         MrmText(
                             text = "${index + 1}",
-                            fontSize = 11.sp,
+                            fontSize = DsFont.Caption,
                             fontWeight = FontWeight.Bold,
                             color = theme.mutedColor,
                             isTechnical = true
@@ -151,6 +152,6 @@ fun NodeOrderEntry(onClick: () -> Unit) {
         horizontalArrangement = Arrangement.spacedBy(DsSpacing.Xs)
     ) {
         RoundedAppIcon(AppIcon.Tune, contentDescription = label, tint = theme.accentPrimary, size = 12.dp)
-        Text(label, fontSize = 11.sp, fontWeight = FontWeight.Bold, color = theme.accentTextColor, maxLines = 1)
+        Text(label, fontSize = DsFont.Caption, fontWeight = FontWeight.Bold, color = theme.accentTextColor, maxLines = 1)
     }
 }

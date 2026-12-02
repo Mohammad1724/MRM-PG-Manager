@@ -80,22 +80,6 @@ import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
 
 // ─────────────────────────────────────────────────────────────
-//  PGCard — white card with subtle border, 12dp radius, tiny shadow
-// ─────────────────────────────────────────────────────────────
-@Composable
-fun PGCard(
-    modifier: Modifier = Modifier,
-    onClick: (() -> Unit)? = null,
-    content: @Composable ColumnScope.() -> Unit
-) {
-    val t = LocalThemeState.current
-    val shape = DsRadius.Lg
-    val bg = t.cardSurfaceColor
-    val border = t.borderColor
-    val m = if (onClick != null) modifier.clip(shape).background(bg).border(BorderStroke(DsBorder.Hairline, border), shape).clickable(onClick = onClick) else modifier.clip(shape).background(bg).border(BorderStroke(DsBorder.Hairline, border), shape)
-    Column(modifier = m.padding(DsSpacing.Card), content = content)
-}
-
 // ─────────────────────────────────────────────────────────────
 //  PGStatCard — compact stat card (CPU, RAM, etc.)
 // ─────────────────────────────────────────────────────────────
@@ -134,15 +118,15 @@ fun PGStatCard(
             ) {
                 RoundedAppIcon(icon, tint = iconTint, size = 15.dp)
             }
-            Text(label, fontSize = 12.sp, fontWeight = FontWeight.Medium, color = t.mutedColor, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            Text(label, fontSize = DsFont.Body, fontWeight = FontWeight.Medium, color = t.mutedColor, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
             if (trailing != null) trailing()
         }
         Column(verticalArrangement = Arrangement.spacedBy(DsSpacing.Xxs)) {
             TechnicalContainer {
-                Text(value, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = t.inkColor, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(value, fontSize = DsFont.BaseLg, fontWeight = FontWeight.Bold, color = t.inkColor, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             if (valueSub != null) {
-                Text(valueSub, fontSize = 11.sp, color = t.tertiaryColor, maxLines = 1)
+                Text(valueSub, fontSize = DsFont.Caption, color = t.tertiaryColor, maxLines = 1)
             }
         }
     }
@@ -182,14 +166,14 @@ fun PGScreenHeader(
                 horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)
             ) {
                 Text(
-                    title, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = t.inkColor,
+                    title, fontSize = DsFont.BaseLg, fontWeight = FontWeight.Bold, color = t.inkColor,
                     maxLines = 2, overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f, fill = false).semantics { heading() }
                 )
                 if (badge != null) badge()
             }
             Text(
-                subtitle, fontSize = 12.sp, color = t.mutedColor,
+                subtitle, fontSize = DsFont.Body, color = t.mutedColor,
                 maxLines = 2, overflow = TextOverflow.Ellipsis
             )
         }
@@ -224,11 +208,11 @@ fun PGPageHeader(
         PGHeaderAction(AppIcon.Prev, stringResource(R.string.cd_back), onBack, compact = true)
         Column(Modifier.weight(1f)) {
             Text(
-                title, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = theme.inkColor,
+                title, fontSize = DsFont.BaseLg, fontWeight = FontWeight.Bold, color = theme.inkColor,
                 maxLines = 2, overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.semantics { heading() }
             )
-            Text(subtitle, fontSize = 12.sp, color = theme.mutedColor, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(subtitle, fontSize = DsFont.Body, color = theme.mutedColor, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
         actions()
     }
@@ -277,7 +261,7 @@ fun PGTabBar(
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
-                            label, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+                            label, fontSize = DsFont.Body, fontWeight = FontWeight.SemiBold,
                             color = if (selected) theme.onPrimary else theme.mutedColor,
                             maxLines = 1, overflow = TextOverflow.Ellipsis
                         )
@@ -315,7 +299,7 @@ fun PGTabBar(
             }
             val labelContent: @Composable () -> Unit = {
                 Text(
-                    label, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+                    label, fontSize = DsFont.Body, fontWeight = FontWeight.SemiBold,
                     color = if (selected) theme.onPrimary else theme.mutedColor,
                     maxLines = 2, overflow = TextOverflow.Ellipsis
                 )
@@ -423,7 +407,7 @@ fun PGBadge(text: String, color: Color = Color.Unspecified) {
     ) {
         Text(
             badgeLabel(text),
-            fontSize = 11.sp,
+            fontSize = DsFont.Caption,
             fontWeight = FontWeight.SemiBold,
             color = textColor,
             maxLines = 1,
@@ -464,7 +448,7 @@ fun PGSegmentedControl(
                 contentAlignment = Alignment.Center
             ) {
                 Text(
-                    label, fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+                    label, fontSize = DsFont.Body, fontWeight = FontWeight.SemiBold,
                     color = if (selected) theme.onPrimary else theme.mutedColor,
                     maxLines = 1, overflow = TextOverflow.Ellipsis
                 )
@@ -495,7 +479,7 @@ fun PGFilterChip(
                     DsBorder.Hairline,
                     when {
                         selected -> theme.accentPrimary
-                        danger -> com.mrm.pgmanager.ui.designsystem.DsSemantic.Danger.copy(alpha = 0.55f)
+                        danger -> DsSemantic.Danger.copy(alpha = 0.55f)
                         else -> theme.borderColor
                     }
                 ),
@@ -506,11 +490,11 @@ fun PGFilterChip(
         contentAlignment = Alignment.Center
     ) {
         Text(
-            label, fontSize = 12.sp,
+            label, fontSize = DsFont.Body,
             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
             color = when {
                 selected -> theme.onPrimary
-                danger -> com.mrm.pgmanager.ui.designsystem.DsSemantic.Danger
+                danger -> DsSemantic.Danger
                 else -> theme.mutedColor
             },
             maxLines = 1, overflow = TextOverflow.Ellipsis
@@ -659,7 +643,7 @@ fun PGSectionHeader(title: String, icon: AppIcon? = null, action: @Composable ((
             if (icon != null) {
                 RoundedAppIcon(icon, tint = t.accentTextColor, size = 14.dp)
             }
-            Text(title, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = t.inkColor)
+            Text(title, fontSize = DsFont.BodyLg, fontWeight = FontWeight.SemiBold, color = t.inkColor)
         }
         if (action != null) action()
     }
@@ -695,15 +679,15 @@ fun PGDangerButton(text: String, onClick: () -> Unit, modifier: Modifier = Modif
 fun PGTextButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, danger: Boolean = false) {
     val theme = LocalThemeState.current
     Box(
-        modifier.heightIn(min = com.mrm.pgmanager.ui.designsystem.DsComponent.ButtonCompact)
+        modifier.heightIn(min = DsComponent.ButtonCompact)
             .clip(DsRadius.Full)
             .clickable(enabled = enabled) { onClick() }
             .padding(horizontal = DsSpacing.Xl),
         contentAlignment = Alignment.Center
     ) {
         Text(
-            text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
-            color = if (danger) com.mrm.pgmanager.ui.designsystem.DsSemantic.Danger
+            text, fontSize = DsFont.BodyLg, fontWeight = FontWeight.SemiBold,
+            color = if (danger) DsSemantic.Danger
                 else if (enabled) theme.mutedColor else theme.mutedColor.copy(alpha = 0.5f),
             maxLines = 1
         )
@@ -739,11 +723,11 @@ fun PGSearchBar(query: String, onQueryChange: (String) -> Unit, placeholder: Str
                 interactionSource = interaction,
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
                 keyboardActions = KeyboardActions(onSearch = { keyboard?.hide() }),
-                textStyle = androidx.compose.ui.text.TextStyle(fontSize = 13.sp, color = t.inkColor),
+                textStyle = androidx.compose.ui.text.TextStyle(fontSize = DsFont.BodyLg, color = t.inkColor),
                 modifier = Modifier.weight(1f).semantics { contentDescription = placeholder },
                 decorationBox = { inner ->
                     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.CenterStart) {
-                        if (query.isEmpty()) Text(placeholder, fontSize = 13.sp, color = t.tertiaryColor)
+                        if (query.isEmpty()) Text(placeholder, fontSize = DsFont.BodyLg, color = t.tertiaryColor)
                         inner()
                     }
                 }
@@ -756,7 +740,7 @@ fun PGSearchBar(query: String, onQueryChange: (String) -> Unit, placeholder: Str
                         .clickable { onQueryChange("") },
                     contentAlignment = Alignment.Center
                 ) {
-                    Text("×", fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = t.mutedColor)
+                    Text("×", fontSize = DsFont.Display, fontWeight = FontWeight.SemiBold, color = t.mutedColor)
                 }
             }
         }
@@ -798,41 +782,12 @@ fun PGProgressBar(progress: Float, modifier: Modifier = Modifier, height: Dp = 4
 @Composable
 fun PGStatusChip(text: String, dot: Color = DsSemantic.Success) {
     Row(
-        Modifier.clip(RoundedCornerShape(50)).background(DsSemantic.SuccessBg).border(BorderStroke(0.5.dp, DsSemantic.SuccessBorder), RoundedCornerShape(50)).padding(horizontal = DsSpacing.Md, vertical = DsSpacing.Xs),
+        Modifier.clip(DsRadius.Full).background(DsSemantic.SuccessBg).border(BorderStroke(0.5.dp, DsSemantic.SuccessBorder), DsRadius.Full).padding(horizontal = DsSpacing.Md, vertical = DsSpacing.Xs),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DsSpacing.Xs)
     ) {
-        Box(Modifier.size(6.dp).clip(RoundedCornerShape(50)).background(dot))
-        Text(text, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = DsSemantic.OnSuccess)
+        Box(Modifier.size(6.dp).clip(DsRadius.Full).background(dot))
+        Text(text, fontSize = DsFont.Caption, fontWeight = FontWeight.SemiBold, color = DsSemantic.OnSuccess)
     }
-}
-
-@Composable
-fun PGTopBar(title: String, subtitle: String? = null, onMenu: (() -> Unit)? = null, actions: @Composable RowScope.() -> Unit = {}) {
-    val t = LocalThemeState.current
-    Column(
-        Modifier.fillMaxWidth().background(t.cardSurfaceColor).padding(horizontal = DsSpacing.Screen, vertical = DsSpacing.Mid)
-    ) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md)) {
-                if (onMenu != null) {
-                    Box(Modifier.padding(4.dp).size(32.dp).clip(RoundedCornerShape(8.dp)).clickable(onClick = onMenu), contentAlignment = Alignment.Center) {
-                        Text("☰", fontSize = 16.sp, color = t.inkColor)
-                    }
-                }
-                Column(
-                    // فاز ۷.۲ — «یک الگو، یک کامپوننت»: عنوانِ هر صفحه از همین
-                    // نوار می‌آید، پس یک `heading()` اینجا هر ۵ تب را ساختارمند
-                    // می‌کند و TalkBack می‌تواند مستقیم به سربرگ بپرد.
-                    Modifier.semantics { heading() }
-                ) {
-                    Text(title, fontSize = 16.sp, fontWeight = FontWeight.Bold, color = t.inkColor)
-                    if (subtitle != null) Text(subtitle, fontSize = 11.sp, color = t.mutedColor)
-                }
-            }
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm), content = actions)
-        }
-    }
-    Box(Modifier.fillMaxWidth().height(1.dp).background(t.borderSubtle))
 }
 
 @Composable

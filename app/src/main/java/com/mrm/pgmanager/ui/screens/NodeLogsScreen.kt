@@ -77,6 +77,7 @@ import com.mrm.pgmanager.ui.components.PGSearchBar
 import com.mrm.pgmanager.ui.components.RoundedAppIcon
 import com.mrm.pgmanager.ui.components.TechnicalContainer
 import com.mrm.pgmanager.ui.designsystem.DsBorder
+import com.mrm.pgmanager.ui.designsystem.DsFont
 import com.mrm.pgmanager.ui.designsystem.DsRadius
 import com.mrm.pgmanager.ui.designsystem.DsSemantic
 import com.mrm.pgmanager.ui.designsystem.DsSpacing
@@ -524,7 +525,7 @@ internal fun NodeLogsContent(
                                     MrmBusyIndicator(color = theme.accentPrimary, size = 12.dp, strokeWidth = 1.6.dp)
                                 } else {
                                     Box(
-                                        Modifier.size(7.dp).clip(RoundedCornerShape(50)).background(
+                                        Modifier.size(7.dp).clip(DsRadius.Full).background(
                                             when (stream) {
                                                 NodeLogStream.Streaming -> DsSemantic.Success
                                                 NodeLogStream.Failed -> DsSemantic.Danger
@@ -534,13 +535,13 @@ internal fun NodeLogsContent(
                                     )
                                 }
                                 Text(
-                                    statusLine, fontSize = 10.sp, color = theme.mutedColor,
+                                    statusLine, fontSize = DsFont.Small, color = theme.mutedColor,
                                     modifier = Modifier.weight(1f)
                                 )
                                 if (stream == NodeLogStream.Ended || stream == NodeLogStream.Failed || stream == NodeLogStream.Retrying) {
                                     val reconnectLabel = stringResource(R.string.nl_reconnect)
                                     Text(
-                                        reconnectLabel, fontSize = 11.sp,
+                                        reconnectLabel, fontSize = DsFont.Caption,
                                         fontWeight = FontWeight.Bold, color = theme.accentTextColor,
                                         modifier = Modifier.clip(DsRadius.Sm).clickable { onReconnect() }
                                             .heightIn(min = 48.dp)
@@ -597,7 +598,7 @@ internal fun NodeLogsContent(
                             if (paused) Text(
                                 if (buffered > 0) stringResource(R.string.nl_paused_buffered, buffered.toString())
                                 else stringResource(R.string.nl_paused),
-                                fontSize = 10.sp, color = theme.warningTextColor
+                                fontSize = DsFont.Small, color = theme.warningTextColor
                             )
 
                             // ── چیپ‌های شدت (چندانتخابی: «فقط خطاها» + «فقط آخرش» پرتکرارترین
@@ -650,11 +651,11 @@ internal fun NodeLogsContent(
                             ) {
                                 Text(
                                     stringResource(R.string.nl_lines_label),
-                                    fontSize = 11.sp, color = theme.mutedColor
+                                    fontSize = DsFont.Caption, color = theme.mutedColor
                                 )
                                 Text(
                                     stringResource(R.string.nl_lines_count, visible.size),
-                                    fontSize = 11.sp, fontWeight = FontWeight.SemiBold,
+                                    fontSize = DsFont.Caption, fontWeight = FontWeight.SemiBold,
                                     color = theme.inkColor
                                 )
                                 // یادداشتِ «چند خط پشتِ فیلتر مانده» فقط در حالتِ
@@ -695,11 +696,11 @@ internal fun NodeLogsContent(
                                             if (total == 0) stringResource(
                                                 if (stream == NodeLogStream.Connecting || stream == NodeLogStream.Retrying) R.string.nl_waiting else R.string.nl_empty
                                             ) else stringResource(R.string.nl_filtered_empty),
-                                            fontSize = 11.sp, color = theme.mutedColor
+                                            fontSize = DsFont.Caption, color = theme.mutedColor
                                         )
                                         if (total > 0) Text(
                                             stringResource(R.string.nl_filtered_count, hidden.toString(), total.toString()),
-                                            fontSize = 10.sp, color = theme.tertiaryColor
+                                            fontSize = DsFont.Small, color = theme.tertiaryColor
                                         )
                                     }
 
@@ -743,7 +744,7 @@ internal fun NodeLogsContent(
                                             ) {
                                                 RoundedAppIcon(AppIcon.ChevronDown, tint = theme.accentTextColor, size = 14.dp)
                                                 Text(
-                                                    stringResource(R.string.nl_jump), fontSize = 11.sp,
+                                                    stringResource(R.string.nl_jump), fontSize = DsFont.Caption,
                                                     fontWeight = FontWeight.Bold, color = theme.accentTextColor
                                                 )
                                             }
@@ -783,19 +784,19 @@ private fun NodeLogRow(line: NodeLogLine, expanded: Boolean, onClick: () -> Unit
         verticalArrangement = Arrangement.spacedBy(DsSpacing.Xxs)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)) {
-            Box(Modifier.size(6.dp).clip(RoundedCornerShape(50)).background(logColor(line.level)))
-            Text(levelLabel, fontSize = 11.sp, color = theme.inkColor, fontWeight = FontWeight.SemiBold)
+            Box(Modifier.size(6.dp).clip(DsRadius.Full).background(logColor(line.level)))
+            Text(levelLabel, fontSize = DsFont.Caption, color = theme.inkColor, fontWeight = FontWeight.SemiBold)
             // سوییچِ «زمان» خاموش باشد، ساعت اصلاً رندر نمی‌شود (رفتارِ پنل)؛
             // روشن باشد، خطِ بی‌مهرِ زمانی هم جایِ ساعت را خالی نمی‌گذارد تا
             // سرخطِ همهٔ ردیف‌ها یک شکل بماند و خطِ اول «یتیم» به نظر نرسد.
             if (showTimestamp) Text(
-                stamp?.takeIf { it.isNotBlank() } ?: "—", fontSize = 11.sp, color = theme.mutedColor,
+                stamp?.takeIf { it.isNotBlank() } ?: "—", fontSize = DsFont.Caption, color = theme.mutedColor,
                 maxLines = 1, overflow = TextOverflow.Ellipsis
             )
         }
         MrmText(
             line.message,
-            fontSize = 12.sp,
+            fontSize = DsFont.Body,
             color = theme.inkColor,
             maxLines = if (expanded) Int.MAX_VALUE else 2,
             overflow = if (expanded) TextOverflow.Visible else TextOverflow.Ellipsis,
@@ -849,7 +850,7 @@ private fun NodeLogActionButton(
     ) {
         RoundedAppIcon(icon, tint = tint.copy(alpha = alpha), size = 18.dp)
         Text(
-            label, fontSize = 9.sp,
+            label, fontSize = DsFont.Micro,
             color = (if (tint == theme.accentTextColor) theme.accentTextColor else theme.mutedColor).copy(alpha = alpha),
             maxLines = 1
         )
@@ -873,7 +874,7 @@ private fun NodeLogFilterChip(label: String, selected: Boolean, accent: Color, o
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DsSpacing.Xs)) {
             if (selected) RoundedAppIcon(AppIcon.Check, tint = theme.inkColor, size = 14.dp)
             Text(
-                label, fontSize = 12.sp,
+                label, fontSize = DsFont.Body,
                 fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
                 color = if (selected) theme.inkColor else theme.mutedColor,
                 maxLines = 2, overflow = TextOverflow.Ellipsis

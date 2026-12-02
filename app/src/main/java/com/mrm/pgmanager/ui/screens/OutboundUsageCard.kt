@@ -27,6 +27,7 @@ import com.mrm.pgmanager.ui.components.PGSecondaryButton
 import com.mrm.pgmanager.ui.components.RoundedAppIcon
 import com.mrm.pgmanager.ui.components.UsageChart
 import com.mrm.pgmanager.ui.designsystem.DsBorder
+import com.mrm.pgmanager.ui.designsystem.DsFont
 import com.mrm.pgmanager.ui.designsystem.DsRadius
 import com.mrm.pgmanager.ui.designsystem.DsSemantic
 import com.mrm.pgmanager.ui.designsystem.DsSpacing
@@ -52,14 +53,14 @@ internal fun OutboundUsageCard(state: OutboundLoadState, range: StatsRange, scop
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm),
             verticalAlignment = Alignment.CenterVertically) {
             RoundedAppIcon(AppIcon.Gauge, tint = theme.accentPrimary, size = 14.dp)
-            Text(stringResource(R.string.st_outbound_traffic), fontSize = 12.sp, fontWeight = FontWeight.SemiBold,
+            Text(stringResource(R.string.st_outbound_traffic), fontSize = DsFont.Body, fontWeight = FontWeight.SemiBold,
                 color = theme.inkColor, modifier = Modifier.weight(1f))
-            Text("${range.label} · $scopeLabel", fontSize = 11.sp, color = theme.accentTextColor, maxLines = 1)
+            Text("${range.label} · $scopeLabel", fontSize = DsFont.Caption, color = theme.accentTextColor, maxLines = 1)
         }
-        Text(stringResource(R.string.st_outbound_desc), fontSize = 11.sp, color = theme.mutedColor)
+        Text(stringResource(R.string.st_outbound_desc), fontSize = DsFont.Caption, color = theme.mutedColor)
         when (state) {
             OutboundLoadState.Loading -> MrmBusyIndicator(color = theme.accentPrimary, size = 20.dp, strokeWidth = 2.dp)
-            OutboundLoadState.Unsupported -> Text(stringResource(R.string.st_outbound_unsupported), fontSize = 11.sp, color = theme.mutedColor)
+            OutboundLoadState.Unsupported -> Text(stringResource(R.string.st_outbound_unsupported), fontSize = DsFont.Caption, color = theme.mutedColor)
             is OutboundLoadState.Failed -> {
                 InfraBanner(text = state.message, success = false)
                 PGSecondaryButton(text = stringResource(R.string.refresh), onClick = onRefresh)
@@ -67,7 +68,7 @@ internal fun OutboundUsageCard(state: OutboundLoadState, range: StatsRange, scop
             is OutboundLoadState.Ready -> {
                 val items = state.items
                 if (items.isEmpty()) {
-                    Text(stringResource(R.string.st_outbound_empty), fontSize = 11.sp, color = theme.mutedColor)
+                    Text(stringResource(R.string.st_outbound_empty), fontSize = DsFont.Caption, color = theme.mutedColor)
                 } else {
                     val points = remember(items) { OutboundUsage.merge(items) }
                     UsageChart(points = points, accent = DsSemantic.Success, themeIsDark = theme.isDark,
@@ -76,9 +77,9 @@ internal fun OutboundUsageCard(state: OutboundLoadState, range: StatsRange, scop
                     items.forEach { item ->
                         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(DsSpacing.Xs)) {
                             MrmText(item.tag.ifBlank { stringResource(R.string.st_outbound_untagged) },
-                                isTechnical = true, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                                isTechnical = true, fontSize = DsFont.Caption, fontWeight = FontWeight.SemiBold, maxLines = 1)
                             MrmText("↓ ${formatBytes(item.downlink)}  ↑ ${formatBytes(item.uplink)}  ·  ${formatBytes(item.total)}",
-                                isTechnical = true, fontSize = 11.sp, color = theme.mutedColor)
+                                isTechnical = true, fontSize = DsFont.Caption, color = theme.mutedColor)
                         }
                     }
                 }

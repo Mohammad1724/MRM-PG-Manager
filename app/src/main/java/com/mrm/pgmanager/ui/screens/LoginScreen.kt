@@ -17,6 +17,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import com.mrm.pgmanager.ui.designsystem.DsFont
 import com.mrm.pgmanager.ui.designsystem.DsSemantic
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalFocusManager
@@ -129,9 +130,9 @@ fun LoginScreen(
             // Logo centered
             Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(DsSpacing.Md)) {
                 AppLogo(height = 56.dp)
-                Text("PasarGuard", fontSize = 20.sp, fontWeight = FontWeight.Bold, color = theme.inkColor)
-                Text("MRM Manager", fontSize = 12.sp, color = theme.mutedColor, fontWeight = FontWeight.Medium)
-                Text(stringResource(R.string.login_subtitle), fontSize = 11.sp, color = theme.mutedColor)
+                Text("PasarGuard", fontSize = DsFont.Display, fontWeight = FontWeight.Bold, color = theme.inkColor)
+                Text("MRM Manager", fontSize = DsFont.Body, color = theme.mutedColor, fontWeight = FontWeight.Medium)
+                Text(stringResource(R.string.login_subtitle), fontSize = DsFont.Caption, color = theme.mutedColor)
             }
 
             // Card — white, subtle border, same as PG
@@ -143,7 +144,7 @@ fun LoginScreen(
                     Row(Modifier.fillMaxWidth().clip(DsRadius.Md).background(DsSemantic.WarningBg).border(BorderStroke(DsBorder.Hairline, DsSemantic.WarningBorder), DsRadius.Md).padding(DsSpacing.Mid),
                         horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md), verticalAlignment = Alignment.CenterVertically) {
                         RoundedAppIcon(AppIcon.Timer, tint = DsSemantic.OnWarning, size = 16.dp)
-                        Text(stringResource(R.string.login_session_expired_banner), color = DsSemantic.OnWarning, fontSize = 11.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
+                        Text(stringResource(R.string.login_session_expired_banner), color = DsSemantic.OnWarning, fontSize = DsFont.Caption, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
                     }
                 }
 
@@ -249,7 +250,7 @@ fun LoginScreen(
                 if (useApiKey) {
                     // C1: کلید API برای مدیر رمز عبور یک «رمز» است → contentType=Password.
                     PGField(label = stringResource(R.string.login_api_key), value = apiKey, onValueChange = { apiKey = it.trim(); keyError = null }, placeholder = stringResource(R.string.login_api_key_hint), icon = AppIcon.Lock, isPassword = true, imeAction = androidx.compose.ui.text.input.ImeAction.Done, onSubmit = submitLogin, autofillType = FieldAutofill.Password, testTag = "login_api_key", error = keyError)
-                    Text(stringResource(R.string.login_api_key_desc), fontSize = 11.sp, color = theme.mutedColor)
+                    Text(stringResource(R.string.login_api_key_desc), fontSize = DsFont.Caption, color = theme.mutedColor)
                 } else {
                     // C1: نام کاربری و رمز با contentType معرفی می‌شوند تا Google Password
                     // Manager/مدیرهای رمز دیگر بتوانند پیشنهاد پرکردن بدهند.
@@ -259,13 +260,13 @@ fun LoginScreen(
 
                 if (loading) {
                     // بازخوردِ مرحلهٔ اتصال (فاز ۲.۴): تا رسیدن پاسخ، وضعیتِ جاری زیرِ فرم نشان داده می‌شود.
-                    Text(stepConnecting, fontSize = 11.sp, fontWeight = FontWeight.Medium, color = theme.mutedColor, modifier = Modifier.align(Alignment.CenterHorizontally))
+                    Text(stepConnecting, fontSize = DsFont.Caption, fontWeight = FontWeight.Medium, color = theme.mutedColor, modifier = Modifier.align(Alignment.CenterHorizontally))
                 }
                 if (error != null) {
                     Row(Modifier.fillMaxWidth().clip(DsRadius.Md).background(DsSemantic.DangerBg).border(BorderStroke(DsBorder.Hairline, DsSemantic.DangerBorder), DsRadius.Md).padding(DsSpacing.Mid),
                         horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md), verticalAlignment = Alignment.CenterVertically) {
                         RoundedAppIcon(AppIcon.Warning, tint = GlassRed, size = 16.dp)
-                        Text(error!!, color = GlassRed, fontSize = 11.sp, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
+                        Text(error!!, color = GlassRed, fontSize = DsFont.Caption, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
                     }
                     // «چرا؟» — متنِ خامِ خطا برای پنلِ self-hosted: کدِ وضعیت و پاسخِ سرور.
                     // پیش‌فرض بسته است تا رابط شلوغ نشود و متنِ خام به‌عنوانِ پیامِ اصلی دیده نشود.
@@ -275,7 +276,7 @@ fun LoginScreen(
                     ) {
                         Text(
                             if (showDetail) techDetailsHide else techDetails,
-                            fontSize = 11.sp,
+                            fontSize = DsFont.Caption,
                             color = theme.mutedColor
                         )
                     }
@@ -293,7 +294,7 @@ fun LoginScreen(
                     ) {
                         Text(
                             if (diagRunning) diagRunningLabel else diagLabel,
-                            fontSize = 11.sp,
+                            fontSize = DsFont.Caption,
                             color = theme.inkColor
                         )
                     }
@@ -309,7 +310,7 @@ fun LoginScreen(
                                 androidx.compose.foundation.text.selection.SelectionContainer {
                                     Text(
                                         "${if (step.ok) "✅" else "❌"} ${step.label}: ${step.detail}",
-                                        fontSize = 10.sp,
+                                        fontSize = DsFont.Small,
                                         color = if (step.ok) theme.inkColor else GlassRed,
                                         modifier = Modifier.fillMaxWidth()
                                     )
@@ -325,7 +326,7 @@ fun LoginScreen(
                             androidx.compose.foundation.text.selection.SelectionContainer {
                                 Text(
                                     errorDetail!!,
-                                    fontSize = 10.sp,
+                                    fontSize = DsFont.Small,
                                     color = theme.mutedColor,
                                     modifier = Modifier.fillMaxWidth()
                                 )
@@ -349,20 +350,20 @@ fun LoginScreen(
                     horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md), verticalAlignment = Alignment.CenterVertically) {
                     RoundedAppIcon(AppIcon.Lock, tint = theme.mutedColor, size = 14.dp)
                     Column(modifier = Modifier.weight(1f)) {
-                        Text(stringResource(R.string.login_biometric_title), fontSize = 11.sp, color = theme.inkColor, fontWeight = FontWeight.SemiBold)
-                        Text(stringResource(R.string.login_biometric_desc), fontSize = 11.sp, color = theme.mutedColor)
+                        Text(stringResource(R.string.login_biometric_title), fontSize = DsFont.Caption, color = theme.inkColor, fontWeight = FontWeight.SemiBold)
+                        Text(stringResource(R.string.login_biometric_desc), fontSize = DsFont.Caption, color = theme.mutedColor)
                     }
                 }
             }
 
             if (onBack != null) {
                 Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                    androidx.compose.material3.TextButton(onClick = onBack) { Text(stringResource(R.string.login_back), color = theme.mutedColor, fontSize = 12.sp, fontWeight = FontWeight.Medium) }
+                    androidx.compose.material3.TextButton(onClick = onBack) { Text(stringResource(R.string.login_back), color = theme.mutedColor, fontSize = DsFont.Body, fontWeight = FontWeight.Medium) }
                 }
             }
 
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                Text("v${BuildConfig.VERSION_NAME} · ${BuildConfig.BUILD_SHA}", fontSize = 11.sp, color = theme.mutedColor)
+                Text("v${BuildConfig.VERSION_NAME} · ${BuildConfig.BUILD_SHA}", fontSize = DsFont.Caption, color = theme.mutedColor)
             }
         }
     }
@@ -422,7 +423,7 @@ private fun LanguageToggle(
         horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)
     ) {
         RoundedAppIcon(AppIcon.Language, tint = theme.mutedColor, size = 15.dp)
-        Text(nextLabel, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = theme.inkColor)
+        Text(nextLabel, fontSize = DsFont.Caption, fontWeight = FontWeight.SemiBold, color = theme.inkColor)
     }
 }
 
@@ -495,15 +496,15 @@ private fun PGField(
     } else Modifier
     // یک استایلِ مشترک برای متنِ واقعی و متنِ راهنما.
     //
-    // ⚠️ چرا مهم است: `Text(placeholder, fontSize = 13.sp)` فقط اندازهٔ فونت را
+    // ⚠️ چرا مهم است: `Text(placeholder, fontSize = DsFont.BodyLg)` فقط اندازهٔ فونت را
     // عوض می‌کرد ولی `lineHeight` را از LocalTextStyle (bodyLarge = 24.sp) ارث
     // می‌برد؛ در حالی که TextStyle خودِ فیلد lineHeight تعریف‌نشده داشت (~۱۵.۶.sp
     // طبیعیِ فونت). یعنی جعبهٔ خطِ متنِ راهنما بلندتر از جعبهٔ خطِ فیلد بود و
     // کِرسر نسبت به متنِ راهنما بالاتر می‌نشست. با استایلِ واحد، هر دو دقیقاً
     // یک ارتفاعِ خط دارند.
-    val fieldStyle = TextStyle(fontSize = 13.sp, lineHeight = 16.sp, color = theme.inkColor)
+    val fieldStyle = TextStyle(fontSize = DsFont.BodyLg, lineHeight = 16.sp, color = theme.inkColor)
     Column(verticalArrangement = Arrangement.spacedBy(DsSpacing.Sm)) {
-        Text(label, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = if (error != null) GlassRed else theme.inkColor)
+        Text(label, fontSize = DsFont.Caption, fontWeight = FontWeight.SemiBold, color = if (error != null) GlassRed else theme.inkColor)
         Box(
             Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(DsRadius.Md).background(theme.searchBgColor)
                 .border(
@@ -559,7 +560,7 @@ private fun PGField(
             }
         }
         if (error != null) {
-            Text(error, fontSize = 11.sp, fontWeight = FontWeight.Medium, color = GlassRed)
+            Text(error, fontSize = DsFont.Caption, fontWeight = FontWeight.Medium, color = GlassRed)
         }
     }
 }
