@@ -72,7 +72,7 @@ class UsersMetaLineTest {
     private fun str(id: Int) = RuntimeEnvironment.getApplication().getString(id)
 
     /** چیپِ `iconOnly` توضیحِ TalkBack را روی آیکون نگه می‌دارد؛ متنش فقط رقم است. */
-    private fun chipDesc(count: Int) = RuntimeEnvironment.getApplication().getString(R.string.us_devices_fmt, count)
+    private fun chipDesc(count: Int) = RuntimeEnvironment.getApplication().resources.getQuantityString(R.plurals.us_devices_fmt, count, count)
 
     // boundsInRoot پیکسلی است (نه Dp)؛ آستانه‌ها همین‌جا px‌اند (میزبان mdpi → ۱dp = ۱px).
     private fun chipIcons() =
