@@ -18,6 +18,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import com.mrm.pgmanager.ui.designsystem.DsRadius
 import com.mrm.pgmanager.ui.designsystem.AppModalBottomSheet
+import com.mrm.pgmanager.ui.designsystem.rememberAppSheetState
 import com.mrm.pgmanager.ui.designsystem.DsNeutral
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -329,7 +330,7 @@ fun UserDetailsDialog(
     // تا وقتی ویرایشگر باز است، ورقهٔ جزئیات پنهان می‌شود تا در مسیر
     // «کارت ← جزئیات ← ویرایش» همیشه حداکثر یک لایه باز باشد (معیار UX).
     if (!editOpen) {
-    val sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val sheetState = rememberAppSheetState()
     AppModalBottomSheet(
         onDismissRequest = onDismiss, sheetState = sheetState,
         containerColor = theme.dialogBgColor, contentColor = theme.inkColor, tonalElevation = 0.dp,
@@ -543,7 +544,7 @@ private fun NotesSheetDialog(note: String, onDismiss: () -> Unit, onEdit: () -> 
     val theme = LocalThemeState.current
     val context = LocalContext.current
     val copiedMsg = stringResource(R.string.ud_note_copied)
-    val sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val sheetState = rememberAppSheetState()
     AppModalBottomSheet(
         onDismissRequest = onDismiss, sheetState = sheetState,
         containerColor = theme.dialogBgColor, contentColor = theme.inkColor, tonalElevation = 0.dp,

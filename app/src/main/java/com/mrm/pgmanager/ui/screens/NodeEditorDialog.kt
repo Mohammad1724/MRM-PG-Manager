@@ -24,7 +24,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -68,6 +67,7 @@ import com.mrm.pgmanager.ui.components.PGSecondaryButton
 import com.mrm.pgmanager.ui.designsystem.DsFont
 import com.mrm.pgmanager.ui.designsystem.DsRadius
 import com.mrm.pgmanager.ui.designsystem.AppModalBottomSheet
+import com.mrm.pgmanager.ui.designsystem.rememberAppSheetState
 import com.mrm.pgmanager.ui.designsystem.DsSemantic
 import com.mrm.pgmanager.ui.designsystem.MrmBusyIndicator
 import com.mrm.pgmanager.ui.designsystem.SecureContent
@@ -102,7 +102,7 @@ internal fun NodeEditorDialog(
     val currentSaving by rememberUpdatedState(editor.saving)
     val currentDismiss by rememberUpdatedState(onDismiss)
     val scope = rememberCoroutineScope()
-    val sheet = rememberModalBottomSheetState(skipPartiallyExpanded = true) { target ->
+    val sheet = rememberAppSheetState { target ->
         when {
             target != SheetValue.Hidden -> true
             currentSaving -> false

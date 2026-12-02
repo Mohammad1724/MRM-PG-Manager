@@ -6,8 +6,11 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.SheetState
+import androidx.compose.material3.SheetValue
+import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
@@ -58,6 +61,55 @@ internal fun AppDropdownMenu(
             menuScope.content()
         }
     }
+}
+
+private class SheetStateRef {
+    var state: SheetState? = null
+}
+
+/**
+ * استیتِ مشترکِ همهٔ شیت‌های پایینیِ اپ — با بستنِ سخت‌گیرانه.
+ *
+ * چرا: پیش‌فرضِ متریال برای settle این است که یک flickِ رو به پایین با سرعتِ
+ * معمولیِ دست، حتی بعد از چند میلی‌متر کشیدن، شیت را می‌بندد؛ کاربر گزارش
+ * کرد «یه ذره می‌کشم پایین، کامل بسته می‌شه». این‌جا `confirmValueChange`
+ * بستنِ ژستی را فقط وقتی تأیید می‌کند که شیت دست‌کم ۳۵٪ از مسیرِ باز تا
+ * بسته کشیده شده باشد؛ کمتر از آن برمی‌گردد سرِ جایش. بستنِ برنامه‌ای
+ * (دکمهٔ بستن، لمسِ اسکریم، hide()) وقتی شیت سرِ جایش است اتفاق می‌افتد —
+ * کسرِ کشیدگی آن‌جا ~۰ است و همیشه مجاز می‌ماند. `confirmValueChange`ای که
+ * خودِ صفحه می‌دهد (مثلِ گاردِ تغییراتِ ذخیره‌نشده در ادیتورها) بعد از این
+ * گیت صدا می‌شود و تصمیمِ نهایی با اوست.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun rememberAppSheetState(
+    confirmValueChange: (SheetValue) -> Boolean = { true }
+): SheetState {
+    val ref = remember { SheetStateRef() }
+    val state = rememberModalBottomSheetState(
+        skipPartiallyExpanded = true,
+        confirmValueChange = { target ->
+            if (target == SheetValue.Hidden && !sheetDragDismissAllowed(ref.state)) {
+                false
+            } else {
+                confirmValueChange(target)
+            }
+        }
+    )
+    ref.state = state
+    return state
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+private fun sheetDragDismissAllowed(state: SheetState?): Boolean {
+    if (state == null) return true
+    val anchors = state.anchoredDraggableState.anchors
+    val expanded = anchors.positionOf(SheetValue.Expanded)
+    val hidden = anchors.positionOf(SheetValue.Hidden)
+    val span = hidden - expanded
+    if (!expanded.isFinite() || !hidden.isFinite() || span <= 0f) return true
+    val fraction = (state.requireOffset() - expanded) / span
+    return fraction <= 0.002f || fraction >= 0.35f
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

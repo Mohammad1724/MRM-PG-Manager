@@ -26,6 +26,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.mrm.pgmanager.ui.designsystem.DsRadius
 import com.mrm.pgmanager.ui.designsystem.AppModalBottomSheet
+import com.mrm.pgmanager.ui.designsystem.rememberAppSheetState
 import com.mrm.pgmanager.ui.designsystem.DsSpacing
 import androidx.compose.ui.unit.sp
 import com.mrm.pgmanager.R
@@ -158,7 +159,7 @@ fun UserEditorDialog(
     val unsupportedHoldActivation = editorStatus == "active" &&
         (initial?.status == "on_hold" || (initial?.status == "disabled" && initial.onHoldExpireDuration != null))
 
-    val sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val sheetState = rememberAppSheetState()
     // محافظِ تغییراتِ ذخیره‌نشده — مثلِ ویرایشگرِ کور: فرمِ کثیف با سوایپ یا × یا لغو
     // بی‌هشدار دور ریخته نمی‌شود. کثیفی از همان پرچم‌های dirty فیلدها + مقایسه با
     // مقادیرِ اولیه حساب می‌شود.

@@ -3,6 +3,7 @@ package com.mrm.pgmanager.ui.dialogs
 import android.content.Context
 import com.mrm.pgmanager.ui.designsystem.DsRadius
 import com.mrm.pgmanager.ui.designsystem.AppModalBottomSheet
+import com.mrm.pgmanager.ui.designsystem.rememberAppSheetState
 import com.mrm.pgmanager.ui.designsystem.DsSemantic
 import android.content.Intent
 import android.graphics.Bitmap
@@ -79,7 +80,7 @@ fun QuickActionSheet(
     onDevices: (() -> Unit)? = null
 ) {
     val theme = LocalThemeState.current
-    val sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val sheetState = rememberAppSheetState()
     AppModalBottomSheet(
         onDismissRequest = onDismiss, sheetState = sheetState,
         containerColor = theme.dialogBgColor, contentColor = theme.inkColor, tonalElevation = 0.dp,
