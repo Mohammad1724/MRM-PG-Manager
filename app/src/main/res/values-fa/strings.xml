@@ -1169,7 +1169,7 @@
 
     <!-- اپراتورها و نقش‌ها (فازِ ۶.۲) -->
     <string name="ar_title">اپراتورها و نقش‌ها</string>
-    <string name="ar_subtitle">چه کسی در این پنل چه کاری می‌تواند بکند — فقط خواندنی</string>
+    <string name="ar_subtitle">چه کسی در این پنل چه کاری می‌تواند بکند</string>
     <string name="ar_tab_admins">اپراتورها</string>
     <string name="ar_tab_roles">نقش‌ها</string>
     <string name="ar_admins_empty">اپراتوری نیست</string>
@@ -1192,6 +1192,8 @@
     <string name="ar_admin_password_hint">حداقل ۱۲ نویسه.</string>
     <string name="ar_admin_role">نقش</string>
     <string name="ar_admin_status">وضعیت</string>
+    <string name="ar_owner_role_locked">پنل اجازه نمی‌دهد نقشِ مالک عوض شود.</string>
+    <string name="ar_self_status_locked">مجاز نیستی حسابِ خودت را غیرفعال کنی.</string>
     <string name="ar_admin_data_limit">محدودیت داده مدیر</string>
     <string name="ar_admin_data_limit_hint">به گیگابایت. برای نامحدود خالی بگذارید.</string>
     <string name="ar_admin_telegram_id">شناسه تلگرام</string>

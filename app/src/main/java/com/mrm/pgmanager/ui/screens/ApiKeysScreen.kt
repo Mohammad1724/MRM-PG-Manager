@@ -59,7 +59,7 @@ import com.mrm.pgmanager.ui.components.MrmErrorState
 import com.mrm.pgmanager.ui.components.MrmText
 import com.mrm.pgmanager.ui.components.PGBadge
 import com.mrm.pgmanager.ui.components.PGPrimaryButton
-import com.mrm.pgmanager.ui.components.PGSecondaryButton
+import com.mrm.pgmanager.ui.components.PGTextButton
 import com.mrm.pgmanager.ui.components.RoundedAppIcon
 import com.mrm.pgmanager.ui.designsystem.DsFont
 import com.mrm.pgmanager.ui.dialogs.ChipSelector
@@ -637,18 +637,22 @@ private fun CreateApiKeyDialog(
                     subtitle = stringResource(R.string.ak_delete_on_limit_hint),
                     checked = deleteOnLimit, enabled = limit.isNotBlank(),
                     onChange = { deleteOnLimit = it })
-            } else {
-                Text(stringResource(R.string.ak_quota_capability_hint), fontSize = DsFont.Small, color = theme.mutedColor)
             }
+            // وقتی پنل سهمیه را گزارش نکرده، بخشِ سهمیه در ساختِ کلید اصلاً
+            // رندر نمی‌شود — یادداشتِ «بعد از ساختِ کلیدِ سازگار» جایش در
+            // دیالوگِ ساخت نبود.
             error?.let { InfraBanner(text = it, success = false) }
+            // «بستن» روح است تا «ساختن» تنها کپسولِ فوتر باشد؛ قبلاً هر دو
+            // کپسولِ خاکستری بودند و دکمهٔ اصلی (وقتی نام خالی است و غیرفعال)
+            // از فرعی قابلِ تشخیص نبود.
             Row(
                 Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md)
+                horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                PGSecondaryButton(
+                PGTextButton(
                     text = stringResource(R.string.cd_close),
-                    onClick = onDismiss,
-                    modifier = Modifier.weight(1f)
+                    onClick = onDismiss
                 )
                 PGPrimaryButton(
                     // برچسبِ تأیید جدا از عنوانِ دیالوگ: «ساخت کلید» عنوان است،
