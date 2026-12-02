@@ -1197,7 +1197,7 @@
     <string name="ar_admin_password_hint">At least 12 characters.</string>
     <string name="ar_admin_role">Role</string>
     <string name="ar_admin_status">Status</string>
-    <string name="ar_owner_role_locked">The panel does not allow changing the owner's role.</string>
+    <string name="ar_owner_role_locked">The panel does not allow changing the owner\'s role.</string>
     <string name="ar_self_status_locked">You are not allowed to disable your own account.</string>
     <string name="ar_admin_data_limit">Admin data limit</string>
     <string name="ar_admin_data_limit_hint">In GB. Leave empty for unlimited.</string>
