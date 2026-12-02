@@ -15,14 +15,12 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.*
@@ -298,26 +296,33 @@ internal fun LuxuryGridCard(
             }
             // نوارِ نازکِ مصرف — ۴dp، انیمیت‌شونده (PGProgressBar در فازِ draw می‌کشد).
             PGProgressBar(progress = displayProgress, modifier = Modifier.fillMaxWidth(), fill = progressColor, track = if (theme.isDark) Color.White.copy(0.12f) else DsNeutral.BackgroundAlt)
-            // Keep the share action visible while the adjacent badges scroll.
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm), verticalAlignment = Alignment.CenterVertically) {
-                IconGridAction(AppIcon.More, contentDesc = stringResource(R.string.us_more_actions)) { onMore(user) }
-                IconGridAction(AppIcon.Share, contentDesc = stringResource(R.string.us_share_subscription, user.username)) { onShareSubscription(user) }
-                Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm), verticalAlignment = Alignment.CenterVertically) {
+            // فوترِ گرید دو ردیف است: اکشن‌ها + آخرین بازدید، و زیرشان چیپِ گروه
+            // با ellipsis. قبلاً همه در یک ردیفِ اسکرول‌خورِ باریک بودند و چیپِ
+            // گروه وسطِ کلمه در لبهٔ کارت بریده می‌شد.
+            Column(verticalArrangement = Arrangement.spacedBy(DsSpacing.Sm)) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm), verticalAlignment = Alignment.CenterVertically) {
+                    IconGridAction(AppIcon.More, contentDesc = stringResource(R.string.us_more_actions)) { onMore(user) }
+                    IconGridAction(AppIcon.Share, contentDesc = stringResource(R.string.us_share_subscription, user.username)) { onShareSubscription(user) }
+                    Spacer(Modifier.weight(1f))
                     Box(Modifier.heightIn(min = 24.dp).clip(DsRadius.Sm).background(if (user.isOnline) GlassGreen.copy(0.12f) else theme.mutedColor.copy(0.10f)).border(BorderStroke(DsBorder.Hairline, if (user.isOnline) GlassGreen.copy(0.18f) else theme.mutedColor.copy(0.12f)), DsRadius.Sm).padding(horizontal = DsSpacing.Md), contentAlignment = Alignment.Center) {
                         OnlineOrLastSeen(user, fontSize = DsFont.Caption, iconSize = 12.dp)
                     }
-                    if (user.groupNames.isNotEmpty()) {
-                        Box(Modifier.heightIn(min = 24.dp).clip(DsRadius.Sm).background(DsSemantic.Violet.copy(0.10f)).padding(horizontal = DsSpacing.Md), contentAlignment = Alignment.Center) {
-                            Text(user.groupNames.first(), fontSize = DsFont.Caption, color = DsSemantic.Violet, maxLines = 1)
+                }
+                if (user.groupNames.isNotEmpty() || user.hwidCount != null) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm), verticalAlignment = Alignment.CenterVertically) {
+                        if (user.groupNames.isNotEmpty()) {
+                            Box(Modifier.weight(1f, fill = false).heightIn(min = 24.dp).clip(DsRadius.Sm).background(DsSemantic.Violet.copy(0.10f)).padding(horizontal = DsSpacing.Md), contentAlignment = Alignment.Center) {
+                                Text(user.groupNames.first(), fontSize = DsFont.Caption, color = DsSemantic.Violet, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
                         }
-                    }
-                    if (user.groupNames.size > 1) {
-                        Box(Modifier.heightIn(min = 24.dp).clip(DsRadius.Sm).background(DsSemantic.Violet.copy(0.10f)).padding(horizontal = DsSpacing.Md), contentAlignment = Alignment.Center) {
-                            Text("+${user.groupNames.size - 1}", fontSize = DsFont.Caption, color = DsSemantic.Violet, maxLines = 1)
+                        if (user.groupNames.size > 1) {
+                            Box(Modifier.heightIn(min = 24.dp).clip(DsRadius.Sm).background(DsSemantic.Violet.copy(0.10f)).padding(horizontal = DsSpacing.Md), contentAlignment = Alignment.Center) {
+                                Text("+${user.groupNames.size - 1}", fontSize = DsFont.Caption, color = DsSemantic.Violet, maxLines = 1)
+                            }
                         }
+                        // تعداد دستگاه از hwid_count پاسخِ لیست (PasarGuard v5.5).
+                        user.hwidCount?.let { DeviceBadge(it) }
                     }
-                    // تعداد دستگاه از hwid_count پاسخِ لیست (PasarGuard v5.5).
-                    user.hwidCount?.let { DeviceBadge(it) }
                 }
             }
         }

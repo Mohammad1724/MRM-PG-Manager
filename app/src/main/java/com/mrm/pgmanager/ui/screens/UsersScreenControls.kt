@@ -328,15 +328,26 @@ internal fun FilterAndControlBar(
                         )
                     }
                 }
+                // آیتم‌ها ۴۰dp و فشرده‌اند (مثلِ منوهای بقیهٔ صفحه‌ها) و گروهِ
+                // انتخاب‌شده تیک دارد؛ قبلاً ۴۸dpِ پیش‌فرضِ Material بودند و
+                // انتخابِ فعلی هیچ نشانه‌ای نداشت.
                 AppDropdownMenu(expanded = groupMenu, onDismissRequest = { groupMenu = false }) {
                     androidx.compose.material3.DropdownMenuItem(
                         text = { Text(stringResource(R.string.us_group_all), fontSize = DsFont.Body) },
-                        onClick = { onGroupFilterChange(null); groupMenu = false }
+                        leadingIcon = if (groupFilterId == null) {
+                            { RoundedAppIcon(AppIcon.Check, tint = theme.accentPrimary, size = 14.dp) }
+                        } else null,
+                        onClick = { onGroupFilterChange(null); groupMenu = false },
+                        modifier = Modifier.heightIn(min = 40.dp)
                     )
                     groups.forEach { g ->
                         androidx.compose.material3.DropdownMenuItem(
                             text = { Text(g.name, fontSize = DsFont.Body) },
-                            onClick = { onGroupFilterChange(g.id); groupMenu = false }
+                            leadingIcon = if (groupFilterId == g.id) {
+                                { RoundedAppIcon(AppIcon.Check, tint = theme.accentPrimary, size = 14.dp) }
+                            } else null,
+                            onClick = { onGroupFilterChange(g.id); groupMenu = false },
+                            modifier = Modifier.heightIn(min = 40.dp)
                         )
                     }
                 }
@@ -380,7 +391,10 @@ internal fun FilterAndControlBar(
     if (showFilterSheet) {
         AppDialog(onDismissRequest = { showFilterSheet = false }) {
             // فهرست بلندتر شده (فیلترهای سمتِ سرور + مالک)؛ روی صفحه‌های کوتاه اسکرول می‌شود.
-            Column(Modifier.fillMaxWidth().clip(DsRadius.Xxl).background(theme.cardSurfaceColor).border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Xxl).padding(DsSpacing.Xl).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(DsSpacing.Md)) {
+            // ردیف‌های شیتِ فیلتر ۴۴dp و فشرده‌اند؛ قبلاً با ۴۸dp و فاصلهٔ Md
+            // هر گزینه مثلِ یک فیلدِ ورودیِ بزرگ دیده می‌شد و شیت تقریباً
+            // تمام‌صفحه بود.
+            Column(Modifier.fillMaxWidth().clip(DsRadius.Xxl).background(theme.cardSurfaceColor).border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Xxl).padding(DsSpacing.Lg).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(DsSpacing.Sm)) {
                 Text(stringResource(R.string.filter), fontSize = DsFont.Base, fontWeight = FontWeight.Bold, color = theme.inkColor)
                 listOf(
                     stringResource(R.string.all) to UserFilter.ALL,
@@ -398,7 +412,7 @@ internal fun FilterAndControlBar(
                     (if (debtorCount > 0) stringResource(R.string.debtor) + " ($debtorCount)" else stringResource(R.string.debtor)) to UserFilter.DEBTOR
                 ).forEach { (label, f) ->
                     val sel = currentFilter == f
-                    Box(Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(DsRadius.Sm).primarySurface(theme, sel, DsRadius.Sm, idle = theme.searchBgColor, idleBorder = theme.borderColor).selectable(selected = sel, role = Role.RadioButton, onClick = { onFilterChange(f); showFilterSheet = false }).padding(horizontal = DsSpacing.FieldHorizontal, vertical = DsSpacing.Sm), contentAlignment = Alignment.CenterStart) {
+                    Box(Modifier.fillMaxWidth().heightIn(min = 44.dp).clip(DsRadius.Sm).primarySurface(theme, sel, DsRadius.Sm, idle = theme.searchBgColor, idleBorder = theme.borderColor).selectable(selected = sel, role = Role.RadioButton, onClick = { onFilterChange(f); showFilterSheet = false }).padding(horizontal = DsSpacing.FieldHorizontal, vertical = DsSpacing.Xs), contentAlignment = Alignment.CenterStart) {
                         Text(label, fontSize = DsFont.Body, fontWeight = if(sel) FontWeight.SemiBold else FontWeight.Medium, color = if(sel) theme.onPrimary else theme.inkColor)
                     }
                 }
@@ -419,11 +433,11 @@ internal fun FilterAndControlBar(
     }
     if (showSortSheet) {
         AppDialog(onDismissRequest = { showSortSheet = false }) {
-            Column(Modifier.fillMaxWidth().clip(DsRadius.Xxl).background(theme.cardSurfaceColor).border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Xxl).padding(DsSpacing.Xl).verticalScroll(rememberScrollState()).selectableGroup(), verticalArrangement = Arrangement.spacedBy(DsSpacing.Md)) {
+            Column(Modifier.fillMaxWidth().clip(DsRadius.Xxl).background(theme.cardSurfaceColor).border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Xxl).padding(DsSpacing.Lg).verticalScroll(rememberScrollState()).selectableGroup(), verticalArrangement = Arrangement.spacedBy(DsSpacing.Sm)) {
                 Text(stringResource(R.string.sort), fontSize = DsFont.Base, fontWeight = FontWeight.Bold, color = theme.inkColor)
                 listOf(stringResource(R.string.name) to UserSort.NAME, stringResource(R.string.usage_sort) to UserSort.USAGE, stringResource(R.string.expiry) to UserSort.EXPIRY, stringResource(R.string.created) to UserSort.CREATED, stringResource(R.string.us_sort_last_online) to UserSort.LAST_ONLINE).forEach { (label, s) ->
                     val sel = currentSort == s
-                    Box(Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(DsRadius.Sm).primarySurface(theme, sel, DsRadius.Sm, idle = theme.searchBgColor, idleBorder = theme.borderColor).selectable(selected = sel, role = Role.RadioButton, onClick = { onSortChange(s); showSortSheet = false }).padding(horizontal = DsSpacing.FieldHorizontal, vertical = DsSpacing.Sm), contentAlignment = Alignment.CenterStart) {
+                    Box(Modifier.fillMaxWidth().heightIn(min = 44.dp).clip(DsRadius.Sm).primarySurface(theme, sel, DsRadius.Sm, idle = theme.searchBgColor, idleBorder = theme.borderColor).selectable(selected = sel, role = Role.RadioButton, onClick = { onSortChange(s); showSortSheet = false }).padding(horizontal = DsSpacing.FieldHorizontal, vertical = DsSpacing.Xs), contentAlignment = Alignment.CenterStart) {
                         Text(label, fontSize = DsFont.Body, fontWeight = if(sel) FontWeight.SemiBold else FontWeight.Medium, color = if(sel) theme.onPrimary else theme.inkColor)
                     }
                 }
@@ -436,11 +450,11 @@ internal fun FilterAndControlBar(
 internal fun FilterChipItem(label: String, selected: Boolean, onClick: () -> Unit) {
     val theme = LocalThemeState.current
     val shape = DsRadius.Sm
-    Box(modifier = Modifier.heightIn(min = 48.dp)
+    Box(modifier = Modifier.heightIn(min = 40.dp)
         .clip(shape)
         .primarySurface(theme, selected, shape, idle = theme.searchBgColor, idleBorder = theme.borderColor)
         .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
-        .padding(horizontal = DsSpacing.Lg, vertical = DsSpacing.Sm),
+        .padding(horizontal = DsSpacing.Lg, vertical = DsSpacing.Xs),
         contentAlignment = Alignment.Center
     ) {
         Text(label, color = if (selected) theme.onPrimary else theme.mutedColor, fontSize = DsFont.Caption, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium, maxLines = 1)
