@@ -536,7 +536,7 @@ private fun TemplateEditorDialog(
         ) {
             Text(
                 stringResource(if (isCreate) R.string.create_template else R.string.edit_template),
-                fontSize = 15.sp, fontWeight = FontWeight.Bold, color = theme.inkColor
+                fontSize = DsFont.BaseLg, fontWeight = FontWeight.Bold, color = theme.inkColor
             )
 
             // فرم بلند است؛ محتوا داخل ناحیهٔ اسکرول‌شونده می‌ماند تا دکمه‌ها

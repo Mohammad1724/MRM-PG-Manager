@@ -452,7 +452,7 @@ private fun RoleDetailsDialog(
             verticalArrangement = Arrangement.spacedBy(DsSpacing.Md)
         ) {
             Text(
-                role.name, fontSize = 15.sp, fontWeight = FontWeight.ExtraBold,
+                role.name, fontSize = DsFont.BaseLg, fontWeight = FontWeight.ExtraBold,
                 color = theme.inkColor, maxLines = 2
             )
             if (role.isOwner) Text(

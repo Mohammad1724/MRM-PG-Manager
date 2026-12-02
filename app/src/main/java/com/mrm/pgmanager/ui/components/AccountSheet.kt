@@ -133,7 +133,7 @@ fun AccountSheet(
                         ,
                     contentAlignment = Alignment.Center
                 ) {
-                    Text("✕", fontSize = 15.sp, color = theme.mutedColor)
+                    Text("✕", fontSize = DsFont.BaseLg, color = theme.mutedColor)
                 }
             }
             Box(Modifier.fillMaxWidth().height(DsBorder.Hairline).background(theme.borderColor))

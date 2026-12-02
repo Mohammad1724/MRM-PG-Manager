@@ -284,7 +284,7 @@ internal fun HostEditorContent(
                         ) {
                             Text(
                                 stringResource(R.string.host_editor_basics),
-                                fontWeight = FontWeight.Bold, fontSize = 15.sp, color = theme.inkColor,
+                                fontWeight = FontWeight.Bold, fontSize = DsFont.BaseLg, color = theme.inkColor,
                                 modifier = Modifier.semantics { heading() }
                             )
                             HostEditorTextField(

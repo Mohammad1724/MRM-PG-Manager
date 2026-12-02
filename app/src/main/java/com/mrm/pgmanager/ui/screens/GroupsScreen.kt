@@ -446,7 +446,7 @@ private fun GroupEditorDialog(
         ) {
             Text(
                 stringResource(if (isCreate) R.string.create_group else R.string.edit_group),
-                fontSize = 15.sp, fontWeight = FontWeight.Bold, color = theme.inkColor
+                fontSize = DsFont.BaseLg, fontWeight = FontWeight.Bold, color = theme.inkColor
             )
 
             // نام گروه

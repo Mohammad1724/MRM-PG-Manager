@@ -162,7 +162,7 @@ fun NotificationPermissionDialog(
                 RoundedAppIcon(AppIcon.Bell, tint = theme.inkColor, size = 22.dp)
                 Text(
                     title,
-                    fontSize = 15.sp,
+                    fontSize = DsFont.BaseLg,
                     fontWeight = FontWeight.ExtraBold,
                     color = theme.inkColor
                 )

@@ -312,7 +312,7 @@ fun MrmEmptyState(
         ) {
             RoundedAppIcon(icon, tint = theme.mutedColor, size = 28.dp)
         }
-        Text(title, fontWeight = FontWeight.Bold, color = theme.inkColor, fontSize = 15.sp)
+        Text(title, fontWeight = FontWeight.Bold, color = theme.inkColor, fontSize = DsFont.BaseLg)
         Text(
             subtitle,
             fontSize = DsFont.Caption,

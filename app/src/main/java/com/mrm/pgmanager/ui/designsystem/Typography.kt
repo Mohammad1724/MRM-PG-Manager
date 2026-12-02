@@ -11,6 +11,8 @@ object DsFont {
     val Body = 12.sp
     val BodyLg = 13.sp
     val Base = 14.sp
+    /** عنوانِ کارت/دیالوگ/هدر — در عمل استانداردِ کلِ اپ بود ولی توکن نداشت (پاسِ UI مرحلهٔ ۲). */
+    val BaseLg = 15.sp
     val Headline = 16.sp
     val Title = 18.sp
     val Display = 20.sp

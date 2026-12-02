@@ -149,7 +149,7 @@ fun UserDevicesDialog(
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)) {
                 RoundedAppIcon(AppIcon.Device, tint = theme.accentPrimary, size = 18.dp)
                 Column(Modifier.weight(1f)) {
-                    Text(stringResource(R.string.ud_devices), fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, color = theme.inkColor)
+                    Text(stringResource(R.string.ud_devices), fontSize = DsFont.BaseLg, fontWeight = FontWeight.ExtraBold, color = theme.inkColor)
                     Text(
                         user.username, fontSize = DsFont.Caption, color = theme.mutedColor,
                         maxLines = 1, overflow = TextOverflow.Ellipsis

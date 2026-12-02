@@ -459,7 +459,7 @@ private fun ClientTemplateEditorDialog(
         ) {
             Text(
                 stringResource(if (isCreate) R.string.ct_create else R.string.ct_edit),
-                fontSize = 15.sp, fontWeight = FontWeight.Bold, color = theme.inkColor
+                fontSize = DsFont.BaseLg, fontWeight = FontWeight.Bold, color = theme.inkColor
             )
 
             InfraFieldLabel(stringResource(R.string.ct_name))

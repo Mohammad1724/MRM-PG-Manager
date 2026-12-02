@@ -66,7 +66,7 @@ internal fun NodeMaintenanceDialog(
                 .padding(DsSpacing.Dialog).paneTitle(title).testTag("node_maintenance_dialog"),
             verticalArrangement = Arrangement.spacedBy(DsSpacing.Lg)
         ) {
-            Text(title, fontSize = 17.sp, fontWeight = FontWeight.Bold, color = theme.inkColor)
+            Text(title, fontSize = DsFont.BaseLg, fontWeight = FontWeight.Bold, color = theme.inkColor)
             Text(stringResource(R.string.node_maintenance_warning, nodeName), fontSize = DsFont.BodyLg, color = theme.mutedColor)
             if (isCore) {
                 val label = stringResource(R.string.node_core_version)

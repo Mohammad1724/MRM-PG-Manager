@@ -147,7 +147,7 @@ internal fun DebtorEditContent(
     val amountLong = com.mrm.pgmanager.utils.normalizePersianDigits(amountText).filter { it.isDigit() }.toLongOrNull() ?: 0L
     Box(Modifier.fillMaxWidth().clip(DsRadius.Xxl).background(theme.dialogBgColor).border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Xxl).padding(DsSpacing.Dialog)) {
         Column(verticalArrangement = Arrangement.spacedBy(DsSpacing.Lg)) {
-            Text(if (existing != null) stringResource(R.string.us_debt_edit_title, user.username) else stringResource(R.string.us_debt_add_title, user.username), fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, color = theme.inkColor)
+            Text(if (existing != null) stringResource(R.string.us_debt_edit_title, user.username) else stringResource(R.string.us_debt_add_title, user.username), fontSize = DsFont.BaseLg, fontWeight = FontWeight.ExtraBold, color = theme.inkColor)
             if (existing != null) {
                 Text(stringResource(R.string.us_debt_marked_at, java.text.SimpleDateFormat("yyyy/MM/dd HH:mm", java.util.Locale.US).format(java.util.Date(existing.markedAt))), fontSize = DsFont.Caption, color = theme.mutedColor)
             }
@@ -164,7 +164,7 @@ internal fun DebtorEditContent(
                         keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.Number),
                         interactionSource = amountInteraction,
                         cursorBrush = SolidColor(theme.inkColor),
-                        textStyle = TextStyle(color = theme.inkColor, fontSize = 15.sp, fontWeight = FontWeight.Bold, textDirection = TextDirection.Ltr),
+                        textStyle = TextStyle(color = theme.inkColor, fontSize = DsFont.BaseLg, fontWeight = FontWeight.Bold, textDirection = TextDirection.Ltr),
                         modifier = Modifier.weight(1f).semantics { contentDescription = amountLabel },
                         decorationBox = { inner ->
                             Box(contentAlignment = Alignment.CenterStart) {
@@ -365,7 +365,7 @@ internal fun UsersScreenDialogs(
             ) {
                 Text(
                     stringResource(if (kind == "days") R.string.us_bulk_days else R.string.us_bulk_data),
-                    fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, color = theme.inkColor
+                    fontSize = DsFont.BaseLg, fontWeight = FontWeight.ExtraBold, color = theme.inkColor
                 )
                 Text(
                     stringResource(R.string.us_bulk_group_title, ids.size) + " · " +
@@ -735,7 +735,7 @@ internal fun UsersScreenDialogs(
     if (ui.createMenuOpen) {
         AppDialog(onDismissRequest = { ui.createMenuOpen = false }) {
             Column(Modifier.fillMaxWidth().clip(DsRadius.Xxl).background(themeState.dialogBgColor).border(BorderStroke(DsBorder.Hairline, themeState.borderColor), DsRadius.Xxl).padding(DsSpacing.Xl), verticalArrangement = Arrangement.spacedBy(DsSpacing.Mid)) {
-                Text(stringResource(R.string.us_create_title), fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, color = themeState.inkColor)
+                Text(stringResource(R.string.us_create_title), fontSize = DsFont.BaseLg, fontWeight = FontWeight.ExtraBold, color = themeState.inkColor)
                 SettingsActionRow(stringResource(R.string.us_create_single), stringResource(R.string.us_create_single_desc), AppIcon.UserAdd, themeState.accentPrimary) { ui.createMenuOpen = false; ui.createUser = true }
                 SettingsActionRow(stringResource(R.string.us_create_bulk), stringResource(R.string.us_create_bulk_desc), AppIcon.Users, GlassGreen) { ui.createMenuOpen = false; ui.bulkCreateOpen = true }
                 PGSecondaryButton(stringResource(R.string.us_cancel), onClick = { ui.createMenuOpen = false }, modifier = Modifier.fillMaxWidth())
@@ -748,7 +748,7 @@ internal fun UsersScreenDialogs(
     if (ui.exportChooserOpen) {
         AppDialog(onDismissRequest = { ui.exportChooserOpen = false }) {
             Column(Modifier.fillMaxWidth().clip(DsRadius.Xxl).background(themeState.dialogBgColor).border(BorderStroke(DsBorder.Hairline, themeState.borderColor), DsRadius.Xxl).padding(DsSpacing.Xl), verticalArrangement = Arrangement.spacedBy(DsSpacing.Mid)) {
-                Text(stringResource(R.string.us_export_title, ui.selectedUserIds.size), fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, color = themeState.inkColor)
+                Text(stringResource(R.string.us_export_title, ui.selectedUserIds.size), fontSize = DsFont.BaseLg, fontWeight = FontWeight.ExtraBold, color = themeState.inkColor)
                 Text(stringResource(R.string.us_export_desc), fontSize = DsFont.Caption, color = themeState.mutedColor)
                 SettingsActionRow(stringResource(R.string.us_export_csv), stringResource(R.string.us_export_csv_desc), AppIcon.Download, GlassGreen) { ui.exportChooserOpen = false; onBeginExport("csv") }
                 SettingsActionRow(stringResource(R.string.us_export_json), stringResource(R.string.us_export_json_desc), AppIcon.Download, themeState.accentPrimary) { ui.exportChooserOpen = false; onBeginExport("json") }

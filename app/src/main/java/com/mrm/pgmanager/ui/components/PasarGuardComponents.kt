@@ -80,22 +80,6 @@ import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
 
 // ─────────────────────────────────────────────────────────────
-//  PGCard — white card with subtle border, 12dp radius, tiny shadow
-// ─────────────────────────────────────────────────────────────
-@Composable
-fun PGCard(
-    modifier: Modifier = Modifier,
-    onClick: (() -> Unit)? = null,
-    content: @Composable ColumnScope.() -> Unit
-) {
-    val t = LocalThemeState.current
-    val shape = DsRadius.Lg
-    val bg = t.cardSurfaceColor
-    val border = t.borderColor
-    val m = if (onClick != null) modifier.clip(shape).background(bg).border(BorderStroke(DsBorder.Hairline, border), shape).clickable(onClick = onClick) else modifier.clip(shape).background(bg).border(BorderStroke(DsBorder.Hairline, border), shape)
-    Column(modifier = m.padding(DsSpacing.Card), content = content)
-}
-
 // ─────────────────────────────────────────────────────────────
 //  PGStatCard — compact stat card (CPU, RAM, etc.)
 // ─────────────────────────────────────────────────────────────
@@ -139,7 +123,7 @@ fun PGStatCard(
         }
         Column(verticalArrangement = Arrangement.spacedBy(DsSpacing.Xxs)) {
             TechnicalContainer {
-                Text(value, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = t.inkColor, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(value, fontSize = DsFont.BaseLg, fontWeight = FontWeight.Bold, color = t.inkColor, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             if (valueSub != null) {
                 Text(valueSub, fontSize = DsFont.Caption, color = t.tertiaryColor, maxLines = 1)
@@ -182,7 +166,7 @@ fun PGScreenHeader(
                 horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)
             ) {
                 Text(
-                    title, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = t.inkColor,
+                    title, fontSize = DsFont.BaseLg, fontWeight = FontWeight.Bold, color = t.inkColor,
                     maxLines = 2, overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f, fill = false).semantics { heading() }
                 )
@@ -224,7 +208,7 @@ fun PGPageHeader(
         PGHeaderAction(AppIcon.Prev, stringResource(R.string.cd_back), onBack, compact = true)
         Column(Modifier.weight(1f)) {
             Text(
-                title, fontSize = 15.sp, fontWeight = FontWeight.Bold, color = theme.inkColor,
+                title, fontSize = DsFont.BaseLg, fontWeight = FontWeight.Bold, color = theme.inkColor,
                 maxLines = 2, overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.semantics { heading() }
             )
@@ -495,7 +479,7 @@ fun PGFilterChip(
                     DsBorder.Hairline,
                     when {
                         selected -> theme.accentPrimary
-                        danger -> com.mrm.pgmanager.ui.designsystem.DsSemantic.Danger.copy(alpha = 0.55f)
+                        danger -> DsSemantic.Danger.copy(alpha = 0.55f)
                         else -> theme.borderColor
                     }
                 ),
@@ -510,7 +494,7 @@ fun PGFilterChip(
             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
             color = when {
                 selected -> theme.onPrimary
-                danger -> com.mrm.pgmanager.ui.designsystem.DsSemantic.Danger
+                danger -> DsSemantic.Danger
                 else -> theme.mutedColor
             },
             maxLines = 1, overflow = TextOverflow.Ellipsis
@@ -695,7 +679,7 @@ fun PGDangerButton(text: String, onClick: () -> Unit, modifier: Modifier = Modif
 fun PGTextButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true, danger: Boolean = false) {
     val theme = LocalThemeState.current
     Box(
-        modifier.heightIn(min = com.mrm.pgmanager.ui.designsystem.DsComponent.ButtonCompact)
+        modifier.heightIn(min = DsComponent.ButtonCompact)
             .clip(DsRadius.Full)
             .clickable(enabled = enabled) { onClick() }
             .padding(horizontal = DsSpacing.Xl),
@@ -703,7 +687,7 @@ fun PGTextButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifie
     ) {
         Text(
             text, fontSize = DsFont.BodyLg, fontWeight = FontWeight.SemiBold,
-            color = if (danger) com.mrm.pgmanager.ui.designsystem.DsSemantic.Danger
+            color = if (danger) DsSemantic.Danger
                 else if (enabled) theme.mutedColor else theme.mutedColor.copy(alpha = 0.5f),
             maxLines = 1
         )
@@ -804,35 +788,6 @@ fun PGStatusChip(text: String, dot: Color = DsSemantic.Success) {
         Box(Modifier.size(6.dp).clip(RoundedCornerShape(50)).background(dot))
         Text(text, fontSize = DsFont.Caption, fontWeight = FontWeight.SemiBold, color = DsSemantic.OnSuccess)
     }
-}
-
-@Composable
-fun PGTopBar(title: String, subtitle: String? = null, onMenu: (() -> Unit)? = null, actions: @Composable RowScope.() -> Unit = {}) {
-    val t = LocalThemeState.current
-    Column(
-        Modifier.fillMaxWidth().background(t.cardSurfaceColor).padding(horizontal = DsSpacing.Screen, vertical = DsSpacing.Mid)
-    ) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md)) {
-                if (onMenu != null) {
-                    Box(Modifier.padding(4.dp).size(32.dp).clip(DsRadius.Sm).clickable(onClick = onMenu), contentAlignment = Alignment.Center) {
-                        Text("☰", fontSize = DsFont.Headline, color = t.inkColor)
-                    }
-                }
-                Column(
-                    // فاز ۷.۲ — «یک الگو، یک کامپوننت»: عنوانِ هر صفحه از همین
-                    // نوار می‌آید، پس یک `heading()` اینجا هر ۵ تب را ساختارمند
-                    // می‌کند و TalkBack می‌تواند مستقیم به سربرگ بپرد.
-                    Modifier.semantics { heading() }
-                ) {
-                    Text(title, fontSize = DsFont.Headline, fontWeight = FontWeight.Bold, color = t.inkColor)
-                    if (subtitle != null) Text(subtitle, fontSize = DsFont.Caption, color = t.mutedColor)
-                }
-            }
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm), content = actions)
-        }
-    }
-    Box(Modifier.fillMaxWidth().height(1.dp).background(t.borderSubtle))
 }
 
 @Composable

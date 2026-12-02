@@ -408,7 +408,7 @@ fun InvoiceDialog(
                                 else if (totalBilled == 0L) "✅ " + stringResource(R.string.inv_paid)
                                 else if (remainingDebt > 0L && paidAmount > 0L) stringResource(R.string.inv_remaining_fmt, moneyFmt(remainingDebt), currency)
                                 else "%,d %s".format(Locale.US, remainingDebt, currency),
-                                fontSize = 15.sp, fontWeight = FontWeight.ExtraBold, color = statusColor
+                                fontSize = DsFont.BaseLg, fontWeight = FontWeight.ExtraBold, color = statusColor
                             )
                         }
                     }
