@@ -209,7 +209,7 @@ internal fun ConnectionSection(
                         )
                     }
                     Box(
-                        Modifier.padding(8.dp).size(24.dp).clip(DsRadius.Sm).clickable {
+                        Modifier.padding(DsSpacing.Md).size(24.dp).clip(DsRadius.Sm).clickable {
                             store.removeAccount(acc.baseUrl, acc.username); accounts = store.readAccounts()
                         }.background(GlassRed.copy(.12f)),
                         contentAlignment = Alignment.Center
@@ -802,7 +802,7 @@ internal fun BackupSection(
         }
         if (backupFolderUri != null) {
             Box(
-                Modifier.padding(vertical = 4.dp).fillMaxWidth().height(32.dp).clip(DsRadius.Sm).clickable {
+                Modifier.padding(vertical = DsSpacing.Xs).fillMaxWidth().height(32.dp).clip(DsRadius.Sm).clickable {
                         store.saveBackupUri(null)
                         backupFolderUri = null
                     }
