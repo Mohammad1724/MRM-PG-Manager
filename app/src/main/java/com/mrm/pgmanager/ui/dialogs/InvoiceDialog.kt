@@ -31,6 +31,7 @@ import androidx.compose.ui.unit.dp
 import com.mrm.pgmanager.ui.components.MrmText
 import com.mrm.pgmanager.ui.designsystem.AppDialog
 import com.mrm.pgmanager.ui.designsystem.AppModalBottomSheet
+import com.mrm.pgmanager.ui.designsystem.rememberAppSheetState
 import com.mrm.pgmanager.ui.designsystem.DsFont
 import com.mrm.pgmanager.ui.designsystem.DsInvoice
 import com.mrm.pgmanager.ui.designsystem.DsSpacing
@@ -272,7 +273,7 @@ fun InvoiceDialog(
         return
     }
 
-    val sheetState = androidx.compose.material3.rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val sheetState = rememberAppSheetState()
     AppModalBottomSheet(
         onDismissRequest = onDismiss, sheetState = sheetState,
         containerColor = theme.dialogBgColor, contentColor = theme.inkColor, tonalElevation = 0.dp,
