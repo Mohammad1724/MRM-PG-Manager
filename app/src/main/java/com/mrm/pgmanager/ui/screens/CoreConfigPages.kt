@@ -76,7 +76,7 @@ internal fun CoreConfigPageFrame(
                 // سربرگ روی همان سطحِ کارتیِ بقیهٔ صفحه‌هاست (PGPageHeader)؛
                 // قبلاً ردیفِ تخت روی پس‌زمینه بود و صفحه حسِ ناتمام می‌داد.
                 Row(
-                    Modifier.fillMaxWidth().padding(horizontal = 16.dp)
+                    Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(top = DsSpacing.Sm)
                         .clip(DsRadius.Lg).background(theme.cardSurfaceColor)
                         .border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Lg)
                         .padding(horizontal = DsSpacing.Card, vertical = DsSpacing.Mid),
