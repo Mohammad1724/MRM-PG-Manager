@@ -252,7 +252,7 @@ internal fun SubscriptionSettingsTab(
     val formatsHint = stringResource(R.string.ps_formats_hint)
 
     TabScaffold {
-        SettingsCard(title = linkTitle, icon = AppIcon.Link) {
+        SettingsCard(title = linkTitle, icon = AppIcon.Link, collapsible = true) {
             LabeledField(
                 label = prefixLabel,
                 value = draft.urlPrefix,
@@ -284,7 +284,7 @@ internal fun SubscriptionSettingsTab(
             )
         }
 
-        SettingsCard(title = announceTitle, icon = AppIcon.Note) {
+        SettingsCard(title = announceTitle, icon = AppIcon.Note, collapsible = true, initiallyExpanded = false) {
             LabeledField(
                 label = announceLabel,
                 value = draft.announce,
@@ -302,7 +302,7 @@ internal fun SubscriptionSettingsTab(
             )
         }
 
-        SettingsCard(title = headersTitle, icon = AppIcon.GridView) {
+        SettingsCard(title = headersTitle, icon = AppIcon.GridView, collapsible = true, initiallyExpanded = false) {
             InfraFieldLabel(placementLabel)
             ChipSelector(
                 values = HeaderPlacement.all,
@@ -317,7 +317,7 @@ internal fun SubscriptionSettingsTab(
             )
         }
 
-        SettingsCard(title = behaviourTitle, icon = AppIcon.Tune) {
+        SettingsCard(title = behaviourTitle, icon = AppIcon.Tune, collapsible = true, initiallyExpanded = false) {
             SettingsSwitchRow(
                 title = allowBrowser,
                 subtitle = allowBrowserHint,
@@ -351,7 +351,7 @@ internal fun SubscriptionSettingsTab(
             }
         }
 
-        SettingsCard(title = formatsTitle, icon = AppIcon.Template) {
+        SettingsCard(title = formatsTitle, icon = AppIcon.Template, collapsible = true, initiallyExpanded = false) {
             Text(formatsHint, fontSize = DsFont.Small, color = theme.mutedColor)
             draft.manualFormats.keys.forEach { key ->
                 val on = draft.manualFormats[key] ?: true
@@ -364,7 +364,7 @@ internal fun SubscriptionSettingsTab(
             }
         }
 
-        SettingsCard(title = stringResource(R.string.ps_rules_card), icon = AppIcon.Filter) {
+        SettingsCard(title = stringResource(R.string.ps_rules_card), icon = AppIcon.Filter, collapsible = true, initiallyExpanded = false) {
             Text(stringResource(R.string.ps_rules_hint), fontSize = DsFont.Small, color = theme.mutedColor)
             draft.rules.forEachIndexed { index, rule ->
                 Text(
@@ -421,7 +421,7 @@ internal fun SubscriptionSettingsTab(
             }
         }
 
-        SettingsCard(title = stringResource(R.string.ps_apps_card), icon = AppIcon.Device) {
+        SettingsCard(title = stringResource(R.string.ps_apps_card), icon = AppIcon.Device, collapsible = true, initiallyExpanded = false) {
             Text(stringResource(R.string.ps_apps_hint), fontSize = DsFont.Small, color = theme.mutedColor)
             draft.applications.forEachIndexed { index, app ->
                 fun update(transform: (PanelApplicationEntry) -> PanelApplicationEntry) {
@@ -688,7 +688,7 @@ internal fun NotificationsSettingsTab(
     )
 
     TabScaffold {
-        SettingsCard(title = title, icon = AppIcon.Bell) {
+        SettingsCard(title = title, icon = AppIcon.Bell, collapsible = true) {
             SettingsSwitchRow(
                 title = telegramLabel,
                 checked = draft.notifyTelegram,
@@ -739,7 +739,7 @@ internal fun NotificationsSettingsTab(
             )
         }
 
-        SettingsCard(title = discordLabel, icon = AppIcon.Language) {
+        SettingsCard(title = discordLabel, icon = AppIcon.Language, collapsible = true, initiallyExpanded = false) {
             SettingsSwitchRow(
                 title = discordLabel,
                 checked = draft.notifyDiscord,
@@ -764,7 +764,28 @@ internal fun NotificationsSettingsTab(
             Text(channelsHint, fontSize = DsFont.Small, color = theme.mutedColor)
         }
 
-        SettingsCard(title = stringResource(R.string.ps_notif_filters_card), icon = AppIcon.Bell) {
+        // فوترِ کانال‌ها بلافاصله بعدِ کارت‌های خودش می‌آید؛ قبلاً هر دو فوترِ
+        // تب تهِ صفحه پشتِ سرِ هم بودند و مثلِ دوبار رندر شدن دیده می‌شدند.
+        DraftFooter(
+            dirty = draftNow() != section,
+            canEdit = canEdit,
+            saving = saving,
+            error = error,
+            onSave = {
+                val candidate = draftNow()
+                val problem = candidate.validate()
+                error = problem
+                if (problem == null) onSave(candidate)
+            },
+            onRevert = {
+                draft = section
+                chat = section.telegramChatId?.toString() ?: ""
+                topic = section.telegramTopicId?.toString() ?: ""
+                error = null
+            }
+        )
+
+        SettingsCard(title = stringResource(R.string.ps_notif_filters_card), icon = AppIcon.Bell, collapsible = true, initiallyExpanded = false) {
             for ((entity, events) in PanelNotificationEnableSection.ENTITIES) {
                 Text(
                     notifEntityLabel(entity), fontSize = DsFont.BodyLg,
@@ -804,24 +825,6 @@ internal fun NotificationsSettingsTab(
             }
         )
 
-        DraftFooter(
-            dirty = draftNow() != section,
-            canEdit = canEdit,
-            saving = saving,
-            error = error,
-            onSave = {
-                val candidate = draftNow()
-                val problem = candidate.validate()
-                error = problem
-                if (problem == null) onSave(candidate)
-            },
-            onRevert = {
-                draft = section
-                chat = section.telegramChatId?.toString() ?: ""
-                topic = section.telegramTopicId?.toString() ?: ""
-                error = null
-            }
-        )
     }
 }
 
@@ -981,6 +984,9 @@ internal fun WebhookSettingsTab(
             SettingsSwitchRow(
                 title = stringResource(R.string.ps_webhook_enable),
                 checked = draft.enable,
+                // خودِ سوییچِ فعال‌سازی همیشه در دسترس است؛ فقط فیلدهای زیرِ آن
+                // با خاموش بودنِ وب‌هوک قفل می‌شوند — وگرنه روشن‌کردنِ دوباره
+                // ناممکن می‌شد.
                 enabled = canEdit,
                 onChange = { draft = draft.copy(enable = it) }
             )
@@ -993,7 +999,7 @@ internal fun WebhookSettingsTab(
                     label = stringResource(R.string.ps_webhook_entry_url),
                     value = entry.url,
                     placeholder = "https://…",
-                    enabled = canEdit,
+                    enabled = canEdit && draft.enable,
                     keyboardType = KeyboardType.Uri,
                     onChange = { value ->
                         draft = draft.copy(entries = draft.entries.mapIndexed { i, e ->
@@ -1005,14 +1011,14 @@ internal fun WebhookSettingsTab(
                     label = stringResource(R.string.ps_webhook_entry_secret),
                     value = entry.secret,
                     placeholder = if (entry.secretStored) "********" else "",
-                    enabled = canEdit,
+                    enabled = canEdit && draft.enable,
                     onChange = { value ->
                         draft = draft.copy(entries = draft.entries.mapIndexed { i, e ->
                             if (i == index) e.copy(secret = value) else e
                         })
                     }
                 )
-                if (canEdit) {
+                if (canEdit && draft.enable) {
                     Text(
                         stringResource(R.string.ps_webhook_entry_remove),
                         fontSize = DsFont.Caption, fontWeight = FontWeight.Medium, color = theme.accentPrimary,
@@ -1022,7 +1028,7 @@ internal fun WebhookSettingsTab(
                     )
                 }
             }
-            if (canEdit) {
+            if (canEdit && draft.enable) {
                 Text(
                     stringResource(R.string.ps_webhook_entry_add),
                     fontSize = DsFont.Body, fontWeight = FontWeight.Medium, color = theme.accentPrimary,
@@ -1033,7 +1039,7 @@ internal fun WebhookSettingsTab(
                 label = stringResource(R.string.ps_webhook_days_left),
                 value = days,
                 placeholder = "1, 3, 7",
-                enabled = canEdit,
+                enabled = canEdit && draft.enable,
                 keyboardType = KeyboardType.Number,
                 onChange = { days = it }
             )
@@ -1041,21 +1047,21 @@ internal fun WebhookSettingsTab(
                 label = stringResource(R.string.ps_webhook_usage_percent),
                 value = percents,
                 placeholder = "80, 95",
-                enabled = canEdit,
+                enabled = canEdit && draft.enable,
                 keyboardType = KeyboardType.Number,
                 onChange = { percents = it }
             )
             LabeledField(
                 label = stringResource(R.string.ps_webhook_timeout),
                 value = timeout,
-                enabled = canEdit,
+                enabled = canEdit && draft.enable,
                 keyboardType = KeyboardType.Number,
                 onChange = { timeout = it.filter(Char::isDigit).take(5) }
             )
             LabeledField(
                 label = stringResource(R.string.ps_webhook_recurrent),
                 value = recurrent,
-                enabled = canEdit,
+                enabled = canEdit && draft.enable,
                 keyboardType = KeyboardType.Number,
                 onChange = { recurrent = it.filter(Char::isDigit).take(6) }
             )
@@ -1063,7 +1069,7 @@ internal fun WebhookSettingsTab(
                 label = stringResource(R.string.ps_proxy_url),
                 value = draft.proxyUrl,
                 placeholder = "socks5://…",
-                enabled = canEdit,
+                enabled = canEdit && draft.enable,
                 keyboardType = KeyboardType.Uri,
                 onChange = { draft = draft.copy(proxyUrl = it) }
             )

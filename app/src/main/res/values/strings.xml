@@ -163,6 +163,7 @@
     <string name="no_chart_data">No data for this period</string>
     <!-- فاز ۴ — اعتماد و ایمنی: بازگردانی، پیش‌نمایش، تأییدِ تایپی -->
     <string name="action_done">Done</string>
+    <string name="action_apply">Apply</string>
     <string name="undo">Undo</string>
     <string name="undo_done">Reverted</string>
     <string name="us_preview_checking">Checking how many users are affected…</string>
@@ -1089,7 +1090,10 @@
     <string name="set_conn_panel_compat_full">Compatible — full feature support, including the PasarGuard %1$s settings</string>
     <string name="set_conn_panel_compat_old">Outdated — update the panel to %1$s or newer</string>
     <string name="set_conn_panel_compat_unknown">Unknown — needs the panel’s system permission to read the version</string>
-    <string name="us_devices_fmt">%1$d devices</string>
+    <plurals name="us_devices_fmt">
+        <item quantity="one">%1$d device</item>
+        <item quantity="other">%1$d devices</item>
+    </plurals>
     <string name="us_cleanup_inactive">Clean up inactive</string>
     <string name="us_cleanup_inactive_title">Inactive users</string>
     <string name="us_cleanup_inactive_desc">List users with no activity for the given number of days (last connection, or creation date if never online).</string>
@@ -1170,7 +1174,7 @@
 
     <!-- اپراتورها و نقش‌ها (فازِ ۶.۲) -->
     <string name="ar_title">Operators &amp; roles</string>
-    <string name="ar_subtitle">Who can do what on this panel — read-only</string>
+    <string name="ar_subtitle">Who can do what on this panel</string>
     <string name="ar_tab_admins">Operators</string>
     <string name="ar_tab_roles">Roles</string>
     <string name="ar_admins_empty">No operators</string>
@@ -1193,6 +1197,8 @@
     <string name="ar_admin_password_hint">At least 12 characters.</string>
     <string name="ar_admin_role">Role</string>
     <string name="ar_admin_status">Status</string>
+    <string name="ar_owner_role_locked">The panel does not allow changing the owner\'s role.</string>
+    <string name="ar_self_status_locked">You are not allowed to disable your own account.</string>
     <string name="ar_admin_data_limit">Admin data limit</string>
     <string name="ar_admin_data_limit_hint">In GB. Leave empty for unlimited.</string>
     <string name="ar_admin_telegram_id">Telegram ID</string>

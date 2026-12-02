@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -102,17 +101,19 @@ private fun EditorPageScaffold(
             verticalArrangement = Arrangement.spacedBy(DsSpacing.Md),
             content = content
         )
+        // دکمهٔ ذخیره تمامِ عرضِ باقی‌مانده را می‌گیرد؛ با weight(0.6f) و یک
+        // Spacerِ وزنی، فقط ~۳۷٪ عرض به آن می‌رسید و «Save changes» دو خطی
+        // می‌شکست.
         Row(
             Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md),
             verticalAlignment = Alignment.CenterVertically
         ) {
             PGTextButton(text = stringResource(R.string.cancel), onClick = onBack, enabled = !saving)
-            Spacer(Modifier.weight(1f))
             PGPrimaryButton(
                 text = stringResource(R.string.ue_save),
                 onClick = onSave, enabled = !saving, loading = saving,
-                modifier = Modifier.weight(0.6f)
+                modifier = Modifier.weight(1f)
             )
         }
     }
@@ -287,17 +288,34 @@ fun AdminEditorPage(
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password)
                 )
             }
+            // قفل‌های سمتِ پنل (app/operation/admin.py): نقشِ ادمینِ مالک عوض
+            // نمی‌شود و نمی‌شود حسابِ خودت را غیرفعال کرد — پنل هر دو را ۴۰۳
+            // می‌کند، پس در فرم هم قفل‌اند تا خطا اصلاً پیش نیاید.
+            val isOwnerTarget = initial?.isOwner == true
+            val isSelf = initial?.username == AdminAccess.current?.username
             HostEditorPickerField(
                 label = stringResource(R.string.ar_admin_role),
                 value = roles.firstOrNull { it.id == roleId }?.name.orEmpty(),
-                enabled = !saving, tag = "",
+                enabled = !saving && !isOwnerTarget, tag = "",
                 onClick = { rolePickerOpen = true }
             )
+            if (isOwnerTarget) {
+                MrmText(
+                    stringResource(R.string.ar_owner_role_locked),
+                    fontSize = DsFont.Small, color = LocalThemeState.current.mutedColor
+                )
+            }
             SettingsSwitchRow(
                 title = stringResource(R.string.ar_admin_status),
                 subtitle = stringResource(if (active) R.string.ar_status_active else R.string.ar_status_disabled),
-                checked = active, enabled = !saving, onChange = { active = it }
+                checked = active, enabled = !saving && !isSelf, onChange = { active = it }
             )
+            if (isSelf) {
+                MrmText(
+                    stringResource(R.string.ar_self_status_locked),
+                    fontSize = DsFont.Small, color = LocalThemeState.current.mutedColor
+                )
+            }
             HostEditorTextField(
                 label = stringResource(R.string.ar_admin_data_limit),
                 value = dataLimitText, onChange = { dataLimitText = it },

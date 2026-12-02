@@ -27,6 +27,7 @@ import com.mrm.pgmanager.data.model.PanelCleanupSettings
 import com.mrm.pgmanager.data.model.PanelRuntimeSettings
 import com.mrm.pgmanager.data.model.Session
 import com.mrm.pgmanager.ui.components.AppIcon
+import com.mrm.pgmanager.ui.components.PGDangerButton
 import com.mrm.pgmanager.ui.components.PGPrimaryButton
 import com.mrm.pgmanager.ui.components.PGSecondaryButton
 import com.mrm.pgmanager.ui.components.PGSingleChoiceDialog
@@ -140,7 +141,7 @@ private fun CleanupToolsCard(session: Session) {
                         }
                     }
                 )
-                PGSecondaryButton(
+                PGDangerButton(
                     text = stringResource(R.string.ps_cleanup_delete),
                     enabled = !busy && !preview.isNullOrEmpty(),
                     modifier = Modifier.weight(1f),
@@ -155,7 +156,7 @@ private fun CleanupToolsCard(session: Session) {
             }
         }
         if (canResetUsage) {
-            PGSecondaryButton(
+            PGDangerButton(
                 text = stringResource(R.string.ps_cleanup_reset_all),
                 enabled = !busy,
                 modifier = Modifier.fillMaxWidth(),
@@ -163,13 +164,13 @@ private fun CleanupToolsCard(session: Session) {
             )
         }
         if (canClearUsage) {
-            PGSecondaryButton(
+            PGDangerButton(
                 text = stringResource(R.string.ps_cleanup_clear_user_usage),
                 enabled = !busy,
                 modifier = Modifier.fillMaxWidth(),
                 onClick = { clearTable = "node_user_usages" }
             )
-            PGSecondaryButton(
+            PGDangerButton(
                 text = stringResource(R.string.ps_cleanup_clear_node_usage),
                 enabled = !busy,
                 modifier = Modifier.fillMaxWidth(),

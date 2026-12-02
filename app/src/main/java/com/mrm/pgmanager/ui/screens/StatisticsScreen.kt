@@ -167,8 +167,11 @@ fun StatisticsScreen(
             .onSuccess { trafficPoints = it; PanelCache.put(trafficKey, it) }
         runCatching { PanelApi.userCountMetric(session, countMetric, countRange) }
             .onSuccess { countPoints = it; PanelCache.put(countKey, it) }
-        // N7: خطای گذرا لیست کش‌شده را پاک نمی‌کند؛ فقط ۴۰۳ (درون خود PanelApi) لیست خالی می‌دهد.
-        runCatching { PanelApi.nodes(session) }
+        // N7: خطای گذرا لیست کش‌شده را پاک نمی‌کند. نودها با nodesStrict
+        // گرفته می‌شوند تا ۴۰۳ (نبودِ مجوزِ nodes.read) به «لیست خالی» تبدیل
+        // نشود و صفحه به‌غلط «این پنل نودی ندارد» نشان ندهد؛ در عوض متنِ خطا
+        // دیده می‌شود و «نودی نیست» فقط وقتی می‌آید که پنل واقعاً خالی برگرداند.
+        runCatching { PanelApi.nodesStrict(session) }
             .onSuccess { nodes = it; nodesError = null; PanelCache.put(nodesKey, it) }
             .onFailure { if (nodes.isEmpty()) nodesError = com.mrm.pgmanager.utils.ApiErrorMapper.friendly(context, it) }
         // N6: realtime_stats هم نیازمند nodes.stats است؛ بدون مجوز درخواست ۴۰۳ تضمینی نزن.
@@ -648,11 +651,13 @@ private fun NodeTrafficCard(
 private fun StatsRangeChip(label: String, selected: Boolean, onClick: () -> Unit) {
     val theme = LocalThemeState.current
     val shape = DsRadius.Sm
+    // چیپِ بازه ۴۰dp است؛ با ۴۸dp + پدینگ، برچسبِ کوچکِ «24h» مثلِ سنگ‌قبر
+    // دیده می‌شد.
     Box(
-        Modifier.heightIn(min = 48.dp).clip(shape)
+        Modifier.heightIn(min = 40.dp).clip(shape)
             .primarySurface(theme, selected, shape, idle = theme.searchBgColor, idleBorder = theme.borderColor)
             .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
-            .padding(horizontal = DsSpacing.Mid, vertical = DsSpacing.Sm),
+            .padding(horizontal = DsSpacing.Mid, vertical = DsSpacing.Xs),
         contentAlignment = Alignment.Center
     ) {
         Text(label, fontSize = DsFont.Body, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
@@ -662,7 +667,7 @@ private fun StatsRangeChip(label: String, selected: Boolean, onClick: () -> Unit
 
 @Composable private fun PGDropdown(value: String, onClick: () -> Unit) {
     val theme = LocalThemeState.current
-    Row(Modifier.heightIn(min = 48.dp).clip(DsRadius.Sm).background(theme.searchBgColor).border(BorderStroke(1.dp, theme.borderColor), DsRadius.Sm).clickable(onClick = onClick).padding(horizontal = DsSpacing.Mid, vertical = DsSpacing.Md),
+    Row(Modifier.heightIn(min = 40.dp).clip(DsRadius.Sm).background(theme.searchBgColor).border(BorderStroke(1.dp, theme.borderColor), DsRadius.Sm).clickable(onClick = onClick).padding(horizontal = DsSpacing.Mid, vertical = DsSpacing.Xs),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)) {
         Text(value, fontSize = DsFont.Caption, color = theme.inkColor, fontWeight = FontWeight.Medium)
         Text("▾", fontSize = DsFont.Caption, color = theme.mutedColor)

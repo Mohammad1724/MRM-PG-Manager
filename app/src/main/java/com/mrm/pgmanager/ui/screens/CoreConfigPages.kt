@@ -1,13 +1,14 @@
 package com.mrm.pgmanager.ui.screens
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -23,6 +24,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -38,6 +40,7 @@ import com.mrm.pgmanager.R
 import com.mrm.pgmanager.ui.components.AppIcon
 import com.mrm.pgmanager.ui.components.PGPrimaryButton
 import com.mrm.pgmanager.ui.components.PGSecondaryButton
+import com.mrm.pgmanager.ui.designsystem.DsBorder
 import com.mrm.pgmanager.ui.designsystem.DsFont
 import com.mrm.pgmanager.ui.designsystem.DsRadius
 import com.mrm.pgmanager.ui.designsystem.DsSemantic
@@ -70,9 +73,13 @@ internal fun CoreConfigPageFrame(
             .imePadding().testTag(windowTag)
     ) {
             Column(Modifier.fillMaxSize()) {
+                // سربرگ روی همان سطحِ کارتیِ بقیهٔ صفحه‌هاست (PGPageHeader)؛
+                // قبلاً ردیفِ تخت روی پس‌زمینه بود و صفحه حسِ ناتمام می‌داد.
                 Row(
-                    Modifier.fillMaxWidth().heightIn(min = 56.dp)
-                        .padding(horizontal = 16.dp, vertical = 4.dp),
+                    Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(top = DsSpacing.Sm)
+                        .clip(DsRadius.Lg).background(theme.cardSurfaceColor)
+                        .border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Lg)
+                        .padding(horizontal = DsSpacing.Card, vertical = DsSpacing.Mid),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {

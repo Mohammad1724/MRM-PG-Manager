@@ -163,6 +163,7 @@
     <string name="no_chart_data">داده‌ای برای این بازه موجود نیست</string>
     <!-- فاز ۴ — اعتماد و ایمنی: بازگردانی، پیش‌نمایش، تأییدِ تایپی -->
     <string name="action_done">انجام شد</string>
+    <string name="action_apply">اعمال</string>
     <string name="undo">بازگرداندن</string>
     <string name="undo_done">بازگردانده شد</string>
     <string name="us_preview_checking">در حال بررسی تعداد کاربران…</string>
@@ -1088,7 +1089,10 @@
     <string name="set_conn_panel_compat_full">سازگار — پشتیبانیِ کامل، از جمله تنظیماتِ پاسارگارد %1$s</string>
     <string name="set_conn_panel_compat_old">قدیمی — پنل را به %1$s یا بالاتر به‌روزرسانی کنید</string>
     <string name="set_conn_panel_compat_unknown">نامعلوم — برای خواندنِ نسخه، مجوزِ سیستمیِ پنل لازم است</string>
-    <string name="us_devices_fmt">%1$d دستگاه</string>
+    <plurals name="us_devices_fmt">
+        <item quantity="one">%1$d دستگاه</item>
+        <item quantity="other">%1$d دستگاه</item>
+    </plurals>
     <string name="us_cleanup_inactive">پاک‌سازیِ بی‌فعال‌ها</string>
     <string name="us_cleanup_inactive_title">کاربرانِ بی‌فعال</string>
     <string name="us_cleanup_inactive_desc">کاربرانی که در این تعداد روز هیچ فعالیتی نداشته‌اند (آخرین اتصال، یا اگر هرگز آنلاین نشده‌اند تاریخِ ساخت).</string>
@@ -1169,7 +1173,7 @@
 
     <!-- اپراتورها و نقش‌ها (فازِ ۶.۲) -->
     <string name="ar_title">اپراتورها و نقش‌ها</string>
-    <string name="ar_subtitle">چه کسی در این پنل چه کاری می‌تواند بکند — فقط خواندنی</string>
+    <string name="ar_subtitle">چه کسی در این پنل چه کاری می‌تواند بکند</string>
     <string name="ar_tab_admins">اپراتورها</string>
     <string name="ar_tab_roles">نقش‌ها</string>
     <string name="ar_admins_empty">اپراتوری نیست</string>
@@ -1192,6 +1196,8 @@
     <string name="ar_admin_password_hint">حداقل ۱۲ نویسه.</string>
     <string name="ar_admin_role">نقش</string>
     <string name="ar_admin_status">وضعیت</string>
+    <string name="ar_owner_role_locked">پنل اجازه نمی‌دهد نقشِ مالک عوض شود.</string>
+    <string name="ar_self_status_locked">مجاز نیستی حسابِ خودت را غیرفعال کنی.</string>
     <string name="ar_admin_data_limit">محدودیت داده مدیر</string>
     <string name="ar_admin_data_limit_hint">به گیگابایت. برای نامحدود خالی بگذارید.</string>
     <string name="ar_admin_telegram_id">شناسه تلگرام</string>
