@@ -160,7 +160,11 @@ fun SettingsScreen(
         PGTabBar(
             labels = tabs.map { it.second },
             selectedIndex = sections.indexOf(section),
-            onSelect = { index -> scope.launch { pagerState.animateScrollToPage(index) } }
+            onSelect = { index -> scope.launch { pagerState.animateScrollToPage(index) } },
+            // تک‌ردیفهٔ اسکرول‌خور، مثلِ تب‌های تنظیماتِ پنل و زیرساخت؛ در حالتِ
+            // wrap شش بخشِ تنظیمات به دو ردیفِ ناهموار می‌شکستند و تبِ انتخابی
+            // از بقیه بلندتر دیده می‌شد.
+            singleRow = true
         )
 
         // ── محتوای بخشِ انتخاب‌شده
