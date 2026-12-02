@@ -984,7 +984,10 @@ internal fun WebhookSettingsTab(
             SettingsSwitchRow(
                 title = stringResource(R.string.ps_webhook_enable),
                 checked = draft.enable,
-                enabled = canEdit && draft.enable,
+                // خودِ سوییچِ فعال‌سازی همیشه در دسترس است؛ فقط فیلدهای زیرِ آن
+                // با خاموش بودنِ وب‌هوک قفل می‌شوند — وگرنه روشن‌کردنِ دوباره
+                // ناممکن می‌شد.
+                enabled = canEdit,
                 onChange = { draft = draft.copy(enable = it) }
             )
             draft.entries.forEachIndexed { index, entry ->
