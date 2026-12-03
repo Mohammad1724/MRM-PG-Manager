@@ -31,6 +31,8 @@ import androidx.compose.ui.unit.sp
 import com.mrm.pgmanager.R
 import com.mrm.pgmanager.ui.components.AppIcon
 import com.mrm.pgmanager.ui.components.PGSecondaryButton
+import com.mrm.pgmanager.ui.components.PGTextButton
+import com.mrm.pgmanager.ui.dialogs.ConfirmActionDialog
 import com.mrm.pgmanager.ui.designsystem.DsBorder
 import com.mrm.pgmanager.ui.designsystem.DsFont
 import com.mrm.pgmanager.ui.designsystem.DsRadius
@@ -97,12 +99,15 @@ private fun VText(
     tag: String,
     singleLine: Boolean = true,
     keyboardType: KeyboardType = KeyboardType.Text,
+    modifier: Modifier = Modifier,
+    hintRes: Int = 0,
     onChange: (String) -> Unit
 ) {
     HostEditorTextField(
         label = stringResource(labelRes), value = value, onChange = onChange,
-        enabled = enabled, singleLine = singleLine, keyboardType = keyboardType,
-        tag = tag, technical = true
+        enabled = enabled, hint = if (hintRes != 0) stringResource(hintRes) else "",
+        singleLine = singleLine, keyboardType = keyboardType,
+        tag = tag, technical = true, modifier = modifier
     )
 }
 
@@ -115,24 +120,54 @@ private fun VChoice(
     tag: String,
     picker: VisualPicker?,
     openPicker: (VisualPicker) -> Unit,
+    modifier: Modifier = Modifier,
     onSelect: (String) -> Unit
 ) {
     val label = stringResource(labelRes)
     val pickerId = "picker-$tag"
     HostEditorPickerField(
         label = label, value = value.ifBlank { "—" }, enabled = enabled,
-        tag = tag, expanded = picker?.id == pickerId, onClick = {
+        tag = tag, expanded = picker?.id == pickerId, modifier = modifier, onClick = {
             openPicker(VisualPicker(pickerId, label, (options + value).distinct(), value, onSelect))
         }
     )
 }
 
-/** فیلدهای مشترکِ streamSettings برای اینباند و اوتباند (شبکه/امنیت + زیرتنظیم‌ها). */
+/** تیترِ بخش عینِ پنل (Transport / Security / …) — درشت و پررنگ، بدونِ کارت. */
+@Composable
+private fun VSectionHeader(titleRes: Int) {
+    val theme = LocalThemeState.current
+    Text(stringResource(titleRes), fontSize = DsFont.BodyLg, fontWeight = FontWeight.Bold, color = theme.inkColor)
+}
+
+/** زیرتیترِ بخش عینِ پنل (Transport details / Security details). */
+@Composable
+private fun VSubHeader(titleRes: Int) {
+    val theme = LocalThemeState.current
+    Text(stringResource(titleRes), fontSize = DsFont.Body, fontWeight = FontWeight.SemiBold, color = theme.mutedColor)
+}
+
+/** ردیفِ دوفیلدیِ عینِ پنل (Tag|Protocol، Listen|Port، Host|Path). */
+@Composable
+private fun VPair(content: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)) { content() }
+}
+
+/** شبکه‌هایی که بلوکِ جزئیاتِ حمل دارند (عینِ پنل) — فقط برای این‌ها زیرتیترِ «جزئیات حمل» می‌آید. */
+private val NETWORKS_WITH_DETAILS = listOf("ws", "grpc", "httpupgrade", "xhttp", "splithttp", "xdrive")
+
+/**
+ * فیلدهای مشترکِ streamSettings برای اینباند و اوتباند، با چیدمانِ عینِ پنل:
+ * اینباند = بخشِ حمل + جزئیاتِ حمل، بعد بخشِ امنیت + جزئیاتِ امنیت؛ اوتباند =
+ * یک بخشِ «استریم و امنیت» بدونِ زیرتیتر. برچسبِ انتخاب‌گرِ شبکه/امنیت هم
+ * بینِ اینباند و اوتباند فرق می‌کند (نوع حمل/پروتکل حمل، نوع امنیت).
+ */
 @Composable
 private fun StreamFields(
     stream: JSONObject?,
     enabled: Boolean,
     realityMode: RealityMode,
+    outbound: Boolean,
     picker: VisualPicker?,
     openPicker: (VisualPicker) -> Unit,
     tagPrefix: String,
@@ -140,72 +175,63 @@ private fun StreamFields(
 ) {
     val network = stream?.str("network")?.ifBlank { "tcp" } ?: "tcp"
     val security = stream?.str("security")?.ifBlank { "none" } ?: "none"
-    VChoice(R.string.core_visual_network, network, NETWORKS, enabled, "${tagPrefix}_network", picker, openPicker) { value ->
+    if (outbound) {
+        VSectionHeader(R.string.core_visual_sec_stream_security)
+    } else {
+        VSectionHeader(R.string.core_visual_sec_transport)
+    }
+    VChoice(
+        if (outbound) R.string.core_visual_transport_protocol else R.string.core_visual_transport_type,
+        network, NETWORKS, enabled, "${tagPrefix}_network", picker, openPicker
+    ) { value ->
         onEdit { item ->
             val s = item.ensureObj("streamSettings")
             s.put("network", value)
         }
     }
-    VChoice(R.string.core_visual_security, security, SECURITIES, enabled, "${tagPrefix}_security", picker, openPicker) { value ->
-        onEdit { item ->
-            val s = item.ensureObj("streamSettings")
-            s.put("security", value)
-            if (value == "reality" && s.obj("realitySettings") == null) s.put("realitySettings", JSONObject())
-            if (value == "tls" && s.obj("tlsSettings") == null) s.put("tlsSettings", JSONObject())
-        }
-    }
-    if (security == "reality") {
-        val reality = stream?.obj("realitySettings")
-        if (realityMode == RealityMode.SERVER) {
-            VText(R.string.core_visual_dest, reality?.str("dest") ?: "", enabled, "${tagPrefix}_dest") { value ->
-                onEdit { item -> item.ensureObj("streamSettings").ensureObj("realitySettings").put("dest", value) }
-            }
-            VText(R.string.core_visual_server_names, arrayToCsv(reality?.arr("serverNames")), enabled, "${tagPrefix}_servernames") { value ->
-                onEdit { item -> item.ensureObj("streamSettings").ensureObj("realitySettings").put("serverNames", csvToArray(value)) }
-            }
-            VText(R.string.core_visual_private_key, reality?.str("privateKey") ?: "", enabled, "${tagPrefix}_privkey") { value ->
-                onEdit { item -> item.ensureObj("streamSettings").ensureObj("realitySettings").put("privateKey", value) }
-            }
-            VText(R.string.core_visual_short_ids, arrayToCsv(reality?.arr("shortIds")), enabled, "${tagPrefix}_shortids") { value ->
-                onEdit { item -> item.ensureObj("streamSettings").ensureObj("realitySettings").put("shortIds", csvToArray(value)) }
-            }
-        } else {
-            VText(R.string.core_visual_public_key, reality?.str("publicKey") ?: "", enabled, "${tagPrefix}_pubkey") { value ->
-                onEdit { item -> item.ensureObj("streamSettings").ensureObj("realitySettings").put("publicKey", value) }
-            }
-            VText(R.string.core_visual_short_ids, reality?.str("shortId") ?: "", enabled, "${tagPrefix}_shortid") { value ->
-                onEdit { item -> item.ensureObj("streamSettings").ensureObj("realitySettings").put("shortId", value) }
-            }
-            VText(R.string.core_visual_server_name, reality?.str("serverName") ?: "", enabled, "${tagPrefix}_rsni") { value ->
-                onEdit { item -> item.ensureObj("streamSettings").ensureObj("realitySettings").put("serverName", value) }
-            }
-            VText(R.string.core_visual_fingerprint, reality?.str("fingerprint") ?: "", enabled, "${tagPrefix}_rfp") { value ->
-                onEdit { item -> item.ensureObj("streamSettings").ensureObj("realitySettings").put("fingerprint", value) }
-            }
-        }
-    }
-    if (security == "tls") {
-        val tls = stream?.obj("tlsSettings")
-        VText(R.string.core_visual_server_name, tls?.str("serverName") ?: "", enabled, "${tagPrefix}_sni") { value ->
-            onEdit { item -> item.ensureObj("streamSettings").ensureObj("tlsSettings").put("serverName", value) }
-        }
-        VText(R.string.core_visual_fingerprint, tls?.str("fingerprint") ?: "", enabled, "${tagPrefix}_fp") { value ->
-            onEdit { item -> item.ensureObj("streamSettings").ensureObj("tlsSettings").put("fingerprint", value) }
-        }
+    if (!outbound && network in NETWORKS_WITH_DETAILS) {
+        VSubHeader(R.string.core_visual_sec_transport_details)
     }
     when (network) {
         "ws" -> {
             val ws = stream?.obj("wsSettings")
-            VText(R.string.core_visual_path, ws?.str("path") ?: "", enabled, "${tagPrefix}_wspath") { value ->
-                onEdit { item -> item.ensureObj("streamSettings").ensureObj("wsSettings").put("path", value) }
-            }
-            VText(R.string.core_visual_host, ws?.obj("headers")?.str("Host") ?: "", enabled, "${tagPrefix}_wshost") { value ->
-                onEdit { item -> item.ensureObj("streamSettings").ensureObj("wsSettings").ensureObj("headers").put("Host", value) }
+            if (outbound) {
+                VText(
+                    R.string.core_visual_path, ws?.str("path") ?: "", enabled, "${tagPrefix}_wspath",
+                    hintRes = R.string.core_visual_ph_out_ws_path
+                ) { value ->
+                    onEdit { item -> item.ensureObj("streamSettings").ensureObj("wsSettings").put("path", value) }
+                }
+                VText(
+                    R.string.core_visual_host, ws?.obj("headers")?.str("Host") ?: "", enabled, "${tagPrefix}_wshost",
+                    hintRes = R.string.core_visual_ph_address
+                ) { value ->
+                    onEdit { item -> item.ensureObj("streamSettings").ensureObj("wsSettings").ensureObj("headers").put("Host", value) }
+                }
+            } else {
+                // ترتیبِ پنل: Host|Path کنارِ هم.
+                VPair {
+                    VText(
+                        R.string.core_visual_host, ws?.obj("headers")?.str("Host") ?: "", enabled, "${tagPrefix}_wshost",
+                        modifier = Modifier.weight(1f), hintRes = R.string.core_visual_ph_ws_host
+                    ) { value ->
+                        onEdit { item -> item.ensureObj("streamSettings").ensureObj("wsSettings").ensureObj("headers").put("Host", value) }
+                    }
+                    VText(
+                        R.string.core_visual_path, ws?.str("path") ?: "", enabled, "${tagPrefix}_wspath",
+                        modifier = Modifier.weight(1f), hintRes = R.string.core_visual_ph_ws_path
+                    ) { value ->
+                        onEdit { item -> item.ensureObj("streamSettings").ensureObj("wsSettings").put("path", value) }
+                    }
+                }
             }
         }
         "grpc" -> {
             val grpc = stream?.obj("grpcSettings")
-            VText(R.string.core_visual_service_name, grpc?.str("serviceName") ?: "", enabled, "${tagPrefix}_grpcsvc") { value ->
+            VText(
+                R.string.core_visual_service_name, grpc?.str("serviceName") ?: "", enabled, "${tagPrefix}_grpcsvc",
+                hintRes = if (outbound) R.string.core_visual_ph_grpc_service else 0
+            ) { value ->
                 onEdit { item -> item.ensureObj("streamSettings").ensureObj("grpcSettings").put("serviceName", value) }
             }
         }
@@ -216,11 +242,32 @@ private fun StreamFields(
                 else -> "splithttpSettings"
             }
             val transport = stream?.obj(settingsKey)
-            VText(R.string.core_visual_path, transport?.str("path") ?: "", enabled, "${tagPrefix}_tpath") { value ->
-                onEdit { item -> item.ensureObj("streamSettings").ensureObj(settingsKey).put("path", value) }
-            }
-            VText(R.string.core_visual_host, transport?.str("host") ?: "", enabled, "${tagPrefix}_thost") { value ->
-                onEdit { item -> item.ensureObj("streamSettings").ensureObj(settingsKey).put("host", value) }
+            if (outbound) {
+                VText(
+                    R.string.core_visual_path, transport?.str("path") ?: "", enabled, "${tagPrefix}_tpath",
+                    hintRes = if (network == "xhttp") R.string.core_visual_ph_xhttp_path else 0
+                ) { value ->
+                    onEdit { item -> item.ensureObj("streamSettings").ensureObj(settingsKey).put("path", value) }
+                }
+                VText(R.string.core_visual_host, transport?.str("host") ?: "", enabled, "${tagPrefix}_thost") { value ->
+                    onEdit { item -> item.ensureObj("streamSettings").ensureObj(settingsKey).put("host", value) }
+                }
+            } else {
+                // ترتیبِ پنل: Host|Path کنارِ هم.
+                VPair {
+                    VText(
+                        R.string.core_visual_host, transport?.str("host") ?: "", enabled, "${tagPrefix}_thost",
+                        modifier = Modifier.weight(1f)
+                    ) { value ->
+                        onEdit { item -> item.ensureObj("streamSettings").ensureObj(settingsKey).put("host", value) }
+                    }
+                    VText(
+                        R.string.core_visual_path, transport?.str("path") ?: "", enabled, "${tagPrefix}_tpath",
+                        modifier = Modifier.weight(1f)
+                    ) { value ->
+                        onEdit { item -> item.ensureObj("streamSettings").ensureObj(settingsKey).put("path", value) }
+                    }
+                }
             }
             if (network == "xhttp") {
                 VChoice(R.string.core_visual_mode, transport?.str("mode")?.ifBlank { "auto" } ?: "auto", XHTTP_MODES, enabled, "${tagPrefix}_tmode", picker, openPicker) { value ->
@@ -236,6 +283,80 @@ private fun StreamFields(
             VText(R.string.core_visual_xdrive_remote_folder, xdrive?.str("remoteFolder") ?: "", enabled, "${tagPrefix}_xdfolder") { value ->
                 onEdit { item -> item.ensureObj("streamSettings").ensureObj("xdriveSettings").put("remoteFolder", value) }
             }
+        }
+    }
+    if (!outbound) {
+        VSectionHeader(R.string.core_visual_sec_security)
+    }
+    VChoice(R.string.core_visual_security_type, security, SECURITIES, enabled, "${tagPrefix}_security", picker, openPicker) { value ->
+        onEdit { item ->
+            val s = item.ensureObj("streamSettings")
+            s.put("security", value)
+            if (value == "reality" && s.obj("realitySettings") == null) s.put("realitySettings", JSONObject())
+            if (value == "tls" && s.obj("tlsSettings") == null) s.put("tlsSettings", JSONObject())
+        }
+    }
+    if (!outbound && security != "none") {
+        VSubHeader(R.string.core_visual_sec_security_details)
+    }
+    if (security == "reality") {
+        val reality = stream?.obj("realitySettings")
+        if (realityMode == RealityMode.SERVER) {
+            VText(
+                R.string.core_visual_dest, reality?.str("dest") ?: "", enabled, "${tagPrefix}_dest",
+                hintRes = R.string.core_visual_ph_reality_target
+            ) { value ->
+                onEdit { item -> item.ensureObj("streamSettings").ensureObj("realitySettings").put("dest", value) }
+            }
+            VText(R.string.core_visual_server_names, arrayToCsv(reality?.arr("serverNames")), enabled, "${tagPrefix}_servernames") { value ->
+                onEdit { item -> item.ensureObj("streamSettings").ensureObj("realitySettings").put("serverNames", csvToArray(value)) }
+            }
+            VText(R.string.core_visual_private_key, reality?.str("privateKey") ?: "", enabled, "${tagPrefix}_privkey") { value ->
+                onEdit { item -> item.ensureObj("streamSettings").ensureObj("realitySettings").put("privateKey", value) }
+            }
+            VText(R.string.core_visual_short_ids, arrayToCsv(reality?.arr("shortIds")), enabled, "${tagPrefix}_shortids") { value ->
+                onEdit { item -> item.ensureObj("streamSettings").ensureObj("realitySettings").put("shortIds", csvToArray(value)) }
+            }
+        } else {
+            VText(
+                R.string.core_visual_server_public_key, reality?.str("publicKey") ?: "", enabled, "${tagPrefix}_pubkey",
+                hintRes = R.string.core_visual_ph_public_key
+            ) { value ->
+                onEdit { item -> item.ensureObj("streamSettings").ensureObj("realitySettings").put("publicKey", value) }
+            }
+            VText(
+                R.string.core_visual_short_id, reality?.str("shortId") ?: "", enabled, "${tagPrefix}_shortid",
+                hintRes = R.string.core_visual_ph_short_id
+            ) { value ->
+                onEdit { item -> item.ensureObj("streamSettings").ensureObj("realitySettings").put("shortId", value) }
+            }
+            VText(
+                R.string.core_visual_server_name, reality?.str("serverName") ?: "", enabled, "${tagPrefix}_rsni",
+                hintRes = R.string.core_visual_ph_out_sni
+            ) { value ->
+                onEdit { item -> item.ensureObj("streamSettings").ensureObj("realitySettings").put("serverName", value) }
+            }
+            VText(
+                R.string.core_visual_fingerprint, reality?.str("fingerprint") ?: "", enabled, "${tagPrefix}_rfp",
+                hintRes = R.string.core_visual_ph_fingerprint
+            ) { value ->
+                onEdit { item -> item.ensureObj("streamSettings").ensureObj("realitySettings").put("fingerprint", value) }
+            }
+        }
+    }
+    if (security == "tls") {
+        val tls = stream?.obj("tlsSettings")
+        VText(
+            R.string.core_visual_server_name, tls?.str("serverName") ?: "", enabled, "${tagPrefix}_sni",
+            hintRes = if (outbound) R.string.core_visual_ph_out_sni else R.string.core_visual_ph_tls_sni
+        ) { value ->
+            onEdit { item -> item.ensureObj("streamSettings").ensureObj("tlsSettings").put("serverName", value) }
+        }
+        VText(
+            R.string.core_visual_fingerprint, tls?.str("fingerprint") ?: "", enabled, "${tagPrefix}_fp",
+            hintRes = R.string.core_visual_ph_fingerprint
+        ) { value ->
+            onEdit { item -> item.ensureObj("streamSettings").ensureObj("tlsSettings").put("fingerprint", value) }
         }
     }
     FinalMaskField(stream, enabled, tagPrefix, onEdit)
@@ -285,11 +406,12 @@ private enum class RealityMode { SERVER, CLIENT }
 private fun RawItemEditor(item: JSONObject, enabled: Boolean, tagPrefix: String, onEdit: ((JSONObject) -> Unit) -> Unit) {
     var showRaw by remember(item) { mutableStateOf(false) }
     var rawText by remember(item) { mutableStateOf(item.toString(2)) }
-    PGSecondaryButton(
+    // JSONِ خام راهِ فرار است، نه فیلدِ اصلیِ فرم — دکمهٔ متنیِ جمع‌وجور،
+    // نه دکمهٔ تمام‌عرضِ هم‌وزنِ بقیهٔ فرم (بازبینیِ مرحلهٔ ۱).
+    PGTextButton(
         stringResource(R.string.core_visual_raw_item),
         onClick = { showRaw = !showRaw },
-        enabled = enabled,
-        modifier = Modifier.fillMaxWidth()
+        enabled = enabled
     )
     if (showRaw) {
         HostEditorTextField(
@@ -323,44 +445,59 @@ private fun InboundItemEditor(
     picker: VisualPicker?
 ) {
     val protocol = item.str("protocol")
-    VText(R.string.core_visual_tag, item.str("tag"), enabled, "in_tag") { value ->
-        onEdit { it.put("tag", value) }
+    // جفت‌های عینِ پنل: Tag|Protocol و Listen|Port.
+    VPair {
+        VText(R.string.core_visual_tag, item.str("tag"), enabled, "in_tag", modifier = Modifier.weight(1f)) { value ->
+            onEdit { it.put("tag", value) }
+        }
+        VChoice(
+            R.string.core_visual_protocol, protocol, INBOUND_PROTOCOLS, enabled, "in_protocol", picker, openPicker,
+            modifier = Modifier.weight(1f)
+        ) { value ->
+            onEdit { it.put("protocol", value) }
+        }
     }
-    VChoice(R.string.core_visual_protocol, protocol, INBOUND_PROTOCOLS, enabled, "in_protocol", picker, openPicker) { value ->
-        onEdit { it.put("protocol", value) }
-    }
-    // پورت می‌تواند رشتهٔ چندپورتی هم باشد («443,2097,2098» عینِ پنل)؛ عددِ
-    // ساده عدد می‌ماند، رشته دست‌نخورده برمی‌گردد.
-    VText(
-        R.string.core_visual_port,
-        when (val raw = item.opt("port")) {
-            is String -> raw
-            is Number -> raw.toString()
-            else -> ""
-        },
-        enabled, "in_port"
-    ) { value ->
-        onEdit { target ->
-            val trimmed = value.trim()
-            val port = trimmed.toIntOrNull()
-            when {
-                port != null -> target.put("port", port)
-                trimmed.isBlank() -> target.remove("port")
-                else -> target.put("port", trimmed)
+    VPair {
+        VText(
+            R.string.core_visual_listen, item.str("listen"), enabled, "in_listen",
+            modifier = Modifier.weight(1f), hintRes = R.string.core_visual_ph_listen
+        ) { value ->
+            onEdit { target -> if (value.isBlank()) target.remove("listen") else target.put("listen", value) }
+        }
+        // پورت می‌تواند رشتهٔ چندپورتی هم باشد («443,2097,2098» عینِ پنل)؛ عددِ
+        // ساده عدد می‌ماند، رشته دست‌نخورده برمی‌گردد.
+        VText(
+            R.string.core_visual_port,
+            when (val raw = item.opt("port")) {
+                is String -> raw
+                is Number -> raw.toString()
+                else -> ""
+            },
+            enabled, "in_port",
+            modifier = Modifier.weight(1f), hintRes = R.string.core_visual_ph_port
+        ) { value ->
+            onEdit { target ->
+                val trimmed = value.trim()
+                val port = trimmed.toIntOrNull()
+                when {
+                    port != null -> target.put("port", port)
+                    trimmed.isBlank() -> target.remove("port")
+                    else -> target.put("port", trimmed)
+                }
             }
         }
     }
-    VText(R.string.core_visual_listen, item.str("listen"), enabled, "in_listen") { value ->
-        onEdit { target -> if (value.isBlank()) target.remove("listen") else target.put("listen", value) }
-    }
     if (protocol == "vless") {
-        VText(R.string.core_visual_decryption, item.obj("settings")?.str("decryption") ?: "", enabled, "in_decryption") { value ->
+        VText(
+            R.string.core_visual_decryption, item.obj("settings")?.str("decryption") ?: "", enabled, "in_decryption",
+            hintRes = R.string.core_visual_ph_decryption
+        ) { value ->
             onEdit { it.ensureObj("settings").put("decryption", value) }
         }
     }
     StreamFields(
         stream = item.obj("streamSettings"), enabled = enabled, realityMode = RealityMode.SERVER,
-        picker = picker, openPicker = openPicker, tagPrefix = "in", onEdit = onEdit
+        outbound = false, picker = picker, openPicker = openPicker, tagPrefix = "in", onEdit = onEdit
     )
     RawItemEditor(item, enabled, "in", onEdit)
 }
@@ -374,28 +511,41 @@ private fun OutboundItemEditor(
     picker: VisualPicker?
 ) {
     val protocol = item.str("protocol")
-    VText(R.string.core_visual_tag, item.str("tag"), enabled, "out_tag") { value ->
-        onEdit { it.put("tag", value) }
-    }
-    VChoice(R.string.core_visual_protocol, protocol, OUTBOUND_PROTOCOLS, enabled, "out_protocol", picker, openPicker) { value ->
-        onEdit { it.put("protocol", value) }
+    // جفتِ عینِ پنل: Tag|Protocol.
+    VPair {
+        VText(R.string.core_visual_tag, item.str("tag"), enabled, "out_tag", modifier = Modifier.weight(1f)) { value ->
+            onEdit { it.put("tag", value) }
+        }
+        VChoice(
+            R.string.core_visual_protocol, protocol, OUTBOUND_PROTOCOLS, enabled, "out_protocol", picker, openPicker,
+            modifier = Modifier.weight(1f)
+        ) { value ->
+            onEdit { it.put("protocol", value) }
+        }
     }
     if (protocol in listOf("vless", "vmess", "trojan")) {
         val vnext = item.obj("settings")?.arr("vnext")?.objAt(0)
         val user = vnext?.arr("users")?.objAt(0)
-        VText(R.string.core_visual_address, vnext?.str("address") ?: "", enabled, "out_address") { value ->
+        VSectionHeader(R.string.core_visual_sec_remote_server)
+        VText(
+            R.string.core_visual_address, vnext?.str("address") ?: "", enabled, "out_address",
+            hintRes = R.string.core_visual_ph_address
+        ) { value ->
             onEdit { it.ensureObj("settings").ensureArr("vnext").ensureObjAt(0).put("address", value) }
         }
         VText(
             R.string.core_visual_port, vnext?.let { if (it.isNull("port")) "" else it.optInt("port").toString() } ?: "",
-            enabled, "out_port", keyboardType = KeyboardType.Number
+            enabled, "out_port", keyboardType = KeyboardType.Number, hintRes = R.string.core_visual_ph_out_port
         ) { value ->
             onEdit { target ->
                 val port = value.toIntOrNull()
                 if (port != null) target.ensureObj("settings").ensureArr("vnext").ensureObjAt(0).put("port", port)
             }
         }
-        VText(R.string.core_visual_uuid, user?.str("id") ?: "", enabled, "out_uuid") { value ->
+        VText(
+            R.string.core_visual_uuid, user?.str("id") ?: "", enabled, "out_uuid",
+            hintRes = R.string.core_visual_ph_uuid
+        ) { value ->
             onEdit {
                 it.ensureObj("settings").ensureArr("vnext").ensureObjAt(0)
                     .ensureArr("users").ensureObjAt(0).put("id", value)
@@ -408,7 +558,10 @@ private fun OutboundItemEditor(
                         .ensureArr("users").ensureObjAt(0).put("flow", value)
                 }
             }
-            VText(R.string.core_visual_encryption, user?.str("encryption") ?: "", enabled, "out_encryption") { value ->
+            VText(
+                R.string.core_visual_encryption, user?.str("encryption") ?: "", enabled, "out_encryption",
+                hintRes = R.string.core_visual_ph_vless_encryption
+            ) { value ->
                 onEdit {
                     it.ensureObj("settings").ensureArr("vnext").ensureObjAt(0)
                         .ensureArr("users").ensureObjAt(0).put("encryption", value)
@@ -417,27 +570,31 @@ private fun OutboundItemEditor(
         }
         StreamFields(
             stream = item.obj("streamSettings"), enabled = enabled, realityMode = RealityMode.CLIENT,
-            picker = picker, openPicker = openPicker, tagPrefix = "out", onEdit = onEdit
+            outbound = true, picker = picker, openPicker = openPicker, tagPrefix = "out", onEdit = onEdit
         )
     }
     if (protocol == "shadowsocks") {
         val server = item.obj("settings")?.arr("servers")?.objAt(0)
-        VText(R.string.core_visual_address, server?.str("address") ?: "", enabled, "out_ss_address") { value ->
+        VSectionHeader(R.string.core_visual_sec_remote_server)
+        VText(
+            R.string.core_visual_address, server?.str("address") ?: "", enabled, "out_ss_address",
+            hintRes = R.string.core_visual_ph_address
+        ) { value ->
             onEdit { it.ensureObj("settings").ensureArr("servers").ensureObjAt(0).put("address", value) }
         }
         VText(
             R.string.core_visual_port, server?.let { if (it.isNull("port")) "" else it.optInt("port").toString() } ?: "",
-            enabled, "out_ss_port", keyboardType = KeyboardType.Number
+            enabled, "out_ss_port", keyboardType = KeyboardType.Number, hintRes = R.string.core_visual_ph_out_port
         ) { value ->
             onEdit { target ->
                 val port = value.toIntOrNull()
                 if (port != null) target.ensureObj("settings").ensureArr("servers").ensureObjAt(0).put("port", port)
             }
         }
-        VText(R.string.core_visual_uuid, server?.str("password") ?: "", enabled, "out_ss_password") { value ->
+        VText(R.string.core_visual_password, server?.str("password") ?: "", enabled, "out_ss_password") { value ->
             onEdit { it.ensureObj("settings").ensureArr("servers").ensureObjAt(0).put("password", value) }
         }
-        VText(R.string.core_visual_encryption, server?.str("method") ?: "", enabled, "out_ss_method") { value ->
+        VText(R.string.core_visual_method, server?.str("method") ?: "", enabled, "out_ss_method") { value ->
             onEdit { it.ensureObj("settings").ensureArr("servers").ensureObjAt(0).put("method", value) }
         }
     }
@@ -655,7 +812,7 @@ private fun CoreItemRow(
     }
 }
 
-/** قابِ صفحهٔ ویرایشِ یک آیتم: فرمِ ساخت‌یافته + حذف در فوتر + «تمام». */
+/** قابِ صفحهٔ ویرایشِ یک آیتم: فرمِ ساخت‌یافته + حذف (با تأیید) در فوتر + «تمام». */
 @Composable
 private fun CoreItemEditorPage(
     title: String,
@@ -666,6 +823,7 @@ private fun CoreItemEditorPage(
     onDelete: () -> Unit,
     content: @Composable () -> Unit
 ) {
+    var deleteConfirm by remember { mutableStateOf(false) }
     CoreConfigPageFrame(
         title = title,
         subtitle = subtitle,
@@ -674,7 +832,7 @@ private fun CoreItemEditorPage(
         onClose = onClose,
         footer = {
             com.mrm.pgmanager.ui.components.PGTextButton(
-                stringResource(R.string.core_visual_delete_item), onClick = onDelete,
+                stringResource(R.string.core_visual_delete_item), onClick = { deleteConfirm = true },
                 modifier = Modifier.weight(1f), danger = true
             )
             com.mrm.pgmanager.ui.components.PGPrimaryButton(
@@ -688,6 +846,16 @@ private fun CoreItemEditorPage(
                 .padding(horizontal = 16.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(DsSpacing.Md)
         ) { content() }
+    }
+    if (deleteConfirm) {
+        ConfirmActionDialog(
+            title = stringResource(R.string.core_visual_delete_confirm_title),
+            message = stringResource(R.string.core_visual_delete_confirm_message),
+            confirmLabel = stringResource(R.string.core_visual_delete_item),
+            danger = true,
+            onDismiss = { deleteConfirm = false },
+            onConfirm = { deleteConfirm = false; onDelete() }
+        )
     }
 }
 
