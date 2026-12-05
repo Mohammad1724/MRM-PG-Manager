@@ -14,9 +14,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.LocalDensity
@@ -26,6 +29,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.mrm.pgmanager.ui.theme.LocalThemeState
 import java.util.WeakHashMap
+import kotlinx.coroutines.launch
 
 /**
  * A dialog or popup owns a separate Compose view, which supplies its own density.
@@ -90,6 +94,15 @@ private class SheetStateRef {
     // تا روی شیت‌های بلند هم بستن کشیدنِ «تا نصفه» نخواهد (بازخوردِ کاربر).
     var minDragPx: Float = Float.NaN
     var capDragPx: Float = Float.NaN
+
+    // وضعیتِ ژستِ جاری که ناظرِ اشاره‌گر در AppModalBottomSheet پر می‌کند:
+    // آیا انگشت همین حالا روی شیت است، و اوجِ کشیدگیِ این ژست چقدر بوده.
+    var dragging: Boolean = false
+    var peakDragPx: Float = 0f
+
+    // پرچمِ یک‌بارمصرف: بستنی که ناظرِ ژست بعد از رهاکردن و ردشدن از
+    // آستانه استارت زده مجاز است؛ گیت با اولین مصرف آن را پاک می‌کند.
+    var armedClose: Boolean = false
 }
 
 // رجیستریِ استیت ← رف، تا AppModalBottomSheet بتواند ارتفاعِ اندازه‌گرفته
@@ -102,12 +115,18 @@ private val sheetStateRefs = WeakHashMap<SheetState, SheetStateRef>()
  *
  * چرا: پیش‌فرضِ متریال برای settle این است که یک flickِ رو به پایین با سرعتِ
  * معمولیِ دست، حتی بعد از چند میلی‌متر کشیدن، شیت را می‌بندد؛ کاربر گزارش
- * کرد «یه ذره می‌کشم پایین، کامل بسته می‌شه». این‌جا `confirmValueChange`
- * بستنِ ژستی را فقط وقتی تأیید می‌کند که شیت به‌اندازهٔ آستانه کشیده شده
- * باشد (۲۵٪ ارتفاعِ شیت، با کفِ ۵۶dp و سقفِ ۱۲۰dp)؛ کمتر از آن برمی‌گردد
- * سرِ جایش. بستنِ برنامه‌ای
+ * کرد «یه ذره می‌کشم پایین، کامل بسته می‌شه».
+ *
+ * روش (نسخهٔ ۴): تصمیمِ بستن با خودِ اپ است، نه با settleِ متریال. تا وقتی
+ * انگشت روی شیت است، رفتن به Hidden همیشه وتو می‌شود — شیت وسطِ کشیدن
+ * هیچ‌وقت غیب نمی‌شود (نسخهٔ ۳ که آستانه را سبک کرد همین باگ را داشت:
+ * وسطِ درگ یهو ناپدید می‌شد). یک ناظرِ اشاره‌گر روی خودِ شیت (در
+ * AppModalBottomSheet) اوجِ کشیدگیِ ژست را اندازه می‌گیرد؛ وقتی انگشت
+ * رها شد، اگر اوج از آستانه گذشته باشد (۲۵٪ ارتفاعِ شیت، با کفِ ۵۶dp و
+ * سقفِ ۱۲۰dp) خودش hide() را با پرچم صدا می‌زند تا شیت با انیمیشنِ عادی
+ * سر بخورد و بسته شود، وگرنه شیت سرِ جایش برمی‌گردد. بستنِ برنامه‌ای
  * (دکمهٔ بستن، لمسِ اسکریم، hide()) وقتی شیت سرِ جایش است اتفاق می‌افتد —
- * کسرِ کشیدگی آن‌جا ~۰ است و همیشه مجاز می‌ماند. `confirmValueChange`ای که
+ * کشیدگی آن‌جا ~۰ است و همیشه مجاز می‌ماند. `confirmValueChange`ای که
  * خودِ صفحه می‌دهد (مثلِ گاردِ تغییراتِ ذخیره‌نشده در ادیتورها) بعد از این
  * گیت صدا می‌شود و تصمیمِ نهایی با اوست.
  */
@@ -139,13 +158,37 @@ internal fun rememberAppSheetState(
                 if (value == SheetValue.Hidden && (ref.hiddenPos.isNaN() || offset > ref.hiddenPos)) {
                     ref.hiddenPos = offset
                 }
+                // اوجِ کشیدگیِ ژستِ جاری، برای تصمیمِ بعد از رهاکردنِ انگشت.
+                if (ref.dragging && value == SheetValue.Expanded) {
+                    val span = ref.sheetHeightPx
+                    val hidden = ref.hiddenPos
+                    if (!span.isNaN() && !hidden.isNaN() && span > 0f) {
+                        val drag = span - (hidden - offset)
+                        if (drag > ref.peakDragPx) ref.peakDragPx = drag
+                    }
+                }
             }
     }
     return state
 }
 
+// آستانهٔ بستن با کشیدن به پیکسل؛ وقتی ارتفاعِ شیت هنوز معلوم نیست،
+// بی‌نهایت برمی‌گردد تا هیچ بستنِ ژستی‌ای شانسی تأیید نشود.
+private fun sheetDragThresholdPx(ref: SheetStateRef): Float {
+    val span = ref.sheetHeightPx
+    if (span.isNaN() || span <= 0f) return Float.MAX_VALUE
+    val lo = if (ref.minDragPx.isNaN()) 0f else ref.minDragPx
+    val hi = if (ref.capDragPx.isNaN()) Float.MAX_VALUE else ref.capDragPx
+    return (span * 0.25f).coerceIn(lo, hi)
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 private fun sheetDragDismissAllowed(ref: SheetStateRef): Boolean {
+    // بستنی که ناظرِ ژست استارت زده (پرچمِ یک‌بارمصرف) همیشه مجاز است.
+    if (ref.armedClose) {
+        ref.armedClose = false
+        return true
+    }
     val state = ref.state ?: return true
     val offset = runCatching { state.requireOffset() }.getOrNull() ?: return true
     val hidden = ref.hiddenPos
@@ -155,10 +198,11 @@ private fun sheetDragDismissAllowed(ref: SheetStateRef): Boolean {
     // (مسافت ۰) و در بسته‌شدنِ کامل آفست = hidden (مسافت = span).
     val drag = span - (hidden - offset)
     if (drag <= 2f) return true
-    val lo = if (ref.minDragPx.isNaN()) 0f else ref.minDragPx
-    val hi = if (ref.capDragPx.isNaN()) Float.MAX_VALUE else ref.capDragPx
-    val threshold = (span * 0.25f).coerceIn(lo, hi)
-    return drag >= threshold
+    // وسطِ کشیدن با انگشت، شیت هرگز نباید غیب شود؛ تصمیم فقط بعد از
+    // رهاکردن گرفته می‌شود.
+    if (ref.dragging) return false
+    // settleِ بعد از رهاکردن: فقط اگر اوجِ ژست از آستانه گذشته باشد.
+    return ref.peakDragPx >= sheetDragThresholdPx(ref)
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -181,8 +225,33 @@ internal fun AppModalBottomSheet(
             }
         }
     }
+    // ناظرِ ژستِ کشیدن: فقط رویدادها را می‌خواند و هیچ‌کدام را مصرف
+    // نمی‌کند (گذرِ Initial). شروعِ لمس را ثبت می‌کند تا گیت وسطِ درگ
+    // بستن را وتو کند؛ هنگامِ رهاکردن، اگر اوجِ کشیدگی از آستانه گذشته
+    // باشد خودش بستن را با hide() استارت می‌زند (با پرچمِ armedClose).
+    val sheetRef = sheetStateRefs[sheetState]
+    val closeScope = rememberCoroutineScope()
+    val dragObserver = if (sheetRef == null) Modifier else Modifier.pointerInput(sheetState) {
+        awaitPointerEventScope {
+            while (true) {
+                val event = awaitPointerEvent(PointerEventPass.Initial)
+                val anyPressed = event.changes.any { it.pressed }
+                if (anyPressed && !sheetRef.dragging) {
+                    sheetRef.dragging = true
+                    sheetRef.peakDragPx = 0f
+                } else if (!anyPressed && sheetRef.dragging) {
+                    sheetRef.dragging = false
+                    if (sheetRef.peakDragPx >= sheetDragThresholdPx(sheetRef)) {
+                        sheetRef.armedClose = true
+                        closeScope.launch { runCatching { sheetState.hide() } }
+                    }
+                }
+            }
+        }
+    }
     ModalBottomSheet(
         onDismissRequest = onDismissRequest,
+        modifier = dragObserver,
         sheetState = sheetState,
         containerColor = containerColor,
         contentColor = contentColor,
