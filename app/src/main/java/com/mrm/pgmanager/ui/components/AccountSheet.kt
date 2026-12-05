@@ -4,6 +4,8 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -80,6 +82,11 @@ fun AccountSheet(
         Column(
             Modifier
                 .fillMaxWidth()
+                // اسکرول‌پذیر بودنِ ریشه (حتی وقتی محتوا جا می‌شود) یعنی
+                // کشیدن از بدنهٔ شیت هم از پلِ اسکرولِ تودرتوی موتور
+                // می‌گذرد و شیت را پایین می‌کشد؛ بدون آن فقط دستگیره
+                // درگ می‌شد.
+                .verticalScroll(rememberScrollState())
                 .navigationBarsPadding()
                 .padding(horizontal = DsSpacing.Xl)
                 .padding(bottom = DsSpacing.Xl),

@@ -160,7 +160,10 @@ fun SubscriptionQrDialog(user: PanelUser, onDismiss: () -> Unit) {
             // Activity شاملِ پنجرهٔ ورقه نمی‌شود، پس محافظت اینجا و روی همین پنجره گذاشته
             // می‌شود (بازبینیِ فاز ۸؛ پیش‌تر این سطح در عمل محافظت‌نشده بود).
             com.mrm.pgmanager.ui.designsystem.SecureContent {
-                Box(Modifier.fillMaxWidth().paneTitle("QR ${user.username}").navigationBarsPadding().padding(DsSpacing.Xxl)) {
+                // verticalScroll روی ریشه: کشیدن از بدنهٔ شیت از پلِ
+                // اسکرولِ تودرتوی موتور می‌گذرد و شیت را می‌بندد؛ بدون
+                // آن فقط دستگیره درگ می‌شد.
+                Box(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).paneTitle("QR ${user.username}").navigationBarsPadding().padding(DsSpacing.Xxl)) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(DsSpacing.Screen)) {
                         MrmText("QR ${user.username}", fontWeight = FontWeight.Bold, color = theme.inkColor, isTechnical = true)
                         // فاز ۷.۵ — لینکِ اشتراک یک «کلید» است، نه یک آدرسِ ساده؛

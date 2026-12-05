@@ -1,6 +1,7 @@
 package com.mrm.pgmanager.ui.designsystem
 
 import androidx.compose.animation.core.exponentialDecay
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -17,6 +18,7 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
@@ -44,6 +46,7 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
@@ -136,8 +139,13 @@ internal class AppSheetState(
             (totalDistance * 0.25f).coerceIn(minDragPx, capDragPx)
         },
         velocityThreshold = { Float.MAX_VALUE },
-        snapAnimationSpec = spring(dampingRatio = 0.88f, stiffness = 400f),
-        decayAnimationSpec = exponentialDecay(),
+        // تنظیمِ «کاهشِ حرکت» اپ (MotionPrefs) این‌جا هم اعمال می‌شود:
+        // فنر و سرخوردنِ فلینگ جای خود را به پرشِ فوری و اصطکاکِ بالا
+        // می‌دهند تا شیت عملاً بی‌حرکت جابه‌جا شود.
+        snapAnimationSpec = if (MotionPrefs.reduceMotion) snap()
+            else spring(dampingRatio = 0.88f, stiffness = 400f),
+        decayAnimationSpec = if (MotionPrefs.reduceMotion) exponentialDecay(frictionMultiplier = 8f)
+            else exponentialDecay(),
         confirmValueChange = { target ->
             when (target) {
                 AppSheetValue.Closed -> confirmValueChange(SheetValue.Hidden)
@@ -289,10 +297,16 @@ internal fun AppModalBottomSheet(
                         .background(Color.Black.copy(alpha = 0.32f))
                         .clickable { tryClose() }
                 )
+                // سقفِ ارتفاعِ یکپارچهٔ موتور: ۹۲٪ ارتفاعِ صفحه. قبلاً
+                // سقفی نبود و هر کال‌سایت سقفِ دستیِ خودش را داشت (۶۸۰
+                // تا ۷۲۰dp ناهماهنگ)؛ روی صفحهٔ کوتاه یا فونتِ بزرگ شیت
+                // می‌توانست از بالای صفحه بیرون بزند.
+                val maxSheetHeight = LocalConfiguration.current.screenHeightDp.dp * 0.92f
                 Column(
                     Modifier
                         .align(Alignment.BottomCenter)
                         .fillMaxWidth()
+                        .heightIn(max = maxSheetHeight)
                         .nestedScroll(nestedConnection)
                         .offset {
                             val o = state.dragState.offset
