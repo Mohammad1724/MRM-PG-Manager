@@ -39,6 +39,33 @@ class RealityKeyGenTest {
         assertEquals("bf8125eec2d116c08156beff964162d680ba9c0a3e2f7baa0f775fafca0cf43b", sharedAlice.toHex())
     }
 
+    @Test fun `wireguard public key from rfc 7748 scalar`() {
+        // بردارِ Alice از RFC 7748 §6.1: کلیدِ خصوصی و عمومی با Base64ِ
+        // استانداردِ دارای padding (کدگذاریِ WireGuard، نه Base64URL).
+        val alicePrivateStd = "dwdtCnMYpX08FsFyUbJmRd9ML4frwJkqsXf7pR25LCo="
+        val alicePublicStd = "hSDwCYkwp1R0i33ctD73Wg2/Og0mOBr066SpjqqbTmo="
+        assertEquals(alicePublicStd, RealityKeyGen.wireGuardPublicKey(alicePrivateStd))
+        // همان کلید به‌صورتِ هگز و Base64URL بدونِ padding هم خوانده می‌شود (عینِ parseWireguardKey پنل).
+        assertEquals(
+            alicePublicStd,
+            RealityKeyGen.wireGuardPublicKey("77076d0a7318a57d3c16c17251b26645df4c2f87ebc0992ab177fba51db92c2a")
+        )
+        assertEquals(alicePublicStd, RealityKeyGen.wireGuardPublicKey("dwdtCnMYpX08FsFyUbJmRd9ML4frwJkqsXf7pR25LCo"))
+        // ورودیِ نامعتبر کلیدِ عمومی نمی‌سازد.
+        assertEquals(null, RealityKeyGen.wireGuardPublicKey(""))
+        assertEquals(null, RealityKeyGen.wireGuardPublicKey("not-a-key"))
+    }
+
+    @Test fun `generated wireguard keys shape`() {
+        val (privateKey, publicKey) = RealityKeyGen.generateWireGuardKeys()
+        assertEquals(44, privateKey.length)
+        assertEquals(44, publicKey.length)
+        assertTrue(privateKey.endsWith("="))
+        assertTrue(publicKey.endsWith("="))
+        // کلیدِ عمومیِ تولیدشده باید از همان کلیدِ خصوصی مشتق شود.
+        assertEquals(publicKey, RealityKeyGen.wireGuardPublicKey(privateKey))
+    }
+
     @Test fun `generated key pair shape and short id shape`() {
         val (privateKey, publicKey) = RealityKeyGen.generateKeyPair()
         assertEquals(43, privateKey.length)

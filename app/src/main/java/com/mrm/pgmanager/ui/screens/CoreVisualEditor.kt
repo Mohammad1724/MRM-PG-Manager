@@ -55,7 +55,16 @@ import org.json.JSONObject
  * همچنان راهِ کامل است — این نما پوششِ بصریِ بخش‌های اصلی است.
  */
 
-private val INBOUND_PROTOCOLS = listOf("vless", "vmess", "trojan", "shadowsocks", "socks", "http", "wireguard", "tun", "dokodemo-door")
+/**
+ * فهرستِ انتخاب‌گرِ پروتکلِ اینباند به ترتیبِ پنل (INBOUND_PROTOCOL_PREFERRED_ORDER
+ * + wireguard در انتها). dokodemo-door دیگر پیشنهاد نمی‌شود — فقط ویرایشِ
+ * قدیمی است: VChoice مقدارِ ذخیره‌شدهٔ فعلی را خودش به گزینه‌ها اضافه می‌کند،
+ * پس آیتم‌های dokodemo-door موجود همچنان نمایش و ویرایش می‌شوند.
+ */
+private val INBOUND_PROTOCOLS = listOf(
+    "vless", "vmess", "trojan", "shadowsocks", "hysteria", "masque",
+    "mixed", "tunnel", "socks", "http", "tun", "wireguard"
+)
 private val OUTBOUND_PROTOCOLS = listOf("freedom", "blackhole", "vless", "vmess", "trojan", "shadowsocks", "socks", "http", "wireguard", "dns", "loopback")
 private val NETWORKS = listOf("tcp", "ws", "grpc", "httpupgrade", "xhttp", "splithttp", "kcp", "quic", "http", "xdrive")
 private val XHTTP_MODES = listOf("auto", "packet-up", "stream-up", "stream-one")
@@ -461,6 +470,111 @@ private fun StringListEditor(
     )
 }
 
+/**
+ * ویرایشگرِ حساب‌های کاربر/رمز (settings.accounts پروتکل‌های http/mixed/socks)
+ * با همان الگوی ردیفِ پیش‌نویسِ ویرایشگرهای دیگر: ردیف‌های ثبت‌شده از خودِ
+ * JSON می‌آیند (جفتِ user|pass + حذف) و ردیفِ خالیِ تازه وقتی هر دو خانه پر
+ * شد ثبت می‌شود. onReplace با null صدا زده می‌شود وقتی حسابی نمانده تا
+ * صدازننده کلیدِ accounts را حذف کند (رفتارِ پنل موقعِ خالی‌شدنِ فهرست).
+ */
+@Composable
+private fun AccountsEditor(
+    accounts: JSONArray?,
+    enabled: Boolean,
+    tagPrefix: String,
+    onReplace: (JSONArray?) -> Unit
+) {
+    var draftRows by remember { mutableStateOf(listOf<Pair<String, String>>()) }
+    val rows = mutableListOf<Pair<String, String>>()
+    if (accounts != null) {
+        for (index in 0 until accounts.length()) {
+            val account = accounts.objAt(index) ?: continue
+            rows.add(account.str("user") to account.str("pass"))
+        }
+    }
+    fun commit(next: List<Pair<String, String>>) {
+        if (next.isEmpty()) {
+            onReplace(null)
+        } else {
+            onReplace(JSONArray().apply {
+                next.forEach { (user, pass) ->
+                    put(JSONObject().apply {
+                        put("user", user)
+                        put("pass", pass)
+                    })
+                }
+            })
+        }
+    }
+    rows.forEachIndexed { index, row ->
+        VPair {
+            VText(
+                R.string.core_visual_account_user, row.first, enabled, "${tagPrefix}_accu_$index",
+                modifier = Modifier.weight(1f)
+            ) { value ->
+                val next = rows.toMutableList()
+                next[index] = value to row.second
+                commit(next)
+            }
+            VText(
+                R.string.core_visual_account_pass, row.second, enabled, "${tagPrefix}_accp_$index",
+                modifier = Modifier.weight(1f)
+            ) { value ->
+                val next = rows.toMutableList()
+                next[index] = row.first to value
+                commit(next)
+            }
+        }
+        PGTextButton(
+            stringResource(R.string.core_visual_account_remove),
+            onClick = {
+                val next = rows.toMutableList()
+                next.removeAt(index)
+                commit(next)
+            },
+            enabled = enabled, danger = true
+        )
+    }
+    draftRows.forEachIndexed { index, row ->
+        VPair {
+            VText(
+                R.string.core_visual_account_user, row.first, enabled, "${tagPrefix}_daccu_$index",
+                modifier = Modifier.weight(1f)
+            ) { value ->
+                val updated = value to row.second
+                if (updated.first.isNotBlank() && updated.second.isNotBlank()) {
+                    draftRows = draftRows.filterIndexed { i, _ -> i != index }
+                    commit(rows + updated)
+                } else {
+                    draftRows = draftRows.mapIndexed { i, r -> if (i == index) updated else r }
+                }
+            }
+            VText(
+                R.string.core_visual_account_pass, row.second, enabled, "${tagPrefix}_daccp_$index",
+                modifier = Modifier.weight(1f)
+            ) { value ->
+                val updated = row.first to value
+                if (updated.first.isNotBlank() && updated.second.isNotBlank()) {
+                    draftRows = draftRows.filterIndexed { i, _ -> i != index }
+                    commit(rows + updated)
+                } else {
+                    draftRows = draftRows.mapIndexed { i, r -> if (i == index) updated else r }
+                }
+            }
+        }
+        PGTextButton(
+            stringResource(R.string.core_visual_account_remove),
+            onClick = { draftRows = draftRows.filterIndexed { i, _ -> i != index } },
+            enabled = enabled, danger = true
+        )
+    }
+    PGTextButton(
+        stringResource(R.string.core_visual_add),
+        onClick = { draftRows = draftRows + ("" to "") },
+        enabled = enabled
+    )
+}
+
 /** یک گواهیِ TLS در مدلِ فرمیِ پنل: حالتِ مسیر/محتوا + فایل‌ها یا محتواها + OCSP + سرو روی نود. */
 private data class TlsCertUi(
     val mode: String,
@@ -697,6 +811,125 @@ private val SOCKOPT_ADDRESS_PORT_STRATEGIES = listOf(
 )
 private val SOCKOPT_CUSTOM_SYSTEMS = listOf("any", "linux", "windows", "darwin")
 private val SOCKOPT_CUSTOM_TYPES = listOf("int", "str")
+
+/** پروتکل‌هایی که حملشان ثابت است و پنل برایشان انتخاب‌گرِ حمل نشان نمی‌دهد (FIXED_TRANSPORT_PROTOCOLS). */
+private val FIXED_TRANSPORT_PROTOCOLS = listOf("hysteria", "masque")
+
+/** کلیدهای مخصوصِ کلاینتِ حملِ masque که فرمِ سرور فقط دکمهٔ حذفشان را دارد (MASQUE_CLIENT_ONLY_KEYS). */
+private val MASQUE_CLIENT_ONLY_KEYS = listOf("user", "pass", "warp", "xmux")
+
+/**
+ * حالتِ HTTP مسک از روی ALPN ذخیره‌شده، عینِ masqueHttpMode پنل برای سمتِ
+ * سرور: h2 وقتی ALPN ‏h2 دارد؛ h3 وقتی h3 دارد یا h2 ندارد؛ هر دو = both.
+ */
+private fun masqueHttpModeOf(alpn: JSONArray?): String {
+    val list = alpn.toStringList()
+    val h2 = "h2" in list
+    val h3 = "h3" in list || !h2
+    return when {
+        h2 && h3 -> "both"
+        h2 -> "h2"
+        else -> "h3"
+    }
+}
+
+/** ALPN متناظر با حالتِ HTTP مسک، عینِ masqueAlpnForMode پنل. */
+private fun masqueAlpnForMode(mode: String): List<String> = when (mode) {
+    "both" -> listOf("h3", "h2")
+    "h2" -> listOf("h2")
+    else -> listOf("h3")
+}
+
+/** آیا حملِ masque تنظیمِ مخصوصِ کلاینت دارد؟ عینِ hasMasqueClientOnlySettings پنل (xmux خالی {} حساب نیست). */
+private fun masqueHasClientOnlySettings(transport: JSONObject?): Boolean {
+    if (transport == null) return false
+    return MASQUE_CLIENT_ONLY_KEYS.any { key ->
+        if (transport.isNull(key)) return@any false
+        val raw = transport.opt(key)
+        when {
+            raw is String -> raw.isNotEmpty()
+            key == "xmux" && raw is JSONObject -> raw.length() > 0
+            else -> true
+        }
+    }
+}
+
+/**
+ * تجزیهٔ متنِ Reserved وایروگارد عینِ parseWireguardReservedInput پنل:
+ * «1, 2, 3» یا «[1, 2, 3]» — دقیقاً سه بایتِ ۰ تا ۲۵۵؛ متنِ خالی یعنی حذفِ
+ * کلید (فهرستِ خالی) و متنِ نامعتبر null است (نوشته نمی‌شود).
+ */
+private fun parseWgReservedInput(text: String): List<Int>? {
+    var trimmed = text.trim()
+    if (trimmed.isEmpty()) return emptyList()
+    if (trimmed.startsWith("[")) {
+        if (!trimmed.endsWith("]")) return null
+        trimmed = trimmed.substring(1, trimmed.length - 1)
+    }
+    val parts = trimmed.split(",").map { it.trim() }
+    if (parts.size != 3) return null
+    val bytes = mutableListOf<Int>()
+    for (part in parts) {
+        if (part.isEmpty() || part.length > 3 || !part.all { it.isDigit() }) return null
+        val byte = part.toInt()
+        if (byte > 255) return null
+        bytes.add(byte)
+    }
+    return bytes
+}
+
+/**
+ * متنِ نمایشیِ Reserved ذخیره‌شده عینِ formatWireguardReserved پنل: سه بایت
+ * (آرایهٔ عددی یا رشتهٔ Base64 چهارنویسه‌ای) با «, »؛ مقدارِ ناخوانا همان‌طور
+ * که ذخیره شده نشان داده می‌شود.
+ */
+private fun formatWgReserved(raw: Any?): String = when (raw) {
+    is JSONArray -> {
+        val bytes = (0 until raw.length()).map { raw.opt(it) }
+        if (bytes.size == 3 && bytes.all { it is Number && it.toInt() in 0..255 }) {
+            bytes.joinToString(", ") { (it as Number).toInt().toString() }
+        } else if (bytes.isEmpty()) {
+            ""
+        } else {
+            raw.toString()
+        }
+    }
+    is String -> {
+        val decoded = if (raw.length == 4 && raw.all { it.isLetterOrDigit() || it == '+' || it == '/' }) {
+            runCatching { android.util.Base64.decode(raw, android.util.Base64.DEFAULT) }.getOrNull()
+        } else {
+            null
+        }
+        if (decoded != null && decoded.size == 3) {
+            decoded.joinToString(", ") { (it.toInt() and 0xFF).toString() }
+        } else {
+            raw
+        }
+    }
+    else -> ""
+}
+
+/**
+ * ساختِ حسابِ تصادفی عینِ generateMixedAccountCredentials پنل: نامِ کاربریِ
+ * ۱۰ نویسه‌ایِ حرف/عدد و رمزِ ۱۰ نویسه‌ایِ generatePassword پنل (با _ شروع
+ * می‌شود، بقیه ۷۰٪ حرف و ۳۰٪ عدد) — برای کاشتنِ حساب وقتی سوییچِ رمزِ
+ * http/mixed/socks روشن می‌شود و حسابی نیست.
+ */
+private fun generateAccountCredentials(): Pair<String, String> {
+    val random = java.security.SecureRandom()
+    val alnum = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"
+    val user = buildString { repeat(10) { append(alnum[random.nextInt(alnum.length)]) } }
+    val letters = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"
+    val numbers = "0123456789"
+    val pass = buildString {
+        append('_')
+        repeat(9) {
+            val charset = if (random.nextInt(10) < 7) letters else numbers
+            append(charset[random.nextInt(charset.length)])
+        }
+    }
+    return user to pass
+}
 
 private enum class SockoptKind { INT, TEXT, BOOL, CHOICE, FAST_OPEN }
 
@@ -1334,6 +1567,232 @@ private fun SniffingFields(
 }
 
 /**
+ * بلوکِ اختصاصیِ hysteria در جای پنل (درست بعد از انتخاب‌گرِ حملِ ثابت):
+ * udpIdleTimeout در streamSettings.hysteriaSettings و ویرایشگرِ masquerade با
+ * همان فیلدهای شرطیِ پنل — file: ‏dir؛ ‏proxy: ‏url + rewriteHost + insecure؛
+ * ‏string: ‏content + headers (آبجکتِ JSON) + statusCode. عوض‌کردنِ نوع،
+ * فیلدهای نوعِ قبلی را پاک می‌کند (ادغامِ patchHysteriaServerSettings پنل).
+ * Salamander از مسیرِ FinalMask می‌ماند، عینِ تصمیمِ مرحلهٔ ۶.
+ */
+@Composable
+private fun HysteriaInboundFields(
+    stream: JSONObject?,
+    enabled: Boolean,
+    tagPrefix: String,
+    picker: VisualPicker?,
+    openPicker: (VisualPicker) -> Unit,
+    onEdit: ((JSONObject) -> Unit) -> Unit
+) {
+    val hysteria = stream?.obj("hysteriaSettings")
+    VIntField(
+        R.string.core_visual_hysteria_udp_idle_timeout, hysteria?.intValue("udpIdleTimeout"),
+        enabled, "${tagPrefix}_hyudpidle"
+    ) { value ->
+        onEdit { item -> item.ensureObj("streamSettings").ensureObj("hysteriaSettings").putIntOrRemove("udpIdleTimeout", value) }
+    }
+    val masquerade = hysteria?.obj("masquerade")
+    val masqueradeType = masquerade?.str("type") ?: ""
+    fun mutateMasquerade(edit: (JSONObject) -> Unit) {
+        onEdit { item ->
+            val h = item.ensureObj("streamSettings").ensureObj("hysteriaSettings")
+            edit(h.ensureObj("masquerade"))
+            if (h.obj("masquerade")?.length() == 0) h.remove("masquerade")
+        }
+    }
+    VChoice(
+        R.string.core_visual_hysteria_masquerade_type, masqueradeType, listOf("", "file", "proxy", "string"),
+        enabled, "${tagPrefix}_hymasqtype", picker, openPicker
+    ) { value ->
+        onEdit { item ->
+            val h = item.ensureObj("streamSettings").ensureObj("hysteriaSettings")
+            if (value.isBlank()) {
+                h.remove("masquerade")
+            } else if (h.obj("masquerade")?.str("type") != value) {
+                h.put("masquerade", JSONObject().put("type", value))
+            }
+        }
+    }
+    when (masqueradeType) {
+        "file" -> {
+            VText(
+                R.string.core_visual_hysteria_masquerade_dir, masquerade?.str("dir") ?: "", enabled, "${tagPrefix}_hymasqdir"
+            ) { value ->
+                mutateMasquerade { m ->
+                    m.put("type", "file")
+                    m.putTextOrRemove("dir", value)
+                }
+            }
+        }
+        "proxy" -> {
+            VText(
+                R.string.core_visual_hysteria_masquerade_url, masquerade?.str("url") ?: "", enabled, "${tagPrefix}_hymasqurl"
+            ) { value ->
+                mutateMasquerade { m ->
+                    m.put("type", "proxy")
+                    m.putTextOrRemove("url", value)
+                }
+            }
+            SettingsSwitchRow(
+                title = stringResource(R.string.core_visual_hysteria_masquerade_rewrite_host),
+                checked = masquerade?.optBoolean("rewriteHost", false) ?: false,
+                enabled = enabled
+            ) { checked ->
+                mutateMasquerade { m ->
+                    m.put("type", "proxy")
+                    m.put("rewriteHost", checked)
+                }
+            }
+            SettingsSwitchRow(
+                title = stringResource(R.string.core_visual_hysteria_masquerade_insecure),
+                checked = masquerade?.optBoolean("insecure", false) ?: false,
+                enabled = enabled
+            ) { checked ->
+                mutateMasquerade { m ->
+                    m.put("type", "proxy")
+                    m.put("insecure", checked)
+                }
+            }
+        }
+        "string" -> {
+            VText(
+                R.string.core_visual_hysteria_masquerade_content, masquerade?.str("content") ?: "",
+                enabled, "${tagPrefix}_hymasqcontent", singleLine = false
+            ) { value ->
+                mutateMasquerade { m ->
+                    m.put("type", "string")
+                    m.putTextOrRemove("content", value)
+                }
+            }
+            JsonObjectField(
+                R.string.core_visual_hysteria_masquerade_headers, masquerade?.obj("headers"),
+                enabled, "${tagPrefix}_hymasqheaders"
+            ) { parsed ->
+                mutateMasquerade { m ->
+                    m.put("type", "string")
+                    if (parsed == null) m.remove("headers") else m.put("headers", parsed)
+                }
+            }
+            VIntField(
+                R.string.core_visual_hysteria_masquerade_status_code, masquerade?.intValue("statusCode"),
+                enabled, "${tagPrefix}_hymasqstatus"
+            ) { value ->
+                mutateMasquerade { m ->
+                    m.put("type", "string")
+                    m.putIntOrRemove("statusCode", value)
+                }
+            }
+        }
+    }
+}
+
+/**
+ * بلوکِ اختصاصیِ MASQUE اینباند (سمتِ سرورِ MasqueSettingsFields پنل) در جای
+ * پنل، درست بعد از انتخاب‌گرِ حملِ ثابت: عنوان، مخزنِ آدرس (settings.address)،
+ * جفتِ MTU (settings.mtu) و DNS کاربران (settings.remoteDNS)، نسخهٔ HTTP که
+ * روی ALPN ‏TLS نوشته می‌شود (فقط با امنیتِ tls فعال است)، جفتِ Path|Host و
+ * هدرهای JSON در streamSettings.masqueSettings و دکمهٔ حذفِ تنظیماتِ
+ * مخصوصِ کلاینت وقتی user/pass/warp/xmux ذخیره شده باشد.
+ */
+@Composable
+private fun MasqueInboundFields(
+    stream: JSONObject?,
+    settings: JSONObject?,
+    security: String,
+    enabled: Boolean,
+    tagPrefix: String,
+    picker: VisualPicker?,
+    openPicker: (VisualPicker) -> Unit,
+    onEdit: ((JSONObject) -> Unit) -> Unit
+) {
+    val transport = stream?.obj("masqueSettings")
+    VSubHeader(R.string.core_visual_masque_title)
+    VSubHeader(R.string.core_visual_masque_address_pool)
+    Text(
+        stringResource(R.string.core_visual_masque_address_pool_hint),
+        fontSize = DsFont.Caption, color = LocalThemeState.current.mutedColor
+    )
+    StringListEditor(settings?.arr("address").toStringList(), enabled, "${tagPrefix}_mqaddr") { values ->
+        onEdit { target ->
+            // عینِ پنل: address همیشه فهرست نوشته می‌شود، حتی خالی.
+            target.ensureObj("settings").put("address", JSONArray().apply { values.forEach { put(it) } })
+        }
+    }
+    VPair {
+        VIntField(
+            R.string.core_visual_masque_mtu, settings?.intValue("mtu"), enabled, "${tagPrefix}_mqmtu",
+            hintRes = R.string.core_visual_masque_mtu_hint, modifier = Modifier.weight(1f)
+        ) { value ->
+            onEdit { it.ensureObj("settings").putIntOrRemove("mtu", value) }
+        }
+        Box(Modifier.weight(1f)) {
+            Column(Modifier.fillMaxWidth()) {
+                VSubHeader(R.string.core_visual_masque_client_dns)
+                StringListEditor(settings?.arr("remoteDNS").toStringList(), enabled, "${tagPrefix}_mqdns") { values ->
+                    onEdit { target ->
+                        val s = target.ensureObj("settings")
+                        if (values.isEmpty()) s.remove("remoteDNS") else s.put("remoteDNS", JSONArray().apply { values.forEach { put(it) } })
+                    }
+                }
+            }
+        }
+    }
+    val httpLabels = listOf(
+        stringResource(R.string.core_visual_masque_http_both),
+        stringResource(R.string.core_visual_masque_http_h3),
+        stringResource(R.string.core_visual_masque_http_h2)
+    )
+    val httpModes = listOf("both", "h3", "h2")
+    val currentMode = masqueHttpModeOf(stream?.obj("tlsSettings")?.arr("alpn"))
+    VChoice(
+        R.string.core_visual_masque_http_version, httpLabels[httpModes.indexOf(currentMode).coerceAtLeast(0)],
+        httpLabels, enabled && security == "tls", "${tagPrefix}_mqhttp", picker, openPicker
+    ) { label ->
+        val mode = httpModes[httpLabels.indexOf(label).coerceAtLeast(0)]
+        onEdit { item ->
+            val tls = item.ensureObj("streamSettings").ensureObj("tlsSettings")
+            tls.put("alpn", JSONArray().apply { masqueAlpnForMode(mode).forEach { put(it) } })
+        }
+    }
+    VPair {
+        VText(
+            R.string.core_visual_path, transport?.str("path") ?: "", enabled, "${tagPrefix}_mqpath",
+            modifier = Modifier.weight(1f), hintRes = R.string.core_visual_ph_masque_path
+        ) { value ->
+            onEdit { item -> item.ensureObj("streamSettings").ensureObj("masqueSettings").putTextOrRemove("path", value) }
+        }
+        VText(
+            R.string.core_visual_masque_host, transport?.str("host") ?: "", enabled, "${tagPrefix}_mqhost",
+            modifier = Modifier.weight(1f)
+        ) { value ->
+            onEdit { item -> item.ensureObj("streamSettings").ensureObj("masqueSettings").putTextOrRemove("host", value) }
+        }
+    }
+    JsonObjectField(
+        R.string.core_visual_masque_headers, transport?.obj("headers"), enabled, "${tagPrefix}_mqheaders",
+        hintRes = R.string.core_visual_masque_headers_hint,
+        invalidRes = R.string.core_visual_masque_headers_invalid
+    ) { parsed ->
+        onEdit { item ->
+            val t = item.ensureObj("streamSettings").ensureObj("masqueSettings")
+            if (parsed == null) t.remove("headers") else t.put("headers", parsed)
+        }
+    }
+    if (masqueHasClientOnlySettings(transport)) {
+        PGSecondaryButton(
+            stringResource(R.string.core_visual_masque_remove_client_only),
+            onClick = {
+                onEdit { item ->
+                    val t = item.ensureObj("streamSettings").ensureObj("masqueSettings")
+                    MASQUE_CLIENT_ONLY_KEYS.forEach { key -> t.remove(key) }
+                }
+            },
+            modifier = Modifier.fillMaxWidth(),
+            enabled = enabled
+        )
+    }
+}
+
+/**
  * فیلدهای مشترکِ streamSettings برای اینباند و اوتباند، با چیدمانِ عینِ پنل:
  * اینباند = بخشِ حمل + جزئیاتِ حمل، بعد بخشِ امنیت + جزئیاتِ امنیت؛ اوتباند =
  * یک بخشِ «استریم و امنیت» بدونِ زیرتیتر. برچسبِ انتخاب‌گرِ شبکه/امنیت هم
@@ -1350,25 +1809,38 @@ private fun StreamFields(
     tagPrefix: String,
     protocol: String = "",
     flow: String = "",
+    itemSettings: JSONObject? = null,
     onEdit: ((JSONObject) -> Unit) -> Unit,
     onOpenScan: () -> Unit = {}
 ) {
-    val network = stream?.str("network")?.ifBlank { "tcp" } ?: "tcp"
+    // حملِ hysteria/masque ثابت است (نامِ پروتکل = مقدارِ network) و پنل
+    // برایشان انتخاب‌گر نشان نمی‌دهد؛ مقدارِ ذخیره‌شدهٔ دیگری هم اگر باشد،
+    // فرمِ همین حملِ ثابت را نشان می‌دهیم.
+    val fixedTransport = !outbound && protocol in FIXED_TRANSPORT_PROTOCOLS
+    val network = if (fixedTransport) protocol else stream?.str("network")?.ifBlank { "tcp" } ?: "tcp"
     val security = stream?.str("security")?.ifBlank { "none" } ?: "none"
     if (outbound) {
         VSectionHeader(R.string.core_visual_sec_stream_security)
     } else {
         VSectionHeader(R.string.core_visual_sec_transport)
     }
-    VChoice(
-        if (outbound) R.string.core_visual_transport_protocol else R.string.core_visual_transport_type,
-        network, if (outbound) NETWORKS else inboundTransportOptions(protocol, security),
-        enabled, "${tagPrefix}_network", picker, openPicker
-    ) { value ->
-        onEdit { item ->
-            val s = item.ensureObj("streamSettings")
-            s.put("network", value)
+    if (!fixedTransport) {
+        VChoice(
+            if (outbound) R.string.core_visual_transport_protocol else R.string.core_visual_transport_type,
+            network, if (outbound) NETWORKS else inboundTransportOptions(protocol, security),
+            enabled, "${tagPrefix}_network", picker, openPicker
+        ) { value ->
+            onEdit { item ->
+                val s = item.ensureObj("streamSettings")
+                s.put("network", value)
+            }
         }
+    }
+    if (!outbound && protocol == "hysteria") {
+        HysteriaInboundFields(stream, enabled, tagPrefix, picker, openPicker, onEdit)
+    }
+    if (!outbound && protocol == "masque") {
+        MasqueInboundFields(stream, itemSettings, security, enabled, tagPrefix, picker, openPicker, onEdit)
     }
     if (!outbound && network in NETWORKS_WITH_DETAILS) {
         VSubHeader(R.string.core_visual_sec_transport_details)
@@ -1827,7 +2299,9 @@ private fun StreamFields(
         ) { value ->
             onEdit { item -> item.ensureObj("streamSettings").ensureObj("tlsSettings").put("serverName", value) }
         }
-        if (!outbound) {
+        if (!outbound && protocol != "masque") {
+            // مسک ALPN را از انتخاب‌گرِ نسخهٔ HTTP خودش می‌گیرد؛ پنل فیلدِ
+            // ALPN را برای masque رندر نمی‌کند.
             VSubHeader(R.string.core_visual_tls_alpn)
             StringListEditor(tls?.arr("alpn").toStringList(), enabled, "${tagPrefix}_alpn") { values ->
                 onEdit { item ->
@@ -1843,7 +2317,9 @@ private fun StreamFields(
             onEdit { item -> item.ensureObj("streamSettings").ensureObj("tlsSettings").put("fingerprint", value) }
         }
         if (!outbound) {
-            VPair {
+            // پنل برای hysteria با TLS، minVersion/maxVersion را رندر نمی‌کند.
+            if (protocol != "hysteria") {
+                VPair {
                 VChoice(
                     R.string.core_visual_tls_min_version, tls?.str("minVersion") ?: "", TLS_VERSION_OPTIONS,
                     enabled, "${tagPrefix}_tlsmin", picker, openPicker, modifier = Modifier.weight(1f)
@@ -1855,6 +2331,7 @@ private fun StreamFields(
                     enabled, "${tagPrefix}_tlsmax", picker, openPicker, modifier = Modifier.weight(1f)
                 ) { value ->
                     onEdit { item -> item.ensureObj("streamSettings").ensureObj("tlsSettings").putTextOrRemove("maxVersion", value) }
+                }
                 }
             }
             VText(R.string.core_visual_tls_cipher_suites, tls?.str("cipherSuites") ?: "", enabled, "${tagPrefix}_cipher") { value ->
@@ -2402,6 +2879,275 @@ private fun TunnelPortMapEditor(
 }
 
 /**
+ * فرمِ تنظیماتِ tun (شاخهٔ C، بدونِ بلوکِ استریم) به ترتیبِ پنل: نامِ رابط،
+ * MTU، توضیحاتِ آداپتور، سطحِ کاربر، فهرست‌های Gateway و DNS، جدولِ مسیریابیِ
+ * خودکار، رابطِ خروجیِ خودکار، سوییچِ DNS خودکار و قوانینِ WFP. همه در
+ * settings می‌نشینند (name/mtu/desc/userLevel/gateway/dns/
+ * autoSystemRoutingTable/autoOutboundsInterface/autoSystemDnsToGateway/
+ * autoSystemWfpBlockLeak) — همان کلیدهایی که کامپایلرِ کیتِ پنل می‌نویسد.
+ */
+@Composable
+private fun TunItemEditor(
+    item: JSONObject,
+    enabled: Boolean,
+    onEdit: ((JSONObject) -> Unit) -> Unit
+) {
+    val settings = item.obj("settings")
+    VText(
+        R.string.core_visual_tun_name, settings?.str("name") ?: "", enabled, "in_tunname"
+    ) { value ->
+        onEdit { it.ensureObj("settings").putTextOrRemove("name", value) }
+    }
+    VIntField(
+        R.string.core_visual_tun_mtu, settings?.intValue("mtu"), enabled, "in_tunmtu"
+    ) { value ->
+        onEdit { it.ensureObj("settings").putIntOrRemove("mtu", value) }
+    }
+    VText(
+        R.string.core_visual_tun_desc, settings?.str("desc") ?: "", enabled, "in_tundesc",
+        hintRes = R.string.core_visual_ph_tun_desc
+    ) { value ->
+        onEdit { it.ensureObj("settings").putTextOrRemove("desc", value) }
+    }
+    VIntField(
+        R.string.core_visual_tun_user_level, settings?.intValue("userLevel"), enabled, "in_tunlevel",
+        hintRes = R.string.core_visual_ph_tun_user_level
+    ) { value ->
+        onEdit { it.ensureObj("settings").putIntOrRemove("userLevel", value) }
+    }
+    VSubHeader(R.string.core_visual_tun_gateway)
+    StringListEditor(settings?.arr("gateway").toStringList(), enabled, "in_tungateway") { values ->
+        onEdit { target ->
+            val s = target.ensureObj("settings")
+            if (values.isEmpty()) s.remove("gateway") else s.put("gateway", JSONArray().apply { values.forEach { put(it) } })
+        }
+    }
+    VSubHeader(R.string.core_visual_tun_dns)
+    StringListEditor(settings?.arr("dns").toStringList(), enabled, "in_tundns") { values ->
+        onEdit { target ->
+            val s = target.ensureObj("settings")
+            if (values.isEmpty()) s.remove("dns") else s.put("dns", JSONArray().apply { values.forEach { put(it) } })
+        }
+    }
+    VSubHeader(R.string.core_visual_tun_auto_routing_table)
+    StringListEditor(settings?.arr("autoSystemRoutingTable").toStringList(), enabled, "in_tunroutes") { values ->
+        onEdit { target ->
+            val s = target.ensureObj("settings")
+            if (values.isEmpty()) s.remove("autoSystemRoutingTable") else s.put("autoSystemRoutingTable", JSONArray().apply { values.forEach { put(it) } })
+        }
+    }
+    VText(
+        R.string.core_visual_tun_auto_outbounds_interface, settings?.str("autoOutboundsInterface") ?: "",
+        enabled, "in_tuniface", hintRes = R.string.core_visual_ph_tun_auto_interface
+    ) { value ->
+        onEdit { it.ensureObj("settings").putTextOrRemove("autoOutboundsInterface", value) }
+    }
+    SettingsSwitchRow(
+        title = stringResource(R.string.core_visual_tun_auto_system_dns),
+        subtitle = stringResource(R.string.core_visual_tun_auto_system_dns_hint),
+        checked = settings?.optBoolean("autoSystemDnsToGateway", false) ?: false,
+        enabled = enabled
+    ) { checked ->
+        onEdit { target ->
+            val s = target.ensureObj("settings")
+            // عینِ پنل: روشن = true صریح، خاموش = حذفِ کلید.
+            if (checked) s.put("autoSystemDnsToGateway", true) else s.remove("autoSystemDnsToGateway")
+        }
+    }
+    VSubHeader(R.string.core_visual_tun_wfp_rules)
+    StringListEditor(settings?.arr("autoSystemWfpBlockLeak").toStringList(), enabled, "in_tunwfp") { values ->
+        onEdit { target ->
+            val s = target.ensureObj("settings")
+            if (values.isEmpty()) s.remove("autoSystemWfpBlockLeak") else s.put("autoSystemWfpBlockLeak", JSONArray().apply { values.forEach { put(it) } })
+        }
+    }
+}
+
+/**
+ * فرمِ اینباندِ WireGuard (شاخهٔ C) عینِ WireguardInboundFields پنل: کلیدِ
+ * محرمانه (settings.secretKey) + دکمهٔ تولید، کلیدِ عمومیِ مشتق‌شدهٔ
+ * فقط‌خواندنی، فهرستِ آدرسِ سرور (settings.address) و جفتِ MTU|Reserved.
+ * Reserved متن است («1, 2, 3») و آرایهٔ سه‌بایتی در settings.reserved می‌نشیند.
+ * همتا‌ها (peers) را بک‌اند مدیریت می‌کند و این‌جا ویرایش نمی‌شوند.
+ */
+@Composable
+private fun WireguardItemEditor(
+    item: JSONObject,
+    enabled: Boolean,
+    onEdit: ((JSONObject) -> Unit) -> Unit
+) {
+    val theme = LocalThemeState.current
+    val settings = item.obj("settings")
+    val secretKey = settings?.str("secretKey") ?: ""
+    VText(
+        R.string.core_visual_wg_secret_key, secretKey, enabled, "in_wgsecret"
+    ) { value ->
+        onEdit { it.ensureObj("settings").putTextOrRemove("secretKey", value) }
+    }
+    PGSecondaryButton(
+        stringResource(R.string.core_visual_wg_generate_secret_key),
+        onClick = {
+            val keyPair = RealityKeyGen.generateWireGuardKeys()
+            onEdit { it.ensureObj("settings").put("secretKey", keyPair.first) }
+        },
+        modifier = Modifier.fillMaxWidth(),
+        enabled = enabled
+    )
+    VText(
+        R.string.core_visual_wg_public_key, RealityKeyGen.wireGuardPublicKey(secretKey) ?: "", false, "in_wgpublic",
+        hintRes = R.string.core_visual_ph_wg_public_key
+    ) { }
+    Text(stringResource(R.string.core_visual_wg_public_key_hint), fontSize = DsFont.Caption, color = theme.mutedColor)
+    VSubHeader(R.string.core_visual_wg_address)
+    StringListEditor(settings?.arr("address").toStringList(), enabled, "in_wgaddress") { values ->
+        onEdit { target ->
+            val s = target.ensureObj("settings")
+            if (values.isEmpty()) s.remove("address") else s.put("address", JSONArray().apply { values.forEach { put(it) } })
+        }
+    }
+    VPair {
+        VIntField(
+            R.string.core_visual_wg_mtu, settings?.intValue("mtu"), enabled, "in_wgmtu",
+            hintRes = R.string.core_visual_wg_mtu_hint, modifier = Modifier.weight(1f)
+        ) { value ->
+            onEdit { it.ensureObj("settings").putIntOrRemove("mtu", value) }
+        }
+        VText(
+            R.string.core_visual_wg_reserved, formatWgReserved(settings?.opt("reserved")), enabled, "in_wgreserved",
+            hintRes = R.string.core_visual_ph_wg_reserved, modifier = Modifier.weight(1f)
+        ) { value ->
+            val parsed = parseWgReservedInput(value)
+            if (parsed != null) {
+                onEdit { target ->
+                    val s = target.ensureObj("settings")
+                    if (parsed.isEmpty()) s.remove("reserved") else s.put("reserved", JSONArray().apply { parsed.forEach { put(it) } })
+                }
+            }
+        }
+    }
+}
+
+/**
+ * فرمِ http (شاخهٔ C) عینِ پنل: سوییچِ Allow Transparent (settings.
+ * allowTransparent، صریح نوشته می‌شود) و سوییچِ رمز که بودونبودِ حساب‌هاست —
+ * روشن‌کردنش اگر حسابی نیست یک حسابِ تصادفی می‌کارد و خاموش‌کردنش
+ * settings.accounts را حذف می‌کند؛ http کلیدِ auth ندارد.
+ */
+@Composable
+private fun HttpItemEditor(
+    item: JSONObject,
+    enabled: Boolean,
+    onEdit: ((JSONObject) -> Unit) -> Unit
+) {
+    val settings = item.obj("settings")
+    val accounts = settings?.arr("accounts")
+    val hasAccounts = accounts != null && accounts.length() > 0
+    SettingsSwitchRow(
+        title = stringResource(R.string.core_visual_http_allow_transparent),
+        checked = settings?.optBoolean("allowTransparent", false) ?: false,
+        enabled = enabled
+    ) { checked ->
+        onEdit { it.ensureObj("settings").put("allowTransparent", checked) }
+    }
+    SettingsSwitchRow(
+        title = stringResource(R.string.core_visual_accounts_password),
+        checked = hasAccounts,
+        enabled = enabled
+    ) { checked ->
+        onEdit { target ->
+            val s = target.ensureObj("settings")
+            if (checked) {
+                val current = s.arr("accounts")
+                if (current == null || current.length() == 0) {
+                    val (user, pass) = generateAccountCredentials()
+                    s.put("accounts", JSONArray().apply {
+                        put(JSONObject().apply {
+                            put("user", user)
+                            put("pass", pass)
+                        })
+                    })
+                }
+            } else {
+                s.remove("accounts")
+            }
+        }
+    }
+    if (hasAccounts) {
+        AccountsEditor(accounts, enabled, "in_http") { rebuilt ->
+            onEdit { target ->
+                val s = target.ensureObj("settings")
+                if (rebuilt == null) s.remove("accounts") else s.put("accounts", rebuilt)
+            }
+        }
+    }
+}
+
+/**
+ * فرمِ mixed/socks (شاخهٔ C) عینِ پنل: سوییچِ UDP (settings.udp) و فیلدِ IP
+ * (settings.ip) که فقط با UDP روشن دیده می‌شود، بعد سوییچِ رمز که همان
+ * settings.auth است — روشن = «password» + کاشتنِ حسابِ تصادفی اگر حسابی
+ * نیست، خاموش = «noauth» + حذفِ حساب‌ها. ویرایشگرِ حساب‌ها فقط وقتی
+ * auth=password است می‌آید و خالی‌شدنش auth را دست نمی‌زند (عینِ حذفِ ردیفِ پنل).
+ */
+@Composable
+private fun MixedItemEditor(
+    item: JSONObject,
+    enabled: Boolean,
+    onEdit: ((JSONObject) -> Unit) -> Unit
+) {
+    val settings = item.obj("settings")
+    val udpEnabled = settings?.optBoolean("udp", false) ?: false
+    val passwordEnabled = settings?.str("auth") == "password"
+    SettingsSwitchRow(
+        title = stringResource(R.string.core_visual_mixed_udp),
+        checked = udpEnabled,
+        enabled = enabled
+    ) { checked ->
+        onEdit { it.ensureObj("settings").put("udp", checked) }
+    }
+    if (udpEnabled) {
+        VText(
+            R.string.core_visual_mixed_ip, settings?.str("ip") ?: "", enabled, "in_mixedip"
+        ) { value ->
+            onEdit { it.ensureObj("settings").putTextOrRemove("ip", value) }
+        }
+    }
+    SettingsSwitchRow(
+        title = stringResource(R.string.core_visual_accounts_password),
+        checked = passwordEnabled,
+        enabled = enabled
+    ) { checked ->
+        onEdit { target ->
+            val s = target.ensureObj("settings")
+            if (checked) {
+                s.put("auth", "password")
+                val current = s.arr("accounts")
+                if (current == null || current.length() == 0) {
+                    val (user, pass) = generateAccountCredentials()
+                    s.put("accounts", JSONArray().apply {
+                        put(JSONObject().apply {
+                            put("user", user)
+                            put("pass", pass)
+                        })
+                    })
+                }
+            } else {
+                s.put("auth", "noauth")
+                s.remove("accounts")
+            }
+        }
+    }
+    if (passwordEnabled) {
+        AccountsEditor(settings?.arr("accounts"), enabled, "in_mixed") { rebuilt ->
+            onEdit { target ->
+                val s = target.ensureObj("settings")
+                if (rebuilt == null) s.remove("accounts") else s.put("accounts", rebuilt)
+            }
+        }
+    }
+}
+
+/**
  * فرمِ شاخهٔ تونل (tunnel / dokodemo-door) به‌جای بلوکِ استریم، به ترتیبِ پنل:
  * آدرسِ مقصد | پورتِ مقصد، نگاشتِ پورت، شبکهٔ مجاز، دنبال‌کردنِ تغییرمسیر.
  * مقادیر در settings می‌نشینند (rewriteAddress / rewritePort / portMap /
@@ -2489,7 +3235,18 @@ private fun InboundItemEditor(
             R.string.core_visual_protocol, protocol, INBOUND_PROTOCOLS, enabled, "in_protocol", picker, openPicker,
             modifier = Modifier.weight(1f)
         ) { value ->
-            onEdit { it.put("protocol", value) }
+            onEdit { target ->
+                target.put("protocol", value)
+                // حملِ hysteria/masque ثابت است و هر دو فقط TLS دارند (مدلِ
+                // ساختِ پنل): network و security هم‌زمان با پروتکل می‌نشینند
+                // تا فرمِ ثابتِ حمل و بخشِ امنیت روی مقادیرِ واقعی کار کنند.
+                if (value == "hysteria" || value == "masque") {
+                    val s = target.ensureObj("streamSettings")
+                    s.put("network", value)
+                    s.put("security", "tls")
+                    if (s.obj("tlsSettings") == null) s.put("tlsSettings", JSONObject())
+                }
+            }
         }
     }
     VPair {
@@ -2594,15 +3351,34 @@ private fun InboundItemEditor(
         }
     }
     // شاخه‌بندیِ پنل: B تونل فرمِ خودش را دارد؛ C (tun/wireguard/http/mixed/socks)
-    // بلوکِ استریم ندارد؛ بقیه (شاخهٔ A و پروتکل‌های ناشناخته) بلوکِ استریم می‌گیرند.
+    // فرمِ تنظیماتِ اختصاصی می‌گیرد و بلوکِ استریم ندارد؛ بقیه (شاخهٔ A و
+    // پروتکل‌های ناشناخته) بلوکِ استریم می‌گیرند.
     when (protocol) {
         "tunnel", "dokodemo-door" -> TunnelItemEditor(item, enabled, picker, openPicker, onEdit)
-        "tun", "wireguard", "http", "mixed", "socks" -> Unit
+        "tun" -> {
+            TunItemEditor(item, enabled, onEdit)
+            // دمِ شاخهٔ C برای tun فقط اسنیفینگ است؛ پنل برای tun ساک‌اپت و
+            // FinalMask رندر نمی‌کند.
+            SniffingFields(item, enabled, "in_tun", onEdit)
+        }
+        "wireguard", "http", "mixed", "socks" -> {
+            when (protocol) {
+                "wireguard" -> WireguardItemEditor(item, enabled, onEdit)
+                "http" -> HttpItemEditor(item, enabled, onEdit)
+                else -> MixedItemEditor(item, enabled, onEdit)
+            }
+            // دمِ شاخهٔ C عینِ پنل: Sockopt، بعد FinalMask، بعد اسنیفینگ —
+            // هر سه روی streamSettings خودِ آیتم می‌نشینند.
+            SockoptFields(item.obj("streamSettings"), enabled, "in_c", picker, openPicker, onEdit)
+            FinalMaskField(item.obj("streamSettings"), enabled, "in_c", onEdit)
+            SniffingFields(item, enabled, "in_c", onEdit)
+        }
         else -> {
             StreamFields(
                 stream = item.obj("streamSettings"), enabled = enabled, realityMode = RealityMode.SERVER,
                 outbound = false, picker = picker, openPicker = openPicker, tagPrefix = "in",
-                protocol = protocol, flow = item.obj("settings")?.str("flow") ?: "", onEdit = onEdit,
+                protocol = protocol, flow = item.obj("settings")?.str("flow") ?: "",
+                itemSettings = item.obj("settings"), onEdit = onEdit,
                 onOpenScan = onOpenScan
             )
             // دمِ شاخهٔ A عینِ پنل: فال‌بک‌ها (فقط vless/trojan با حملِ tcp) و
