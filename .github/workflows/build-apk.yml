@@ -35,7 +35,7 @@ jobs:
           java-version: "17"
 
       - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v3
+        uses: gradle/actions/setup-gradle@v4
         
       - name: Make Gradle wrapper executable
         run: chmod +x gradlew
@@ -105,11 +105,6 @@ jobs:
           path: app/build/reports/tests/
           if-no-files-found: ignore
 
-      - name: Build debug APK
-        run: |
-          set -o pipefail
-          ./gradlew assembleDebug --console=plain 2>&1 | tee -a build.log
-
       # بیلدِ ریلیز (R8 + کوچک‌سازیِ منابع) همین‌جا هم ساخته می‌شود: بیلدِ debug
       # ذاتاً کندتر است (debuggable، بدونِ R8، بدونِ پروفایلِ پایه) و برای حس‌کردنِ
       # سرعتِ واقعیِ اپ باید APK ریلیز را نصب کرد. اگر کلیدِ امضا در Secrets باشد
@@ -148,9 +143,4 @@ jobs:
           path: app/build/outputs/apk/release/*.apk
           if-no-files-found: error
 
-      - name: Upload APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: MRM-PG-Manager-debug-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
-          if-no-files-found: error
+      
