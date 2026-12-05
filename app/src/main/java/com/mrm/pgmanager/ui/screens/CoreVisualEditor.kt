@@ -33,6 +33,7 @@ import com.mrm.pgmanager.ui.components.AppIcon
 import com.mrm.pgmanager.ui.components.PGSecondaryButton
 import com.mrm.pgmanager.ui.components.PGTextButton
 import com.mrm.pgmanager.ui.dialogs.ConfirmActionDialog
+import com.mrm.pgmanager.ui.dialogs.SettingsSwitchRow
 import com.mrm.pgmanager.ui.designsystem.DsBorder
 import com.mrm.pgmanager.ui.designsystem.DsFont
 import com.mrm.pgmanager.ui.designsystem.DsRadius
@@ -55,6 +56,21 @@ private val OUTBOUND_PROTOCOLS = listOf("freedom", "blackhole", "vless", "vmess"
 private val NETWORKS = listOf("tcp", "ws", "grpc", "httpupgrade", "xhttp", "splithttp", "kcp", "quic", "http", "xdrive")
 private val XHTTP_MODES = listOf("auto", "packet-up", "stream-up", "stream-one")
 private val SECURITIES = listOf("none", "tls", "reality")
+
+/**
+ * روش‌های شدوساکسِ پنل: فهرستِ کیت (SHADOWSOCKS_ENCRYPTION_METHODS) با حذفِ
+ * روش‌های ممنوعِ ویرایشگرِ کورِ پنل (هرچه با x شروع شود + 2022-blake3-chacha20-poly1305)
+ * — دقیقاً ۸ روش، به همان ترتیبِ کیت.
+ */
+private val SS_METHODS = listOf(
+    "chacha20-poly1305", "chacha20-ietf-poly1305",
+    "2022-blake3-aes-128-gcm", "2022-blake3-aes-256-gcm",
+    "aes-128-gcm", "aes-256-gcm", "none", "plain"
+)
+private val SS_NETWORKS = listOf("tcp", "udp", "tcp,udp")
+
+/** فقط این دو روشِ ۲۰۲۲ فیلدِ رمز و دکمهٔ تولیدِ رمز دارند (عینِ پنل). */
+private val SS_PASSWORD_METHODS = listOf("2022-blake3-aes-128-gcm", "2022-blake3-aes-256-gcm")
 
 private fun JSONObject.obj(key: String): JSONObject? = if (isNull(key)) null else optJSONObject(key)
 private fun JSONObject.ensureObj(key: String): JSONObject =
@@ -171,6 +187,8 @@ private fun StreamFields(
     picker: VisualPicker?,
     openPicker: (VisualPicker) -> Unit,
     tagPrefix: String,
+    protocol: String = "",
+    flow: String = "",
     onEdit: ((JSONObject) -> Unit) -> Unit
 ) {
     val network = stream?.str("network")?.ifBlank { "tcp" } ?: "tcp"
@@ -294,6 +312,15 @@ private fun StreamFields(
             s.put("security", value)
             if (value == "reality" && s.obj("realitySettings") == null) s.put("realitySettings", JSONObject())
             if (value == "tls" && s.obj("tlsSettings") == null) s.put("tlsSettings", JSONObject())
+        }
+    }
+    // Flowِ اینباند فقط برای vless، درست زیرِ انتخاب‌گرِ امنیت (عینِ پنل؛ مقدار در settings.flow).
+    if (!outbound && protocol == "vless") {
+        VChoice(R.string.core_visual_flow, flow, listOf("", "xtls-rprx-vision"), enabled, "${tagPrefix}_flow", picker, openPicker) { value ->
+            onEdit { item ->
+                val settings = item.ensureObj("settings")
+                if (value.isBlank()) settings.remove("flow") else settings.put("flow", value)
+            }
         }
     }
     if (!outbound && security != "none") {
@@ -436,6 +463,170 @@ private fun RawItemEditor(item: JSONObject, enabled: Boolean, tagPrefix: String,
     }
 }
 
+/** بازسازیِ settings.portMap از ردیف‌ها؛ ردیفِ ناقص جا می‌افتد و نقشهٔ خالی کلید را حذف می‌کند (عینِ پنل). */
+private fun rebuildPortMap(rows: List<Pair<String, String>>, onEdit: ((JSONObject) -> Unit) -> Unit) {
+    onEdit { item ->
+        val settings = item.ensureObj("settings")
+        val map = JSONObject()
+        rows.forEach { (listen, target) ->
+            val lp = listen.trim()
+            val tg = target.trim()
+            if (lp.isNotEmpty() && tg.isNotEmpty()) map.put(lp, tg)
+        }
+        if (map.length() == 0) settings.remove("portMap") else settings.put("portMap", map)
+    }
+}
+
+/**
+ * ویرایشگرِ portMap تونل: آبجکتِ {"<listenPort>": "<target>"} در settings.
+ * ردیف‌های ثبت‌شده از خودِ JSON می‌آیند؛ ردیفِ خالیِ تازه محلی نگه داشته
+ * می‌شود و وقتی هر دو خانه پر شد ثبت می‌شود (عینِ الگوی پنل).
+ */
+@Composable
+private fun TunnelPortMapEditor(
+    settings: JSONObject?,
+    enabled: Boolean,
+    onEdit: ((JSONObject) -> Unit) -> Unit
+) {
+    var draftRows by remember { mutableStateOf(listOf<Pair<String, String>>()) }
+    val portMap = settings?.obj("portMap")
+    val rows = mutableListOf<Pair<String, String>>()
+    portMap?.keys()?.forEach { key -> rows.add(key to (portMap.opt(key)?.toString() ?: "")) }
+    VSubHeader(R.string.core_visual_tunnel_port_mapping)
+    rows.forEachIndexed { index, row ->
+        VPair {
+            VText(
+                R.string.core_visual_port, row.first, enabled, "in_pm_listen_$index",
+                keyboardType = KeyboardType.Number, modifier = Modifier.weight(1f)
+            ) { value ->
+                val next = rows.toMutableList()
+                next[index] = value to row.second
+                rebuildPortMap(next, onEdit)
+            }
+            VText(
+                R.string.core_visual_tunnel_remote_target, row.second, enabled, "in_pm_target_$index",
+                modifier = Modifier.weight(1f)
+            ) { value ->
+                val next = rows.toMutableList()
+                next[index] = row.first to value
+                rebuildPortMap(next, onEdit)
+            }
+        }
+        PGTextButton(
+            stringResource(R.string.core_visual_tunnel_remove_mapping),
+            onClick = {
+                val next = rows.toMutableList()
+                next.removeAt(index)
+                rebuildPortMap(next, onEdit)
+            },
+            enabled = enabled, danger = true
+        )
+    }
+    draftRows.forEachIndexed { index, row ->
+        VPair {
+            VText(
+                R.string.core_visual_port, row.first, enabled, "in_pmd_listen_$index",
+                keyboardType = KeyboardType.Number, modifier = Modifier.weight(1f)
+            ) { value ->
+                val updated = value to row.second
+                if (updated.first.isNotBlank() && updated.second.isNotBlank()) {
+                    draftRows = draftRows.filterIndexed { i, _ -> i != index }
+                    rebuildPortMap(rows + updated, onEdit)
+                } else {
+                    draftRows = draftRows.mapIndexed { i, r -> if (i == index) updated else r }
+                }
+            }
+            VText(
+                R.string.core_visual_tunnel_remote_target, row.second, enabled, "in_pmd_target_$index",
+                modifier = Modifier.weight(1f)
+            ) { value ->
+                val updated = row.first to value
+                if (updated.first.isNotBlank() && updated.second.isNotBlank()) {
+                    draftRows = draftRows.filterIndexed { i, _ -> i != index }
+                    rebuildPortMap(rows + updated, onEdit)
+                } else {
+                    draftRows = draftRows.mapIndexed { i, r -> if (i == index) updated else r }
+                }
+            }
+        }
+        PGTextButton(
+            stringResource(R.string.core_visual_tunnel_remove_mapping),
+            onClick = { draftRows = draftRows.filterIndexed { i, _ -> i != index } },
+            enabled = enabled, danger = true
+        )
+    }
+    PGTextButton(
+        stringResource(R.string.core_visual_add),
+        onClick = { draftRows = draftRows + ("" to "") },
+        enabled = enabled
+    )
+}
+
+/**
+ * فرمِ شاخهٔ تونل (tunnel / dokodemo-door) به‌جای بلوکِ استریم، به ترتیبِ پنل:
+ * آدرسِ مقصد | پورتِ مقصد، نگاشتِ پورت، شبکهٔ مجاز، دنبال‌کردنِ تغییرمسیر.
+ * مقادیر در settings می‌نشینند (rewriteAddress / rewritePort / portMap /
+ * allowedNetwork / followRedirect) — شکلِ خامِ Xray که sanitizeِ پنل هم می‌خواند.
+ */
+@Composable
+private fun TunnelItemEditor(
+    item: JSONObject,
+    enabled: Boolean,
+    picker: VisualPicker?,
+    openPicker: (VisualPicker) -> Unit,
+    onEdit: ((JSONObject) -> Unit) -> Unit
+) {
+    val settings = item.obj("settings")
+    VPair {
+        VText(
+            R.string.core_visual_rewrite_address, settings?.str("rewriteAddress") ?: "", enabled, "in_rwaddress",
+            modifier = Modifier.weight(1f), hintRes = R.string.core_visual_ph_rewrite_address
+        ) { value ->
+            onEdit { target ->
+                val s = target.ensureObj("settings")
+                if (value.isBlank()) s.remove("rewriteAddress") else s.put("rewriteAddress", value)
+            }
+        }
+        VText(
+            R.string.core_visual_rewrite_port,
+            when (val raw = settings?.opt("rewritePort")) {
+                is Number -> raw.toString()
+                is String -> raw
+                else -> ""
+            },
+            enabled, "in_rwport",
+            keyboardType = KeyboardType.Number, modifier = Modifier.weight(1f)
+        ) { value ->
+            onEdit { target ->
+                val s = target.ensureObj("settings")
+                val trimmed = value.trim()
+                val port = trimmed.toIntOrNull()
+                when {
+                    port != null -> s.put("rewritePort", port)
+                    trimmed.isBlank() -> s.remove("rewritePort")
+                }
+            }
+        }
+    }
+    TunnelPortMapEditor(settings, enabled, onEdit)
+    VChoice(
+        R.string.core_visual_allowed_network, settings?.str("allowedNetwork") ?: "",
+        listOf("", "tcp", "udp", "tcp,udp"), enabled, "in_allownet", picker, openPicker
+    ) { value ->
+        onEdit { target ->
+            val s = target.ensureObj("settings")
+            if (value.isBlank()) s.remove("allowedNetwork") else s.put("allowedNetwork", value)
+        }
+    }
+    SettingsSwitchRow(
+        title = stringResource(R.string.core_visual_follow_redirect),
+        checked = settings?.optBoolean("followRedirect", false) ?: false,
+        enabled = enabled
+    ) { checked ->
+        onEdit { it.ensureObj("settings").put("followRedirect", checked) }
+    }
+}
+
 @Composable
 private fun InboundItemEditor(
     item: JSONObject,
@@ -488,6 +679,28 @@ private fun InboundItemEditor(
         }
     }
     if (protocol == "vless") {
+        // ترتیبِ پنل: اول encryption (خالی = «none»)، بعد decryption.
+        val encryption = item.obj("settings")?.str("encryption") ?: ""
+        VText(
+            R.string.core_visual_encryption, encryption, enabled, "in_encryption",
+            hintRes = R.string.core_visual_ph_encryption
+        ) { value ->
+            onEdit { it.ensureObj("settings").put("encryption", if (value.isBlank()) "none" else value) }
+        }
+        // «حذف رمزنگاری» پنل: encryption برمی‌گردد به none و decryption پاک می‌شود.
+        if (encryption.isNotBlank() && encryption != "none") {
+            PGTextButton(
+                stringResource(R.string.core_visual_remove_encryption),
+                onClick = {
+                    onEdit { target ->
+                        val settings = target.ensureObj("settings")
+                        settings.put("encryption", "none")
+                        settings.remove("decryption")
+                    }
+                },
+                enabled = enabled, danger = true
+            )
+        }
         VText(
             R.string.core_visual_decryption, item.obj("settings")?.str("decryption") ?: "", enabled, "in_decryption",
             hintRes = R.string.core_visual_ph_decryption
@@ -495,10 +708,58 @@ private fun InboundItemEditor(
             onEdit { it.ensureObj("settings").put("decryption", value) }
         }
     }
-    StreamFields(
-        stream = item.obj("streamSettings"), enabled = enabled, realityMode = RealityMode.SERVER,
-        outbound = false, picker = picker, openPicker = openPicker, tagPrefix = "in", onEdit = onEdit
-    )
+    if (protocol == "shadowsocks") {
+        val ssSettings = item.obj("settings")
+        val ssMethod = ssSettings?.str("method")?.ifBlank { SS_METHODS.first() } ?: SS_METHODS.first()
+        // جفتِ پنل: Method|Network.
+        VPair {
+            VChoice(
+                R.string.core_visual_ss_method, ssMethod, SS_METHODS, enabled, "in_ssmethod", picker, openPicker,
+                modifier = Modifier.weight(1f)
+            ) { value ->
+                onEdit { target ->
+                    val s = target.ensureObj("settings")
+                    s.put("method", value)
+                    // عینِ پنل: روشِ غیر۲۰۲۲ رمزِ ذخیره‌شده را پاک می‌کند.
+                    if (value !in SS_PASSWORD_METHODS) s.remove("password")
+                }
+            }
+            VChoice(
+                R.string.core_visual_network, ssSettings?.str("network")?.ifBlank { "tcp,udp" } ?: "tcp,udp",
+                SS_NETWORKS, enabled, "in_ssnetwork", picker, openPicker,
+                modifier = Modifier.weight(1f)
+            ) { value ->
+                onEdit { it.ensureObj("settings").put("network", value) }
+            }
+        }
+        if (ssMethod in SS_PASSWORD_METHODS) {
+            VText(R.string.core_visual_ss_password, ssSettings?.str("password") ?: "", enabled, "in_sspassword") { value ->
+                onEdit { it.ensureObj("settings").put("password", value) }
+            }
+            // تولیدِ رمز عینِ کیتِ پنل: بایتِ تصادفیِ امن (۱۶ برای aes-128 و ۳۲ برای aes-256) با Base64ِ استاندارد.
+            PGTextButton(
+                stringResource(R.string.core_visual_generate_password),
+                onClick = {
+                    val bytes = ByteArray(if (ssMethod == "2022-blake3-aes-128-gcm") 16 else 32)
+                    java.security.SecureRandom().nextBytes(bytes)
+                    val generated = android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP)
+                    onEdit { it.ensureObj("settings").put("password", generated) }
+                },
+                enabled = enabled
+            )
+        }
+    }
+    // شاخه‌بندیِ پنل: B تونل فرمِ خودش را دارد؛ C (tun/wireguard/http/mixed/socks)
+    // بلوکِ استریم ندارد؛ بقیه (شاخهٔ A و پروتکل‌های ناشناخته) بلوکِ استریم می‌گیرند.
+    when (protocol) {
+        "tunnel", "dokodemo-door" -> TunnelItemEditor(item, enabled, picker, openPicker, onEdit)
+        "tun", "wireguard", "http", "mixed", "socks" -> Unit
+        else -> StreamFields(
+            stream = item.obj("streamSettings"), enabled = enabled, realityMode = RealityMode.SERVER,
+            outbound = false, picker = picker, openPicker = openPicker, tagPrefix = "in",
+            protocol = protocol, flow = item.obj("settings")?.str("flow") ?: "", onEdit = onEdit
+        )
+    }
     RawItemEditor(item, enabled, "in", onEdit)
 }
 

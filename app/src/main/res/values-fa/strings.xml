@@ -2139,6 +2139,17 @@
     <string name="core_visual_delete_item">حذف آیتم</string>
     <string name="core_visual_encryption">رمزنگاری</string>
     <string name="core_visual_decryption">رمزگشایی</string>
+    <string name="core_visual_remove_encryption">حذف رمزنگاری</string>
+    <string name="core_visual_ss_method">روش رمزنگاری Shadowsocks</string>
+    <string name="core_visual_ss_password">رمز عبور Shadowsocks</string>
+    <string name="core_visual_generate_password">رمز عبور Shadowsocks</string>
+    <string name="core_visual_rewrite_address">آدرس مقصد</string>
+    <string name="core_visual_rewrite_port">پورت مقصد</string>
+    <string name="core_visual_allowed_network">شبکه</string>
+    <string name="core_visual_follow_redirect">دنبال‌کردن تغییرمسیر</string>
+    <string name="core_visual_tunnel_port_mapping">نگاشت پورت</string>
+    <string name="core_visual_tunnel_remote_target">مقصد راه‌دور</string>
+    <string name="core_visual_tunnel_remove_mapping">حذف سطر</string>
     <string name="core_visual_transport_type">نوع حمل</string>
     <string name="core_visual_transport_protocol">پروتکل حمل</string>
     <string name="core_visual_security_type">نوع امنیت</string>
@@ -2157,6 +2168,8 @@
     <string name="core_visual_ph_listen">0.0.0.0</string>
     <string name="core_visual_ph_port">443 or 1000-2000,444</string>
     <string name="core_visual_ph_decryption">Optional decryption / flow token…</string>
+    <string name="core_visual_ph_encryption">none (VLESS inbound; use TLS/REALITY for transport security)</string>
+    <string name="core_visual_ph_rewrite_address">8.8.8.8</string>
     <string name="core_visual_ph_ws_host">Host header / WS Host (e.g. cdn.example.com)</string>
     <string name="core_visual_ph_ws_path">Path (e.g. /vless or /ws)</string>
     <string name="core_visual_ph_tls_sni">TLS SNI (e.g. www.example.com)</string>

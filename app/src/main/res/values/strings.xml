@@ -2140,6 +2140,17 @@
     <string name="core_visual_delete_item">Delete item</string>
     <string name="core_visual_encryption">Encryption</string>
     <string name="core_visual_decryption">Decryption</string>
+    <string name="core_visual_remove_encryption">Remove encryption</string>
+    <string name="core_visual_ss_method">Shadowsocks Encryption Method</string>
+    <string name="core_visual_ss_password">Shadowsocks Password</string>
+    <string name="core_visual_generate_password">Shadowsocks Password</string>
+    <string name="core_visual_rewrite_address">Target address</string>
+    <string name="core_visual_rewrite_port">Destination port</string>
+    <string name="core_visual_allowed_network">Network</string>
+    <string name="core_visual_follow_redirect">Follow redirect</string>
+    <string name="core_visual_tunnel_port_mapping">Port mapping</string>
+    <string name="core_visual_tunnel_remote_target">Remote target</string>
+    <string name="core_visual_tunnel_remove_mapping">Remove row</string>
     <string name="core_visual_transport_type">Transport type</string>
     <string name="core_visual_transport_protocol">Transport Protocol</string>
     <string name="core_visual_security_type">Security type</string>
@@ -2158,6 +2169,8 @@
     <string name="core_visual_ph_listen">0.0.0.0</string>
     <string name="core_visual_ph_port">443 or 1000-2000,444</string>
     <string name="core_visual_ph_decryption">Optional decryption / flow token…</string>
+    <string name="core_visual_ph_encryption">none (VLESS inbound; use TLS/REALITY for transport security)</string>
+    <string name="core_visual_ph_rewrite_address">8.8.8.8</string>
     <string name="core_visual_ph_ws_host">Host header / WS Host (e.g. cdn.example.com)</string>
     <string name="core_visual_ph_ws_path">Path (e.g. /vless or /ws)</string>
     <string name="core_visual_ph_tls_sni">TLS SNI (e.g. www.example.com)</string>
