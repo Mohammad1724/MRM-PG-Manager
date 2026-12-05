@@ -47,6 +47,7 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
@@ -196,6 +197,7 @@ internal fun AppModalBottomSheet(
 ) {
     val parentDensity = LocalDensity.current
     val theme = LocalThemeState.current
+    val context = LocalContext.current
     val state = sheetState
     val scope = rememberCoroutineScope()
     val currentOnDismiss by rememberUpdatedState(onDismissRequest)
@@ -206,6 +208,10 @@ internal fun AppModalBottomSheet(
         if (dismissNotified) return
         dismissNotified = true
         state.isVisible = false
+        // بسته‌شدنِ کاملِ شیت یک تیکِ لمسی می‌گیرد؛ چون این تابع با
+        // گاردِ dismissNotified دقیقاً یک بار صدا می‌شود، هپتیک هم
+        // دقیقاً یک بار است (وسطِ درگ و وسطِ انیمیشن هرگز).
+        com.mrm.pgmanager.utils.Haptics.tick(context)
         currentOnDismiss()
     }
 

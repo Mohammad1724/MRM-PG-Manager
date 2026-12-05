@@ -105,10 +105,11 @@ fun SettingsSwitchRow(
     onChange: (Boolean) -> Unit
 ) {
     val theme = LocalThemeState.current
+    val context = androidx.compose.ui.platform.LocalContext.current
     val stateText = stringResource(if (checked) R.string.a11y_switch_on else R.string.a11y_switch_off)
     Row(
         Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(DsRadius.Lg)
-            .toggleable(value = checked, enabled = enabled, role = Role.Switch, onValueChange = onChange)
+            .toggleable(value = checked, enabled = enabled, role = Role.Switch, onValueChange = { com.mrm.pgmanager.utils.Haptics.tick(context); onChange(it) })
             .semantics { stateDescription = stateText }
             .padding(vertical = DsSpacing.Sm),
         verticalAlignment = Alignment.CenterVertically,
