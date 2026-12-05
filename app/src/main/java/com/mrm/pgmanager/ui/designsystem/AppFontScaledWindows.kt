@@ -228,13 +228,29 @@ internal fun AppModalBottomSheet(
 
     // بسته‌شدنِ درگی وقتی انیمیشنش کامل روی لنگرِ بسته نشست، همان یک بار
     // خبر داده می‌شود. وسطِ درگ و وسطِ انیمیشن هیچ خبری نیست.
+    //
+    // گاردِ presented: در لحظهٔ ساخته‌شدن، استیت روی Closed و بدونِ
+    // انیمیشن است و entryStarted هم با اولین اندازه‌گیری true می‌شود —
+    // قبل از آنکه کوروتینِ ورود اصلاً انیمیشنِ بازشدن را شروع کند. بدونِ
+    // این گارد، همین وضعیتِ آغازین «بسته‌شدن» خوانده می‌شد و شیت درجا
+    // بسته می‌شد (باگِ لمسِ کاربر: فقط ویبره، بدونِ پنجره). پس بستن فقط
+    // وقتی خبر داده می‌شود که شیت واقعاً روی صفحه آمده باشد (آفستش از
+    // لنگرِ بسته کمتر شده باشد).
+    var presented by remember { mutableStateOf(false) }
     LaunchedEffect(state) {
-        snapshotFlow { state.dragState.isAnimationRunning to state.dragState.currentValue }
-            .collect { (running, value) ->
-                if (!running && value == AppSheetValue.Closed && entryStarted) {
-                    notifyDismiss()
-                }
+        snapshotFlow {
+            Triple(
+                state.dragState.isAnimationRunning,
+                state.dragState.currentValue,
+                state.dragState.offset
+            )
+        }.collect { (running, value, offset) ->
+            val h = state.sheetHeightPx
+            if (h > 0f && !offset.isNaN() && offset < h - 0.5f) presented = true
+            if (!running && value == AppSheetValue.Closed && entryStarted && presented) {
+                notifyDismiss()
             }
+        }
     }
 
     // پلِ اسکرولِ تودرتو: کشیدنِ محتوای اسکرولی وقتی به سقفش رسید شیت را
