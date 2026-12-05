@@ -84,6 +84,12 @@ private class SheetStateRef {
     // ارتفاعِ خودِ شیت که AppModalBottomSheet با onSizeChanged اندازه
     // می‌گیرد؛ مسیرِ حرکتِ شیت از باز تا بسته دقیقاً همین ارتفاع است.
     var sheetHeightPx: Float = Float.NaN
+
+    // کف و سقفِ آستانهٔ بستن با کشیدن، به پیکسل (از density ساخته می‌شوند):
+    // آستانه = ۲۵٪ ارتفاعِ شیت، ولی نه کمتر از ۵۶dp و نه بیشتر از ۱۲۰dp —
+    // تا روی شیت‌های بلند هم بستن کشیدنِ «تا نصفه» نخواهد (بازخوردِ کاربر).
+    var minDragPx: Float = Float.NaN
+    var capDragPx: Float = Float.NaN
 }
 
 // رجیستریِ استیت ← رف، تا AppModalBottomSheet بتواند ارتفاعِ اندازه‌گرفته
@@ -97,8 +103,9 @@ private val sheetStateRefs = WeakHashMap<SheetState, SheetStateRef>()
  * چرا: پیش‌فرضِ متریال برای settle این است که یک flickِ رو به پایین با سرعتِ
  * معمولیِ دست، حتی بعد از چند میلی‌متر کشیدن، شیت را می‌بندد؛ کاربر گزارش
  * کرد «یه ذره می‌کشم پایین، کامل بسته می‌شه». این‌جا `confirmValueChange`
- * بستنِ ژستی را فقط وقتی تأیید می‌کند که شیت دست‌کم ۳۵٪ از مسیرِ باز تا
- * بسته کشیده شده باشد؛ کمتر از آن برمی‌گردد سرِ جایش. بستنِ برنامه‌ای
+ * بستنِ ژستی را فقط وقتی تأیید می‌کند که شیت به‌اندازهٔ آستانه کشیده شده
+ * باشد (۲۵٪ ارتفاعِ شیت، با کفِ ۵۶dp و سقفِ ۱۲۰dp)؛ کمتر از آن برمی‌گردد
+ * سرِ جایش. بستنِ برنامه‌ای
  * (دکمهٔ بستن، لمسِ اسکریم، hide()) وقتی شیت سرِ جایش است اتفاق می‌افتد —
  * کسرِ کشیدگی آن‌جا ~۰ است و همیشه مجاز می‌ماند. `confirmValueChange`ای که
  * خودِ صفحه می‌دهد (مثلِ گاردِ تغییراتِ ذخیره‌نشده در ادیتورها) بعد از این
@@ -121,6 +128,9 @@ internal fun rememberAppSheetState(
         }
     )
     ref.state = state
+    val density = LocalDensity.current
+    ref.minDragPx = with(density) { 56.dp.toPx() }
+    ref.capDragPx = with(density) { 120.dp.toPx() }
     sheetStateRefs[state] = ref
     LaunchedEffect(state) {
         snapshotFlow { runCatching { state.requireOffset() }.getOrNull() to state.currentValue }
@@ -141,10 +151,14 @@ private fun sheetDragDismissAllowed(ref: SheetStateRef): Boolean {
     val hidden = ref.hiddenPos
     val span = ref.sheetHeightPx
     if (hidden.isNaN() || span.isNaN() || span <= 0f) return true
-    // کسرِ پیموده‌شده از لنگرِ باز تا بسته: در استراحت آفست = hidden - span
-    // است (کسر ۰) و در بسته‌شدنِ کامل آفست = hidden (کسر ۱).
-    val fraction = 1f - (hidden - offset) / span
-    return fraction <= 0.002f || fraction >= 0.35f
+    // مسافتِ کشیده‌شده از لنگرِ باز: در استراحت آفست = hidden - span است
+    // (مسافت ۰) و در بسته‌شدنِ کامل آفست = hidden (مسافت = span).
+    val drag = span - (hidden - offset)
+    if (drag <= 2f) return true
+    val lo = if (ref.minDragPx.isNaN()) 0f else ref.minDragPx
+    val hi = if (ref.capDragPx.isNaN()) Float.MAX_VALUE else ref.capDragPx
+    val threshold = (span * 0.25f).coerceIn(lo, hi)
+    return drag >= threshold
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
