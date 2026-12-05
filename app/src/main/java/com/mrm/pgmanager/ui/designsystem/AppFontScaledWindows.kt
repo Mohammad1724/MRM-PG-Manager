@@ -1,14 +1,15 @@
 package com.mrm.pgmanager.ui.designsystem
 
+import androidx.compose.animation.core.exponentialDecay
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.AnchoredDraggableState
 import androidx.compose.foundation.gestures.DraggableAnchors
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.anchoredDraggable
-import androidx.compose.foundation.gestures.emptyDraggableAnchors
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -120,7 +121,7 @@ internal enum class AppSheetValue { Open, Closed }
  * قبل از هر بسته‌شدنی پرسیده می‌شود (مثلاً گاردِ تغییراتِ ذخیره‌نشده در
  * ادیتورها) و وتوی آن شیت را سرِ جایش برمی‌گرداند.
  */
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 internal class AppSheetState(
     private val confirmValueChange: (SheetValue) -> Boolean,
     density: Density
@@ -130,12 +131,12 @@ internal class AppSheetState(
 
     internal val dragState: AnchoredDraggableState<AppSheetValue> = AnchoredDraggableState(
         initialValue = AppSheetValue.Closed,
-        anchors = emptyDraggableAnchors(),
         positionalThreshold = { totalDistance: Float ->
             (totalDistance * 0.25f).coerceIn(minDragPx, capDragPx)
         },
         velocityThreshold = { Float.MAX_VALUE },
-        animationSpec = spring(dampingRatio = 0.88f, stiffness = 400f),
+        snapAnimationSpec = spring(dampingRatio = 0.88f, stiffness = 400f),
+        decayAnimationSpec = exponentialDecay(),
         confirmValueChange = { target ->
             when (target) {
                 AppSheetValue.Closed -> confirmValueChange(SheetValue.Hidden)
@@ -163,7 +164,7 @@ internal class AppSheetState(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 internal fun rememberAppSheetState(
     confirmValueChange: (SheetValue) -> Boolean = { true }
@@ -172,7 +173,7 @@ internal fun rememberAppSheetState(
     return remember { AppSheetState(confirmValueChange, density) }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 internal fun AppModalBottomSheet(
     onDismissRequest: () -> Unit,
