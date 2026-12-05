@@ -276,6 +276,11 @@ private fun NavChip(
         ) {
             Text(
                 label,
+                // سقفِ پهنای برچسبِ تبِ فعال: بدون آن، برچسبِ بلند
+                // («مدیریت پنل») روی صفحه‌های باریک کپسول را آن‌قدر پهن
+                // می‌کند که تب‌های کناری کامل از کادر بیرون می‌مانند؛
+                // با سقف، برچسب سه‌نقطه می‌شود و چیدمان جمع‌وجور می‌ماند.
+                modifier = Modifier.widthIn(max = 120.dp),
                 fontSize = DsFont.Body,
                 fontWeight = FontWeight.Bold,
                 color = tint,
