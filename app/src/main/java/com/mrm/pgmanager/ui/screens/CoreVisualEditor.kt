@@ -65,7 +65,36 @@ private val INBOUND_PROTOCOLS = listOf(
     "vless", "vmess", "trojan", "shadowsocks", "hysteria", "masque",
     "mixed", "tunnel", "socks", "http", "tun", "wireguard"
 )
-private val OUTBOUND_PROTOCOLS = listOf("freedom", "blackhole", "vless", "vmess", "trojan", "shadowsocks", "socks", "http", "wireguard", "dns", "loopback")
+/** فهرستِ انتخاب‌گرِ پروتکلِ اوتباند به ترتیبِ پنل (OUTBOUND picker پنل: freedom/blackhole/dns اول، بعد پروکسی‌ها). */
+private val OUTBOUND_PROTOCOLS = listOf(
+    "freedom", "blackhole", "dns", "vless", "vmess", "trojan", "shadowsocks",
+    "socks", "http", "wireguard", "hysteria", "masque", "loopback"
+)
+
+/** گزینه‌های security کاربرِ vmess اوتباند عینِ VMESS_SECURITY_OPTIONS پنل. */
+private val VMESS_SECURITY_OPTIONS = listOf("auto", "aes-128-gcm", "chacha20-poly1305", "none", "zero")
+
+/** گزینه‌های flow اوتباندِ vless عینِ VLESS_VISION_FLOW_VALUES پنل (+ خالی = پیش‌فرض). */
+private val VLESS_FLOW_OPTIONS = listOf("", "xtls-rprx-vision", "xtls-rprx-vision-udp443")
+
+/** گزینه‌های flow اوتباندِ trojan (فقط vision در Xray برای trojan معنا دارد). */
+private val TROJAN_FLOW_OPTIONS = listOf("", "xtls-rprx-vision")
+
+/** فهرستِ انتخاب‌گرِ اثرانگشتِ uTLS پنل (FINGERPRINTS در xray-outbounds-section؛ خالی = Auto). */
+private val UTLS_FINGERPRINT_OPTIONS = listOf(
+    "", "chrome", "firefox", "safari", "ios", "android", "edge", "360", "qq", "random", "randomized"
+)
+
+/** نوع‌های نویزِ freedom عینِ پنل (rand/str/base64/hex). */
+private val FREEDOM_NOISE_TYPES = listOf("rand", "str", "base64", "hex")
+
+/** اکشن‌های قانونِ اوتباندِ dns عینِ DNS_ACTIONS پنل. */
+private val DNS_RULE_ACTIONS = listOf("direct", "hijack", "drop", "reject")
+
+/** پروتکل‌های اوتباند که پنل برایشان آکاردئونِ استریم نشان می‌دهد (freedom/blackhole/dns/loopback استریم ندارند). */
+private val OUTBOUND_STREAM_PROTOCOLS = listOf(
+    "vless", "vmess", "trojan", "shadowsocks", "socks", "http", "wireguard", "hysteria", "masque"
+)
 private val NETWORKS = listOf("tcp", "ws", "grpc", "httpupgrade", "xhttp", "splithttp", "kcp", "quic", "http", "xdrive")
 private val XHTTP_MODES = listOf("auto", "packet-up", "stream-up", "stream-one")
 private val SECURITIES = listOf("none", "tls", "reality")
@@ -233,7 +262,9 @@ private data class VisualPicker(
     val title: String,
     val options: List<String>,
     val selected: String,
-    val onSelect: (String) -> Unit
+    val onSelect: (String) -> Unit,
+    /** برچسبِ نمایشیِ هر مقدار (مثل برچسب‌های دوستانهٔ انتخاب‌گرِ پروتکلِ اوتباندِ پنل)؛ نبودن = خودِ مقدار. */
+    val labels: Map<String, String> = emptyMap()
 )
 
 
@@ -268,14 +299,15 @@ private fun VChoice(
     picker: VisualPicker?,
     openPicker: (VisualPicker) -> Unit,
     modifier: Modifier = Modifier,
+    labels: Map<String, String> = emptyMap(),
     onSelect: (String) -> Unit
 ) {
     val label = stringResource(labelRes)
     val pickerId = "picker-$tag"
     HostEditorPickerField(
-        label = label, value = value.ifBlank { "—" }, enabled = enabled,
+        label = label, value = labels[value] ?: value.ifBlank { "—" }, enabled = enabled,
         tag = tag, expanded = picker?.id == pickerId, modifier = modifier, onClick = {
-            openPicker(VisualPicker(pickerId, label, (options + value).distinct(), value, onSelect))
+            openPicker(VisualPicker(pickerId, label, (options + value).distinct(), value, onSelect, labels))
         }
     )
 }
@@ -971,6 +1003,28 @@ private val SOCKOPT_FIELDS = listOf(
     SockoptFieldSpec("V6Only", R.string.core_visual_sockopt_v6only, SockoptKind.BOOL, legacyKey = "v6only")
 )
 
+/** فیلدِ dialerProxy فقط در نوعِ اوتباندِ ساک‌اپتِ پنل هست (متنِ برچسبِ اوتباند؛ پنل وقتی برچسب هست انتخاب‌گر می‌دهد). */
+private val SOCKOPT_DIALER_PROXY_SPEC = SockoptFieldSpec(
+    "dialerProxy", R.string.core_visual_sockopt_dialer_proxy, SockoptKind.TEXT,
+    hintRes = R.string.core_visual_ph_sockopt_dialer_proxy
+)
+
+/**
+ * فهرستِ فیلدهای ساک‌اپت برحسبِ نوع: اوتباند acceptProxyProtocol (مخصوصِ
+ * اینباند) را ندارد و dialerProxy را درست بعد از addressPortStrategy دارد —
+ * عینِ گروهِ مخصوصِ اوتباندِ xray-stream-sockopt-editor پنل.
+ */
+private fun sockoptSpecs(outbound: Boolean): List<SockoptFieldSpec> {
+    if (!outbound) return SOCKOPT_FIELDS
+    return SOCKOPT_FIELDS.flatMap { spec ->
+        when (spec.key) {
+            "acceptProxyProtocol" -> emptyList()
+            "addressPortStrategy" -> listOf(spec, SOCKOPT_DIALER_PROXY_SPEC)
+            else -> listOf(spec)
+        }
+    }
+}
+
 /** هرسِ happyEyeballs عینِ pruneHappyEyeballs پنل: فقط چهار کلیدِ شناخته‌شده با نوعِ درست می‌مانند. */
 private fun prunedHappyEyeballs(hb: JSONObject): JSONObject? {
     val out = JSONObject()
@@ -1032,7 +1086,8 @@ private fun SockoptFields(
     tagPrefix: String,
     picker: VisualPicker?,
     openPicker: (VisualPicker) -> Unit,
-    onEdit: ((JSONObject) -> Unit) -> Unit
+    onEdit: ((JSONObject) -> Unit) -> Unit,
+    outbound: Boolean = false
 ) {
     val sockopt = stream?.obj("sockopt")
     val configured = sockoptConfigured(sockopt)
@@ -1050,7 +1105,7 @@ private fun SockoptFields(
             }
         }
         if (configured && sockopt != null) {
-            SOCKOPT_FIELDS.forEach { spec ->
+            sockoptSpecs(outbound).forEach { spec ->
                 SockoptFieldRow(spec, sockopt, enabled, tagPrefix, picker, openPicker, onEdit)
             }
             HappyEyeballsFields(sockopt, enabled, tagPrefix, onEdit)
@@ -1815,8 +1870,9 @@ private fun StreamFields(
 ) {
     // حملِ hysteria/masque ثابت است (نامِ پروتکل = مقدارِ network) و پنل
     // برایشان انتخاب‌گر نشان نمی‌دهد؛ مقدارِ ذخیره‌شدهٔ دیگری هم اگر باشد،
-    // فرمِ همین حملِ ثابت را نشان می‌دهیم.
-    val fixedTransport = !outbound && protocol in FIXED_TRANSPORT_PROTOCOLS
+    // فرمِ همین حملِ ثابت را نشان می‌دهیم. سمتِ اوتباند فقط masque ثابت است
+    // (hysteria اوتباند انتخاب‌گرِ حمل دارد، عینِ outbound-stream-dynamic پنل).
+    val fixedTransport = if (outbound) protocol == "masque" else protocol in FIXED_TRANSPORT_PROTOCOLS
     val network = if (fixedTransport) protocol else stream?.str("network")?.ifBlank { "tcp" } ?: "tcp"
     val security = stream?.str("security")?.ifBlank { "none" } ?: "none"
     if (outbound) {
@@ -1847,14 +1903,15 @@ private fun StreamFields(
     }
     when (network) {
         "tcp" -> {
-            // اوتباند در مرحلهٔ ۷ فرمِ مبهم‌سازی را می‌گیرد؛ این‌جا فقط اینباند.
+            // فرمِ مبهم‌سازیِ HTTP برای هر دو سمت است (مرحلهٔ ۷ برای اوتباند)؛
+            // acceptProxyProtocol فقط اینباند است و اوتباند ندارد (عینِ پنل §۲.۲).
+            val tcp = stream?.obj("tcpSettings")
+            TcpObfuscationFields(
+                tcp = tcp, enabled = enabled, tagPrefix = tagPrefix,
+                picker = picker, openPicker = openPicker,
+                onEditTcp = { edit -> onEdit { item -> edit(item.ensureObj("streamSettings").ensureObj("tcpSettings")) } }
+            )
             if (!outbound) {
-                val tcp = stream?.obj("tcpSettings")
-                TcpObfuscationFields(
-                    tcp = tcp, enabled = enabled, tagPrefix = tagPrefix,
-                    picker = picker, openPicker = openPicker,
-                    onEditTcp = { edit -> onEdit { item -> edit(item.ensureObj("streamSettings").ensureObj("tcpSettings")) } }
-                )
                 SettingsSwitchRow(
                     title = stringResource(R.string.core_visual_accept_proxy),
                     checked = tcp?.optBoolean("acceptProxyProtocol", false) ?: false,
@@ -2117,7 +2174,12 @@ private fun StreamFields(
     }
     VChoice(
         R.string.core_visual_security_type, security,
-        if (outbound) SECURITIES else inboundSecurityOptions(protocol),
+        if (outbound) {
+            // اوتباندِ masque فقط tls دارد (getOutboundStreamSecuritySelectValues پنل).
+            if (protocol == "masque") listOf("tls") else SECURITIES
+        } else {
+            inboundSecurityOptions(protocol)
+        },
         enabled, "${tagPrefix}_security", picker, openPicker
     ) { value ->
         onEdit { item ->
@@ -2271,11 +2333,35 @@ private fun StreamFields(
             ) { value ->
                 onEdit { item -> item.ensureObj("streamSettings").ensureObj("realitySettings").put("serverName", value) }
             }
-            VText(
-                R.string.core_visual_fingerprint, reality?.str("fingerprint") ?: "", enabled, "${tagPrefix}_rfp",
-                hintRes = R.string.core_visual_ph_fingerprint
+            // اثرانگشتِ کلاینتِ REALITY هم همان انتخاب‌گرِ uTLS پنل است (برچسبِ TLS Fingerprint).
+            VChoice(
+                R.string.core_visual_tls_fingerprint, reality?.str("fingerprint") ?: "", UTLS_FINGERPRINT_OPTIONS,
+                enabled, "${tagPrefix}_rfp", picker, openPicker
             ) { value ->
-                onEdit { item -> item.ensureObj("streamSettings").ensureObj("realitySettings").put("fingerprint", value) }
+                onEdit { item -> item.ensureObj("streamSettings").ensureObj("realitySettings").putTextOrRemove("fingerprint", value) }
+            }
+            VText(
+                R.string.core_visual_out_spider_x, reality?.str("spiderX") ?: "", enabled, "${tagPrefix}_spiderx",
+                hintRes = R.string.core_visual_ph_reality_spider_x
+            ) { value ->
+                onEdit { item -> item.ensureObj("streamSettings").ensureObj("realitySettings").putTextOrRemove("spiderX", value) }
+            }
+            // password و mldsa65Verify در پنل فقط وقتی کلیدشان در JSON هست
+            // می‌آیند (باقی‌ماندهٔ parity)؛ پس این‌جا هم به بودنشان گره خورده‌اند.
+            if (reality != null && !reality.isNull("password")) {
+                VText(
+                    R.string.core_visual_password, reality.str("password"), enabled, "${tagPrefix}_rpassword"
+                ) { value ->
+                    onEdit { item -> item.ensureObj("streamSettings").ensureObj("realitySettings").putTextOrRemove("password", value) }
+                }
+            }
+            if (reality != null && !reality.isNull("mldsa65Verify")) {
+                VText(
+                    R.string.core_visual_reality_mldsa65_verify, reality.str("mldsa65Verify"), enabled, "${tagPrefix}_rmldsa65verify",
+                    hintRes = R.string.core_visual_ph_reality_mldsa_verify
+                ) { value ->
+                    onEdit { item -> item.ensureObj("streamSettings").ensureObj("realitySettings").putTextOrRemove("mldsa65Verify", value) }
+                }
             }
         }
     }
@@ -2310,11 +2396,70 @@ private fun StreamFields(
                 }
             }
         }
-        VText(
-            R.string.core_visual_fingerprint, tls?.str("fingerprint") ?: "", enabled, "${tagPrefix}_fp",
-            hintRes = R.string.core_visual_ph_fingerprint
-        ) { value ->
-            onEdit { item -> item.ensureObj("streamSettings").ensureObj("tlsSettings").put("fingerprint", value) }
+        if (outbound) {
+            // TLS اوتباند عینِ پنل: اثرانگشت انتخاب‌گرِ uTLS است (خالی = Auto)،
+            // بعد ALPN (جز برای masque که نسخهٔ HTTP خودش ALPN را دارد)،
+            // سوییچِ allowInsecure (خاموش = حذفِ کلید، عینِ patchTls پنل) و
+            // آکاردئونِ ECH فقط وقتی echSockopt در JSON هست.
+            VChoice(
+                R.string.core_visual_tls_fingerprint, tls?.str("fingerprint") ?: "", UTLS_FINGERPRINT_OPTIONS,
+                enabled, "${tagPrefix}_fp", picker, openPicker
+            ) { value ->
+                onEdit { item -> item.ensureObj("streamSettings").ensureObj("tlsSettings").putTextOrRemove("fingerprint", value) }
+            }
+            if (protocol != "masque") {
+                VSubHeader(R.string.core_visual_tls_alpn)
+                StringListEditor(tls?.arr("alpn").toStringList(), enabled, "${tagPrefix}_alpn") { values ->
+                    onEdit { item ->
+                        val t = item.ensureObj("streamSettings").ensureObj("tlsSettings")
+                        if (values.isEmpty()) t.remove("alpn") else t.put("alpn", JSONArray().apply { values.forEach { put(it) } })
+                    }
+                }
+            }
+            SettingsSwitchRow(
+                title = stringResource(R.string.core_visual_tls_allow_insecure),
+                checked = tls?.optBoolean("allowInsecure", false) ?: false,
+                enabled = enabled
+            ) { checked ->
+                onEdit { item ->
+                    val t = item.ensureObj("streamSettings").ensureObj("tlsSettings")
+                    if (checked) t.put("allowInsecure", true) else t.remove("allowInsecure")
+                }
+            }
+            val ech = tls?.obj("echSockopt")
+            if (ech != null) {
+                HostEditorSection(title = stringResource(R.string.core_visual_ech_title), tag = "${tagPrefix}_ech", enabled = enabled) {
+                    VText(
+                        R.string.core_visual_ech_config, ech.str("configList"), enabled, "${tagPrefix}_echconfig",
+                        singleLine = false, hintRes = R.string.core_visual_ph_ech_config_list
+                    ) { value ->
+                        onEdit { item ->
+                            val t = item.ensureObj("streamSettings").ensureObj("tlsSettings")
+                            val sockopt = t.ensureObj("echSockopt")
+                            sockopt.putTextOrRemove("configList", value)
+                            if (sockopt.length() == 0) t.remove("echSockopt")
+                        }
+                    }
+                    VChoice(
+                        R.string.core_visual_ech_force_query, ech.str("forceQuery"), ECH_FORCE_QUERY_OPTIONS,
+                        enabled, "${tagPrefix}_echforce", picker, openPicker
+                    ) { value ->
+                        onEdit { item ->
+                            val t = item.ensureObj("streamSettings").ensureObj("tlsSettings")
+                            val sockopt = t.ensureObj("echSockopt")
+                            sockopt.putTextOrRemove("forceQuery", value)
+                            if (sockopt.length() == 0) t.remove("echSockopt")
+                        }
+                    }
+                }
+            }
+        } else {
+            VText(
+                R.string.core_visual_fingerprint, tls?.str("fingerprint") ?: "", enabled, "${tagPrefix}_fp",
+                hintRes = R.string.core_visual_ph_fingerprint
+            ) { value ->
+                onEdit { item -> item.ensureObj("streamSettings").ensureObj("tlsSettings").put("fingerprint", value) }
+            }
         }
         if (!outbound) {
             // پنل برای hysteria با TLS، minVersion/maxVersion را رندر نمی‌کند.
@@ -2443,10 +2588,9 @@ private fun StreamFields(
             }
         }
     }
-    // دمِ پنل برای اینباند: Sockopt درست قبل از FinalMask می‌آید (اوتباند در مرحلهٔ ۷).
-    if (!outbound) {
-        SockoptFields(stream, enabled, tagPrefix, picker, openPicker, onEdit)
-    }
+    // دمِ پنل: Sockopt درست قبل از FinalMask می‌آید — برای اوتباند هم با
+    // نوعِ اوتباندِ ساک‌اپت (بدونِ acceptProxyProtocol، با dialerProxy).
+    SockoptFields(stream, enabled, tagPrefix, picker, openPicker, onEdit, outbound = outbound)
     FinalMaskField(stream, enabled, tagPrefix, onEdit)
 }
 
@@ -3395,103 +3539,1241 @@ private fun InboundItemEditor(
     RawItemEditor(item, enabled, "in", onEdit)
 }
 
+// ---------------------------------------------------------------------------
+// مرحلهٔ ۷: بلوک‌های اختصاصیِ اوتباند (freedom/blackhole/dns/loopback/
+// wireguard/masque) + آکاردئون‌های Mux و Chain Proxy، عینِ
+// outbound-special-protocol-settings و xray-outbounds-section پنل.
+// شکل‌های روی دیسک از kit/outbound-editor-json.ts پنل گرفته شده‌اند:
+// vless/vmess روی settings.vnext[0].users[0]، و trojan/shadowsocks/
+// socks/http/hysteria روی settings.servers[0] (trojan: password+flow).
+// ---------------------------------------------------------------------------
+
+private data class FreedomNoiseRow(val type: String, val packet: String, val delay: String)
+
+private data class FreedomFinalRuleRow(
+    val action: String, val network: String, val port: String, val ipText: String, val blockDelay: String
+)
+
+private data class DnsRuleRow(val action: String, val qtype: String, val domainText: String)
+
+/** ردیف‌های نویزِ freedom از JSON، عینِ parseNoiseRows پنل (نوعِ پیش‌فرض rand). */
+private fun freedomNoiseRowsOf(arr: JSONArray?): List<FreedomNoiseRow> {
+    if (arr == null) return emptyList()
+    return (0 until arr.length()).map { index ->
+        val obj = arr.objAt(index) ?: return@map FreedomNoiseRow("rand", "", "")
+        FreedomNoiseRow(
+            type = obj.str("type").ifBlank { "rand" },
+            packet = if (obj.isNull("packet")) "" else obj.opt("packet")?.toString() ?: "",
+            delay = if (obj.isNull("delay")) "" else obj.opt("delay")?.toString() ?: ""
+        )
+    }
+}
+
+/** سریال‌سازیِ نویزها عینِ syncNoisesAndRules پنل: ردیفِ بدونِ packet و delay می‌افتد. */
+private fun freedomNoisesToJson(rows: List<FreedomNoiseRow>): JSONArray {
+    val out = JSONArray()
+    rows.forEach { row ->
+        val packet = row.packet.trim()
+        val delay = row.delay.trim()
+        if (packet.isEmpty() && delay.isEmpty()) return@forEach
+        val obj = JSONObject().put("type", row.type.trim().ifBlank { "rand" })
+        if (packet.isNotEmpty()) obj.put("packet", packet)
+        if (delay.isNotEmpty()) obj.put("delay", delay)
+        out.put(obj)
+    }
+    return out
+}
+
+/** ردیف‌های قانونِ نهاییِ freedom از JSON، عینِ parseFinalRuleRows پنل. */
+private fun freedomFinalRuleRowsOf(arr: JSONArray?): List<FreedomFinalRuleRow> {
+    if (arr == null) return emptyList()
+    return (0 until arr.length()).map { index ->
+        val obj = arr.objAt(index) ?: return@map FreedomFinalRuleRow("block", "", "", "", "")
+        val ip = obj.arr("ip")
+        FreedomFinalRuleRow(
+            action = if (obj.str("action") == "allow") "allow" else "block",
+            network = when (val raw = obj.opt("network")) {
+                is JSONArray -> (0 until raw.length()).joinToString(",") { raw.optString(it) }
+                is String -> raw
+                else -> ""
+            },
+            port = if (obj.isNull("port")) "" else obj.opt("port")?.toString() ?: "",
+            ipText = if (ip == null) "" else (0 until ip.length()).joinToString("\n") { ip.optString(it) },
+            blockDelay = if (obj.isNull("blockDelay")) "" else obj.opt("blockDelay")?.toString() ?: ""
+        )
+    }
+}
+
+/**
+ * سریال‌سازیِ قانون‌های نهایی عینِ پنل: network با ویرگول آرایه می‌شود و
+ * ردیفِ blockِ کاملاً خالی می‌افتد (allow همیشه می‌ماند).
+ */
+private fun freedomFinalRulesToJson(rows: List<FreedomFinalRuleRow>): JSONArray {
+    val out = JSONArray()
+    rows.forEach { row ->
+        val obj = JSONObject().put("action", row.action)
+        val network = row.network.trim()
+        if (network.isNotEmpty()) {
+            if (network.contains(",")) {
+                obj.put("network", JSONArray().apply {
+                    network.split(",").map { it.trim() }.filter { it.isNotEmpty() }.forEach { put(it) }
+                })
+            } else {
+                obj.put("network", network)
+            }
+        }
+        if (row.port.isNotBlank()) obj.put("port", row.port.trim())
+        val ips = row.ipText.split("\n", ",").map { it.trim() }.filter { it.isNotEmpty() }
+        if (ips.isNotEmpty()) obj.put("ip", JSONArray().apply { ips.forEach { put(it) } })
+        if (row.blockDelay.isNotBlank()) obj.put("blockDelay", row.blockDelay.trim())
+        val hasCondition = obj.has("network") || obj.has("port") || obj.has("ip") || obj.has("blockDelay")
+        if (row.action == "allow" || hasCondition) out.put(obj)
+    }
+    return out
+}
+
+/** ردیف‌های قانونِ dns از JSON، عینِ parseDnsRuleRows پنل (اکشنِ نامعتبر = hijack). */
+private fun dnsRuleRowsOf(arr: JSONArray?): List<DnsRuleRow> {
+    if (arr == null) return emptyList()
+    return (0 until arr.length()).map { index ->
+        val obj = arr.objAt(index) ?: return@map DnsRuleRow("hijack", "", "")
+        val domain = obj.arr("domain")
+        DnsRuleRow(
+            action = obj.str("action").takeIf { it in DNS_RULE_ACTIONS } ?: "hijack",
+            qtype = if (obj.isNull("qtype")) "" else obj.opt("qtype")?.toString() ?: "",
+            domainText = if (domain == null) "" else (0 until domain.length()).joinToString("\n") { domain.optString(it) }
+        )
+    }
+}
+
+/** سریال‌سازیِ قانون‌های dns عینِ buildDnsRuleObject پنل: qtype عددی Int می‌شود، دامنه‌ها آرایه. */
+private fun dnsRulesToJson(rows: List<DnsRuleRow>): JSONArray {
+    val out = JSONArray()
+    rows.forEach { row ->
+        if (row.action.isBlank()) return@forEach
+        val obj = JSONObject().put("action", row.action)
+        val qtype = row.qtype.trim()
+        if (qtype.isNotEmpty()) {
+            val numeric = qtype.toIntOrNull()
+            if (numeric != null) obj.put("qtype", numeric) else obj.put("qtype", qtype)
+        }
+        val domains = row.domainText.split("\n", ",").map { it.trim() }.filter { it.isNotEmpty() }
+        if (domains.isNotEmpty()) obj.put("domain", JSONArray().apply { domains.forEach { put(it) } })
+        out.put(obj)
+    }
+    return out
+}
+
+/** ویرایشگرِ فهرستِ نویزهای UDP freedom (زیرآکاردئونِ پنل) با الگوی ردیفِ محلیِ FallbacksEditor. */
+@Composable
+private fun FreedomNoisesEditor(
+    settings: JSONObject?,
+    enabled: Boolean,
+    picker: VisualPicker?,
+    openPicker: (VisualPicker) -> Unit,
+    onEdit: ((JSONObject) -> Unit) -> Unit
+) {
+    val noisesArr = settings?.arr("noises")
+    var rows by remember(noisesArr?.toString() ?: "") { mutableStateOf(freedomNoiseRowsOf(noisesArr)) }
+    fun commit(next: List<FreedomNoiseRow>) {
+        rows = next
+        onEdit { item ->
+            val s = item.ensureObj("settings")
+            val converted = freedomNoisesToJson(next)
+            if (converted.length() == 0) s.remove("noises") else s.put("noises", converted)
+        }
+    }
+    HostEditorSection(
+        title = stringResource(R.string.core_visual_freedom_noises),
+        tag = "out_freedom_noises", enabled = enabled
+    ) {
+        rows.forEachIndexed { index, row ->
+            VChoice(
+                R.string.core_visual_freedom_noise_type, row.type, FREEDOM_NOISE_TYPES,
+                enabled, "out_noise${index}_type", picker, openPicker
+            ) { value ->
+                commit(rows.mapIndexed { i, r -> if (i == index) r.copy(type = value) else r })
+            }
+            VText(
+                R.string.core_visual_freedom_noise_packet, row.packet, enabled, "out_noise${index}_packet"
+            ) { value ->
+                commit(rows.mapIndexed { i, r -> if (i == index) r.copy(packet = value) else r })
+            }
+            VText(
+                R.string.core_visual_freedom_noise_delay, row.delay, enabled, "out_noise${index}_delay",
+                hintRes = R.string.core_visual_ph_noise_delay
+            ) { value ->
+                commit(rows.mapIndexed { i, r -> if (i == index) r.copy(delay = value) else r })
+            }
+            PGTextButton(
+                stringResource(R.string.core_visual_tunnel_remove_mapping),
+                onClick = { commit(rows.filterIndexed { i, _ -> i != index }) },
+                enabled = enabled, danger = true
+            )
+        }
+        PGSecondaryButton(
+            stringResource(R.string.core_visual_freedom_add_noise),
+            onClick = { commit(rows + FreedomNoiseRow("rand", "", "")) },
+            modifier = Modifier.fillMaxWidth(),
+            enabled = enabled
+        )
+    }
+}
+
+/** ویرایشگرِ فهرستِ قانون‌های نهاییِ freedom (۵ فیلدِ ساخت‌یافتهٔ پنل: action/network/port/ip/blockDelay). */
+@Composable
+private fun FreedomFinalRulesEditor(
+    settings: JSONObject?,
+    enabled: Boolean,
+    picker: VisualPicker?,
+    openPicker: (VisualPicker) -> Unit,
+    onEdit: ((JSONObject) -> Unit) -> Unit
+) {
+    val rulesArr = settings?.arr("finalRules")
+    var rows by remember(rulesArr?.toString() ?: "") { mutableStateOf(freedomFinalRuleRowsOf(rulesArr)) }
+    fun commit(next: List<FreedomFinalRuleRow>) {
+        rows = next
+        onEdit { item ->
+            val s = item.ensureObj("settings")
+            val converted = freedomFinalRulesToJson(next)
+            if (converted.length() == 0) s.remove("finalRules") else s.put("finalRules", converted)
+        }
+    }
+    HostEditorSection(
+        title = stringResource(R.string.core_visual_freedom_final_rules),
+        tag = "out_freedom_finalrules", enabled = enabled
+    ) {
+        rows.forEachIndexed { index, row ->
+            VChoice(
+                R.string.core_visual_freedom_rule_action, row.action, listOf("allow", "block"),
+                enabled, "out_frule${index}_action", picker, openPicker
+            ) { value ->
+                commit(rows.mapIndexed { i, r -> if (i == index) r.copy(action = value) else r })
+            }
+            VText(
+                R.string.core_visual_freedom_rule_network, row.network, enabled, "out_frule${index}_network",
+                hintRes = R.string.core_visual_ph_rule_network
+            ) { value ->
+                commit(rows.mapIndexed { i, r -> if (i == index) r.copy(network = value) else r })
+            }
+            VPair {
+                VText(
+                    R.string.core_visual_port, row.port, enabled, "out_frule${index}_port",
+                    modifier = Modifier.weight(1f), hintRes = R.string.core_visual_ph_rule_port
+                ) { value ->
+                    commit(rows.mapIndexed { i, r -> if (i == index) r.copy(port = value) else r })
+                }
+                VText(
+                    R.string.core_visual_freedom_rule_block_delay, row.blockDelay, enabled, "out_frule${index}_delay",
+                    modifier = Modifier.weight(1f), hintRes = R.string.core_visual_ph_rule_block_delay
+                ) { value ->
+                    commit(rows.mapIndexed { i, r -> if (i == index) r.copy(blockDelay = value) else r })
+                }
+            }
+            VText(
+                R.string.core_visual_freedom_rule_ip, row.ipText, enabled, "out_frule${index}_ip",
+                singleLine = false
+            ) { value ->
+                commit(rows.mapIndexed { i, r -> if (i == index) r.copy(ipText = value) else r })
+            }
+            PGTextButton(
+                stringResource(R.string.core_visual_tunnel_remove_mapping),
+                onClick = { commit(rows.filterIndexed { i, _ -> i != index }) },
+                enabled = enabled, danger = true
+            )
+        }
+        PGSecondaryButton(
+            stringResource(R.string.core_visual_freedom_add_rule),
+            onClick = { commit(rows + FreedomFinalRuleRow("block", "", "", "", "")) },
+            modifier = Modifier.fillMaxWidth(),
+            enabled = enabled
+        )
+    }
+}
+
+/**
+ * بلوکِ اختصاصیِ freedom عینِ OutboundFreedomSettings پنل: استراتژیِ دامنه و
+ * پروتکلِ PROXY کنار هم، بعد redirect و سطحِ کاربر، بعد زیرآکاردئون‌های
+ * تکه‌تکه‌سازیِ TCP، نویزها و قانون‌های نهایی. خالی‌شدنِ هر فیلد کلیدش را
+ * حذف می‌کند (pruneFreedomSettings پنل) و domainStrategy صریح می‌ماند.
+ */
+@Composable
+private fun FreedomOutboundFields(
+    item: JSONObject,
+    enabled: Boolean,
+    picker: VisualPicker?,
+    openPicker: (VisualPicker) -> Unit,
+    onEdit: ((JSONObject) -> Unit) -> Unit
+) {
+    val settings = item.obj("settings")
+    val proxyProtocolValue = when (settings?.intValue("proxyProtocol")) {
+        1 -> "1"
+        2 -> "2"
+        else -> "0"
+    }
+    VPair {
+        VChoice(
+            R.string.core_visual_freedom_domain_strategy,
+            settings?.str("domainStrategy")?.ifBlank { "AsIs" } ?: "AsIs",
+            SOCKOPT_DOMAIN_STRATEGIES, enabled, "out_freedom_strategy", picker, openPicker,
+            modifier = Modifier.weight(1f)
+        ) { value ->
+            onEdit { it.ensureObj("settings").put("domainStrategy", value) }
+        }
+        VChoice(
+            R.string.core_visual_freedom_proxy_protocol, proxyProtocolValue, listOf("0", "1", "2"),
+            enabled, "out_freedom_proxy", picker, openPicker,
+            modifier = Modifier.weight(1f),
+            labels = mapOf(
+                "0" to stringResource(R.string.core_visual_freedom_proxy_off),
+                "1" to "v1",
+                "2" to "v2"
+            )
+        ) { value ->
+            onEdit { target ->
+                val s = target.ensureObj("settings")
+                if (value == "0") s.remove("proxyProtocol") else s.put("proxyProtocol", value.toInt())
+            }
+        }
+    }
+    VText(
+        R.string.core_visual_freedom_redirect, settings?.str("redirect") ?: "", enabled, "out_freedom_redirect",
+        hintRes = R.string.core_visual_ph_freedom_redirect
+    ) { value ->
+        onEdit { it.ensureObj("settings").putTextOrRemove("redirect", value) }
+    }
+    VIntField(
+        R.string.core_visual_user_level, settings?.intValue("userLevel"), enabled, "out_freedom_userlevel"
+    ) { value ->
+        onEdit { it.ensureObj("settings").putIntOrRemove("userLevel", value) }
+    }
+    val fragment = settings?.obj("fragment")
+    HostEditorSection(
+        title = stringResource(R.string.core_visual_freedom_fragment),
+        tag = "out_freedom_fragment", enabled = enabled
+    ) {
+        VText(
+            R.string.core_visual_freedom_fragment_packets, fragment?.str("packets") ?: "", enabled, "out_frag_packets",
+            hintRes = R.string.core_visual_ph_fragment_packets
+        ) { value ->
+            onEdit { target ->
+                val s = target.ensureObj("settings")
+                val f = s.ensureObj("fragment")
+                f.putTextOrRemove("packets", value)
+                if (f.length() == 0) s.remove("fragment")
+            }
+        }
+        VPair {
+            VText(
+                R.string.core_visual_freedom_fragment_length, fragment?.str("length") ?: "", enabled, "out_frag_length",
+                modifier = Modifier.weight(1f), hintRes = R.string.core_visual_ph_fragment_length
+            ) { value ->
+                onEdit { target ->
+                    val s = target.ensureObj("settings")
+                    val f = s.ensureObj("fragment")
+                    f.putTextOrRemove("length", value)
+                    if (f.length() == 0) s.remove("fragment")
+                }
+            }
+            VText(
+                R.string.core_visual_freedom_fragment_interval, fragment?.str("interval") ?: "", enabled, "out_frag_interval",
+                modifier = Modifier.weight(1f), hintRes = R.string.core_visual_ph_fragment_interval
+            ) { value ->
+                onEdit { target ->
+                    val s = target.ensureObj("settings")
+                    val f = s.ensureObj("fragment")
+                    f.putTextOrRemove("interval", value)
+                    if (f.length() == 0) s.remove("fragment")
+                }
+            }
+        }
+    }
+    FreedomNoisesEditor(settings, enabled, picker, openPicker, onEdit)
+    FreedomFinalRulesEditor(settings, enabled, picker, openPicker, onEdit)
+}
+
+/**
+ * بلوکِ blackhole عینِ پنل: انتخاب‌گرِ نوعِ پاسخ؛ none کلِ settings.response
+ * را حذف می‌کند و http دقیقاً {type: "http"} می‌نویسد.
+ */
+@Composable
+private fun BlackholeOutboundFields(
+    item: JSONObject,
+    enabled: Boolean,
+    picker: VisualPicker?,
+    openPicker: (VisualPicker) -> Unit,
+    onEdit: ((JSONObject) -> Unit) -> Unit
+) {
+    val responseType = if (item.obj("settings")?.obj("response")?.str("type") == "http") "http" else "none"
+    VChoice(
+        R.string.core_visual_blackhole_response, responseType, listOf("none", "http"),
+        enabled, "out_blackhole_response", picker, openPicker,
+        labels = mapOf(
+            "none" to stringResource(R.string.core_visual_blackhole_response_none),
+            "http" to stringResource(R.string.core_visual_blackhole_response_http)
+        )
+    ) { value ->
+        onEdit { target ->
+            val s = target.ensureObj("settings")
+            if (value == "http") s.put("response", JSONObject().put("type", "http")) else s.remove("response")
+        }
+    }
+}
+
+/** ویرایشگرِ فهرستِ قانون‌های اوتباندِ dns (action/qtype/domain) با الگوی ردیفِ محلی. */
+@Composable
+private fun DnsRulesEditor(
+    settings: JSONObject?,
+    enabled: Boolean,
+    picker: VisualPicker?,
+    openPicker: (VisualPicker) -> Unit,
+    onEdit: ((JSONObject) -> Unit) -> Unit
+) {
+    val rulesArr = settings?.arr("rules")
+    var rows by remember(rulesArr?.toString() ?: "") { mutableStateOf(dnsRuleRowsOf(rulesArr)) }
+    fun commit(next: List<DnsRuleRow>) {
+        rows = next
+        onEdit { item ->
+            val s = item.ensureObj("settings")
+            val converted = dnsRulesToJson(next)
+            if (converted.length() == 0) s.remove("rules") else s.put("rules", converted)
+        }
+    }
+    HostEditorSection(
+        title = stringResource(R.string.core_visual_dns_rules),
+        tag = "out_dns_rules", enabled = enabled
+    ) {
+        rows.forEachIndexed { index, row ->
+            VPair {
+                VChoice(
+                    R.string.core_visual_dns_rule_action, row.action, DNS_RULE_ACTIONS,
+                    enabled, "out_dnsrule${index}_action", picker, openPicker,
+                    modifier = Modifier.weight(1f)
+                ) { value ->
+                    commit(rows.mapIndexed { i, r -> if (i == index) r.copy(action = value) else r })
+                }
+                VText(
+                    R.string.core_visual_dns_rule_qtype, row.qtype, enabled, "out_dnsrule${index}_qtype",
+                    modifier = Modifier.weight(1f), hintRes = R.string.core_visual_ph_dns_qtype
+                ) { value ->
+                    commit(rows.mapIndexed { i, r -> if (i == index) r.copy(qtype = value) else r })
+                }
+            }
+            VText(
+                R.string.core_visual_dns_rule_domain, row.domainText, enabled, "out_dnsrule${index}_domain",
+                singleLine = false
+            ) { value ->
+                commit(rows.mapIndexed { i, r -> if (i == index) r.copy(domainText = value) else r })
+            }
+            PGTextButton(
+                stringResource(R.string.core_visual_tunnel_remove_mapping),
+                onClick = { commit(rows.filterIndexed { i, _ -> i != index }) },
+                enabled = enabled, danger = true
+            )
+        }
+        PGSecondaryButton(
+            stringResource(R.string.core_visual_dns_add_rule),
+            onClick = { commit(rows + DnsRuleRow("hijack", "", "")) },
+            modifier = Modifier.fillMaxWidth(),
+            enabled = enabled
+        )
+    }
+}
+
+/**
+ * بلوکِ اختصاصیِ dns عینِ OutboundDnsSettings پنل روی کلیدهای واقعیِ
+ * DNSOutboundConfig (network/address/port — نه rewrite*)؛ کلیدهای قدیمیِ
+ * rewrite* موقعِ خواندن fallback و موقعِ نوشتن پاک می‌شوند و userLevelِ صفر
+ * هم مثلِ pruneDnsOutboundSettings پنل حذف می‌شود.
+ */
+@Composable
+private fun DnsOutboundFields(
+    item: JSONObject,
+    enabled: Boolean,
+    picker: VisualPicker?,
+    openPicker: (VisualPicker) -> Unit,
+    onEdit: ((JSONObject) -> Unit) -> Unit
+) {
+    val settings = item.obj("settings")
+    val network = settings?.str("network")?.takeIf { it.isNotBlank() } ?: settings?.str("rewriteNetwork") ?: ""
+    val address = settings?.str("address")?.takeIf { it.isNotBlank() } ?: settings?.str("rewriteAddress") ?: ""
+    VChoice(
+        R.string.core_visual_dns_rewrite_network, network, listOf("", "tcp", "udp"),
+        enabled, "out_dns_network", picker, openPicker,
+        labels = mapOf("" to stringResource(R.string.core_visual_dns_network_keep))
+    ) { value ->
+        onEdit { target ->
+            val s = target.ensureObj("settings")
+            s.remove("rewriteNetwork")
+            if (value.isBlank()) s.remove("network") else s.put("network", value)
+        }
+    }
+    VText(
+        R.string.core_visual_dns_rewrite_address, address, enabled, "out_dns_address",
+        hintRes = R.string.core_visual_ph_dns_address
+    ) { value ->
+        onEdit { target ->
+            val s = target.ensureObj("settings")
+            s.remove("rewriteAddress")
+            s.putTextOrRemove("address", value)
+        }
+    }
+    VPair {
+        VIntField(
+            R.string.core_visual_dns_rewrite_port,
+            settings?.intValue("port") ?: settings?.intValue("rewritePort"),
+            enabled, "out_dns_port", hintRes = R.string.core_visual_ph_dns_port,
+            modifier = Modifier.weight(1f)
+        ) { value ->
+            onEdit { target ->
+                val s = target.ensureObj("settings")
+                s.remove("rewritePort")
+                s.putIntOrRemove("port", value)
+            }
+        }
+        VIntField(
+            R.string.core_visual_user_level, settings?.intValue("userLevel"), enabled, "out_dns_userlevel",
+            modifier = Modifier.weight(1f)
+        ) { value ->
+            onEdit { target ->
+                val s = target.ensureObj("settings")
+                if (value == null || value == 0) s.remove("userLevel") else s.put("userLevel", value)
+            }
+        }
+    }
+    DnsRulesEditor(settings, enabled, picker, openPicker, onEdit)
+}
+
+/** ویرایشگرِ همتاهای وایروگاردِ اوتباند، عینِ بخشِ Peers پنل؛ ویرایش‌ها مستقیم روی JSON می‌نشینند تا کلیدهای ناشناختهٔ هر همتا بمانند. */
+@Composable
+private fun WgPeersEditor(
+    settings: JSONObject?,
+    enabled: Boolean,
+    onEdit: ((JSONObject) -> Unit) -> Unit
+) {
+    val peers = settings?.arr("peers")
+    val count = peers?.length() ?: 0
+    VSubHeader(R.string.core_visual_out_wg_peers)
+    for (index in 0 until count) {
+        val peer = peers?.objAt(index) ?: continue
+        Text(
+            stringResource(R.string.core_visual_out_wg_peer_label, index + 1),
+            fontSize = DsFont.Body, fontWeight = FontWeight.SemiBold, color = LocalThemeState.current.mutedColor
+        )
+        VText(
+            R.string.core_visual_out_wg_public_key, peer.str("publicKey"), enabled, "out_wgpeer${index}_pub"
+        ) { value ->
+            onEdit { it.ensureObj("settings").ensureArr("peers").ensureObjAt(index).put("publicKey", value) }
+        }
+        VText(
+            R.string.core_visual_out_wg_preshared_key, peer.str("preSharedKey"), enabled, "out_wgpeer${index}_psk"
+        ) { value ->
+            onEdit { it.ensureObj("settings").ensureArr("peers").ensureObjAt(index).putTextOrRemove("preSharedKey", value) }
+        }
+        VPair {
+            VText(
+                R.string.core_visual_out_wg_endpoint, peer.str("endpoint"), enabled, "out_wgpeer${index}_endpoint",
+                modifier = Modifier.weight(1f), hintRes = R.string.core_visual_ph_wg_endpoint
+            ) { value ->
+                onEdit { it.ensureObj("settings").ensureArr("peers").ensureObjAt(index).putTextOrRemove("endpoint", value) }
+            }
+            VIntField(
+                R.string.core_visual_out_wg_keep_alive, peer.intValue("keepAlive"), enabled, "out_wgpeer${index}_keepalive",
+                hintRes = R.string.core_visual_ph_wg_keep_alive, modifier = Modifier.weight(1f)
+            ) { value ->
+                onEdit { it.ensureObj("settings").ensureArr("peers").ensureObjAt(index).putIntOrRemove("keepAlive", value) }
+            }
+        }
+        VSubHeader(R.string.core_visual_out_wg_allowed_ips)
+        StringListEditor(peer.arr("allowedIPs").toStringList(), enabled, "out_wgpeer${index}_allowed") { values ->
+            onEdit { target ->
+                val p = target.ensureObj("settings").ensureArr("peers").ensureObjAt(index)
+                if (values.isEmpty()) p.remove("allowedIPs") else p.put("allowedIPs", JSONArray().apply { values.forEach { put(it) } })
+            }
+        }
+        PGTextButton(
+            stringResource(R.string.core_visual_tunnel_remove_mapping),
+            onClick = {
+                onEdit { target -> target.ensureObj("settings").arr("peers")?.remove(index) }
+            },
+            enabled = enabled, danger = true
+        )
+    }
+    PGSecondaryButton(
+        stringResource(R.string.core_visual_out_wg_add_peer),
+        onClick = {
+            onEdit { target ->
+                target.ensureObj("settings").ensureArr("peers").put(
+                    JSONObject().put("publicKey", "").put(
+                        "allowedIPs", JSONArray().apply { put("0.0.0.0/0"); put("::/0") }
+                    )
+                )
+            }
+        },
+        modifier = Modifier.fillMaxWidth(),
+        enabled = enabled
+    )
+}
+
+/**
+ * بلوکِ اختصاصیِ wireguard اوتباند عینِ OutboundWireGuardSettings پنل و
+ * kit/wireguard-outbound-settings: کلیدِ محرمانه + تولید + کلیدِ عمومیِ
+ * مشتق (فقط‌خواندنی)، آدرس‌ها، MTU|Workers، Reserved (همان کنترلِ مرحلهٔ ۶)،
+ * استراتژیِ دامنه، DNS راه‌دور، حالتِ کرنل (ذخیره به‌صورتِ noKernelTun و
+ * حذفِ kernelMode قدیمی) و فهرستِ همتاها.
+ */
+@Composable
+private fun WireguardOutboundFields(
+    item: JSONObject,
+    enabled: Boolean,
+    picker: VisualPicker?,
+    openPicker: (VisualPicker) -> Unit,
+    onEdit: ((JSONObject) -> Unit) -> Unit
+) {
+    val settings = item.obj("settings")
+    val secretKey = settings?.str("secretKey") ?: ""
+    VText(
+        R.string.core_visual_wg_secret_key, secretKey, enabled, "out_wgsecret"
+    ) { value ->
+        onEdit { it.ensureObj("settings").putTextOrRemove("secretKey", value) }
+    }
+    PGSecondaryButton(
+        stringResource(R.string.core_visual_wg_generate_secret_key),
+        onClick = {
+            val keyPair = RealityKeyGen.generateWireGuardKeys()
+            onEdit { it.ensureObj("settings").put("secretKey", keyPair.first) }
+        },
+        modifier = Modifier.fillMaxWidth(),
+        enabled = enabled
+    )
+    VText(
+        R.string.core_visual_wg_public_key, RealityKeyGen.wireGuardPublicKey(secretKey) ?: "", false, "out_wgpublic",
+        hintRes = R.string.core_visual_ph_wg_public_key
+    ) { }
+    VSubHeader(R.string.core_visual_wg_address)
+    StringListEditor(settings?.arr("address").toStringList(), enabled, "out_wgaddress") { values ->
+        onEdit { target ->
+            val s = target.ensureObj("settings")
+            if (values.isEmpty()) s.remove("address") else s.put("address", JSONArray().apply { values.forEach { put(it) } })
+        }
+    }
+    VPair {
+        VIntField(
+            R.string.core_visual_wg_mtu, settings?.intValue("mtu"), enabled, "out_wgmtu",
+            hintRes = R.string.core_visual_ph_wg_out_mtu, modifier = Modifier.weight(1f)
+        ) { value ->
+            onEdit { it.ensureObj("settings").putIntOrRemove("mtu", value) }
+        }
+        VIntField(
+            R.string.core_visual_out_wg_workers, settings?.intValue("workers"), enabled, "out_wgworkers",
+            hintRes = R.string.core_visual_ph_wg_workers, modifier = Modifier.weight(1f)
+        ) { value ->
+            onEdit { it.ensureObj("settings").putIntOrRemove("workers", value) }
+        }
+    }
+    VText(
+        R.string.core_visual_wg_reserved, formatWgReserved(settings?.opt("reserved")), enabled, "out_wgreserved",
+        hintRes = R.string.core_visual_ph_wg_reserved
+    ) { value ->
+        val parsed = parseWgReservedInput(value)
+        if (parsed != null) {
+            onEdit { target ->
+                val s = target.ensureObj("settings")
+                if (parsed.isEmpty()) s.remove("reserved") else s.put("reserved", JSONArray().apply { parsed.forEach { put(it) } })
+            }
+        }
+    }
+    val kernelChoice = when {
+        settings?.opt("noKernelTun") is Boolean -> if (settings.optBoolean("noKernelTun", false)) "userspace" else "kernel"
+        settings?.opt("kernelMode") is Boolean -> if (settings.optBoolean("kernelMode", false)) "kernel" else "userspace"
+        else -> ""
+    }
+    VPair {
+        VChoice(
+            R.string.core_visual_out_wg_domain_strategy, settings?.str("domainStrategy") ?: "",
+            listOf("", "ForceIP", "ForceIPv4", "ForceIPv6"),
+            enabled, "out_wgstrategy", picker, openPicker, modifier = Modifier.weight(1f),
+            labels = mapOf("" to stringResource(R.string.core_visual_out_wg_default))
+        ) { value ->
+            onEdit { it.ensureObj("settings").putTextOrRemove("domainStrategy", value) }
+        }
+        VChoice(
+            R.string.core_visual_out_wg_kernel_mode, kernelChoice, listOf("", "kernel", "userspace"),
+            enabled, "out_wgkernel", picker, openPicker, modifier = Modifier.weight(1f),
+            labels = mapOf(
+                "" to stringResource(R.string.core_visual_out_wg_default),
+                "kernel" to stringResource(R.string.core_visual_out_wg_kernel),
+                "userspace" to stringResource(R.string.core_visual_out_wg_userspace)
+            )
+        ) { value ->
+            onEdit { target ->
+                val s = target.ensureObj("settings")
+                s.remove("kernelMode")
+                when (value) {
+                    "kernel" -> s.put("noKernelTun", false)
+                    "userspace" -> s.put("noKernelTun", true)
+                    else -> s.remove("noKernelTun")
+                }
+            }
+        }
+    }
+    VSubHeader(R.string.core_visual_out_wg_dns)
+    val remoteDnsValues = settings?.arr("remoteDNS").toStringList().takeIf { it.isNotEmpty() }
+        ?: settings?.str("remoteDNS")?.takeIf { it.isNotBlank() }?.let { listOf(it) }
+        ?: settings?.str("DNS")?.takeIf { it.isNotBlank() }?.let { listOf(it) }
+        ?: emptyList()
+    StringListEditor(remoteDnsValues, enabled, "out_wgdns") { values ->
+        onEdit { target ->
+            val s = target.ensureObj("settings")
+            s.remove("DNS")
+            if (values.isEmpty()) s.remove("remoteDNS") else s.put("remoteDNS", JSONArray().apply { values.forEach { put(it) } })
+        }
+    }
+    WgPeersEditor(settings, enabled, onEdit)
+}
+
+/** حالتِ HTTP کلاینتِ masque از روی ALPN، عینِ masqueHttpMode پنل برای سمتِ کلاینت: h2 فقط وقتی h2 هست و h3 نیست. */
+private fun masqueClientHttpModeOf(alpn: JSONArray?): String {
+    val list = alpn.toStringList()
+    return if ("h2" in list && "h3" !in list) "h2" else "h3"
+}
+
+/**
+ * فرمِ کلاینتِ masque اوتباند عینِ MasqueSettingsFields سمتِ client پنل و
+ * kit/masque-fields: آدرس/پورتِ سرور در settings، remoteDNS، نسخهٔ HTTP روی
+ * tlsSettings.alpn، احراز هویت (none/basic/warp با پاک‌سازیِ کلیدهای حالتِ
+ * دیگر و کاشتنِ warp خالی) روی streamSettings.masqueSettings و
+ * host/path/headers/xmux همان‌جا.
+ */
+@Composable
+private fun MasqueOutboundFields(
+    item: JSONObject,
+    enabled: Boolean,
+    picker: VisualPicker?,
+    openPicker: (VisualPicker) -> Unit,
+    onEdit: ((JSONObject) -> Unit) -> Unit
+) {
+    val settings = item.obj("settings")
+    val stream = item.obj("streamSettings")
+    val transport = stream?.obj("masqueSettings")
+    val security = stream?.str("security") ?: ""
+    VSubHeader(R.string.core_visual_masque_title)
+    VPair {
+        VText(
+            R.string.core_visual_masque_server_address, settings?.str("address") ?: "", enabled, "out_mqaddress",
+            modifier = Modifier.weight(1f), hintRes = R.string.core_visual_ph_address
+        ) { value ->
+            onEdit { it.ensureObj("settings").putTextOrRemove("address", value) }
+        }
+        VIntField(
+            R.string.core_visual_masque_server_port, settings?.intValue("port"), enabled, "out_mqport",
+            modifier = Modifier.weight(1f)
+        ) { value ->
+            onEdit { it.ensureObj("settings").putIntOrRemove("port", value) }
+        }
+    }
+    VSubHeader(R.string.core_visual_masque_remote_dns)
+    StringListEditor(settings?.arr("remoteDNS").toStringList(), enabled, "out_mqdns") { values ->
+        onEdit { target ->
+            val s = target.ensureObj("settings")
+            if (values.isEmpty()) s.remove("remoteDNS") else s.put("remoteDNS", JSONArray().apply { values.forEach { put(it) } })
+        }
+    }
+    val httpLabels = listOf(
+        stringResource(R.string.core_visual_masque_http_h3),
+        stringResource(R.string.core_visual_masque_http_h2)
+    )
+    val httpModes = listOf("h3", "h2")
+    val currentMode = masqueClientHttpModeOf(stream?.obj("tlsSettings")?.arr("alpn"))
+    VChoice(
+        R.string.core_visual_masque_http_version, httpLabels[httpModes.indexOf(currentMode).coerceAtLeast(0)],
+        httpLabels, enabled && security == "tls", "out_mqhttp", picker, openPicker
+    ) { label ->
+        val mode = httpModes[httpLabels.indexOf(label).coerceAtLeast(0)]
+        onEdit { target ->
+            val tls = target.ensureObj("streamSettings").ensureObj("tlsSettings")
+            tls.put("alpn", JSONArray().apply { masqueAlpnForMode(mode).forEach { put(it) } })
+        }
+    }
+    val storedAuthMode = when {
+        transport?.obj("warp") != null -> "warp"
+        !transport?.str("user").isNullOrEmpty() || !transport?.str("pass").isNullOrEmpty() -> "basic"
+        else -> "none"
+    }
+    var authChoice by remember { mutableStateOf<String?>(null) }
+    val authMode = authChoice ?: storedAuthMode
+    val authLabels = listOf(
+        stringResource(R.string.core_visual_masque_auth_none),
+        stringResource(R.string.core_visual_masque_auth_basic),
+        stringResource(R.string.core_visual_masque_auth_warp)
+    )
+    val authModes = listOf("none", "basic", "warp")
+    VChoice(
+        R.string.core_visual_masque_auth, authLabels[authModes.indexOf(authMode).coerceAtLeast(0)],
+        authLabels, enabled, "out_mqauth", picker, openPicker
+    ) { label ->
+        val mode = authModes[authLabels.indexOf(label).coerceAtLeast(0)]
+        authChoice = mode
+        onEdit { target ->
+            val t = target.ensureObj("streamSettings").ensureObj("masqueSettings")
+            when (mode) {
+                "none" -> {
+                    t.remove("user"); t.remove("pass"); t.remove("warp")
+                }
+                "basic" -> t.remove("warp")
+                "warp" -> {
+                    t.remove("user"); t.remove("pass")
+                    if (t.obj("warp") == null) {
+                        t.put(
+                            "warp", JSONObject().put("privateKey", "").put("publicKey", "")
+                                .put("address", JSONArray())
+                        )
+                    }
+                }
+            }
+        }
+    }
+    val showBasic = authMode == "basic" ||
+        (authMode == "warp" && (!transport?.str("user").isNullOrEmpty() || !transport?.str("pass").isNullOrEmpty()))
+    if (showBasic) {
+        VPair {
+            VText(
+                R.string.core_visual_masque_user, transport?.str("user") ?: "", enabled, "out_mquser",
+                modifier = Modifier.weight(1f)
+            ) { value ->
+                onEdit { it.ensureObj("streamSettings").ensureObj("masqueSettings").putTextOrRemove("user", value) }
+            }
+            VText(
+                R.string.core_visual_password, transport?.str("pass") ?: "", enabled, "out_mqpass",
+                modifier = Modifier.weight(1f)
+            ) { value ->
+                onEdit { it.ensureObj("streamSettings").ensureObj("masqueSettings").putTextOrRemove("pass", value) }
+            }
+        }
+    }
+    if (authMode == "warp") {
+        val warp = transport?.obj("warp")
+        VText(
+            R.string.core_visual_masque_warp_private_key, warp?.str("privateKey") ?: "", enabled, "out_mqwarppriv",
+            singleLine = false
+        ) { value ->
+            onEdit { it.ensureObj("streamSettings").ensureObj("masqueSettings").ensureObj("warp").put("privateKey", value) }
+        }
+        VText(
+            R.string.core_visual_masque_warp_public_key, warp?.str("publicKey") ?: "", enabled, "out_mqwarppub",
+            singleLine = false
+        ) { value ->
+            onEdit { it.ensureObj("streamSettings").ensureObj("masqueSettings").ensureObj("warp").put("publicKey", value) }
+        }
+        VSubHeader(R.string.core_visual_masque_warp_address)
+        StringListEditor(warp?.arr("address").toStringList(), enabled, "out_mqwarpaddr") { values ->
+            onEdit { target ->
+                val w = target.ensureObj("streamSettings").ensureObj("masqueSettings").ensureObj("warp")
+                w.put("address", JSONArray().apply { values.forEach { put(it) } })
+            }
+        }
+    }
+    VPair {
+        VText(
+            R.string.core_visual_path, transport?.str("path") ?: "", enabled, "out_mqpath",
+            modifier = Modifier.weight(1f), hintRes = R.string.core_visual_ph_masque_path
+        ) { value ->
+            onEdit { it.ensureObj("streamSettings").ensureObj("masqueSettings").putTextOrRemove("path", value) }
+        }
+        VText(
+            R.string.core_visual_masque_host, transport?.str("host") ?: "", enabled, "out_mqhost",
+            modifier = Modifier.weight(1f)
+        ) { value ->
+            onEdit { it.ensureObj("streamSettings").ensureObj("masqueSettings").putTextOrRemove("host", value) }
+        }
+    }
+    JsonObjectField(
+        R.string.core_visual_masque_headers, transport?.obj("headers"), enabled, "out_mqheaders",
+        hintRes = R.string.core_visual_masque_headers_hint,
+        invalidRes = R.string.core_visual_masque_headers_invalid
+    ) { parsed ->
+        onEdit { target ->
+            val t = target.ensureObj("streamSettings").ensureObj("masqueSettings")
+            if (parsed == null) t.remove("headers") else t.put("headers", parsed)
+        }
+    }
+    JsonObjectField(
+        R.string.core_visual_masque_xmux, transport?.obj("xmux"), enabled, "out_mqxmux",
+        hintRes = R.string.core_visual_masque_xmux_hint,
+        invalidRes = R.string.core_visual_masque_xmux_invalid
+    ) { parsed ->
+        onEdit { target ->
+            val t = target.ensureObj("streamSettings").ensureObj("masqueSettings")
+            if (parsed == null) t.remove("xmux") else t.put("xmux", parsed)
+        }
+    }
+}
+
+/**
+ * آکاردئونِ Mux اوتباند عینِ OutboundAdvancedAccordion پنل: سوییچِ فعال‌سازی
+ * روشن = mux.enabled=true (ساختنِ آبجکت اگر نیست)، خاموش = enabled=false
+ * روی آبجکتِ موجود؛ فیلدهای concurrency/xudpConcurrency/xudpProxyUDP443
+ * فقط وقتی enabled است می‌آیند و مقدارِ خالیِ UDP443 کلید را حذف می‌کند.
+ */
+@Composable
+private fun MuxOutboundSection(
+    item: JSONObject,
+    enabled: Boolean,
+    picker: VisualPicker?,
+    openPicker: (VisualPicker) -> Unit,
+    onEdit: ((JSONObject) -> Unit) -> Unit
+) {
+    val mux = item.obj("mux")
+    val muxEnabled = mux?.optBoolean("enabled", false) ?: false
+    HostEditorSection(
+        title = stringResource(R.string.core_visual_mux_section),
+        tag = "out_mux", enabled = enabled
+    ) {
+        SettingsSwitchRow(
+            title = stringResource(R.string.core_visual_mux_enabled),
+            checked = muxEnabled, enabled = enabled
+        ) { checked ->
+            onEdit { target ->
+                if (checked) target.ensureObj("mux").put("enabled", true)
+                else target.obj("mux")?.put("enabled", false)
+            }
+        }
+        if (muxEnabled && mux != null) {
+            VPair {
+                VIntField(
+                    R.string.core_visual_mux_concurrency, mux.intValue("concurrency"), enabled, "out_mux_concurrency",
+                    hintRes = R.string.core_visual_ph_mux_concurrency, modifier = Modifier.weight(1f)
+                ) { value ->
+                    onEdit { it.ensureObj("mux").putIntOrRemove("concurrency", value) }
+                }
+                VIntField(
+                    R.string.core_visual_mux_xudp_concurrency, mux.intValue("xudpConcurrency"), enabled, "out_mux_xudp",
+                    hintRes = R.string.core_visual_ph_mux_concurrency, modifier = Modifier.weight(1f)
+                ) { value ->
+                    onEdit { it.ensureObj("mux").putIntOrRemove("xudpConcurrency", value) }
+                }
+            }
+            VChoice(
+                R.string.core_visual_mux_xudp_443, mux.str("xudpProxyUDP443"),
+                listOf("", "allow", "reject", "skip"),
+                enabled, "out_mux_udp443", picker, openPicker,
+                labels = mapOf(
+                    "" to stringResource(R.string.core_visual_mux_udp_default),
+                    "allow" to stringResource(R.string.core_visual_mux_udp_allow),
+                    "reject" to stringResource(R.string.core_visual_mux_udp_block),
+                    "skip" to stringResource(R.string.core_visual_mux_udp_skip)
+                )
+            ) { value ->
+                onEdit { it.ensureObj("mux").putTextOrRemove("xudpProxyUDP443", value) }
+            }
+        }
+    }
+}
+
+/**
+ * آکاردئونِ Chain Proxy اوتباند عینِ پنل: برچسبِ اوتباندِ واسط از فهرستِ
+ * برچسب‌های کانفیگ؛ خالی‌کردنش کلِ proxySettings را حذف می‌کند (رفتارِ
+ * patchProxySettings پنل) و سوییچِ لایهٔ حمل فقط با بودنِ آبجکت می‌آید
+ * (روشن = true صریح، خاموش = حذفِ کلید).
+ */
+@Composable
+private fun ChainProxyOutboundSection(
+    item: JSONObject,
+    enabled: Boolean,
+    outboundTags: List<String>,
+    picker: VisualPicker?,
+    openPicker: (VisualPicker) -> Unit,
+    onEdit: ((JSONObject) -> Unit) -> Unit
+) {
+    val proxy = item.obj("proxySettings")
+    HostEditorSection(
+        title = stringResource(R.string.core_visual_proxy_section),
+        tag = "out_chainproxy", enabled = enabled
+    ) {
+        VChoice(
+            R.string.core_visual_proxy_tag, proxy?.str("tag") ?: "", outboundTags,
+            enabled, "out_proxy_tag", picker, openPicker
+        ) { value ->
+            onEdit { target ->
+                if (value.isBlank()) target.remove("proxySettings")
+                else target.ensureObj("proxySettings").put("tag", value)
+            }
+        }
+        if (proxy != null) {
+            SettingsSwitchRow(
+                title = stringResource(R.string.core_visual_proxy_transport_layer),
+                checked = proxy.optBoolean("transportLayer", false), enabled = enabled
+            ) { checked ->
+                onEdit { target ->
+                    val p = target.ensureObj("proxySettings")
+                    if (checked) p.put("transportLayer", true) else p.remove("transportLayer")
+                }
+            }
+        }
+    }
+}
+
 @Composable
 private fun OutboundItemEditor(
     item: JSONObject,
     enabled: Boolean,
+    inboundTags: List<String>,
+    outboundTags: List<String>,
     onEdit: ((JSONObject) -> Unit) -> Unit,
     openPicker: (VisualPicker) -> Unit,
     picker: VisualPicker?
 ) {
     val protocol = item.str("protocol")
-    // جفتِ عینِ پنل: Tag|Protocol.
+    val settings = item.obj("settings")
+    // جفتِ عینِ پنل: Tag|Protocol (با برچسب‌های دوستانهٔ پنل برای freedom/blackhole/dns).
     VPair {
         VText(R.string.core_visual_tag, item.str("tag"), enabled, "out_tag", modifier = Modifier.weight(1f)) { value ->
             onEdit { it.put("tag", value) }
         }
         VChoice(
             R.string.core_visual_protocol, protocol, OUTBOUND_PROTOCOLS, enabled, "out_protocol", picker, openPicker,
-            modifier = Modifier.weight(1f)
-        ) { value ->
-            onEdit { it.put("protocol", value) }
-        }
-    }
-    if (protocol in listOf("vless", "vmess", "trojan")) {
-        val vnext = item.obj("settings")?.arr("vnext")?.objAt(0)
-        val user = vnext?.arr("users")?.objAt(0)
-        VSectionHeader(R.string.core_visual_sec_remote_server)
-        VText(
-            R.string.core_visual_address, vnext?.str("address") ?: "", enabled, "out_address",
-            hintRes = R.string.core_visual_ph_address
-        ) { value ->
-            onEdit { it.ensureObj("settings").ensureArr("vnext").ensureObjAt(0).put("address", value) }
-        }
-        VText(
-            R.string.core_visual_port, vnext?.let { if (it.isNull("port")) "" else it.optInt("port").toString() } ?: "",
-            enabled, "out_port", keyboardType = KeyboardType.Number, hintRes = R.string.core_visual_ph_out_port
+            modifier = Modifier.weight(1f),
+            labels = mapOf(
+                "freedom" to stringResource(R.string.core_visual_proto_freedom),
+                "blackhole" to stringResource(R.string.core_visual_proto_blackhole),
+                "dns" to stringResource(R.string.core_visual_proto_dns_label)
+            )
         ) { value ->
             onEdit { target ->
-                val port = value.toIntOrNull()
-                if (port != null) target.ensureObj("settings").ensureArr("vnext").ensureObjAt(0).put("port", port)
+                target.put("protocol", value)
+                // رفتن به masque استریم را هم مثلِ پنل می‌کارد: network=masque و security=tls اگر نباشند.
+                if (value == "masque") {
+                    val s = target.ensureObj("streamSettings")
+                    if (s.isNull("network")) s.put("network", "masque")
+                    if (s.isNull("security")) s.put("security", "tls")
+                }
             }
         }
+    }
+    // sendThrough فقط وقتی کلیدش در آیتم هست می‌آید (عینِ پنل)؛ خالی‌کردنش کلید را حذف می‌کند.
+    if (!item.isNull("sendThrough")) {
         VText(
-            R.string.core_visual_uuid, user?.str("id") ?: "", enabled, "out_uuid",
-            hintRes = R.string.core_visual_ph_uuid
+            R.string.core_visual_send_through, item.str("sendThrough"), enabled, "out_sendthrough",
+            hintRes = R.string.core_visual_ph_send_through
         ) { value ->
-            onEdit {
-                it.ensureObj("settings").ensureArr("vnext").ensureObjAt(0)
-                    .ensureArr("users").ensureObjAt(0).put("id", value)
+            onEdit { target ->
+                if (value.isBlank()) target.remove("sendThrough") else target.put("sendThrough", value)
             }
         }
-        if (protocol == "vless") {
-            VText(R.string.core_visual_flow, user?.str("flow") ?: "", enabled, "out_flow") { value ->
-                onEdit {
-                    it.ensureObj("settings").ensureArr("vnext").ensureObjAt(0)
-                        .ensureArr("users").ensureObjAt(0).put("flow", value)
+    }
+    // بلوک‌های اختصاصیِ پروتکل، بینِ Tag|Protocol و تیترِ «سرور راه‌دور» — ترتیبِ پنل.
+    when (protocol) {
+        "freedom" -> FreedomOutboundFields(item, enabled, picker, openPicker, onEdit)
+        "blackhole" -> BlackholeOutboundFields(item, enabled, picker, openPicker, onEdit)
+        "dns" -> DnsOutboundFields(item, enabled, picker, openPicker, onEdit)
+        "loopback" -> VChoice(
+            R.string.core_visual_loopback_inbound_tag, settings?.str("inboundTag") ?: "", inboundTags,
+            enabled, "out_loopback_tag", picker, openPicker
+        ) { value ->
+            onEdit { target ->
+                val s = target.ensureObj("settings")
+                if (value.isBlank()) s.remove("inboundTag") else s.put("inboundTag", value)
+            }
+        }
+        "wireguard" -> WireguardOutboundFields(item, enabled, picker, openPicker, onEdit)
+        "masque" -> MasqueOutboundFields(item, enabled, picker, openPicker, onEdit)
+    }
+    if (protocol == "vless" || protocol == "vmess") {
+        val reverse = settings?.obj("reverse")
+        val reverseTag = when {
+            reverse != null -> reverse.str("tag")
+            settings != null && !settings.isNull("reverse") -> settings.opt("reverse")?.toString() ?: ""
+            else -> ""
+        }
+        val hasReverse = reverse != null || (settings != null && !settings.isNull("reverse") && settings.opt("reverse") is String)
+        if (protocol == "vless" && hasReverse) {
+            // بخشِ پروکسیِ معکوسِ پنل جای بلوکِ اندپوینت را می‌گیرد: فقط برچسبِ reverse.
+            VSectionHeader(R.string.core_visual_sec_remote_server)
+            VSubHeader(R.string.core_visual_reverse_section)
+            VText(R.string.core_visual_tag, reverseTag, enabled, "out_reverse_tag") { value ->
+                onEdit { target ->
+                    val s = target.ensureObj("settings")
+                    val r = s.obj("reverse") ?: JSONObject()
+                    r.put("tag", value)
+                    s.put("reverse", r)
+                }
+            }
+        } else {
+            val vnext = settings?.arr("vnext")?.objAt(0)
+            val user = vnext?.arr("users")?.objAt(0)
+            VSectionHeader(R.string.core_visual_sec_remote_server)
+            VText(
+                R.string.core_visual_address, vnext?.str("address") ?: "", enabled, "out_address",
+                hintRes = R.string.core_visual_ph_address
+            ) { value ->
+                onEdit { it.ensureObj("settings").ensureArr("vnext").ensureObjAt(0).put("address", value) }
+            }
+            VText(
+                R.string.core_visual_port, vnext?.let { if (it.isNull("port")) "" else it.optInt("port").toString() } ?: "",
+                enabled, "out_port", keyboardType = KeyboardType.Number, hintRes = R.string.core_visual_ph_out_port
+            ) { value ->
+                onEdit { target ->
+                    val port = value.toIntOrNull()
+                    if (port != null) target.ensureObj("settings").ensureArr("vnext").ensureObjAt(0).put("port", port)
                 }
             }
             VText(
-                R.string.core_visual_encryption, user?.str("encryption") ?: "", enabled, "out_encryption",
-                hintRes = R.string.core_visual_ph_vless_encryption
+                R.string.core_visual_uuid, user?.str("id") ?: "", enabled, "out_uuid",
+                hintRes = R.string.core_visual_ph_uuid
             ) { value ->
                 onEdit {
                     it.ensureObj("settings").ensureArr("vnext").ensureObjAt(0)
-                        .ensureArr("users").ensureObjAt(0).put("encryption", value)
+                        .ensureArr("users").ensureObjAt(0).put("id", value)
+                }
+            }
+            if (protocol == "vless") {
+                VChoice(
+                    R.string.core_visual_flow, user?.str("flow") ?: "", VLESS_FLOW_OPTIONS, enabled, "out_flow",
+                    picker, openPicker,
+                    labels = mapOf("" to stringResource(R.string.core_visual_flow_default))
+                ) { value ->
+                    onEdit { target ->
+                        val u = target.ensureObj("settings").ensureArr("vnext").ensureObjAt(0)
+                            .ensureArr("users").ensureObjAt(0)
+                        if (value.isBlank()) u.remove("flow") else u.put("flow", value)
+                    }
+                }
+                VText(
+                    R.string.core_visual_encryption, user?.str("encryption") ?: "", enabled, "out_encryption",
+                    hintRes = R.string.core_visual_ph_vless_encryption
+                ) { value ->
+                    onEdit {
+                        it.ensureObj("settings").ensureArr("vnext").ensureObjAt(0)
+                            .ensureArr("users").ensureObjAt(0).put("encryption", value)
+                    }
+                }
+            }
+            if (protocol == "vmess") {
+                VPair {
+                    VIntField(
+                        R.string.core_visual_alter_id, user?.intValue("alterId"), enabled, "out_alterid",
+                        modifier = Modifier.weight(1f)
+                    ) { value ->
+                        onEdit {
+                            it.ensureObj("settings").ensureArr("vnext").ensureObjAt(0)
+                                .ensureArr("users").ensureObjAt(0).putIntOrRemove("alterId", value)
+                        }
+                    }
+                    VChoice(
+                        R.string.core_visual_security, user?.str("security")?.ifBlank { "auto" } ?: "auto",
+                        VMESS_SECURITY_OPTIONS, enabled, "out_vmess_security", picker, openPicker,
+                        modifier = Modifier.weight(1f)
+                    ) { value ->
+                        onEdit {
+                            it.ensureObj("settings").ensureArr("vnext").ensureObjAt(0)
+                                .ensureArr("users").ensureObjAt(0).put("security", value)
+                        }
+                    }
                 }
             }
         }
-        StreamFields(
-            stream = item.obj("streamSettings"), enabled = enabled, realityMode = RealityMode.CLIENT,
-            outbound = true, picker = picker, openPicker = openPicker, tagPrefix = "out", onEdit = onEdit
-        )
     }
-    if (protocol == "shadowsocks") {
-        val server = item.obj("settings")?.arr("servers")?.objAt(0)
+    if (protocol == "trojan" || protocol == "shadowsocks" || protocol == "socks" || protocol == "http" || protocol == "hysteria") {
+        // trojan/shadowsocks/socks/http/hysteria روی settings.servers[0] ذخیره
+        // می‌شوند (kit/outbound-editor-json.ts پنل: flattenServersLike) — trojan
+        // قبلاً اشتباهاً روی vnext بود و این‌جا اصلاح شد.
+        val server = settings?.arr("servers")?.objAt(0)
         VSectionHeader(R.string.core_visual_sec_remote_server)
         VText(
-            R.string.core_visual_address, server?.str("address") ?: "", enabled, "out_ss_address",
+            R.string.core_visual_address, server?.str("address") ?: "", enabled, "out_srv_address",
             hintRes = R.string.core_visual_ph_address
         ) { value ->
-            onEdit { it.ensureObj("settings").ensureArr("servers").ensureObjAt(0).put("address", value) }
+            onEdit { target ->
+                target.ensureObj("settings").ensureArr("servers").ensureObjAt(0).put("address", value)
+                if (protocol == "hysteria") ensureHysteriaVersion(target)
+            }
         }
         VText(
             R.string.core_visual_port, server?.let { if (it.isNull("port")) "" else it.optInt("port").toString() } ?: "",
-            enabled, "out_ss_port", keyboardType = KeyboardType.Number, hintRes = R.string.core_visual_ph_out_port
+            enabled, "out_srv_port", keyboardType = KeyboardType.Number, hintRes = R.string.core_visual_ph_out_port
         ) { value ->
             onEdit { target ->
                 val port = value.toIntOrNull()
-                if (port != null) target.ensureObj("settings").ensureArr("servers").ensureObjAt(0).put("port", port)
+                if (port != null) {
+                    target.ensureObj("settings").ensureArr("servers").ensureObjAt(0).put("port", port)
+                    if (protocol == "hysteria") ensureHysteriaVersion(target)
+                }
             }
         }
-        VText(R.string.core_visual_password, server?.str("password") ?: "", enabled, "out_ss_password") { value ->
-            onEdit { it.ensureObj("settings").ensureArr("servers").ensureObjAt(0).put("password", value) }
+        if (protocol == "trojan") {
+            VText(R.string.core_visual_password, server?.str("password") ?: "", enabled, "out_trojan_password") { value ->
+                onEdit { it.ensureObj("settings").ensureArr("servers").ensureObjAt(0).put("password", value) }
+            }
+            VChoice(
+                R.string.core_visual_flow, server?.str("flow") ?: "", TROJAN_FLOW_OPTIONS, enabled, "out_trojan_flow",
+                picker, openPicker,
+                labels = mapOf("" to stringResource(R.string.core_visual_flow_default))
+            ) { value ->
+                onEdit { target ->
+                    val s = target.ensureObj("settings").ensureArr("servers").ensureObjAt(0)
+                    if (value.isBlank()) s.remove("flow") else s.put("flow", value)
+                }
+            }
         }
-        VText(R.string.core_visual_method, server?.str("method") ?: "", enabled, "out_ss_method") { value ->
-            onEdit { it.ensureObj("settings").ensureArr("servers").ensureObjAt(0).put("method", value) }
+        if (protocol == "shadowsocks") {
+            VText(R.string.core_visual_password, server?.str("password") ?: "", enabled, "out_ss_password") { value ->
+                onEdit { it.ensureObj("settings").ensureArr("servers").ensureObjAt(0).put("password", value) }
+            }
+            VText(R.string.core_visual_method, server?.str("method") ?: "", enabled, "out_ss_method") { value ->
+                onEdit { it.ensureObj("settings").ensureArr("servers").ensureObjAt(0).put("method", value) }
+            }
+        }
+        if (protocol == "socks" || protocol == "http") {
+            val serverUser = server?.arr("users")?.objAt(0)
+            VPair {
+                VText(
+                    R.string.core_visual_username, serverUser?.str("user") ?: "", enabled, "out_socks_user",
+                    modifier = Modifier.weight(1f)
+                ) { value ->
+                    onEdit {
+                        it.ensureObj("settings").ensureArr("servers").ensureObjAt(0)
+                            .ensureArr("users").ensureObjAt(0).put("user", value)
+                    }
+                }
+                VText(
+                    R.string.core_visual_password, serverUser?.str("pass") ?: "", enabled, "out_socks_pass",
+                    modifier = Modifier.weight(1f)
+                ) { value ->
+                    onEdit {
+                        it.ensureObj("settings").ensureArr("servers").ensureObjAt(0)
+                            .ensureArr("users").ensureObjAt(0).put("pass", value)
+                    }
+                }
+            }
         }
     }
+    if (protocol in OUTBOUND_STREAM_PROTOCOLS) {
+        StreamFields(
+            stream = item.obj("streamSettings"), enabled = enabled, realityMode = RealityMode.CLIENT,
+            outbound = true, picker = picker, openPicker = openPicker, tagPrefix = "out",
+            protocol = protocol, onEdit = onEdit
+        )
+    }
+    if (protocol == "freedom" || protocol == "blackhole" || protocol == "dns") {
+        // این سه استریم ندارند؛ پنل برایشان آکاردئونِ ساک‌اپت و FinalMask جدا می‌دهد.
+        SockoptFields(item.obj("streamSettings"), enabled, "out", picker, openPicker, onEdit, outbound = true)
+        FinalMaskField(item.obj("streamSettings"), enabled, "out", onEdit)
+    }
+    // آکاردئون‌های Mux و Chain Proxy بعد از استریم می‌آیند (ترتیبِ پنل)؛ برای
+    // سه پروتکلِ ساده فقط وقتی کلیدشان از قبل هست (رفتارِ پنل).
+    if (protocol in OUTBOUND_STREAM_PROTOCOLS || !item.isNull("mux")) {
+        MuxOutboundSection(item, enabled, picker, openPicker, onEdit)
+    }
+    if (protocol in OUTBOUND_STREAM_PROTOCOLS || !item.isNull("proxySettings")) {
+        ChainProxyOutboundSection(item, enabled, outboundTags, picker, openPicker, onEdit)
+    }
     RawItemEditor(item, enabled, "out", onEdit)
+}
+
+/** hysteria اوتباند بدونِ version: 2 از طرفِ Xray رد می‌شود؛ پنل موقعِ ذخیره همیشه آن را می‌نویسد (normalizeHysteriaOutboundSettings). */
+private fun ensureHysteriaVersion(item: JSONObject) {
+    val s = item.ensureObj("settings")
+    if (s.isNull("version")) s.put("version", 2)
 }
 
 @Composable
@@ -3631,6 +4913,20 @@ internal fun inboundIndexOf(configJson: String, tag: String): Int {
         if (arr.objAt(i)?.str("tag") == tag) return i
     }
     return -1
+}
+
+/**
+ * برچسب‌های اینباندِ کانفیگ برای انتخاب‌گرِ inboundTag اوتباندِ loopback،
+ * عینِ پنل: بدونِ تکرار و مرتب‌شده (localeCompare در پنل ≈ مرتب‌سازیِ ساده).
+ */
+internal fun inboundTagsOf(configJson: String): List<String> {
+    val root = parseRoot(configJson) ?: return emptyList()
+    val arr = root.arr("inbounds") ?: return emptyList()
+    return buildList {
+        for (i in 0 until arr.length()) {
+            arr.objAt(i)?.str("tag")?.trim()?.takeIf { it.isNotBlank() }?.let { if (it !in this) add(it) }
+        }
+    }.sorted()
 }
 
 internal fun outboundTagsOf(configJson: String): List<String> {
@@ -3777,7 +5073,7 @@ internal fun CoreInboundEditorPage(
         HostEditorOptionsDialog(
             title = active.title,
             searchLabel = stringResource(R.string.search),
-            choices = active.options.map { HostEditorChoice(it, it) },
+            choices = active.options.map { HostEditorChoice(it, active.labels[it] ?: it) },
             selected = active.selected,
             onDismiss = { picker = null },
             onSelect = { active.onSelect(it); picker = null }
@@ -3790,6 +5086,8 @@ internal fun CoreOutboundEditorPage(
     item: JSONObject,
     coreName: String,
     enabled: Boolean,
+    inboundTags: List<String>,
+    outboundTags: List<String>,
     onEdit: ((JSONObject) -> Unit) -> Unit,
     onDelete: () -> Unit,
     onClose: () -> Unit
@@ -3803,13 +5101,16 @@ internal fun CoreOutboundEditorPage(
         onClose = onClose,
         onDelete = onDelete
     ) {
-        OutboundItemEditor(item = item, enabled = enabled, onEdit = onEdit, openPicker = { picker = it }, picker = picker)
+        OutboundItemEditor(
+            item = item, enabled = enabled, inboundTags = inboundTags, outboundTags = outboundTags,
+            onEdit = onEdit, openPicker = { picker = it }, picker = picker
+        )
     }
     picker?.let { active ->
         HostEditorOptionsDialog(
             title = active.title,
             searchLabel = stringResource(R.string.search),
-            choices = active.options.map { HostEditorChoice(it, it) },
+            choices = active.options.map { HostEditorChoice(it, active.labels[it] ?: it) },
             selected = active.selected,
             onDismiss = { picker = null },
             onSelect = { active.onSelect(it); picker = null }
@@ -3842,7 +5143,7 @@ internal fun CoreRoutingRuleEditorPage(
         HostEditorOptionsDialog(
             title = active.title,
             searchLabel = stringResource(R.string.search),
-            choices = active.options.map { HostEditorChoice(it, it) },
+            choices = active.options.map { HostEditorChoice(it, active.labels[it] ?: it) },
             selected = active.selected,
             onDismiss = { picker = null },
             onSelect = { active.onSelect(it); picker = null }
@@ -3891,7 +5192,7 @@ internal fun CoreBalancerEditorPage(
         HostEditorOptionsDialog(
             title = active.title,
             searchLabel = stringResource(R.string.search),
-            choices = active.options.map { HostEditorChoice(it, it) },
+            choices = active.options.map { HostEditorChoice(it, active.labels[it] ?: it) },
             selected = active.selected,
             onDismiss = { picker = null },
             onSelect = { active.onSelect(it); picker = null }
@@ -4103,7 +5404,7 @@ internal fun CoreRoutingTab(
         HostEditorOptionsDialog(
             title = active.title,
             searchLabel = stringResource(R.string.search),
-            choices = active.options.map { HostEditorChoice(it, it) },
+            choices = active.options.map { HostEditorChoice(it, active.labels[it] ?: it) },
             selected = active.selected,
             onDismiss = { picker = null },
             onSelect = { active.onSelect(it); picker = null }

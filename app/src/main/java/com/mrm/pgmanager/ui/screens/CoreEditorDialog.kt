@@ -358,7 +358,12 @@ internal fun CoreEditorDialog(
             }
             when (editing.section) {
                 0 -> CoreInboundEditorPage(item, name, !saving, editItem, deleteItem, guardedClose, onOpenRealityScan)
-                1 -> CoreOutboundEditorPage(item, name, !saving, editItem, deleteItem, guardedClose)
+                1 -> CoreOutboundEditorPage(
+                    item, name, !saving,
+                    remember(draft.config) { inboundTagsOf(draft.config) },
+                    remember(draft.config) { outboundTagsOf(draft.config) },
+                    editItem, deleteItem, guardedClose
+                )
                 2 -> CoreRoutingRuleEditorPage(item, name, !saving, remember(draft.config) { outboundTagsOf(draft.config) }, editItem, deleteItem, guardedClose)
                 3 -> CoreBalancerEditorPage(item, name, !saving, editItem, deleteItem, guardedClose)
                 4 -> CoreDnsObjectEditorPage(item, name, !saving, editItem, deleteItem, guardedClose)
