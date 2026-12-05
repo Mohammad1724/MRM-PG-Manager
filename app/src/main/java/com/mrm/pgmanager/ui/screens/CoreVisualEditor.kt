@@ -97,6 +97,102 @@ private fun arrayToCsv(array: JSONArray?): String {
     return (0 until array.length()).joinToString(", ") { array.optString(it) }
 }
 
+/** مقدارِ عددیِ یک کلید (عدد یا رشتهٔ عددی)؛ نبودن/ناخوانا = null. */
+private fun JSONObject.intValue(key: String): Int? = when (val raw = opt(key)) {
+    is Number -> raw.toInt()
+    is String -> raw.toIntOrNull()
+    else -> null
+}
+
+/** متنِ یک فیلدِ بازه‌ای (Int32Range ایکس‌ری: عدد یا رشتهٔ «a-b») برای نمایش. */
+private fun JSONObject.rangeText(key: String): String = when (val raw = opt(key)) {
+    is Number -> raw.toString()
+    is String -> raw
+    else -> ""
+}
+
+/** نوشتنِ عدد یا حذفِ کلید وقتی مقدار null است (الگوی پنل: خالی = تنظیم‌نشده). */
+private fun JSONObject.putIntOrRemove(key: String, value: Int?) {
+    if (value == null) remove(key) else put(key, value)
+}
+
+/** نوشتنِ متنِ تریم‌شده یا حذفِ کلید وقتی خالی است (الگوی پنل: خالی = تنظیم‌نشده). */
+private fun JSONObject.putTextOrRemove(key: String, value: String) {
+    val trimmed = value.trim()
+    if (trimmed.isEmpty()) remove(key) else put(key, trimmed)
+}
+
+/**
+ * گزینه‌های انتخاب‌گرِ حملِ اینباند عینِ کیتِ پنل (transportsByProtocol):
+ * vless ایکس‌درایو هم دارد؛ بقیه و پروتکل‌های ناشناخته فهرستِ پایه را می‌گیرند.
+ * با امنیتِ reality روی vless/trojan فقط tcp/grpc/xhttp می‌ماند.
+ */
+private fun inboundTransportOptions(protocol: String, security: String): List<String> {
+    var options = if (protocol == "vless") {
+        listOf("tcp", "grpc", "xhttp", "ws", "httpupgrade", "kcp", "xdrive")
+    } else {
+        listOf("tcp", "grpc", "xhttp", "ws", "httpupgrade", "kcp")
+    }
+    if (security == "reality" && (protocol == "vless" || protocol == "trojan")) {
+        options = options.filter { it in listOf("tcp", "grpc", "xhttp") }
+    }
+    return options
+}
+
+private val TCP_HTTP_VERSIONS = listOf("1.0", "1.1", "2", "3")
+private val TCP_HTTP_METHODS = listOf("GET", "POST", "PUT", "DELETE", "HEAD", "OPTIONS", "PATCH", "CONNECT")
+private val UPLINK_HTTP_METHODS = listOf("", "GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS")
+private val PLACEMENT_OPTIONS = listOf("", "path", "query", "header", "cookie")
+private val SESSION_PLACEMENT_OPTIONS = listOf("", "path", "header", "cookie", "query")
+private val XPADDING_PLACEMENT_OPTIONS = listOf("", "queryInHeader", "query", "header", "cookie")
+private val XPADDING_METHOD_OPTIONS = listOf("", "repeat-x", "tokenish")
+
+/** هدرِ پیش‌فرضِ مبهم‌سازیِ HTTP پنل وقتی سوییچ روشن می‌شود (tcp-header-obfuscation-form). */
+private fun defaultTcpHttpHeader(): JSONObject = JSONObject().apply {
+    put("type", "http")
+    put("request", JSONObject().apply {
+        put("version", "1.1")
+        put("method", "GET")
+        put("path", JSONArray().apply { put("/") })
+        put("headers", JSONObject())
+    })
+    put("response", JSONObject().apply {
+        put("version", "1.1")
+        put("status", "200")
+        put("reason", "OK")
+        put("headers", JSONObject())
+    })
+}
+
+/**
+ * نمای متنیِ هدرهای مبهم‌سازیِ TCP برای ویرایشگرِ نقشه: مقدارِ هر هدر در
+ * JSON آرایهٔ رشته‌هاست؛ پنل هم آن‌ها را با «, » به هم می‌چسباند و موقعِ
+ * ویرایش با ویرگول جدا می‌کند.
+ */
+private fun headersJoinedView(headers: JSONObject?): JSONObject {
+    val view = JSONObject()
+    headers?.keys()?.forEach { key ->
+        val raw = headers.opt(key)
+        view.put(
+            key, when (raw) {
+                is JSONArray -> (0 until raw.length()).joinToString(", ") { raw.optString(it) }
+                else -> raw?.toString() ?: ""
+            }
+        )
+    }
+    return view
+}
+
+/** برعکسِ headersJoinedView: متنِ هر هدر به آرایهٔ مقادیر (جداشده با ویرگول) برمی‌گردد. */
+private fun headersSplitObject(joined: JSONObject): JSONObject {
+    val rebuilt = JSONObject()
+    joined.keys().forEach { key ->
+        val parts = joined.str(key).split(",").map { it.trim() }.filter { it.isNotEmpty() }
+        rebuilt.put(key, JSONArray().apply { parts.forEach { put(it) } })
+    }
+    return rebuilt
+}
+
 private data class VisualPicker(
     val id: String,
     val title: String,
@@ -149,6 +245,166 @@ private fun VChoice(
     )
 }
 
+/**
+ * فیلدِ عددی روی VText: متن از مقدار خوانده می‌شود، ورودیِ غیرعددی نادیده
+ * گرفته می‌شود و خالی‌کردن null برمی‌گرداند (حذفِ کلید با صدازننده است).
+ */
+@Composable
+private fun VIntField(
+    labelRes: Int,
+    value: Int?,
+    enabled: Boolean,
+    tag: String,
+    hintRes: Int = 0,
+    modifier: Modifier = Modifier,
+    onChange: (Int?) -> Unit
+) {
+    VText(
+        labelRes, value?.toString() ?: "", enabled, tag,
+        keyboardType = KeyboardType.Number, modifier = modifier, hintRes = hintRes
+    ) { text ->
+        val trimmed = text.trim()
+        when {
+            trimmed.isBlank() -> onChange(null)
+            else -> trimmed.toIntOrNull()?.let { onChange(it) }
+        }
+    }
+}
+
+/**
+ * ویرایشگرِ نقشهٔ هدرها (آبجکتِ کلید/مقدار) عینِ ویرایشگرِ رشته‌ایِ پنل:
+ * ردیف‌های ثبت‌شده از خودِ JSON می‌آیند؛ ردیفِ خالیِ تازه محلی نگه داشته
+ * می‌شود و وقتی هر دو خانه پر شد ثبت می‌شود (همان الگوی TunnelPortMapEditor).
+ * excludeKey از نقشه کنار گذاشته می‌شود (مثلاً Host که فیلدِ جدا دارد) و
+ * صدازننده مسؤولِ برگرداندنِ آن است. headerRes=0 یعنی بدونِ زیرتیتر.
+ */
+@Composable
+private fun HeadersMapEditor(
+    obj: JSONObject?,
+    enabled: Boolean,
+    tagPrefix: String,
+    excludeKey: String?,
+    headerRes: Int = R.string.core_visual_headers,
+    onReplace: (JSONObject) -> Unit
+) {
+    var draftRows by remember { mutableStateOf(listOf<Pair<String, String>>()) }
+    val rows = mutableListOf<Pair<String, String>>()
+    obj?.keys()?.forEach { key ->
+        if (key != excludeKey) rows.add(key to (obj.opt(key)?.toString() ?: ""))
+    }
+    fun commit(next: List<Pair<String, String>>) {
+        val rebuilt = JSONObject()
+        next.forEach { (key, value) ->
+            val trimmedKey = key.trim()
+            if (trimmedKey.isNotEmpty()) rebuilt.put(trimmedKey, value)
+        }
+        onReplace(rebuilt)
+    }
+    if (headerRes != 0) VSubHeader(headerRes)
+    rows.forEachIndexed { index, row ->
+        VPair {
+            VText(
+                R.string.core_visual_header_name, row.first, enabled, "${tagPrefix}_hk_$index",
+                modifier = Modifier.weight(1f)
+            ) { value ->
+                val next = rows.toMutableList()
+                next[index] = value to row.second
+                commit(next)
+            }
+            VText(
+                R.string.core_visual_header_value, row.second, enabled, "${tagPrefix}_hv_$index",
+                modifier = Modifier.weight(1f)
+            ) { value ->
+                val next = rows.toMutableList()
+                next[index] = row.first to value
+                commit(next)
+            }
+        }
+        PGTextButton(
+            stringResource(R.string.core_visual_tunnel_remove_mapping),
+            onClick = {
+                val next = rows.toMutableList()
+                next.removeAt(index)
+                commit(next)
+            },
+            enabled = enabled, danger = true
+        )
+    }
+    draftRows.forEachIndexed { index, row ->
+        VPair {
+            VText(
+                R.string.core_visual_header_name, row.first, enabled, "${tagPrefix}_dhk_$index",
+                modifier = Modifier.weight(1f)
+            ) { value ->
+                val updated = value to row.second
+                if (updated.first.isNotBlank() && updated.second.isNotBlank()) {
+                    draftRows = draftRows.filterIndexed { i, _ -> i != index }
+                    commit(rows + updated)
+                } else {
+                    draftRows = draftRows.mapIndexed { i, r -> if (i == index) updated else r }
+                }
+            }
+            VText(
+                R.string.core_visual_header_value, row.second, enabled, "${tagPrefix}_dhv_$index",
+                modifier = Modifier.weight(1f)
+            ) { value ->
+                val updated = row.first to value
+                if (updated.first.isNotBlank() && updated.second.isNotBlank()) {
+                    draftRows = draftRows.filterIndexed { i, _ -> i != index }
+                    commit(rows + updated)
+                } else {
+                    draftRows = draftRows.mapIndexed { i, r -> if (i == index) updated else r }
+                }
+            }
+        }
+        PGTextButton(
+            stringResource(R.string.core_visual_tunnel_remove_mapping),
+            onClick = { draftRows = draftRows.filterIndexed { i, _ -> i != index } },
+            enabled = enabled, danger = true
+        )
+    }
+    PGTextButton(
+        stringResource(R.string.core_visual_add),
+        onClick = { draftRows = draftRows + ("" to "") },
+        enabled = enabled
+    )
+}
+
+/**
+ * فیلدِ آبجکتِ JSON با دکمهٔ اعمال، همان الگوی FinalMaskField: متن محلی
+ * نگه داشته می‌شود و فقط با JSONِ معتبر روی آیتم می‌نشیند؛ خالی = حذفِ
+ * کلید (onReplace با null صدا زده می‌شود).
+ */
+@Composable
+private fun JsonObjectField(
+    labelRes: Int,
+    obj: JSONObject?,
+    enabled: Boolean,
+    tag: String,
+    hintRes: Int = 0,
+    invalidRes: Int = R.string.core_visual_json_invalid,
+    onReplace: (JSONObject?) -> Unit
+) {
+    val theme = LocalThemeState.current
+    var text by remember(obj) { mutableStateOf(obj?.toString(2) ?: "") }
+    val trimmed = text.trim()
+    val parsed = remember(text) { if (trimmed.isEmpty()) null else runCatching { JSONObject(trimmed) }.getOrNull() }
+    val invalid = trimmed.isNotEmpty() && parsed == null
+    VText(labelRes, text, enabled, tag, singleLine = false) { text = it }
+    if (hintRes != 0) {
+        Text(stringResource(hintRes), fontSize = DsFont.Caption, color = theme.mutedColor)
+    }
+    if (invalid) {
+        Text(stringResource(invalidRes), fontSize = DsFont.Caption, color = GlassRed)
+    }
+    PGSecondaryButton(
+        stringResource(R.string.action_apply),
+        modifier = Modifier.fillMaxWidth(),
+        onClick = { onReplace(if (trimmed.isEmpty()) null else parsed) },
+        enabled = enabled && !invalid
+    )
+}
+
 /** تیترِ بخش عینِ پنل (Transport / Security / …) — درشت و پررنگ، بدونِ کارت. */
 @Composable
 private fun VSectionHeader(titleRes: Int) {
@@ -170,7 +426,7 @@ private fun VPair(content: @Composable androidx.compose.foundation.layout.RowSco
 }
 
 /** شبکه‌هایی که بلوکِ جزئیاتِ حمل دارند (عینِ پنل) — فقط برای این‌ها زیرتیترِ «جزئیات حمل» می‌آید. */
-private val NETWORKS_WITH_DETAILS = listOf("ws", "grpc", "httpupgrade", "xhttp", "splithttp", "xdrive")
+private val NETWORKS_WITH_DETAILS = listOf("tcp", "ws", "grpc", "httpupgrade", "xhttp", "splithttp", "kcp", "xdrive")
 
 /**
  * فیلدهای مشترکِ streamSettings برای اینباند و اوتباند، با چیدمانِ عینِ پنل:
@@ -200,7 +456,8 @@ private fun StreamFields(
     }
     VChoice(
         if (outbound) R.string.core_visual_transport_protocol else R.string.core_visual_transport_type,
-        network, NETWORKS, enabled, "${tagPrefix}_network", picker, openPicker
+        network, if (outbound) NETWORKS else inboundTransportOptions(protocol, security),
+        enabled, "${tagPrefix}_network", picker, openPicker
     ) { value ->
         onEdit { item ->
             val s = item.ensureObj("streamSettings")
@@ -211,6 +468,24 @@ private fun StreamFields(
         VSubHeader(R.string.core_visual_sec_transport_details)
     }
     when (network) {
+        "tcp" -> {
+            // اوتباند در مرحلهٔ ۷ فرمِ مبهم‌سازی را می‌گیرد؛ این‌جا فقط اینباند.
+            if (!outbound) {
+                val tcp = stream?.obj("tcpSettings")
+                TcpObfuscationFields(
+                    tcp = tcp, enabled = enabled, tagPrefix = tagPrefix,
+                    picker = picker, openPicker = openPicker,
+                    onEditTcp = { edit -> onEdit { item -> edit(item.ensureObj("streamSettings").ensureObj("tcpSettings")) } }
+                )
+                SettingsSwitchRow(
+                    title = stringResource(R.string.core_visual_accept_proxy),
+                    checked = tcp?.optBoolean("acceptProxyProtocol", false) ?: false,
+                    enabled = enabled
+                ) { checked ->
+                    onEdit { item -> item.ensureObj("streamSettings").ensureObj("tcpSettings").put("acceptProxyProtocol", checked) }
+                }
+            }
+        }
         "ws" -> {
             val ws = stream?.obj("wsSettings")
             if (outbound) {
@@ -242,15 +517,152 @@ private fun StreamFields(
                         onEdit { item -> item.ensureObj("streamSettings").ensureObj("wsSettings").put("path", value) }
                     }
                 }
+                // ادامهٔ ترتیبِ پنل: نقشهٔ هدرها (بدونِ Host که فیلدِ جدا دارد و
+                // موقعِ بازسازی حفظ می‌شود)، پذیرشِ PROXY و دورهٔ ضربان.
+                HeadersMapEditor(ws?.obj("headers"), enabled, "${tagPrefix}_wsheaders", excludeKey = "Host") { rebuilt ->
+                    onEdit { item ->
+                        val w = item.ensureObj("streamSettings").ensureObj("wsSettings")
+                        val merged = JSONObject()
+                        val old = w.obj("headers")
+                        if (old != null && !old.isNull("Host")) merged.put("Host", old.get("Host"))
+                        rebuilt.keys().forEach { key -> merged.put(key, rebuilt.get(key)) }
+                        if (merged.length() == 0) w.remove("headers") else w.put("headers", merged)
+                    }
+                }
+                SettingsSwitchRow(
+                    title = stringResource(R.string.core_visual_accept_proxy),
+                    checked = ws?.optBoolean("acceptProxyProtocol", false) ?: false,
+                    enabled = enabled
+                ) { checked ->
+                    onEdit { item -> item.ensureObj("streamSettings").ensureObj("wsSettings").put("acceptProxyProtocol", checked) }
+                }
+                VIntField(
+                    R.string.core_visual_heartbeat, ws?.intValue("heartbeatPeriod"), enabled, "${tagPrefix}_wsheartbeat"
+                ) { value ->
+                    onEdit { item -> item.ensureObj("streamSettings").ensureObj("wsSettings").putIntOrRemove("heartbeatPeriod", value) }
+                }
             }
         }
         "grpc" -> {
             val grpc = stream?.obj("grpcSettings")
-            VText(
-                R.string.core_visual_service_name, grpc?.str("serviceName") ?: "", enabled, "${tagPrefix}_grpcsvc",
-                hintRes = if (outbound) R.string.core_visual_ph_grpc_service else 0
-            ) { value ->
-                onEdit { item -> item.ensureObj("streamSettings").ensureObj("grpcSettings").put("serviceName", value) }
+            if (outbound) {
+                VText(
+                    R.string.core_visual_service_name, grpc?.str("serviceName") ?: "", enabled, "${tagPrefix}_grpcsvc",
+                    hintRes = R.string.core_visual_ph_grpc_service
+                ) { value ->
+                    onEdit { item -> item.ensureObj("streamSettings").ensureObj("grpcSettings").put("serviceName", value) }
+                }
+            } else {
+                // مجموعهٔ کاملِ اینباند عینِ ترتیبِ کیت: authority، serviceName،
+                // multiMode، idle_timeout، health_check_timeout،
+                // permit_without_stream، initial_windows_size، user_agent.
+                VText(
+                    R.string.core_visual_grpc_authority, grpc?.str("authority") ?: "", enabled, "${tagPrefix}_grpcauth",
+                    hintRes = R.string.core_visual_ph_grpc_authority
+                ) { value ->
+                    onEdit { item -> item.ensureObj("streamSettings").ensureObj("grpcSettings").putTextOrRemove("authority", value) }
+                }
+                VText(
+                    R.string.core_visual_service_name, grpc?.str("serviceName") ?: "", enabled, "${tagPrefix}_grpcsvc"
+                ) { value ->
+                    onEdit { item -> item.ensureObj("streamSettings").ensureObj("grpcSettings").put("serviceName", value) }
+                }
+                SettingsSwitchRow(
+                    title = stringResource(R.string.core_visual_grpc_multi_mode),
+                    checked = grpc?.optBoolean("multiMode", false) ?: false,
+                    enabled = enabled
+                ) { checked ->
+                    onEdit { item -> item.ensureObj("streamSettings").ensureObj("grpcSettings").put("multiMode", checked) }
+                }
+                VIntField(
+                    R.string.core_visual_grpc_idle_timeout, grpc?.intValue("idle_timeout"), enabled, "${tagPrefix}_grpcidle"
+                ) { value ->
+                    onEdit { item -> item.ensureObj("streamSettings").ensureObj("grpcSettings").putIntOrRemove("idle_timeout", value) }
+                }
+                VIntField(
+                    R.string.core_visual_grpc_health_check_timeout, grpc?.intValue("health_check_timeout"), enabled, "${tagPrefix}_grpchealth"
+                ) { value ->
+                    onEdit { item -> item.ensureObj("streamSettings").ensureObj("grpcSettings").putIntOrRemove("health_check_timeout", value) }
+                }
+                SettingsSwitchRow(
+                    title = stringResource(R.string.core_visual_grpc_permit_without_stream),
+                    checked = grpc?.optBoolean("permit_without_stream", false) ?: false,
+                    enabled = enabled
+                ) { checked ->
+                    onEdit { item -> item.ensureObj("streamSettings").ensureObj("grpcSettings").put("permit_without_stream", checked) }
+                }
+                VIntField(
+                    R.string.core_visual_grpc_initial_windows_size, grpc?.intValue("initial_windows_size"), enabled, "${tagPrefix}_grpcwindow"
+                ) { value ->
+                    onEdit { item -> item.ensureObj("streamSettings").ensureObj("grpcSettings").putIntOrRemove("initial_windows_size", value) }
+                }
+                VText(
+                    R.string.core_visual_grpc_user_agent, grpc?.str("user_agent") ?: "", enabled, "${tagPrefix}_grpcua"
+                ) { value ->
+                    onEdit { item -> item.ensureObj("streamSettings").ensureObj("grpcSettings").putTextOrRemove("user_agent", value) }
+                }
+            }
+        }
+        "kcp" -> {
+            // پنل برای اوتباندِ kcp چیزی رندر نمی‌کند؛ فقط اینباند، عینِ ترتیبِ کیت.
+            if (!outbound) {
+                val kcp = stream?.obj("kcpSettings")
+                VPair {
+                    VIntField(
+                        R.string.core_visual_kcp_mtu, kcp?.intValue("mtu"), enabled, "${tagPrefix}_kcpmtu",
+                        modifier = Modifier.weight(1f)
+                    ) { value ->
+                        onEdit { item -> item.ensureObj("streamSettings").ensureObj("kcpSettings").putIntOrRemove("mtu", value) }
+                    }
+                    VIntField(
+                        R.string.core_visual_kcp_tti, kcp?.intValue("tti"), enabled, "${tagPrefix}_kcptti",
+                        modifier = Modifier.weight(1f)
+                    ) { value ->
+                        onEdit { item -> item.ensureObj("streamSettings").ensureObj("kcpSettings").putIntOrRemove("tti", value) }
+                    }
+                }
+                VPair {
+                    VIntField(
+                        R.string.core_visual_kcp_uplink, kcp?.intValue("uplinkCapacity"), enabled, "${tagPrefix}_kcpup",
+                        modifier = Modifier.weight(1f)
+                    ) { value ->
+                        onEdit { item -> item.ensureObj("streamSettings").ensureObj("kcpSettings").putIntOrRemove("uplinkCapacity", value) }
+                    }
+                    VIntField(
+                        R.string.core_visual_kcp_downlink, kcp?.intValue("downlinkCapacity"), enabled, "${tagPrefix}_kcpdown",
+                        modifier = Modifier.weight(1f)
+                    ) { value ->
+                        onEdit { item -> item.ensureObj("streamSettings").ensureObj("kcpSettings").putIntOrRemove("downlinkCapacity", value) }
+                    }
+                }
+                VPair {
+                    VIntField(
+                        R.string.core_visual_kcp_cwnd, kcp?.intValue("cwndMultiplier"), enabled, "${tagPrefix}_kcpcwnd",
+                        modifier = Modifier.weight(1f)
+                    ) { value ->
+                        onEdit { item -> item.ensureObj("streamSettings").ensureObj("kcpSettings").putIntOrRemove("cwndMultiplier", value) }
+                    }
+                    VIntField(
+                        R.string.core_visual_kcp_max_sending_window, kcp?.intValue("maxSendingWindow"), enabled, "${tagPrefix}_kcpwindow",
+                        modifier = Modifier.weight(1f)
+                    ) { value ->
+                        onEdit { item -> item.ensureObj("streamSettings").ensureObj("kcpSettings").putIntOrRemove("maxSendingWindow", value) }
+                    }
+                }
+                JsonObjectField(
+                    R.string.core_visual_kcp_header, kcp?.obj("header"), enabled, "${tagPrefix}_kcpheader"
+                ) { parsed ->
+                    onEdit { item ->
+                        val k = item.ensureObj("streamSettings").ensureObj("kcpSettings")
+                        if (parsed == null) k.remove("header") else k.put("header", parsed)
+                    }
+                }
+                VText(
+                    R.string.core_visual_kcp_seed, kcp?.str("seed") ?: "", enabled, "${tagPrefix}_kcpseed",
+                    hintRes = R.string.core_visual_ph_kcp_seed
+                ) { value ->
+                    onEdit { item -> item.ensureObj("streamSettings").ensureObj("kcpSettings").putTextOrRemove("seed", value) }
+                }
             }
         }
         "httpupgrade", "xhttp", "splithttp" -> {
@@ -291,6 +703,25 @@ private fun StreamFields(
                 VChoice(R.string.core_visual_mode, transport?.str("mode")?.ifBlank { "auto" } ?: "auto", XHTTP_MODES, enabled, "${tagPrefix}_tmode", picker, openPicker) { value ->
                     onEdit { item -> item.ensureObj("streamSettings").ensureObj(settingsKey).put("mode", value) }
                 }
+            }
+            if (!outbound && network == "httpupgrade") {
+                // ادامهٔ ترتیبِ پنل: نقشهٔ هدرها و پذیرشِ PROXY.
+                HeadersMapEditor(transport?.obj("headers"), enabled, "${tagPrefix}_huheaders", excludeKey = null) { rebuilt ->
+                    onEdit { item ->
+                        val s = item.ensureObj("streamSettings").ensureObj(settingsKey)
+                        if (rebuilt.length() == 0) s.remove("headers") else s.put("headers", rebuilt)
+                    }
+                }
+                SettingsSwitchRow(
+                    title = stringResource(R.string.core_visual_accept_proxy),
+                    checked = transport?.optBoolean("acceptProxyProtocol", false) ?: false,
+                    enabled = enabled
+                ) { checked ->
+                    onEdit { item -> item.ensureObj("streamSettings").ensureObj(settingsKey).put("acceptProxyProtocol", checked) }
+                }
+            }
+            if (!outbound && network != "httpupgrade") {
+                XhttpInboundFields(transport, settingsKey, enabled, tagPrefix, picker, openPicker, onEdit)
             }
         }
         "xdrive" -> {
@@ -387,6 +818,261 @@ private fun StreamFields(
         }
     }
     FinalMaskField(stream, enabled, tagPrefix, onEdit)
+}
+
+/**
+ * فرمِ مبهم‌سازیِ HTTP هدرِ TCP عینِ tcp-header-obfuscation-form پنل:
+ * سوییچ بینِ نبودنِ هدر و type=http جابه‌جا می‌شود (روشن = هدرِ پیش‌فرضِ
+ * پنل نوشته می‌شود، خاموش = کلیدِ header حذف می‌شود) و با http فرمِ
+ * درخواست/پاسخ می‌آید. مرحلهٔ ۷ همین را برای اوتباند هم صدا می‌زند.
+ */
+@Composable
+private fun TcpObfuscationFields(
+    tcp: JSONObject?,
+    enabled: Boolean,
+    tagPrefix: String,
+    picker: VisualPicker?,
+    openPicker: (VisualPicker) -> Unit,
+    onEditTcp: ((JSONObject) -> Unit) -> Unit
+) {
+    val header = tcp?.obj("header")
+    val obfsEnabled = header?.str("type") == "http"
+    SettingsSwitchRow(
+        title = stringResource(R.string.core_visual_tcp_http_obfuscation),
+        subtitle = stringResource(R.string.core_visual_tcp_http_obfuscation_hint),
+        checked = obfsEnabled,
+        enabled = enabled
+    ) { checked ->
+        onEditTcp { t -> if (checked) t.put("header", defaultTcpHttpHeader()) else t.remove("header") }
+    }
+    if (!obfsEnabled) return
+    val request = header?.obj("request")
+    val response = header?.obj("response")
+    VSubHeader(R.string.core_visual_tcp_request)
+    VPair {
+        VChoice(
+            R.string.core_visual_tcp_version, request?.str("version")?.ifBlank { "1.1" } ?: "1.1",
+            TCP_HTTP_VERSIONS, enabled, "${tagPrefix}_tcpreqv", picker, openPicker,
+            modifier = Modifier.weight(1f)
+        ) { value ->
+            onEditTcp { t -> t.ensureObj("header").ensureObj("request").put("version", value) }
+        }
+        VChoice(
+            R.string.core_visual_tcp_method, request?.str("method")?.ifBlank { "GET" } ?: "GET",
+            TCP_HTTP_METHODS, enabled, "${tagPrefix}_tcpreqm", picker, openPicker,
+            modifier = Modifier.weight(1f)
+        ) { value ->
+            onEditTcp { t -> t.ensureObj("header").ensureObj("request").put("method", value) }
+        }
+    }
+    VText(
+        R.string.core_visual_tcp_paths, arrayToCsv(request?.arr("path")), enabled, "${tagPrefix}_tcpreqp",
+        hintRes = R.string.core_visual_ph_tcp_paths
+    ) { value ->
+        onEditTcp { t ->
+            val paths = JSONArray().apply {
+                value.split(",").map { it.trim() }.filter { it.isNotEmpty() }.forEach { put(it) }
+            }
+            // پنل وقتی مسیر خالی شود «/» را نگه می‌دارد.
+            if (paths.length() == 0) paths.put("/")
+            t.ensureObj("header").ensureObj("request").put("path", paths)
+        }
+    }
+    VSubHeader(R.string.core_visual_tcp_request_headers)
+    HeadersMapEditor(
+        headersJoinedView(request?.obj("headers")), enabled, "${tagPrefix}_tcpreqh", excludeKey = null, headerRes = 0
+    ) { rebuilt ->
+        onEditTcp { t ->
+            val req = t.ensureObj("header").ensureObj("request")
+            if (rebuilt.length() == 0) req.remove("headers") else req.put("headers", headersSplitObject(rebuilt))
+        }
+    }
+    VSubHeader(R.string.core_visual_tcp_response)
+    VPair {
+        VChoice(
+            R.string.core_visual_tcp_version, response?.str("version")?.ifBlank { "1.1" } ?: "1.1",
+            TCP_HTTP_VERSIONS, enabled, "${tagPrefix}_tcpresv", picker, openPicker,
+            modifier = Modifier.weight(1f)
+        ) { value ->
+            onEditTcp { t -> t.ensureObj("header").ensureObj("response").put("version", value) }
+        }
+        VText(
+            R.string.core_visual_tcp_status, response?.str("status") ?: "", enabled, "${tagPrefix}_tcpress",
+            keyboardType = KeyboardType.Number, modifier = Modifier.weight(1f)
+        ) { value ->
+            onEditTcp { t -> t.ensureObj("header").ensureObj("response").putTextOrRemove("status", value) }
+        }
+    }
+    VText(
+        R.string.core_visual_tcp_reason, response?.str("reason") ?: "", enabled, "${tagPrefix}_tcpresr"
+    ) { value ->
+        onEditTcp { t -> t.ensureObj("header").ensureObj("response").putTextOrRemove("reason", value) }
+    }
+    VSubHeader(R.string.core_visual_tcp_response_headers)
+    HeadersMapEditor(
+        headersJoinedView(response?.obj("headers")), enabled, "${tagPrefix}_tcpresh", excludeKey = null, headerRes = 0
+    ) { rebuilt ->
+        onEditTcp { t ->
+            val res = t.ensureObj("header").ensureObj("response")
+            if (rebuilt.length() == 0) res.remove("headers") else res.put("headers", headersSplitObject(rebuilt))
+        }
+    }
+}
+
+/**
+ * بقیهٔ فیلدهای اینباندِ xhttp/splithttp عینِ ترتیبِ پنل (بعد از host/path/mode):
+ * هدرها، متد و جای‌گذاری‌های آپلینک/دنباله، سقف‌های SC، بلوکِ X-Padding،
+ * بلوکِ نشست و h2Params. مقادیر در خودِ آبجکتِ تنظیمات می‌نشینند (فرمِ
+ * ذخیره‌شدهٔ پنل هم تخت است؛ extra فقط مدلِ داخلیِ کیت است).
+ * کلیدهای نشست با نامِ sessionID* نوشته می‌شوند و نامِ قدیمیِ session*
+ * پاک می‌شود — عینِ رفتارِ دسته‌ایِ پنل.
+ */
+@Composable
+private fun XhttpInboundFields(
+    transport: JSONObject?,
+    settingsKey: String,
+    enabled: Boolean,
+    tagPrefix: String,
+    picker: VisualPicker?,
+    openPicker: (VisualPicker) -> Unit,
+    onEdit: ((JSONObject) -> Unit) -> Unit
+) {
+    val editSettings: ((JSONObject) -> Unit) -> Unit =
+        { edit -> onEdit { item -> edit(item.ensureObj("streamSettings").ensureObj(settingsKey)) } }
+    HeadersMapEditor(transport?.obj("headers"), enabled, "${tagPrefix}_xhheaders", excludeKey = null) { rebuilt ->
+        editSettings { s -> if (rebuilt.length() == 0) s.remove("headers") else s.put("headers", rebuilt) }
+    }
+    VChoice(
+        R.string.host_editor_xhttp_uplink_method, transport?.str("uplinkHTTPMethod") ?: "",
+        UPLINK_HTTP_METHODS, enabled, "${tagPrefix}_xhum", picker, openPicker
+    ) { value ->
+        editSettings { s -> s.putTextOrRemove("uplinkHTTPMethod", value) }
+    }
+    VChoice(
+        R.string.host_editor_xhttp_seq_placement, transport?.str("seqPlacement") ?: "",
+        PLACEMENT_OPTIONS, enabled, "${tagPrefix}_xhseqp", picker, openPicker
+    ) { value ->
+        editSettings { s -> s.putTextOrRemove("seqPlacement", value) }
+    }
+    VText(R.string.host_editor_xhttp_seq_key, transport?.str("seqKey") ?: "", enabled, "${tagPrefix}_xhseqk") { value ->
+        editSettings { s -> s.putTextOrRemove("seqKey", value) }
+    }
+    VText(R.string.host_editor_xhttp_uplink_placement, transport?.str("uplinkDataPlacement") ?: "", enabled, "${tagPrefix}_xhudp") { value ->
+        editSettings { s -> s.putTextOrRemove("uplinkDataPlacement", value) }
+    }
+    VText(R.string.host_editor_xhttp_uplink_key, transport?.str("uplinkDataKey") ?: "", enabled, "${tagPrefix}_xhudk") { value ->
+        editSettings { s -> s.putTextOrRemove("uplinkDataKey", value) }
+    }
+    VText(R.string.host_editor_xhttp_uplink_chunk, transport?.rangeText("uplinkChunkSize") ?: "", enabled, "${tagPrefix}_xhuc") { value ->
+        editSettings { s -> s.putTextOrRemove("uplinkChunkSize", value) }
+    }
+    SettingsSwitchRow(
+        title = stringResource(R.string.core_visual_xhttp_no_sse_header),
+        checked = transport?.optBoolean("noSSEHeader", false) ?: false,
+        enabled = enabled
+    ) { checked ->
+        editSettings { s -> s.put("noSSEHeader", checked) }
+    }
+    VText(
+        R.string.core_visual_xhttp_sc_max_each_post_bytes, transport?.rangeText("scMaxEachPostBytes") ?: "",
+        enabled, "${tagPrefix}_xhscb"
+    ) { value ->
+        editSettings { s -> s.putTextOrRemove("scMaxEachPostBytes", value) }
+    }
+    VIntField(
+        R.string.core_visual_xhttp_sc_max_buffered_posts, transport?.intValue("scMaxBufferedPosts"),
+        enabled, "${tagPrefix}_xhscp"
+    ) { value ->
+        editSettings { s -> s.putIntOrRemove("scMaxBufferedPosts", value) }
+    }
+    VText(
+        R.string.core_visual_xhttp_sc_stream_up_server_secs, transport?.rangeText("scStreamUpServerSecs") ?: "",
+        enabled, "${tagPrefix}_xhscs"
+    ) { value ->
+        editSettings { s -> s.putTextOrRemove("scStreamUpServerSecs", value) }
+    }
+    VIntField(
+        R.string.core_visual_xhttp_server_max_header_bytes, transport?.intValue("serverMaxHeaderBytes"),
+        enabled, "${tagPrefix}_xhsmh"
+    ) { value ->
+        editSettings { s -> s.putIntOrRemove("serverMaxHeaderBytes", value) }
+    }
+    // بلوکِ X-Padding پنل: سوییچ + پنج فیلد که فقط با سوییچِ روشن دیده می‌شوند؛
+    // روشن‌کردن، xPaddingBytes پیش‌فرضِ پنل («100-1000») را هم می‌نشاند.
+    val paddingEnabled = transport?.optBoolean("xPaddingObfsMode", false) ?: false
+    SettingsSwitchRow(
+        title = stringResource(R.string.core_visual_xhttp_padding_obfs_mode),
+        checked = paddingEnabled,
+        enabled = enabled
+    ) { checked ->
+        editSettings { s ->
+            s.put("xPaddingObfsMode", checked)
+            if (checked && s.rangeText("xPaddingBytes").isBlank()) s.put("xPaddingBytes", "100-1000")
+        }
+    }
+    if (paddingEnabled) {
+        VText(
+            R.string.core_visual_xhttp_padding_bytes, transport?.rangeText("xPaddingBytes") ?: "",
+            enabled, "${tagPrefix}_xhpb"
+        ) { value ->
+            editSettings { s -> s.putTextOrRemove("xPaddingBytes", value) }
+        }
+        VText(R.string.core_visual_xhttp_padding_key, transport?.str("xPaddingKey") ?: "", enabled, "${tagPrefix}_xhpk") { value ->
+            editSettings { s -> s.putTextOrRemove("xPaddingKey", value) }
+        }
+        VText(R.string.core_visual_xhttp_padding_header, transport?.str("xPaddingHeader") ?: "", enabled, "${tagPrefix}_xhph") { value ->
+            editSettings { s -> s.putTextOrRemove("xPaddingHeader", value) }
+        }
+        VChoice(
+            R.string.core_visual_xhttp_padding_placement, transport?.str("xPaddingPlacement") ?: "",
+            XPADDING_PLACEMENT_OPTIONS, enabled, "${tagPrefix}_xhpp", picker, openPicker
+        ) { value ->
+            editSettings { s -> s.putTextOrRemove("xPaddingPlacement", value) }
+        }
+        VChoice(
+            R.string.core_visual_xhttp_padding_method, transport?.str("xPaddingMethod") ?: "",
+            XPADDING_METHOD_OPTIONS, enabled, "${tagPrefix}_xhpm", picker, openPicker
+        ) { value ->
+            editSettings { s -> s.putTextOrRemove("xPaddingMethod", value) }
+        }
+    }
+    // بلوکِ نشستِ پنل: جای‌گذاری و کلید با نامِ sessionID* خوانده/نوشته می‌شوند.
+    VChoice(
+        R.string.core_visual_xhttp_session_placement,
+        transport?.str("sessionIDPlacement")?.takeIf { it.isNotBlank() } ?: transport?.str("sessionPlacement") ?: "",
+        SESSION_PLACEMENT_OPTIONS, enabled, "${tagPrefix}_xhssp", picker, openPicker
+    ) { value ->
+        editSettings { s ->
+            s.putTextOrRemove("sessionIDPlacement", value)
+            s.remove("sessionPlacement")
+        }
+    }
+    VText(
+        R.string.core_visual_xhttp_session_key,
+        transport?.str("sessionIDKey")?.takeIf { it.isNotBlank() } ?: transport?.str("sessionKey") ?: "",
+        enabled, "${tagPrefix}_xhssk"
+    ) { value ->
+        editSettings { s ->
+            s.putTextOrRemove("sessionIDKey", value)
+            s.remove("sessionKey")
+        }
+    }
+    VText(R.string.core_visual_xhttp_session_id_table, transport?.str("sessionIDTable") ?: "", enabled, "${tagPrefix}_xhsst") { value ->
+        editSettings { s -> s.putTextOrRemove("sessionIDTable", value) }
+    }
+    VText(
+        R.string.core_visual_xhttp_session_id_length, transport?.rangeText("sessionIDLength") ?: "",
+        enabled, "${tagPrefix}_xhssl"
+    ) { value ->
+        editSettings { s -> s.putTextOrRemove("sessionIDLength", value) }
+    }
+    JsonObjectField(
+        R.string.core_visual_xhttp_h2_params, transport?.obj("h2Params"), enabled, "${tagPrefix}_xhh2",
+        hintRes = R.string.core_visual_xhttp_h2_params_hint,
+        invalidRes = R.string.core_visual_xhttp_h2_params_invalid
+    ) { parsed ->
+        editSettings { s -> if (parsed == null) s.remove("h2Params") else s.put("h2Params", parsed) }
+    }
 }
 
 /**
