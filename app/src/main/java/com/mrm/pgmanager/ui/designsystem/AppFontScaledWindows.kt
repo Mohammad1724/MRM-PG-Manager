@@ -1,34 +1,57 @@
 package com.mrm.pgmanager.ui.designsystem
 
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.AnchoredDraggableState
+import androidx.compose.foundation.gestures.DraggableAnchors
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.anchoredDraggable
+import androidx.compose.foundation.gestures.emptyDraggableAnchors
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.SheetState
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.SheetValue
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.pointer.PointerEventPass
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.mrm.pgmanager.ui.theme.LocalThemeState
-import java.util.WeakHashMap
+import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 
 /**
@@ -73,156 +96,87 @@ internal fun AppDropdownMenu(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
-private class SheetStateRef {
-    var state: SheetState? = null
-
-    // لنگرِ بسته (آفستِ شیت وقتی کاملاً پنهان است) از تاریخچهٔ آفستِ خودِ
-    // استیت یاد گرفته می‌شود: بیشترین آفستی که هنگامِ Hidden دیده شده.
-    // این مقدار هنگامِ درگ آلوده نمی‌شود، چون وسطِ درگ مقدارِ فعلی هنوز
-    // Expanded است. (نسخهٔ اول لنگرِ باز را هم از آفستِ زنده یاد می‌گرفت و
-    // وسطِ درگ دنبالِ انگشت حرکت می‌کرد، پس کسرِ کشیدگی همیشه ~۰ می‌شد و
-    // گیت عملاً کار نمی‌کرد.)
-    var hiddenPos: Float = Float.NaN
-
-    // ارتفاعِ خودِ شیت که AppModalBottomSheet با onSizeChanged اندازه
-    // می‌گیرد؛ مسیرِ حرکتِ شیت از باز تا بسته دقیقاً همین ارتفاع است.
-    var sheetHeightPx: Float = Float.NaN
-
-    // کف و سقفِ آستانهٔ بستن با کشیدن، به پیکسل (از density ساخته می‌شوند):
-    // آستانه = ۲۵٪ ارتفاعِ شیت، ولی نه کمتر از ۵۶dp و نه بیشتر از ۱۲۰dp —
-    // تا روی شیت‌های بلند هم بستن کشیدنِ «تا نصفه» نخواهد (بازخوردِ کاربر).
-    var minDragPx: Float = Float.NaN
-    var capDragPx: Float = Float.NaN
-
-    // وضعیتِ ژستِ جاری: آیا ناظرِ اشاره‌گر انگشت را پایین می‌بیند، اوجِ
-    // کشیدگیِ این ژست چقدر بوده، و آخرین حرکتِ آفست کی بوده (پشتوانهٔ
-    // سیگنالِ لمس: اگر ناظر فشاری را از دست بدهد، تازگیِ حرکتِ آفست
-    // وسطِ ژست‌بودن را لو می‌دهد).
-    var observerDown: Boolean = false
-    var peakDragPx: Float = 0f
-    var lastMoveMs: Long = 0L
-
-    // پرچمِ یک‌بارمصرف: بستنی که ناظرِ ژست بعد از رهاکردن و ردشدن از
-    // آستانه استارت زده مجاز است؛ گیت با اولین مصرف آن را پاک می‌کند.
-    var armedClose: Boolean = false
-}
-
-// رجیستریِ استیت ← رف، تا AppModalBottomSheet بتواند ارتفاعِ اندازه‌گرفته
-// را به همان رفی برساند که rememberAppSheetState ساخته است.
-@OptIn(ExperimentalMaterial3Api::class)
-private val sheetStateRefs = WeakHashMap<SheetState, SheetStateRef>()
+/** دو لنگرِ موتورِ شیتِ سفارشی: باز (چسبیده به پایینِ صفحه) و بسته (بیرون از صفحه). */
+internal enum class AppSheetValue { Open, Closed }
 
 /**
- * استیتِ مشترکِ همهٔ شیت‌های پایینیِ اپ — با بستنِ سخت‌گیرانه.
+ * استیتِ شیت‌های پایینیِ اپ روی موتورِ سفارشیِ خودِ اپ.
  *
- * چرا: پیش‌فرضِ متریال برای settle این است که یک flickِ رو به پایین با سرعتِ
- * معمولیِ دست، حتی بعد از چند میلی‌متر کشیدن، شیت را می‌بندد؛ کاربر گزارش
- * کرد «یه ذره می‌کشم پایین، کامل بسته می‌شه».
+ * چرا موتورِ سفارشی: ModalBottomSheet متریال از بیرون قابل مهار نبود — شش
+ * نسخه وصله روی confirmValueChange و settleِ آن هر بار یک مسیر را درست و
+ * مسیرِ دیگری را خراب کرد (غیب‌شدنِ وسطِ درگ، گیرکردنِ پنجرهٔ نامرئی روی
+ * صفحه). این‌جا درگ، آستانه و انیمیشن همه دستِ خودِ اپ است:
  *
- * روش (نسخهٔ ۶): تصمیمِ بستن با خودِ اپ است، نه با settleِ متریال. تا وقتی
- * انگشت روی شیت است، رفتن به Hidden همیشه وتو می‌شود — شیت وسطِ کشیدن
- * هیچ‌وقت غیب نمی‌شود (نسخهٔ ۳ که آستانه را سبک کرد همین باگ را داشت؛
- * نسخهٔ ۴ با ناظرِ اشاره‌گرِ ناپایدار گهگاه لمس را از دست می‌داد؛ نسخهٔ ۵
- * با شنوندهٔ MotionEvent در محیطِ تست اصلاً فعال نمی‌شد و تستِ کشیدنِ
- * ادیتور قرمز شد). این‌جا ناظرِ اشاره‌گر (در AppModalBottomSheet) با
- * remember پایدار است و پایین/بالا رفتنِ انگشت را ثبت می‌کند، و گیت
- * علاوه بر آن از «تازگیِ حرکتِ آفست» هم به‌عنوانِ پشتوانه استفاده
- * می‌کند؛ وقتی انگشت رها شد، اگر اوجِ کشیدگی از آستانه گذشته باشد (۲۵٪
- * ارتفاعِ شیت، با کفِ ۵۶dp و سقفِ ۱۲۰dp) ناظر خودش hide() را با پرچم
- * صدا می‌زند تا شیت با انیمیشنِ عادی سر بخورد و بسته شود، وگرنه شیت
- * سرِ جایش برمی‌گردد. بستنِ برنامه‌ای
- * (دکمهٔ بستن، لمسِ اسکریم، hide()) وقتی شیت سرِ جایش است اتفاق می‌افتد —
- * کشیدگی آن‌جا ~۰ است و همیشه مجاز می‌ماند. `confirmValueChange`ای که
- * خودِ صفحه می‌دهد (مثلِ گاردِ تغییراتِ ذخیره‌نشده در ادیتورها) بعد از این
- * گیت صدا می‌شود و تصمیمِ نهایی با اوست.
+ * - بستن فقط با مسافت است: ۲۵٪ ارتفاعِ شیت، با کفِ ۵۶dp و سقفِ ۱۲۰dp.
+ *   flickِ تنها هرگز نمی‌بندد (آستانهٔ سرعت بی‌نهایت است) تا «یه ذره
+ *   کشیدم، بسته شد» برنگردد.
+ * - انیمیشنِ settle فنری است — همان حسِ آهنربایی: جذبِ قاطع به سمتِ
+ *   لنگر با سرعتِ خودِ ژست و کمی برگشتِ نرم در انتها.
+ * - وسطِ درگ هیچ مسیری برای بستن وجود ندارد؛ onDismissRequest فقط وقتی
+ *   صدا می‌شود که انیمیشنِ بسته‌شدن کامل روی لنگرِ بسته نشسته باشد، پس
+ *   غیب‌شدنِ وسطِ کشیدن و پنجرهٔ گیرکرده ساختاراً ناممکن است.
+ *
+ * قراردادِ گاردِ صفحه همان قبلی است: confirmValueChange با SheetValue
+ * قبل از هر بسته‌شدنی پرسیده می‌شود (مثلاً گاردِ تغییراتِ ذخیره‌نشده در
+ * ادیتورها) و وتوی آن شیت را سرِ جایش برمی‌گرداند.
  */
+@OptIn(ExperimentalMaterial3Api::class)
+internal class AppSheetState(
+    private val confirmValueChange: (SheetValue) -> Boolean,
+    density: Density
+) {
+    internal val minDragPx: Float = with(density) { 56.dp.toPx() }
+    internal val capDragPx: Float = with(density) { 120.dp.toPx() }
+
+    internal val dragState: AnchoredDraggableState<AppSheetValue> = AnchoredDraggableState(
+        initialValue = AppSheetValue.Closed,
+        anchors = emptyDraggableAnchors(),
+        positionalThreshold = { totalDistance: Float ->
+            (totalDistance * 0.25f).coerceIn(minDragPx, capDragPx)
+        },
+        velocityThreshold = { Float.MAX_VALUE },
+        animationSpec = spring(dampingRatio = 0.88f, stiffness = 400f),
+        confirmValueChange = { target ->
+            when (target) {
+                AppSheetValue.Closed -> confirmValueChange(SheetValue.Hidden)
+                AppSheetValue.Open -> confirmValueChange(SheetValue.Expanded)
+            }
+        }
+    )
+
+    internal var sheetHeightPx: Float = 0f
+
+    var isVisible: Boolean by mutableStateOf(false)
+        internal set
+
+    suspend fun show() {
+        dragState.animateTo(AppSheetValue.Open)
+    }
+
+    /** پرسیدنِ گاردِ صفحه برای یک بستنِ برنامه‌ای (لمسِ اسکریم یا دکمهٔ برگشت). */
+    internal fun confirmDismiss(): Boolean = confirmValueChange(SheetValue.Hidden)
+
+    /** هدفِ settle برای فلینگ‌های اسکرولِ تودرتو؛ همان قانونِ آستانهٔ درگ. */
+    internal fun settleTarget(): AppSheetValue {
+        val threshold = (sheetHeightPx * 0.25f).coerceIn(minDragPx, capDragPx)
+        return if (dragState.offset >= threshold) AppSheetValue.Closed else AppSheetValue.Open
+    }
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun rememberAppSheetState(
     confirmValueChange: (SheetValue) -> Boolean = { true }
-): SheetState {
-    val ref = remember { SheetStateRef() }
-    val state = rememberModalBottomSheetState(
-        skipPartiallyExpanded = true,
-        confirmValueChange = { target ->
-            if (target == SheetValue.Hidden && !sheetDragDismissAllowed(ref)) {
-                false
-            } else {
-                confirmValueChange(target)
-            }
-        }
-    )
-    ref.state = state
+): AppSheetState {
     val density = LocalDensity.current
-    ref.minDragPx = with(density) { 56.dp.toPx() }
-    ref.capDragPx = with(density) { 120.dp.toPx() }
-    sheetStateRefs[state] = ref
-    LaunchedEffect(state) {
-        var lastOffset = Float.NaN
-        snapshotFlow { runCatching { state.requireOffset() }.getOrNull() to state.currentValue }
-            .collect { (offset, value) ->
-                if (offset == null) return@collect
-                if (value == SheetValue.Hidden && (ref.hiddenPos.isNaN() || offset > ref.hiddenPos)) {
-                    ref.hiddenPos = offset
-                }
-                if (value == SheetValue.Expanded) {
-                    val span = ref.sheetHeightPx
-                    val hidden = ref.hiddenPos
-                    if (!span.isNaN() && !hidden.isNaN() && span > 0f) {
-                        val drag = span - (hidden - offset)
-                        if (drag > ref.peakDragPx) ref.peakDragPx = drag
-                        if (drag <= 2f) ref.peakDragPx = 0f
-                    }
-                    if (!lastOffset.isNaN() && kotlin.math.abs(offset - lastOffset) > 0.5f) {
-                        ref.lastMoveMs = System.currentTimeMillis()
-                    }
-                    lastOffset = offset
-                }
-            }
-    }
-    return state
-}
-
-// آستانهٔ بستن با کشیدن به پیکسل؛ وقتی ارتفاعِ شیت هنوز معلوم نیست،
-// بی‌نهایت برمی‌گردد تا هیچ بستنِ ژستی‌ای شانسی تأیید نشود.
-private fun sheetDragThresholdPx(ref: SheetStateRef): Float {
-    val span = ref.sheetHeightPx
-    if (span.isNaN() || span <= 0f) return Float.MAX_VALUE
-    val lo = if (ref.minDragPx.isNaN()) 0f else ref.minDragPx
-    val hi = if (ref.capDragPx.isNaN()) Float.MAX_VALUE else ref.capDragPx
-    return (span * 0.25f).coerceIn(lo, hi)
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-private fun sheetDragDismissAllowed(ref: SheetStateRef): Boolean {
-    // بستنی که ناظرِ ژست استارت زده (پرچمِ یک‌بارمصرف) همیشه مجاز است.
-    if (ref.armedClose) {
-        ref.armedClose = false
-        return true
-    }
-    val state = ref.state ?: return true
-    val offset = runCatching { state.requireOffset() }.getOrNull() ?: return true
-    val hidden = ref.hiddenPos
-    val span = ref.sheetHeightPx
-    if (hidden.isNaN() || span.isNaN() || span <= 0f) return true
-    // مسافتِ کشیده‌شده از لنگرِ باز: در استراحت آفست = hidden - span است
-    // (مسافت ۰) و در بسته‌شدنِ کامل آفست = hidden (مسافت = span).
-    val drag = span - (hidden - offset)
-    if (drag <= 2f) return true
-    // وسطِ ژست (انگشت پایین است، یا آفست همین الان تکان خورده) Hidden
-    // همیشه وتو می‌شود؛ غیب‌شدنِ وسطِ کشیدن باید ناممکن بماند.
-    if (ref.observerDown) return false
-    if (System.currentTimeMillis() - ref.lastMoveMs < 120L) return false
-    // ژست تمام شده و شیت سرِ جای لنگرش نیست: تصمیم با اوجِ اندازه‌گرفته.
-    return ref.peakDragPx >= sheetDragThresholdPx(ref)
+    return remember { AppSheetState(confirmValueChange, density) }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun AppModalBottomSheet(
     onDismissRequest: () -> Unit,
-    sheetState: SheetState,
+    sheetState: AppSheetState,
     containerColor: Color,
     contentColor: Color,
     tonalElevation: Dp,
@@ -231,63 +185,166 @@ internal fun AppModalBottomSheet(
     content: @Composable ColumnScope.() -> Unit
 ) {
     val parentDensity = LocalDensity.current
-    val scaledDragHandle: (@Composable () -> Unit)? = if (dragHandle == null) null else {
-        {
-            CompositionLocalProvider(LocalDensity provides parentDensity) {
-                dragHandle()
-            }
+    val theme = LocalThemeState.current
+    val state = sheetState
+    val scope = rememberCoroutineScope()
+    val currentOnDismiss by rememberUpdatedState(onDismissRequest)
+    var entryStarted by remember { mutableStateOf(false) }
+    var dismissNotified by remember { mutableStateOf(false) }
+
+    fun notifyDismiss() {
+        if (dismissNotified) return
+        dismissNotified = true
+        state.isVisible = false
+        currentOnDismiss()
+    }
+
+    // بستنِ برنامه‌ای (اسکریم/برگشت): اول گارد، بعد انیمیشنِ فنری تا
+    // لنگرِ بسته، و خبرِ بستن فقط در پایانِ انیمیشن.
+    fun tryClose() {
+        if (dismissNotified) return
+        if (!state.confirmDismiss()) return
+        scope.launch {
+            state.dragState.animateTo(AppSheetValue.Closed)
+            notifyDismiss()
         }
     }
-    // ناظرِ اشاره‌گرِ شیت: رویدادها را فقط می‌خواند (گذرِ Initial) و هیچ
-    // رویدادی را مصرف نمی‌کند. مادیفایر با remember ساخته می‌شود تا وسطِ
-    // ژست با ری‌کامپوز restart نشود و فشاری را از دست ندهد (نقصِ نسخهٔ ۴
-    // همین restart بود). هنگامِ رهاکردن، اگر اوجِ کشیدگی از آستانه گذشته
-    // باشد، بستن را خودش با hide() استارت می‌زند (پرچمِ armedClose).
-    val sheetRef = sheetStateRefs[sheetState]
-    val closeScope = rememberCoroutineScope()
-    val dragObserver = remember(sheetState, sheetRef) {
-        if (sheetRef == null) Modifier else Modifier.pointerInput(sheetState) {
-            awaitPointerEventScope {
-                while (true) {
-                    val event = awaitPointerEvent(PointerEventPass.Initial)
-                    val anyPressed = event.changes.any { it.pressed }
-                    if (anyPressed && !sheetRef.observerDown) {
-                        sheetRef.observerDown = true
-                        sheetRef.peakDragPx = 0f
-                    } else if (!anyPressed && sheetRef.observerDown) {
-                        sheetRef.observerDown = false
-                        if (sheetRef.peakDragPx >= sheetDragThresholdPx(sheetRef)) {
-                            sheetRef.armedClose = true
-                            closeScope.launch { runCatching { sheetState.hide() } }
-                        }
-                    }
+
+    // بسته‌شدنِ درگی وقتی انیمیشنش کامل روی لنگرِ بسته نشست، همان یک بار
+    // خبر داده می‌شود. وسطِ درگ و وسطِ انیمیشن هیچ خبری نیست.
+    LaunchedEffect(state) {
+        snapshotFlow { state.dragState.isAnimationRunning to state.dragState.currentValue }
+            .collect { (running, value) ->
+                if (!running && value == AppSheetValue.Closed && entryStarted) {
+                    notifyDismiss()
                 }
             }
+    }
+
+    // پلِ اسکرولِ تودرتو: کشیدنِ محتوای اسکرولی وقتی به سقفش رسید شیت را
+    // پایین می‌کشد، و کشیدنِ رو به بالا اول شیتِ پایین‌آمده را سرِ جایش
+    // برمی‌گرداند، بعد محتوا را اسکرول می‌کند — همان رفتارِ شیتِ متریال.
+    val nestedConnection = remember(state) {
+        object : NestedScrollConnection {
+            override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+                if (source != NestedScrollSource.UserInput) return Offset.Zero
+                if (available.y >= 0f || state.dragState.offset <= 0f) return Offset.Zero
+                return Offset(0f, state.dragState.dispatchRawDelta(available.y))
+            }
+
+            override fun onPostScroll(
+                consumed: Offset,
+                available: Offset,
+                source: NestedScrollSource
+            ): Offset {
+                if (source != NestedScrollSource.UserInput) return Offset.Zero
+                if (available.y <= 0f) return Offset.Zero
+                return Offset(0f, state.dragState.dispatchRawDelta(available.y))
+            }
+
+            override suspend fun onPreFling(available: Velocity): Velocity {
+                if (state.dragState.offset <= 0f) return Velocity.Zero
+                state.dragState.animateTo(state.settleTarget())
+                return available
+            }
+
+            override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
+                if (state.dragState.offset <= 0f) return Velocity.Zero
+                state.dragState.animateTo(state.settleTarget())
+                return available
+            }
         }
     }
-    ModalBottomSheet(
-        onDismissRequest = onDismissRequest,
-        modifier = dragObserver,
-        sheetState = sheetState,
-        containerColor = containerColor,
-        contentColor = contentColor,
-        tonalElevation = tonalElevation,
-        shape = shape,
-        dragHandle = scaledDragHandle
+
+    Dialog(
+        onDismissRequest = { tryClose() },
+        properties = DialogProperties(
+            dismissOnBackPress = true,
+            dismissOnClickOutside = false,
+            usePlatformDefaultWidth = false,
+            decorFitsSystemWindows = false
+        )
     ) {
-        val sheetScope = this
-        CompositionLocalProvider(LocalDensity provides parentDensity) {
-            // ارتفاعِ واقعیِ محتوای شیت برای گیتِ بستن با کشیدن لازم است
-            // (مسیرِ باز تا بسته = ارتفاعِ شیت)؛ این‌جا اندازه گرفته و در
-            // رفِ همان استیت ثبت می‌شود.
-            Column(
-                Modifier
-                    .fillMaxWidth()
-                    .onSizeChanged { intSize ->
-                        sheetStateRefs[sheetState]?.sheetHeightPx = intSize.height.toFloat()
+        CompositionLocalProvider(
+            LocalDensity provides parentDensity,
+            LocalContentColor provides contentColor
+        ) {
+            Box(Modifier.fillMaxSize()) {
+                // اسکریم: هرچه شیت پایین‌تر می‌رود کم‌رنگ‌تر می‌شود؛ لمسش
+                // یعنی بستن.
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .graphicsLayer {
+                            val h = state.sheetHeightPx
+                            val o = state.dragState.offset
+                            alpha = if (h > 0f && !o.isNaN()) {
+                                1f - (o / h).coerceIn(0f, 1f)
+                            } else {
+                                1f
+                            }
+                        }
+                        .background(Color.Black.copy(alpha = 0.32f))
+                        .clickable { tryClose() }
+                )
+                Column(
+                    Modifier
+                        .align(Alignment.BottomCenter)
+                        .fillMaxWidth()
+                        .nestedScroll(nestedConnection)
+                        .offset {
+                            val o = state.dragState.offset
+                            IntOffset(0, if (o.isNaN()) 100_000 else o.roundToInt())
+                        }
+                        .background(containerColor, shape)
+                        .onSizeChanged { intSize ->
+                            val h = intSize.height.toFloat()
+                            if (h > 0f && h != state.sheetHeightPx) {
+                                state.sheetHeightPx = h
+                                state.dragState.updateAnchors(
+                                    DraggableAnchors {
+                                        AppSheetValue.Open at 0f
+                                        AppSheetValue.Closed at h
+                                    }
+                                )
+                                if (!entryStarted) {
+                                    entryStarted = true
+                                    scope.launch {
+                                        state.isVisible = true
+                                        state.dragState.animateTo(AppSheetValue.Open)
+                                    }
+                                }
+                            }
+                        }
+                ) {
+                    // ناحیهٔ دستگیره: درگ از این‌جا مستقیم خودِ شیت را
+                    // می‌کشد؛ محتوای اسکرولی از پلِ تودرتوی بالا می‌آید.
+                    Box(
+                        Modifier
+                            .fillMaxWidth()
+                            .anchoredDraggable(state.dragState, Orientation.Vertical)
+                    ) {
+                        if (dragHandle != null) {
+                            dragHandle()
+                        } else {
+                            Box(
+                                Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Box(
+                                    Modifier
+                                        .width(36.dp)
+                                        .height(4.dp)
+                                        .background(
+                                            theme.borderColor.copy(alpha = 0.5f),
+                                            DsRadius.Full
+                                        )
+                                )
+                            }
+                        }
                     }
-            ) {
-                sheetScope.content()
+                    content()
+                }
             }
         }
     }

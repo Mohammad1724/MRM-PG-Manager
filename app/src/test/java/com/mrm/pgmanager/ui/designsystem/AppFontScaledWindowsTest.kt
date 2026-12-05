@@ -3,7 +3,6 @@ package com.mrm.pgmanager.ui.designsystem
 import androidx.compose.foundation.layout.Box
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
@@ -100,7 +99,7 @@ class AppFontScaledWindowsTest {
                 ProvideAppFontScale(percent) {
                     val rootDensity = LocalDensity.current
                     SideEffect { root = rootDensity }
-                    val state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+                    val state = rememberAppSheetState()
                     AppModalBottomSheet(
                         onDismissRequest = {},
                         sheetState = state,
