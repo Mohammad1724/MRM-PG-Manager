@@ -30,6 +30,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mrm.pgmanager.R
 import com.mrm.pgmanager.ui.components.AppIcon
+import com.mrm.pgmanager.ui.components.PGFormInput
 import com.mrm.pgmanager.ui.components.PGSecondaryButton
 import com.mrm.pgmanager.ui.components.PGTextButton
 import com.mrm.pgmanager.ui.dialogs.ConfirmActionDialog
@@ -137,6 +138,28 @@ private fun inboundTransportOptions(protocol: String, security: String): List<St
         options = options.filter { it in listOf("tcp", "grpc", "xhttp") }
     }
     return options
+}
+
+/**
+ * گزینه‌های امنیتِ اینباند عینِ کیتِ پنل (inboundSecuritiesForProtocol):
+ * vless/trojan هر سه، vmess/shadowsocks بدونِ reality، hysteria/masque فقط
+ * tls و بقیه/ناشناخته‌ها فهرستِ کامل. VChoice مقدارِ ذخیره‌شدهٔ خارج از
+ * فهرست را هم به گزینه‌ها اضافه می‌کند، پس مقادیرِ قدیمی گم نمی‌شوند.
+ */
+private fun inboundSecurityOptions(protocol: String): List<String> = when (protocol) {
+    "vless", "trojan" -> listOf("none", "tls", "reality")
+    "vmess", "shadowsocks" -> listOf("none", "tls")
+    "hysteria", "masque" -> listOf("tls")
+    else -> listOf("none", "tls", "reality")
+}
+
+private val TLS_VERSION_OPTIONS = listOf("", "1.0", "1.1", "1.2", "1.3")
+private val ECH_FORCE_QUERY_OPTIONS = listOf("", "none", "half", "full")
+
+/** فهرستِ رشته‌ایِ یک آرایهٔ JSON (برای serverNames/shortIds/alpn و مانندِ آن‌ها). */
+private fun JSONArray?.toStringList(): List<String> {
+    if (this == null) return emptyList()
+    return (0 until length()).map { optString(it) }.filter { it.isNotBlank() }
 }
 
 private val TCP_HTTP_VERSIONS = listOf("1.0", "1.1", "2", "3")
@@ -371,6 +394,235 @@ private fun HeadersMapEditor(
 }
 
 /**
+ * ویرایشگرِ فهرستِ رشته‌ای ردیفی (serverNames/shortIds/alpn/curvePreferences):
+ * هر مقدارِ ثبت‌شده یک ردیفِ بدونِ برچسب است (PGFormInput با برچسبِ خالی،
+ * عینِ ردیف‌های ویرایشگرهای دیگر) با دکمهٔ حذفِ خطرناک؛ «افزودن» یک ردیفِ
+ * پیش‌نویسِ محلی می‌سازد که با غیرخالی‌شدن ثبت می‌شود (الگوی مرحلهٔ ۲/۳).
+ * onChange با فهرستِ ثبت‌شده بعد از هر ویرایشِ ثبت‌شده صدا زده می‌شود.
+ */
+@Composable
+private fun StringListEditor(
+    values: List<String>,
+    enabled: Boolean,
+    tagPrefix: String,
+    onChange: (List<String>) -> Unit
+) {
+    var draftRows by remember { mutableStateOf(listOf<String>()) }
+    values.forEachIndexed { index, value ->
+        PGFormInput(
+            value = value,
+            onValueChange = { next ->
+                val updated = values.toMutableList()
+                updated[index] = next
+                onChange(updated)
+            },
+            label = "",
+            placeholder = "",
+            enabled = enabled
+        )
+        PGTextButton(
+            stringResource(R.string.core_visual_tunnel_remove_mapping),
+            onClick = {
+                val updated = values.toMutableList()
+                updated.removeAt(index)
+                onChange(updated)
+            },
+            enabled = enabled, danger = true
+        )
+    }
+    draftRows.forEachIndexed { index, draft ->
+        PGFormInput(
+            value = draft,
+            onValueChange = { next ->
+                if (next.isNotBlank()) {
+                    draftRows = draftRows.filterIndexed { i, _ -> i != index }
+                    onChange(values + next)
+                } else {
+                    draftRows = draftRows.mapIndexed { i, row -> if (i == index) next else row }
+                }
+            },
+            label = "",
+            placeholder = "",
+            enabled = enabled
+        )
+        PGTextButton(
+            stringResource(R.string.core_visual_tunnel_remove_mapping),
+            onClick = { draftRows = draftRows.filterIndexed { i, _ -> i != index } },
+            enabled = enabled, danger = true
+        )
+    }
+    PGTextButton(
+        stringResource(R.string.core_visual_add),
+        onClick = { draftRows = draftRows + "" },
+        enabled = enabled
+    )
+}
+
+/** یک گواهیِ TLS در مدلِ فرمیِ پنل: حالتِ مسیر/محتوا + فایل‌ها یا محتواها + OCSP + سرو روی نود. */
+private data class TlsCertUi(
+    val mode: String,
+    val certificateFile: String,
+    val keyFile: String,
+    val certificate: String,
+    val key: String,
+    val ocspStapling: String,
+    val serveOnNode: Boolean
+)
+
+/** خواندنِ certificates ذخیره‌شده به مدلِ فرمیِ پنل (محتوای آرایه‌ای با خطِ تازه به هم می‌چسبد). */
+private fun tlsCertsForUi(certs: JSONArray?): List<TlsCertUi> {
+    if (certs == null) return emptyList()
+    return (0 until certs.length()).mapNotNull { index ->
+        val cert = certs.objAt(index) ?: return@mapNotNull null
+        fun contentOf(key: String): String = when (val raw = cert.opt(key)) {
+            is JSONArray -> (0 until raw.length()).joinToString("\n") { raw.optString(it) }
+            is String -> raw
+            else -> ""
+        }
+        val certificate = contentOf("certificate")
+        val keyContent = contentOf("key")
+        val hasContent = cert.has("certificate") || cert.has("key") || certificate.isNotEmpty() || keyContent.isNotEmpty()
+        TlsCertUi(
+            mode = if (hasContent) "content" else "path",
+            certificateFile = cert.str("certificateFile"),
+            keyFile = cert.str("keyFile"),
+            certificate = certificate,
+            key = keyContent,
+            ocspStapling = if (cert.isNull("ocspStapling")) "" else cert.opt("ocspStapling")?.toString() ?: "",
+            serveOnNode = cert.optBoolean("serveOnNode", false)
+        )
+    }
+}
+
+/**
+ * برگرداندنِ مدلِ فرمیِ گواهی‌ها به JSON عینِ setTlsCertificates پنل: در حالتِ
+ * محتوا، certificate/key آرایهٔ خط‌های تریم‌شده‌اند؛ در حالتِ مسیر،
+ * certificateFile/keyFile؛ ocspStapling فقط وقتی عدد است می‌نشیند و
+ * serveOnNode همیشه صریح نوشته می‌شود.
+ */
+private fun tlsCertsToJson(certs: List<TlsCertUi>): JSONArray {
+    val rebuilt = JSONArray()
+    certs.forEach { cert ->
+        val obj = JSONObject()
+        cert.ocspStapling.trim().toIntOrNull()?.let { obj.put("ocspStapling", it) }
+        obj.put("serveOnNode", cert.serveOnNode)
+        if (cert.mode == "content") {
+            obj.put("certificate", JSONArray().apply {
+                cert.certificate.lines().map { it.trim() }.filter { it.isNotEmpty() }.forEach { put(it) }
+            })
+            obj.put("key", JSONArray().apply {
+                cert.key.lines().map { it.trim() }.filter { it.isNotEmpty() }.forEach { put(it) }
+            })
+        } else {
+            obj.put("certificateFile", cert.certificateFile.trim())
+            obj.put("keyFile", cert.keyFile.trim())
+        }
+        rebuilt.put(obj)
+    }
+    return rebuilt
+}
+
+/**
+ * ویرایشگرِ فهرستِ گواهی‌های TLS عینِ پنل: هر گواهی یک بلوک با تیترِ
+ * «گواهی شمارهٔ n»، انتخاب‌گرِ حالتِ مسیر فایل/محتوای فایل، سوییچِ «سرو روی
+ * نود»، فیلدهای همان حالت و OCSP؛ حذفِ هر گواهی و «افزودن گواهی» هم دارد.
+ * وضعیتِ محلی ندارد — هر ویرایش مستقیم روی JSON می‌نشیند (onReplace).
+ */
+@Composable
+private fun CertificatesEditor(
+    certs: JSONArray?,
+    enabled: Boolean,
+    tagPrefix: String,
+    picker: VisualPicker?,
+    openPicker: (VisualPicker) -> Unit,
+    onReplace: (JSONArray) -> Unit
+) {
+    val items = tlsCertsForUi(certs)
+    fun commit(next: List<TlsCertUi>) = onReplace(tlsCertsToJson(next))
+    VSubHeader(R.string.core_visual_tls_certificates)
+    items.forEachIndexed { index, cert ->
+        Text(
+            stringResource(R.string.core_visual_tls_cert_index, index + 1),
+            fontSize = DsFont.Body, fontWeight = FontWeight.SemiBold, color = LocalThemeState.current.mutedColor
+        )
+        VChoice(
+            if (cert.mode == "content") R.string.core_visual_tls_cert_file_content else R.string.core_visual_tls_cert_file_path,
+            cert.mode, listOf("path", "content"), enabled, "${tagPrefix}_certmode_$index", picker, openPicker
+        ) { value ->
+            val next = items.toMutableList()
+            next[index] = cert.copy(mode = value)
+            commit(next)
+        }
+        SettingsSwitchRow(
+            title = stringResource(R.string.core_visual_tls_serve_on_node),
+            checked = cert.serveOnNode,
+            enabled = enabled
+        ) { checked ->
+            val next = items.toMutableList()
+            next[index] = cert.copy(serveOnNode = checked)
+            commit(next)
+        }
+        if (cert.mode == "content") {
+            VText(
+                R.string.core_visual_tls_certificate_content, cert.certificate, enabled, "${tagPrefix}_certcontent_$index",
+                singleLine = false, hintRes = R.string.core_visual_ph_cert_content
+            ) { value ->
+                val next = items.toMutableList()
+                next[index] = cert.copy(certificate = value)
+                commit(next)
+            }
+            VText(
+                R.string.core_visual_tls_key_content, cert.key, enabled, "${tagPrefix}_certkey_$index",
+                singleLine = false, hintRes = R.string.core_visual_ph_key_content
+            ) { value ->
+                val next = items.toMutableList()
+                next[index] = cert.copy(key = value)
+                commit(next)
+            }
+        } else {
+            VText(
+                R.string.core_visual_tls_certificate_file, cert.certificateFile, enabled, "${tagPrefix}_certfile_$index",
+                hintRes = R.string.core_visual_ph_cert_file
+            ) { value ->
+                val next = items.toMutableList()
+                next[index] = cert.copy(certificateFile = value)
+                commit(next)
+            }
+            VText(
+                R.string.core_visual_tls_key_file, cert.keyFile, enabled, "${tagPrefix}_certkeyfile_$index",
+                hintRes = R.string.core_visual_ph_key_file
+            ) { value ->
+                val next = items.toMutableList()
+                next[index] = cert.copy(keyFile = value)
+                commit(next)
+            }
+        }
+        VText(
+            R.string.core_visual_tls_ocsp_stapling, cert.ocspStapling, enabled, "${tagPrefix}_certocsp_$index",
+            keyboardType = KeyboardType.Number, hintRes = R.string.core_visual_ph_ocsp_stapling
+        ) { value ->
+            val next = items.toMutableList()
+            next[index] = cert.copy(ocspStapling = value)
+            commit(next)
+        }
+        PGTextButton(
+            stringResource(R.string.core_visual_tunnel_remove_mapping),
+            onClick = {
+                val next = items.toMutableList()
+                next.removeAt(index)
+                commit(next)
+            },
+            enabled = enabled, danger = true
+        )
+    }
+    PGTextButton(
+        stringResource(R.string.core_visual_tls_add_certificate),
+        onClick = { commit(items + TlsCertUi("path", "", "", "", "", "", false)) },
+        enabled = enabled
+    )
+}
+
+/**
  * فیلدِ آبجکتِ JSON با دکمهٔ اعمال، همان الگوی FinalMaskField: متن محلی
  * نگه داشته می‌شود و فقط با JSONِ معتبر روی آیتم می‌نشیند؛ خالی = حذفِ
  * کلید (onReplace با null صدا زده می‌شود).
@@ -445,7 +697,8 @@ private fun StreamFields(
     tagPrefix: String,
     protocol: String = "",
     flow: String = "",
-    onEdit: ((JSONObject) -> Unit) -> Unit
+    onEdit: ((JSONObject) -> Unit) -> Unit,
+    onOpenScan: () -> Unit = {}
 ) {
     val network = stream?.str("network")?.ifBlank { "tcp" } ?: "tcp"
     val security = stream?.str("security")?.ifBlank { "none" } ?: "none"
@@ -737,7 +990,11 @@ private fun StreamFields(
     if (!outbound) {
         VSectionHeader(R.string.core_visual_sec_security)
     }
-    VChoice(R.string.core_visual_security_type, security, SECURITIES, enabled, "${tagPrefix}_security", picker, openPicker) { value ->
+    VChoice(
+        R.string.core_visual_security_type, security,
+        if (outbound) SECURITIES else inboundSecurityOptions(protocol),
+        enabled, "${tagPrefix}_security", picker, openPicker
+    ) { value ->
         onEdit { item ->
             val s = item.ensureObj("streamSettings")
             s.put("security", value)
@@ -760,20 +1017,115 @@ private fun StreamFields(
     if (security == "reality") {
         val reality = stream?.obj("realitySettings")
         if (realityMode == RealityMode.SERVER) {
+            // ترتیبِ پنل: serverNames، دکمهٔ جفت‌کلید، privateKey، publicKey
+            // (فقط‌خواندنی)، دکمهٔ تولیدِ شناسهٔ کوتاه، shortIds، target + اسکن،
+            // fingerprint، Spider X، maxTimeDiff، show، xver، جفتِ ML-DSA-65.
+            VSubHeader(R.string.core_visual_server_names)
+            StringListEditor(reality?.arr("serverNames").toStringList(), enabled, "${tagPrefix}_servernames") { values ->
+                onEdit { item ->
+                    val r = item.ensureObj("streamSettings").ensureObj("realitySettings")
+                    if (values.isEmpty()) r.remove("serverNames") else r.put("serverNames", JSONArray().apply { values.forEach { put(it) } })
+                }
+            }
+            PGSecondaryButton(
+                stringResource(R.string.core_visual_reality_key_pair),
+                onClick = {
+                    val keyPair = RealityKeyGen.generateKeyPair()
+                    onEdit { item ->
+                        val r = item.ensureObj("streamSettings").ensureObj("realitySettings")
+                        r.put("privateKey", keyPair.first)
+                        r.put("publicKey", keyPair.second)
+                    }
+                },
+                modifier = Modifier.fillMaxWidth(),
+                enabled = enabled
+            )
+            VText(
+                R.string.core_visual_private_key, reality?.str("privateKey") ?: "", enabled, "${tagPrefix}_privkey",
+                hintRes = R.string.core_visual_ph_reality_private_key
+            ) { value ->
+                onEdit { item -> item.ensureObj("streamSettings").ensureObj("realitySettings").putTextOrRemove("privateKey", value) }
+            }
+            VText(
+                R.string.core_visual_public_key, reality?.str("publicKey") ?: "", false, "${tagPrefix}_pubkey",
+                hintRes = R.string.core_visual_ph_reality_public_key
+            ) { }
+            PGSecondaryButton(
+                stringResource(R.string.core_visual_generate_short_id),
+                onClick = {
+                    val generated = RealityKeyGen.shortId()
+                    onEdit { item ->
+                        val r = item.ensureObj("streamSettings").ensureObj("realitySettings")
+                        val current = r.arr("shortIds").toStringList()
+                        if (generated !in current) {
+                            r.put("shortIds", JSONArray().apply { (current + generated).forEach { put(it) } })
+                        }
+                    }
+                },
+                modifier = Modifier.fillMaxWidth(),
+                enabled = enabled
+            )
+            VSubHeader(R.string.core_visual_short_ids)
+            StringListEditor(reality?.arr("shortIds").toStringList(), enabled, "${tagPrefix}_shortids") { values ->
+                onEdit { item ->
+                    val r = item.ensureObj("streamSettings").ensureObj("realitySettings")
+                    if (values.isEmpty()) r.remove("shortIds") else r.put("shortIds", JSONArray().apply { values.forEach { put(it) } })
+                }
+            }
             VText(
                 R.string.core_visual_dest, reality?.str("dest") ?: "", enabled, "${tagPrefix}_dest",
                 hintRes = R.string.core_visual_ph_reality_target
             ) { value ->
                 onEdit { item -> item.ensureObj("streamSettings").ensureObj("realitySettings").put("dest", value) }
             }
-            VText(R.string.core_visual_server_names, arrayToCsv(reality?.arr("serverNames")), enabled, "${tagPrefix}_servernames") { value ->
-                onEdit { item -> item.ensureObj("streamSettings").ensureObj("realitySettings").put("serverNames", csvToArray(value)) }
+            PGSecondaryButton(
+                stringResource(R.string.core_visual_scan_target),
+                onClick = onOpenScan,
+                modifier = Modifier.fillMaxWidth(),
+                enabled = enabled
+            )
+            VText(
+                R.string.core_visual_fingerprint, reality?.str("fingerprint") ?: "", enabled, "${tagPrefix}_rfp",
+                hintRes = R.string.core_visual_ph_fingerprint
+            ) { value ->
+                onEdit { item -> item.ensureObj("streamSettings").ensureObj("realitySettings").putTextOrRemove("fingerprint", value) }
             }
-            VText(R.string.core_visual_private_key, reality?.str("privateKey") ?: "", enabled, "${tagPrefix}_privkey") { value ->
-                onEdit { item -> item.ensureObj("streamSettings").ensureObj("realitySettings").put("privateKey", value) }
+            VText(
+                R.string.core_visual_reality_spider_x, reality?.str("spiderX") ?: "", enabled, "${tagPrefix}_spiderx",
+                hintRes = R.string.core_visual_ph_reality_spider_x
+            ) { value ->
+                onEdit { item -> item.ensureObj("streamSettings").ensureObj("realitySettings").putTextOrRemove("spiderX", value) }
             }
-            VText(R.string.core_visual_short_ids, arrayToCsv(reality?.arr("shortIds")), enabled, "${tagPrefix}_shortids") { value ->
-                onEdit { item -> item.ensureObj("streamSettings").ensureObj("realitySettings").put("shortIds", csvToArray(value)) }
+            VIntField(
+                R.string.core_visual_reality_max_time_diff, reality?.intValue("maxTimeDiff"), enabled, "${tagPrefix}_maxtimediff",
+                hintRes = R.string.core_visual_ph_reality_max_time_diff
+            ) { value ->
+                onEdit { item -> item.ensureObj("streamSettings").ensureObj("realitySettings").putIntOrRemove("maxTimeDiff", value) }
+            }
+            SettingsSwitchRow(
+                title = stringResource(R.string.core_visual_reality_show),
+                checked = reality?.optBoolean("show", false) ?: false,
+                enabled = enabled
+            ) { checked ->
+                onEdit { item -> item.ensureObj("streamSettings").ensureObj("realitySettings").put("show", checked) }
+            }
+            VIntField(
+                R.string.core_visual_reality_xver, reality?.intValue("xver"), enabled, "${tagPrefix}_xver",
+                hintRes = R.string.core_visual_ph_reality_xver
+            ) { value ->
+                onEdit { item -> item.ensureObj("streamSettings").ensureObj("realitySettings").putIntOrRemove("xver", value) }
+            }
+            VText(
+                R.string.core_visual_reality_mldsa65_verify, reality?.str("mldsa65Verify") ?: "", enabled, "${tagPrefix}_mldsa65verify",
+                hintRes = R.string.core_visual_ph_reality_mldsa_verify
+            ) { value ->
+                onEdit { item -> item.ensureObj("streamSettings").ensureObj("realitySettings").putTextOrRemove("mldsa65Verify", value) }
+            }
+            VText(
+                R.string.core_visual_reality_mldsa65_seed, reality?.str("mldsa65Seed") ?: "", enabled, "${tagPrefix}_mldsa65seed",
+                hintRes = R.string.core_visual_ph_reality_mldsa_seed
+            ) { value ->
+                onEdit { item -> item.ensureObj("streamSettings").ensureObj("realitySettings").putTextOrRemove("mldsa65Seed", value) }
             }
         } else {
             VText(
@@ -804,17 +1156,161 @@ private fun StreamFields(
     }
     if (security == "tls") {
         val tls = stream?.obj("tlsSettings")
+        if (!outbound) {
+            // مجموعهٔ کاملِ TLS اینباند عینِ ترتیبِ کیتِ پنل: گواهی‌ها، نامِ
+            // سرور، ALPN، اثرانگشت، نسخه‌های TLS، مجموعهٔ رمز و بقیه، بعد
+            // شبکهٔ سوییچ‌ها و آکاردئونِ ECH. اوتباند در مرحلهٔ ۷ کامل می‌شود
+            // و این‌جا رفتارش دست‌نخورده می‌ماند.
+            CertificatesEditor(tls?.arr("certificates"), enabled, tagPrefix, picker, openPicker) { rebuilt ->
+                onEdit { item ->
+                    val t = item.ensureObj("streamSettings").ensureObj("tlsSettings")
+                    if (rebuilt.length() == 0) t.remove("certificates") else t.put("certificates", rebuilt)
+                }
+            }
+        }
         VText(
             R.string.core_visual_server_name, tls?.str("serverName") ?: "", enabled, "${tagPrefix}_sni",
             hintRes = if (outbound) R.string.core_visual_ph_out_sni else R.string.core_visual_ph_tls_sni
         ) { value ->
             onEdit { item -> item.ensureObj("streamSettings").ensureObj("tlsSettings").put("serverName", value) }
         }
+        if (!outbound) {
+            VSubHeader(R.string.core_visual_tls_alpn)
+            StringListEditor(tls?.arr("alpn").toStringList(), enabled, "${tagPrefix}_alpn") { values ->
+                onEdit { item ->
+                    val t = item.ensureObj("streamSettings").ensureObj("tlsSettings")
+                    if (values.isEmpty()) t.remove("alpn") else t.put("alpn", JSONArray().apply { values.forEach { put(it) } })
+                }
+            }
+        }
         VText(
             R.string.core_visual_fingerprint, tls?.str("fingerprint") ?: "", enabled, "${tagPrefix}_fp",
             hintRes = R.string.core_visual_ph_fingerprint
         ) { value ->
             onEdit { item -> item.ensureObj("streamSettings").ensureObj("tlsSettings").put("fingerprint", value) }
+        }
+        if (!outbound) {
+            VPair {
+                VChoice(
+                    R.string.core_visual_tls_min_version, tls?.str("minVersion") ?: "", TLS_VERSION_OPTIONS,
+                    enabled, "${tagPrefix}_tlsmin", picker, openPicker, modifier = Modifier.weight(1f)
+                ) { value ->
+                    onEdit { item -> item.ensureObj("streamSettings").ensureObj("tlsSettings").putTextOrRemove("minVersion", value) }
+                }
+                VChoice(
+                    R.string.core_visual_tls_max_version, tls?.str("maxVersion") ?: "", TLS_VERSION_OPTIONS,
+                    enabled, "${tagPrefix}_tlsmax", picker, openPicker, modifier = Modifier.weight(1f)
+                ) { value ->
+                    onEdit { item -> item.ensureObj("streamSettings").ensureObj("tlsSettings").putTextOrRemove("maxVersion", value) }
+                }
+            }
+            VText(R.string.core_visual_tls_cipher_suites, tls?.str("cipherSuites") ?: "", enabled, "${tagPrefix}_cipher") { value ->
+                onEdit { item -> item.ensureObj("streamSettings").ensureObj("tlsSettings").putTextOrRemove("cipherSuites", value) }
+            }
+            VSubHeader(R.string.core_visual_tls_curve_preferences)
+            StringListEditor(tls?.arr("curvePreferences").toStringList(), enabled, "${tagPrefix}_curves") { values ->
+                onEdit { item ->
+                    val t = item.ensureObj("streamSettings").ensureObj("tlsSettings")
+                    if (values.isEmpty()) t.remove("curvePreferences") else t.put("curvePreferences", JSONArray().apply { values.forEach { put(it) } })
+                }
+            }
+            VText(R.string.core_visual_tls_master_key_log, tls?.str("masterKeyLog") ?: "", enabled, "${tagPrefix}_masterkeylog") { value ->
+                onEdit { item -> item.ensureObj("streamSettings").ensureObj("tlsSettings").putTextOrRemove("masterKeyLog", value) }
+            }
+            VText(R.string.core_visual_tls_pinned_peer_cert, tls?.str("pinnedPeerCertSha256") ?: "", enabled, "${tagPrefix}_pinned") { value ->
+                onEdit { item -> item.ensureObj("streamSettings").ensureObj("tlsSettings").putTextOrRemove("pinnedPeerCertSha256", value) }
+            }
+            VText(
+                R.string.core_visual_tls_verify_peer_cert,
+                when (val raw = tls?.opt("verifyPeerCertByName")) {
+                    is JSONArray -> (0 until raw.length()).joinToString(", ") { raw.optString(it) }
+                    is String -> raw
+                    else -> ""
+                },
+                enabled, "${tagPrefix}_verifypeer"
+            ) { value ->
+                onEdit { item -> item.ensureObj("streamSettings").ensureObj("tlsSettings").putTextOrRemove("verifyPeerCertByName", value) }
+            }
+            // شبکهٔ سوییچ‌های TLS پنل: دو ردیفِ دوتایی، با نوشتنِ صریحِ boolean.
+            VPair {
+                Box(Modifier.weight(1f)) {
+                    SettingsSwitchRow(
+                        title = stringResource(R.string.core_visual_tls_allow_insecure),
+                        checked = tls?.optBoolean("allowInsecure", false) ?: false,
+                        enabled = enabled
+                    ) { checked ->
+                        onEdit { item -> item.ensureObj("streamSettings").ensureObj("tlsSettings").put("allowInsecure", checked) }
+                    }
+                }
+                Box(Modifier.weight(1f)) {
+                    SettingsSwitchRow(
+                        title = stringResource(R.string.core_visual_tls_session_resumption),
+                        checked = tls?.optBoolean("enableSessionResumption", false) ?: false,
+                        enabled = enabled
+                    ) { checked ->
+                        onEdit { item -> item.ensureObj("streamSettings").ensureObj("tlsSettings").put("enableSessionResumption", checked) }
+                    }
+                }
+            }
+            VPair {
+                Box(Modifier.weight(1f)) {
+                    SettingsSwitchRow(
+                        title = stringResource(R.string.core_visual_tls_disable_system_root),
+                        checked = tls?.optBoolean("disableSystemRoot", false) ?: false,
+                        enabled = enabled
+                    ) { checked ->
+                        onEdit { item -> item.ensureObj("streamSettings").ensureObj("tlsSettings").put("disableSystemRoot", checked) }
+                    }
+                }
+                Box(Modifier.weight(1f)) {
+                    SettingsSwitchRow(
+                        title = stringResource(R.string.core_visual_tls_reject_unknown_sni),
+                        checked = tls?.optBoolean("rejectUnknownSni", false) ?: false,
+                        enabled = enabled
+                    ) { checked ->
+                        onEdit { item -> item.ensureObj("streamSettings").ensureObj("tlsSettings").put("rejectUnknownSni", checked) }
+                    }
+                }
+            }
+            // آکاردئونِ ECH پنل: هر سه مقدار داخلِ echSockopt می‌نشینند
+            // (serverKeys/configList/forceQuery) و خالی‌شدنِ هر سه، کلِ
+            // آبجکت را حذف می‌کند — عینِ applyTlsEchPatch پنل.
+            val ech = tls?.obj("echSockopt")
+            HostEditorSection(title = stringResource(R.string.core_visual_ech_title), tag = "${tagPrefix}_ech", enabled = enabled) {
+                VText(
+                    R.string.core_visual_ech_key, ech?.str("serverKeys") ?: "", enabled, "${tagPrefix}_echkeys",
+                    singleLine = false, hintRes = R.string.core_visual_ph_ech_server_keys
+                ) { value ->
+                    onEdit { item ->
+                        val t = item.ensureObj("streamSettings").ensureObj("tlsSettings")
+                        val sockopt = t.ensureObj("echSockopt")
+                        sockopt.putTextOrRemove("serverKeys", value)
+                        if (sockopt.length() == 0) t.remove("echSockopt")
+                    }
+                }
+                VText(
+                    R.string.core_visual_ech_config, ech?.str("configList") ?: "", enabled, "${tagPrefix}_echconfig",
+                    singleLine = false, hintRes = R.string.core_visual_ph_ech_config_list
+                ) { value ->
+                    onEdit { item ->
+                        val t = item.ensureObj("streamSettings").ensureObj("tlsSettings")
+                        val sockopt = t.ensureObj("echSockopt")
+                        sockopt.putTextOrRemove("configList", value)
+                        if (sockopt.length() == 0) t.remove("echSockopt")
+                    }
+                }
+                VChoice(
+                    R.string.core_visual_ech_force_query, ech?.str("forceQuery") ?: "", ECH_FORCE_QUERY_OPTIONS,
+                    enabled, "${tagPrefix}_echforce", picker, openPicker
+                ) { value ->
+                    onEdit { item ->
+                        val t = item.ensureObj("streamSettings").ensureObj("tlsSettings")
+                        val sockopt = t.ensureObj("echSockopt")
+                        sockopt.putTextOrRemove("forceQuery", value)
+                        if (sockopt.length() == 0) t.remove("echSockopt")
+                    }
+                }
+            }
         }
     }
     FinalMaskField(stream, enabled, tagPrefix, onEdit)
@@ -1319,7 +1815,8 @@ private fun InboundItemEditor(
     enabled: Boolean,
     onEdit: ((JSONObject) -> Unit) -> Unit,
     openPicker: (VisualPicker) -> Unit,
-    picker: VisualPicker?
+    picker: VisualPicker?,
+    onOpenScan: () -> Unit = {}
 ) {
     val protocol = item.str("protocol")
     // جفت‌های عینِ پنل: Tag|Protocol و Listen|Port.
@@ -1443,7 +1940,8 @@ private fun InboundItemEditor(
         else -> StreamFields(
             stream = item.obj("streamSettings"), enabled = enabled, realityMode = RealityMode.SERVER,
             outbound = false, picker = picker, openPicker = openPicker, tagPrefix = "in",
-            protocol = protocol, flow = item.obj("settings")?.str("flow") ?: "", onEdit = onEdit
+            protocol = protocol, flow = item.obj("settings")?.str("flow") ?: "", onEdit = onEdit,
+            onOpenScan = onOpenScan
         )
     }
     RawItemEditor(item, enabled, "in", onEdit)
@@ -1813,7 +2311,8 @@ internal fun CoreInboundEditorPage(
     enabled: Boolean,
     onEdit: ((JSONObject) -> Unit) -> Unit,
     onDelete: () -> Unit,
-    onClose: () -> Unit
+    onClose: () -> Unit,
+    onOpenScan: () -> Unit = {}
 ) {
     var picker by remember { mutableStateOf<VisualPicker?>(null) }
     CoreItemEditorPage(
@@ -1824,7 +2323,7 @@ internal fun CoreInboundEditorPage(
         onClose = onClose,
         onDelete = onDelete
     ) {
-        InboundItemEditor(item = item, enabled = enabled, onEdit = onEdit, openPicker = { picker = it }, picker = picker)
+        InboundItemEditor(item = item, enabled = enabled, onEdit = onEdit, openPicker = { picker = it }, picker = picker, onOpenScan = onOpenScan)
     }
     picker?.let { active ->
         HostEditorOptionsDialog(
