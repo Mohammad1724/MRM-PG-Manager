@@ -255,14 +255,18 @@ fun UsersScreen(
     // منطقِ فیلتر/مرتب‌سازیِ سمتِ گوشی در `UsersUiState.processUsers` است؛
     // اینجا فقط با همان کلیدها صدا زده می‌شود (بدونِ تغییرِ رفتار).
     val processedUsers = remember(ui.users, ui.query, ui.currentFilter, ui.currentSort, monitoringSettings.nearLimitPercent, ui.debtorByUsername, serverMode) {
-        UsersUiState.processUsers(
-            users = ui.users,
-            query = ui.query,
-            filter = ui.currentFilter,
-            sort = ui.currentSort,
-            nearLimitPercent = monitoringSettings.nearLimitPercent,
-            debtorByUsername = ui.debtorByUsername,
-            serverMode = serverMode
+        // بجِ دستگاه در مسیرِ رندر دوباره چسبانده می‌شود تا هیچ مسیرِ
+        // جایگزینیِ فهرست نتواند آن را بی‌صدا پاک کند.
+        ui.withKnownHwidCounts(
+            UsersUiState.processUsers(
+                users = ui.users,
+                query = ui.query,
+                filter = ui.currentFilter,
+                sort = ui.currentSort,
+                nearLimitPercent = monitoringSettings.nearLimitPercent,
+                debtorByUsername = ui.debtorByUsername,
+                serverMode = serverMode
+            )
         )
     }
 

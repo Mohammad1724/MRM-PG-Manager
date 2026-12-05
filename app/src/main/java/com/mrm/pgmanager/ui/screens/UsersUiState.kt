@@ -215,13 +215,29 @@ internal class UsersUiState(
      * می‌برد»). هرجا مقدارِ تازه null است و مقدارِ قبلی را داریم،
      * همان قبلی می‌ماند.
      */
+    private val hwidCountMemory = HashMap<Long, Int>()
+
     private fun preserveHwidCounts(incoming: List<PanelUser>): List<PanelUser> {
-        if (users.isEmpty() || incoming.isEmpty()) return incoming
-        val known = HashMap<Long, Int>()
-        users.forEach { u -> u.hwidCount?.let { known[u.id] = it } }
-        if (known.isEmpty()) return incoming
+        incoming.forEach { u -> u.hwidCount?.let { hwidCountMemory[u.id] = it } }
+        users.forEach { u -> u.hwidCount?.let { hwidCountMemory[u.id] = it } }
+        if (hwidCountMemory.isEmpty() || incoming.isEmpty()) return incoming
         return incoming.map { u ->
-            if (u.hwidCount == null) known[u.id]?.let { c -> u.copy(hwidCount = c) } ?: u else u
+            if (u.hwidCount == null) hwidCountMemory[u.id]?.let { c -> u.copy(hwidCount = c) } ?: u else u
+        }
+    }
+
+    /**
+     * همان چسباندن، در مسیرِ رندر: ردیف‌ها از processedUsers می‌آیند و
+     * این تابع آخرین فیلترِ قبلِ نمایش است — هر مسیری که فهرست را عوض
+     * کرده باشد (رفرش، کش، سِیدِ اولیه) از این‌جا رد می‌شود، پس بجِ
+     * دستگاه تا وقتی مقدارِ تازه‌ای از پنل نرسد با مقدارِ شناخته‌شده
+     * می‌ماند و فقط با عددِ تازه آپدیت می‌شود.
+     */
+    internal fun withKnownHwidCounts(list: List<PanelUser>): List<PanelUser> {
+        list.forEach { u -> u.hwidCount?.let { hwidCountMemory[u.id] = it } }
+        if (hwidCountMemory.isEmpty()) return list
+        return list.map { u ->
+            if (u.hwidCount == null) hwidCountMemory[u.id]?.let { c -> u.copy(hwidCount = c) } ?: u else u
         }
     }
 
