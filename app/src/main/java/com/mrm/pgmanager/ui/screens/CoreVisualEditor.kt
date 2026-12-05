@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
@@ -24,6 +25,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -33,6 +35,7 @@ import com.mrm.pgmanager.ui.components.AppIcon
 import com.mrm.pgmanager.ui.components.PGFormInput
 import com.mrm.pgmanager.ui.components.PGSecondaryButton
 import com.mrm.pgmanager.ui.components.PGTextButton
+import com.mrm.pgmanager.ui.dialogs.CheckboxIcon
 import com.mrm.pgmanager.ui.dialogs.ConfirmActionDialog
 import com.mrm.pgmanager.ui.dialogs.SettingsSwitchRow
 import com.mrm.pgmanager.ui.designsystem.DsBorder
@@ -680,6 +683,656 @@ private fun VPair(content: @Composable androidx.compose.foundation.layout.RowSco
 /** شبکه‌هایی که بلوکِ جزئیاتِ حمل دارند (عینِ پنل) — فقط برای این‌ها زیرتیترِ «جزئیات حمل» می‌آید. */
 private val NETWORKS_WITH_DETAILS = listOf("tcp", "ws", "grpc", "httpupgrade", "xhttp", "splithttp", "kcp", "xdrive")
 
+/** گزینه‌های destOverride اسنیفینگ عینِ پنل (SNIFFING_DEST_OVERRIDE_OPTIONS). */
+private val SNIFFING_DEST_OVERRIDE_OPTIONS = listOf("http", "tls", "quic", "fakedns")
+
+private val SOCKOPT_DOMAIN_STRATEGIES = listOf(
+    "AsIs", "UseIP", "UseIPv6v4", "UseIPv6", "UseIPv4v6", "UseIPv4",
+    "ForceIP", "ForceIPv6v4", "ForceIPv6", "ForceIPv4v6", "ForceIPv4"
+)
+private val SOCKOPT_TPROXY_VALUES = listOf("off", "redirect", "tproxy")
+private val SOCKOPT_ADDRESS_PORT_STRATEGIES = listOf(
+    "none", "SrvPortOnly", "SrvAddressOnly", "SrvPortAndAddress",
+    "TxtPortOnly", "TxtAddressOnly", "TxtPortAndAddress"
+)
+private val SOCKOPT_CUSTOM_SYSTEMS = listOf("any", "linux", "windows", "darwin")
+private val SOCKOPT_CUSTOM_TYPES = listOf("int", "str")
+
+private enum class SockoptKind { INT, TEXT, BOOL, CHOICE, FAST_OPEN }
+
+/**
+ * توصیفِ یک فیلدِ ساک‌اپت برای رندرِ توصیف‌محور: kind رفتارِ کنترل و
+ * سریال‌سازی را تعیین می‌کند (عینِ prune/patch پنل: INT/TEXT خالی = حذفِ
+ * کلید، BOOL فقط true می‌نشیند و false کلید را حذف می‌کند، CHOICE مقدارِ
+ * انتخاب‌شده همیشه صریح نوشته می‌شود). legacyKey کلیدِ قدیمیِ همان فیلد
+ * است که موقعِ خواندن fallback است و موقعِ نوشتن پاک می‌شود
+ * (tcpCongestion → tcpcongestion و v6only → V6Only عینِ پنل).
+ */
+private data class SockoptFieldSpec(
+    val key: String,
+    val labelRes: Int,
+    val kind: SockoptKind,
+    val options: List<String> = emptyList(),
+    val defaultOption: String = "",
+    val hintRes: Int = 0,
+    val zeroRemoves: Boolean = false,
+    val legacyKey: String = ""
+)
+
+/** فیلدهای ساک‌اپتِ نوعِ اینباند، دقیقاً به ترتیبِ xray-stream-sockopt-editor پنل. */
+private val SOCKOPT_FIELDS = listOf(
+    SockoptFieldSpec("domainStrategy", R.string.core_visual_sockopt_domain_strategy, SockoptKind.CHOICE, SOCKOPT_DOMAIN_STRATEGIES, "AsIs"),
+    SockoptFieldSpec("tproxy", R.string.core_visual_sockopt_tproxy, SockoptKind.CHOICE, SOCKOPT_TPROXY_VALUES, "off"),
+    SockoptFieldSpec("addressPortStrategy", R.string.core_visual_sockopt_address_port_strategy, SockoptKind.CHOICE, SOCKOPT_ADDRESS_PORT_STRATEGIES, "none"),
+    SockoptFieldSpec("acceptProxyProtocol", R.string.core_visual_sockopt_accept_proxy, SockoptKind.BOOL),
+    SockoptFieldSpec("mark", R.string.core_visual_sockopt_mark, SockoptKind.INT, hintRes = R.string.core_visual_ph_sockopt_mark, zeroRemoves = true),
+    SockoptFieldSpec("interface", R.string.core_visual_sockopt_interface, SockoptKind.TEXT, hintRes = R.string.core_visual_ph_sockopt_interface),
+    SockoptFieldSpec("tcpFastOpen", R.string.core_visual_sockopt_tcp_fast_open, SockoptKind.FAST_OPEN),
+    SockoptFieldSpec("tcpcongestion", R.string.core_visual_sockopt_tcp_congestion, SockoptKind.TEXT, hintRes = R.string.core_visual_ph_sockopt_congestion, legacyKey = "tcpCongestion"),
+    SockoptFieldSpec("tcpMaxSeg", R.string.core_visual_sockopt_tcp_max_seg, SockoptKind.INT, hintRes = R.string.core_visual_ph_sockopt_max_seg),
+    SockoptFieldSpec("tcpUserTimeout", R.string.core_visual_sockopt_tcp_user_timeout, SockoptKind.INT, hintRes = R.string.core_visual_ph_sockopt_user_timeout),
+    SockoptFieldSpec("tcpKeepAliveIdle", R.string.core_visual_sockopt_tcp_keep_alive_idle, SockoptKind.INT, hintRes = R.string.core_visual_ph_sockopt_keep_alive_idle),
+    SockoptFieldSpec("tcpKeepAliveInterval", R.string.core_visual_sockopt_tcp_keep_alive_interval, SockoptKind.INT, hintRes = R.string.core_visual_ph_sockopt_keep_alive_interval),
+    SockoptFieldSpec("tcpWindowClamp", R.string.core_visual_sockopt_tcp_window_clamp, SockoptKind.INT, hintRes = R.string.core_visual_ph_sockopt_window_clamp),
+    SockoptFieldSpec("tcpMptcp", R.string.core_visual_sockopt_tcp_mptcp, SockoptKind.BOOL),
+    SockoptFieldSpec("V6Only", R.string.core_visual_sockopt_v6only, SockoptKind.BOOL, legacyKey = "v6only")
+)
+
+/** هرسِ happyEyeballs عینِ pruneHappyEyeballs پنل: فقط چهار کلیدِ شناخته‌شده با نوعِ درست می‌مانند. */
+private fun prunedHappyEyeballs(hb: JSONObject): JSONObject? {
+    val out = JSONObject()
+    hb.intValue("tryDelayMs")?.let { out.put("tryDelayMs", it) }
+    if (hb.opt("prioritizeIPv6") is Boolean) out.put("prioritizeIPv6", hb.optBoolean("prioritizeIPv6", false))
+    hb.intValue("interleave")?.let { out.put("interleave", it) }
+    hb.intValue("maxConcurrentTry")?.let { out.put("maxConcurrentTry", it) }
+    return if (out.length() > 0) out else null
+}
+
+/**
+ * هرسِ ساک‌اپت عینِ pruneSockoptObject پنل: مقدارهای null و رشتهٔ خالی
+ * می‌افتند، happyEyeballs هرس می‌شود و customSockopt خالی حذف می‌شود؛
+ * کلیدهای ناشناختهٔ سطحِ بالا دست‌نخورده می‌مانند.
+ */
+private fun pruneSockoptObject(sockopt: JSONObject) {
+    val keys = sockopt.keys().asSequence().toList()
+    keys.forEach { key ->
+        val value = sockopt.opt(key)
+        when {
+            value == null || value == JSONObject.NULL || (value is String && value.isEmpty()) -> sockopt.remove(key)
+            key == "happyEyeballs" && value is JSONObject -> {
+                val pruned = prunedHappyEyeballs(value)
+                if (pruned == null) sockopt.remove(key) else sockopt.put(key, pruned)
+            }
+            key == "customSockopt" && value is JSONArray -> if (value.length() == 0) sockopt.remove(key)
+        }
+    }
+}
+
+/** آیا ساک‌اپت بعد از هرس چیزی دارد؟ (مبنای سوییچِ «پیکربندی گزینه‌های سوکت» پنل.) */
+private fun sockoptConfigured(sockopt: JSONObject?): Boolean {
+    if (sockopt == null) return false
+    val copy = JSONObject(sockopt.toString())
+    pruneSockoptObject(copy)
+    return copy.length() > 0
+}
+
+/** اعمالِ یک ویرایش روی streamSettings.sockopt + هرس؛ آبجکتِ خالی‌شده کلاً حذف می‌شود (عینِ پنل). */
+private fun mutateSockopt(item: JSONObject, block: (JSONObject) -> Unit) {
+    val stream = item.ensureObj("streamSettings")
+    val sockopt = stream.ensureObj("sockopt")
+    block(sockopt)
+    pruneSockoptObject(sockopt)
+    if (sockopt.length() == 0) stream.remove("sockopt")
+}
+
+/**
+ * آکاردئونِ ساک‌اپتِ اینباند (streamSettings.sockopt) عینِ
+ * XrayStreamSockoptFields پنل با variant=inbound: سوییچِ فعال‌سازی
+ * (روشن = {domainStrategy: AsIs}، خاموش = حذفِ کلِ ساک‌اپت) و تا وقتی
+ * چیزی پیکربندی نشده فقط همان سوییچ دیده می‌شود؛ بعد فیلدهای توصیفی به
+ * ترتیبِ پنل، گروهِ happyEyeballs و ویرایشگرِ customSockopt.
+ */
+@Composable
+private fun SockoptFields(
+    stream: JSONObject?,
+    enabled: Boolean,
+    tagPrefix: String,
+    picker: VisualPicker?,
+    openPicker: (VisualPicker) -> Unit,
+    onEdit: ((JSONObject) -> Unit) -> Unit
+) {
+    val sockopt = stream?.obj("sockopt")
+    val configured = sockoptConfigured(sockopt)
+    HostEditorSection(
+        title = stringResource(R.string.core_visual_sockopt_section),
+        tag = "${tagPrefix}_sockopt", enabled = enabled
+    ) {
+        SettingsSwitchRow(
+            title = stringResource(R.string.core_visual_sockopt_enable),
+            checked = configured, enabled = enabled
+        ) { checked ->
+            onEdit { item ->
+                val s = item.ensureObj("streamSettings")
+                if (checked) s.put("sockopt", JSONObject().put("domainStrategy", "AsIs")) else s.remove("sockopt")
+            }
+        }
+        if (configured && sockopt != null) {
+            SOCKOPT_FIELDS.forEach { spec ->
+                SockoptFieldRow(spec, sockopt, enabled, tagPrefix, picker, openPicker, onEdit)
+            }
+            HappyEyeballsFields(sockopt, enabled, tagPrefix, onEdit)
+            CustomSockoptEditor(sockopt, enabled, tagPrefix, picker, openPicker, onEdit)
+        }
+    }
+}
+
+/** یک فیلدِ ساک‌اپت از روی توصیفش؛ سریال‌سازیِ هر kind عینِ patch پنل است (به KDoc توصیف نگاه کنید). */
+@Composable
+private fun SockoptFieldRow(
+    spec: SockoptFieldSpec,
+    sockopt: JSONObject,
+    enabled: Boolean,
+    tagPrefix: String,
+    picker: VisualPicker?,
+    openPicker: (VisualPicker) -> Unit,
+    onEdit: ((JSONObject) -> Unit) -> Unit
+) {
+    val tag = "${tagPrefix}_sock_${spec.key}"
+    when (spec.kind) {
+        SockoptKind.INT -> VIntField(
+            spec.labelRes, sockopt.intValue(spec.key), enabled, tag, hintRes = spec.hintRes
+        ) { value ->
+            onEdit { item ->
+                mutateSockopt(item) { so ->
+                    if (spec.zeroRemoves && value == 0) so.remove(spec.key) else so.putIntOrRemove(spec.key, value)
+                }
+            }
+        }
+        SockoptKind.TEXT -> VText(
+            spec.labelRes,
+            sockopt.str(spec.key).ifBlank { if (spec.legacyKey.isNotEmpty()) sockopt.str(spec.legacyKey) else "" },
+            enabled, tag, hintRes = spec.hintRes
+        ) { value ->
+            onEdit { item ->
+                mutateSockopt(item) { so ->
+                    so.putTextOrRemove(spec.key, value)
+                    if (spec.legacyKey.isNotEmpty()) so.remove(spec.legacyKey)
+                }
+            }
+        }
+        SockoptKind.BOOL -> SettingsSwitchRow(
+            title = stringResource(spec.labelRes),
+            checked = sockopt.optBoolean(spec.key, false) ||
+                (spec.legacyKey.isNotEmpty() && sockopt.optBoolean(spec.legacyKey, false)),
+            enabled = enabled
+        ) { checked ->
+            onEdit { item ->
+                mutateSockopt(item) { so ->
+                    if (checked) so.put(spec.key, true) else so.remove(spec.key)
+                    if (spec.legacyKey.isNotEmpty()) so.remove(spec.legacyKey)
+                }
+            }
+        }
+        SockoptKind.CHOICE -> {
+            val stored = sockopt.str(spec.key)
+            val current = if (stored in spec.options) stored else spec.defaultOption
+            VChoice(spec.labelRes, current, spec.options, enabled, tag, picker, openPicker) { value ->
+                onEdit { item -> mutateSockopt(item) { so -> so.put(spec.key, value) } }
+            }
+        }
+        SockoptKind.FAST_OPEN -> TcpFastOpenField(sockopt, enabled, tag, picker, openPicker, onEdit)
+    }
+}
+
+/**
+ * tcpFastOpen عینِ پنل: انتخاب‌گرِ چهارحالته (پیش‌فرضِ سیستم = حذفِ کلید،
+ * خاموشِ اجباری = false صریح، روشن = true، عددی = backlog) و در حالتِ
+ * عددی یک فیلدِ عدد که خالی‌شدنش ۰ می‌نویسد (numOrUndef ?? 0 پنل).
+ */
+@Composable
+private fun TcpFastOpenField(
+    sockopt: JSONObject,
+    enabled: Boolean,
+    tag: String,
+    picker: VisualPicker?,
+    openPicker: (VisualPicker) -> Unit,
+    onEdit: ((JSONObject) -> Unit) -> Unit
+) {
+    val modeOptions = listOf(
+        stringResource(R.string.core_visual_sockopt_tfo_default),
+        stringResource(R.string.core_visual_sockopt_tfo_off),
+        stringResource(R.string.core_visual_sockopt_tfo_on),
+        stringResource(R.string.core_visual_sockopt_tfo_number)
+    )
+    val raw = sockopt.opt("tcpFastOpen")
+    val modeIndex = when {
+        sockopt.isNull("tcpFastOpen") -> 0
+        raw == false -> 1
+        raw == true -> 2
+        raw is Number -> 3
+        else -> 0
+    }
+    VChoice(
+        R.string.core_visual_sockopt_tcp_fast_open, modeOptions[modeIndex], modeOptions,
+        enabled, tag, picker, openPicker
+    ) { value ->
+        val index = modeOptions.indexOf(value)
+        onEdit { item ->
+            mutateSockopt(item) { so ->
+                when (index) {
+                    0 -> so.remove("tcpFastOpen")
+                    1 -> so.put("tcpFastOpen", false)
+                    2 -> so.put("tcpFastOpen", true)
+                    else -> so.put("tcpFastOpen", so.intValue("tcpFastOpen") ?: 0)
+                }
+            }
+        }
+    }
+    if (modeIndex == 3) {
+        VIntField(
+            R.string.core_visual_sockopt_tfo_number, sockopt.intValue("tcpFastOpen"), enabled, "${tag}_num",
+            hintRes = R.string.core_visual_ph_sockopt_tfo_number
+        ) { value ->
+            onEdit { item -> mutateSockopt(item) { so -> so.put("tcpFastOpen", value ?: 0) } }
+        }
+    }
+}
+
+/**
+ * گروهِ happyEyeballs عینِ پنل: سوییچ با بذرِ پیش‌فرضِ پنل
+ * (tryDelayMs=250 ،prioritizeIPv6=false ،interleave=1 ،maxConcurrentTry=4)
+ * و زیرفیلدها که خالی‌شدنشان همان پیش‌فرض را برمی‌گرداند؛ prioritizeIPv6
+ * داخلِ آبجکت صریح نوشته می‌شود، بقیهٔ کلیدهای ناشناخته با هرسِ پنل می‌افتند.
+ */
+@Composable
+private fun HappyEyeballsFields(
+    sockopt: JSONObject,
+    enabled: Boolean,
+    tagPrefix: String,
+    onEdit: ((JSONObject) -> Unit) -> Unit
+) {
+    fun writeHb(edit: (JSONObject) -> Unit) {
+        onEdit { item ->
+            mutateSockopt(item) { so ->
+                val current = so.obj("happyEyeballs")?.let { prunedHappyEyeballs(it) } ?: JSONObject()
+                edit(current)
+                so.put("happyEyeballs", current)
+            }
+        }
+    }
+    val hb = sockopt.obj("happyEyeballs")?.let { prunedHappyEyeballs(it) }
+    VSubHeader(R.string.core_visual_sockopt_happy_eyeballs)
+    SettingsSwitchRow(
+        title = stringResource(R.string.core_visual_sockopt_happy_eyeballs),
+        checked = hb != null, enabled = enabled
+    ) { checked ->
+        onEdit { item ->
+            mutateSockopt(item) { so ->
+                if (checked) {
+                    so.put(
+                        "happyEyeballs", JSONObject()
+                            .put("tryDelayMs", 250).put("prioritizeIPv6", false)
+                            .put("interleave", 1).put("maxConcurrentTry", 4)
+                    )
+                } else {
+                    so.remove("happyEyeballs")
+                }
+            }
+        }
+    }
+    if (hb != null) {
+        VIntField(
+            R.string.core_visual_sockopt_hb_try_delay, hb.intValue("tryDelayMs") ?: 250, enabled, "${tagPrefix}_sock_hbdelay",
+            hintRes = R.string.core_visual_ph_sockopt_hb_try_delay
+        ) { value -> writeHb { it.put("tryDelayMs", value ?: 250) } }
+        VIntField(
+            R.string.core_visual_sockopt_hb_interleave, hb.intValue("interleave") ?: 1, enabled, "${tagPrefix}_sock_hbinterleave",
+            hintRes = R.string.core_visual_ph_sockopt_hb_interleave
+        ) { value -> writeHb { it.put("interleave", value ?: 1) } }
+        VIntField(
+            R.string.core_visual_sockopt_hb_max_concurrent, hb.intValue("maxConcurrentTry") ?: 4, enabled, "${tagPrefix}_sock_hbmax",
+            hintRes = R.string.core_visual_ph_sockopt_hb_max_concurrent
+        ) { value -> writeHb { it.put("maxConcurrentTry", value ?: 4) } }
+        SettingsSwitchRow(
+            title = stringResource(R.string.core_visual_sockopt_hb_prioritize_ipv6),
+            checked = hb.optBoolean("prioritizeIPv6", false), enabled = enabled
+        ) { checked -> writeHb { it.put("prioritizeIPv6", checked) } }
+    }
+}
+
+/** یک ردیفِ customSockopt در مدلِ فرمیِ پنل (مقادیرِ level/opt/value رشته‌اند). */
+private data class CustomSockoptRow(
+    val system: String,
+    val type: String,
+    val level: String,
+    val opt: String,
+    val value: String
+)
+
+private fun customSockoptRows(sockopt: JSONObject?): List<CustomSockoptRow> {
+    val arr = sockopt?.arr("customSockopt") ?: return emptyList()
+    return (0 until arr.length()).mapNotNull { index ->
+        val row = arr.objAt(index) ?: return@mapNotNull null
+        fun textOf(key: String): String = if (row.isNull(key)) "" else row.opt(key)?.toString() ?: ""
+        CustomSockoptRow(
+            system = row.str("system").takeIf { it in SOCKOPT_CUSTOM_SYSTEMS } ?: "any",
+            type = row.str("type").takeIf { it in SOCKOPT_CUSTOM_TYPES } ?: "int",
+            level = textOf("level"),
+            opt = textOf("opt"),
+            value = textOf("value")
+        )
+    }
+}
+
+/**
+ * پاک‌سازی و ثبتِ ردیف‌های customSockopt عینِ patchCustomSockopt پنل:
+ * system=any حذف می‌شود، خانه‌های خالی نمی‌نشینند، ردیفِ کاملاً خالی
+ * می‌افتد و فهرستِ خالی کلید را حذف می‌کند.
+ */
+private fun commitCustomSockopt(rows: List<CustomSockoptRow>, onEdit: ((JSONObject) -> Unit) -> Unit) {
+    onEdit { item ->
+        mutateSockopt(item) { so ->
+            val rebuilt = JSONArray()
+            rows.forEach { row ->
+                val obj = JSONObject()
+                if (row.system != "any" && row.system.isNotBlank()) obj.put("system", row.system.trim())
+                if (row.type.isNotBlank()) obj.put("type", row.type.trim())
+                row.level.trim().takeIf { it.isNotEmpty() }?.let { obj.put("level", it) }
+                row.opt.trim().takeIf { it.isNotEmpty() }?.let { obj.put("opt", it) }
+                row.value.trim().takeIf { it.isNotEmpty() }?.let { obj.put("value", it) }
+                if (obj.length() > 0) rebuilt.put(obj)
+            }
+            if (rebuilt.length() == 0) so.remove("customSockopt") else so.put("customSockopt", rebuilt)
+        }
+    }
+}
+
+/**
+ * ویرایشگرِ customSockopt عینِ پنل: ردیف‌های system|type ،level|opt و
+ * value با دکمهٔ حذف، و «افزودن گزینه» که ردیفِ پیش‌فرضِ پنل
+ * (any/int/6) را اضافه می‌کند. پنل برای این ورودی‌ها برچسب ندارد؛
+ * برچسب‌های System/Type/Level/Opt/Value نامِ خودِ فیلدهای Xray‌اند.
+ */
+@Composable
+private fun CustomSockoptEditor(
+    sockopt: JSONObject,
+    enabled: Boolean,
+    tagPrefix: String,
+    picker: VisualPicker?,
+    openPicker: (VisualPicker) -> Unit,
+    onEdit: ((JSONObject) -> Unit) -> Unit
+) {
+    val rows = customSockoptRows(sockopt)
+    VSubHeader(R.string.core_visual_sockopt_custom)
+    rows.forEachIndexed { index, row ->
+        VPair {
+            VChoice(
+                R.string.core_visual_sockopt_custom_system, row.system, SOCKOPT_CUSTOM_SYSTEMS,
+                enabled, "${tagPrefix}_sock_cs${index}_system", picker, openPicker, modifier = Modifier.weight(1f)
+            ) { value ->
+                commitCustomSockopt(rows.mapIndexed { i, r -> if (i == index) r.copy(system = value) else r }, onEdit)
+            }
+            VChoice(
+                R.string.core_visual_sockopt_custom_type, row.type, SOCKOPT_CUSTOM_TYPES,
+                enabled, "${tagPrefix}_sock_cs${index}_type", picker, openPicker, modifier = Modifier.weight(1f)
+            ) { value ->
+                commitCustomSockopt(rows.mapIndexed { i, r -> if (i == index) r.copy(type = value) else r }, onEdit)
+            }
+        }
+        VPair {
+            VText(
+                R.string.core_visual_sockopt_custom_level, row.level, enabled, "${tagPrefix}_sock_cs${index}_level",
+                modifier = Modifier.weight(1f), hintRes = R.string.core_visual_ph_sockopt_custom_level
+            ) { value ->
+                commitCustomSockopt(rows.mapIndexed { i, r -> if (i == index) r.copy(level = value) else r }, onEdit)
+            }
+            VText(
+                R.string.core_visual_sockopt_custom_opt, row.opt, enabled, "${tagPrefix}_sock_cs${index}_opt",
+                modifier = Modifier.weight(1f), hintRes = R.string.core_visual_ph_sockopt_custom_opt
+            ) { value ->
+                commitCustomSockopt(rows.mapIndexed { i, r -> if (i == index) r.copy(opt = value) else r }, onEdit)
+            }
+        }
+        VText(
+            R.string.core_visual_sockopt_custom_value, row.value, enabled, "${tagPrefix}_sock_cs${index}_value",
+            hintRes = R.string.core_visual_ph_sockopt_custom_value
+        ) { value ->
+            commitCustomSockopt(rows.mapIndexed { i, r -> if (i == index) r.copy(value = value) else r }, onEdit)
+        }
+        PGTextButton(
+            stringResource(R.string.core_visual_tunnel_remove_mapping),
+            onClick = { commitCustomSockopt(rows.filterIndexed { i, _ -> i != index }, onEdit) },
+            enabled = enabled, danger = true
+        )
+    }
+    PGTextButton(
+        stringResource(R.string.core_visual_sockopt_add_custom),
+        onClick = { commitCustomSockopt(rows + CustomSockoptRow("any", "int", "6", "", ""), onEdit) },
+        enabled = enabled
+    )
+}
+
+/** یک قانونِ فال‌بک در مدلِ فرمیِ پنل (FallbackEditorRow بدونِ id). */
+private data class FallbackRow(
+    val name: String = "",
+    val alpn: String = "",
+    val path: String = "",
+    val dest: String = "",
+    val xver: Int = 0
+)
+
+/** خواندنِ settings.fallbacks به ردیف‌های فرمی عینِ fallbacksToEditorRows پنل؛ نبودن/خالی = یک ردیفِ خالی. */
+private fun fallbackRowsOf(arr: JSONArray?): List<FallbackRow> {
+    if (arr == null || arr.length() == 0) return listOf(FallbackRow())
+    return (0 until arr.length()).mapNotNull { index ->
+        val fb = arr.objAt(index) ?: return@mapNotNull null
+        FallbackRow(
+            name = fb.str("name"),
+            alpn = fb.str("alpn"),
+            path = fb.str("path"),
+            dest = when (val raw = fb.opt("dest")) {
+                is Number -> raw.toString()
+                is String -> raw
+                else -> ""
+            },
+            xver = fb.intValue("xver")?.takeIf { it == 1 || it == 2 } ?: 0
+        )
+    }
+}
+
+/**
+ * برگرداندنِ ردیف‌ها به JSON عینِ editorRowsToFallbacks پنل: ردیفِ بدونِ
+ * dest جا می‌افتد؛ dest تمام‌رقمی عدد می‌شود و بقیه رشته؛ name/alpn فقط
+ * وقتی پر باشند می‌نشینند؛ path فقط با شروعِ «/»؛ xver فقط ۱ و ۲.
+ */
+private fun fallbackRowsToJson(rows: List<FallbackRow>): JSONArray {
+    val out = JSONArray()
+    rows.forEach { row ->
+        val dest = row.dest.trim()
+        if (dest.isEmpty()) return@forEach
+        val obj = JSONObject()
+        obj.put("dest", if (dest.all { it.isDigit() }) dest.toIntOrNull() ?: dest else dest)
+        row.name.trim().takeIf { it.isNotEmpty() }?.let { obj.put("name", it) }
+        row.alpn.trim().takeIf { it.isNotEmpty() }?.let { obj.put("alpn", it) }
+        row.path.trim().takeIf { it.isNotEmpty() && it.startsWith("/") }?.let { obj.put("path", it) }
+        if (row.xver == 1 || row.xver == 2) obj.put("xver", row.xver)
+        out.put(obj)
+    }
+    return out
+}
+
+/**
+ * ویرایشگرِ فال‌بک‌های اینباند (settings.fallbacks) عینِ
+ * InboundFallbacksEditor پنل: آکاردئون با راهنما، برای هر قانون تیترِ
+ * «قانون n» و حذف، جفتِ SNI|ALPN، بعد path و dest و انتخاب‌گرِ
+ * xver (Off (0)/v1/v2) و دکمهٔ «افزودن قانون فال‌بک». ردیف‌ها محلی نگه
+ * داشته می‌شوند و با هر ویرایش نسخهٔ تبدیل‌شده روی settings می‌نشیند؛
+ * فهرستِ تبدیل‌شدهٔ خالی کلیدِ fallbacks را حذف می‌کند.
+ */
+@Composable
+private fun FallbacksEditor(
+    settings: JSONObject?,
+    enabled: Boolean,
+    tagPrefix: String,
+    picker: VisualPicker?,
+    openPicker: (VisualPicker) -> Unit,
+    onEdit: ((JSONObject) -> Unit) -> Unit
+) {
+    val theme = LocalThemeState.current
+    val fallbacksArr = settings?.arr("fallbacks")
+    var rows by remember(fallbacksArr?.toString() ?: "") { mutableStateOf(fallbackRowsOf(fallbacksArr)) }
+    fun commit(next: List<FallbackRow>) {
+        rows = next
+        onEdit { item ->
+            val s = item.ensureObj("settings")
+            val converted = fallbackRowsToJson(next)
+            if (converted.length() == 0) s.remove("fallbacks") else s.put("fallbacks", converted)
+        }
+    }
+    HostEditorSection(
+        title = stringResource(R.string.core_visual_fallback_title),
+        tag = "${tagPrefix}_fallbacks", enabled = enabled
+    ) {
+        Text(stringResource(R.string.core_visual_fallback_hint), fontSize = DsFont.Caption, color = theme.mutedColor)
+        rows.forEachIndexed { index, row ->
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    stringResource(R.string.core_visual_fallback_rule, index + 1),
+                    Modifier.weight(1f), fontSize = DsFont.Body, fontWeight = FontWeight.SemiBold, color = theme.mutedColor
+                )
+                PGTextButton(
+                    stringResource(R.string.core_visual_fallback_remove),
+                    onClick = {
+                        val next = rows.filterIndexed { i, _ -> i != index }
+                        commit(if (next.isEmpty()) listOf(FallbackRow()) else next)
+                    },
+                    enabled = enabled, danger = true
+                )
+            }
+            VPair {
+                VText(
+                    R.string.core_visual_fallback_name, row.name, enabled, "${tagPrefix}_fb${index}_name",
+                    modifier = Modifier.weight(1f), hintRes = R.string.core_visual_ph_fallback_name
+                ) { value ->
+                    commit(rows.mapIndexed { i, r -> if (i == index) r.copy(name = value) else r })
+                }
+                VText(
+                    R.string.core_visual_fallback_alpn, row.alpn, enabled, "${tagPrefix}_fb${index}_alpn",
+                    modifier = Modifier.weight(1f), hintRes = R.string.core_visual_ph_fallback_alpn
+                ) { value ->
+                    commit(rows.mapIndexed { i, r -> if (i == index) r.copy(alpn = value) else r })
+                }
+            }
+            VText(
+                R.string.core_visual_fallback_path, row.path, enabled, "${tagPrefix}_fb${index}_path",
+                hintRes = R.string.core_visual_ph_fallback_path
+            ) { value ->
+                commit(rows.mapIndexed { i, r -> if (i == index) r.copy(path = value) else r })
+            }
+            if (row.path.isNotBlank() && !row.path.trim().startsWith("/")) {
+                Text(stringResource(R.string.core_visual_fallback_path_invalid), fontSize = DsFont.Caption, color = GlassRed)
+            }
+            VText(
+                R.string.core_visual_fallback_dest, row.dest, enabled, "${tagPrefix}_fb${index}_dest",
+                hintRes = R.string.core_visual_ph_fallback_dest
+            ) { value ->
+                commit(rows.mapIndexed { i, r -> if (i == index) r.copy(dest = value) else r })
+            }
+            val xverOptions = listOf(stringResource(R.string.core_visual_fallback_xver_off), "v1", "v2")
+            VChoice(
+                R.string.core_visual_fallback_xver, xverOptions[row.xver], xverOptions,
+                enabled, "${tagPrefix}_fb${index}_xver", picker, openPicker
+            ) { value ->
+                commit(rows.mapIndexed { i, r -> if (i == index) r.copy(xver = xverOptions.indexOf(value).coerceAtLeast(0)) else r })
+            }
+        }
+        PGSecondaryButton(
+            stringResource(R.string.core_visual_fallback_add),
+            onClick = { commit(rows + FallbackRow()) },
+            modifier = Modifier.fillMaxWidth(),
+            enabled = enabled
+        )
+    }
+}
+
+/**
+ * آکاردئونِ اسنیفینگ (کلیدِ سطح‌بالای sniffing) عینِ renderSniffingAccordion
+ * پنل: روشن‌کردن سوییچ destOverride را با هر چهار گزینهٔ پنل می‌کارد و
+ * metadataOnly/routeOnly فعلی را صریح می‌نویسد؛ خاموش‌کردن کلِ آبجکتِ
+ * sniffing را حذف می‌کند (patchInbound پنل با undefined). تیک‌های
+ * destOverride مربعِ خودِ اپ‌اند و ترتیبِ انتخاب حفظ می‌شود؛ خالی‌شدنِ
+ * فهرست هم آرایهٔ خالی می‌نویسد، نه حذفِ کلید.
+ */
+@Composable
+private fun SniffingFields(
+    item: JSONObject,
+    enabled: Boolean,
+    tagPrefix: String,
+    onEdit: ((JSONObject) -> Unit) -> Unit
+) {
+    val theme = LocalThemeState.current
+    val sniffing = item.obj("sniffing")
+    val sniffingEnabled = sniffing?.optBoolean("enabled", false) ?: false
+    val selected = sniffing?.arr("destOverride").toStringList()
+    fun toggleDestOverride(option: String, checked: Boolean) {
+        val updated = if (checked) (selected + option).distinct() else selected.filter { it != option }
+        onEdit { target ->
+            target.ensureObj("sniffing").put("destOverride", JSONArray().apply { updated.forEach { put(it) } })
+        }
+    }
+    HostEditorSection(
+        title = stringResource(R.string.core_visual_sniffing_title),
+        tag = "${tagPrefix}_sniffing", enabled = enabled
+    ) {
+        SettingsSwitchRow(
+            title = stringResource(R.string.core_visual_sniffing_enabled),
+            checked = sniffingEnabled, enabled = enabled
+        ) { checked ->
+            onEdit { target ->
+                if (checked) {
+                    val s = target.ensureObj("sniffing")
+                    s.put("enabled", true)
+                    s.put("destOverride", JSONArray().apply { SNIFFING_DEST_OVERRIDE_OPTIONS.forEach { put(it) } })
+                    s.put("metadataOnly", s.optBoolean("metadataOnly", false))
+                    s.put("routeOnly", s.optBoolean("routeOnly", false))
+                } else {
+                    target.remove("sniffing")
+                }
+            }
+        }
+        if (sniffingEnabled) {
+            VSubHeader(R.string.core_visual_sniffing_dest_override)
+            SNIFFING_DEST_OVERRIDE_OPTIONS.forEach { option ->
+                val checkedOption = option in selected
+                Row(
+                    Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                        .toggleable(value = checkedOption, enabled = enabled, role = Role.Checkbox) { toggleDestOverride(option, it) }
+                        .padding(horizontal = 8.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    CheckboxIcon(selected = checkedOption, onToggle = { if (enabled) toggleDestOverride(option, !checkedOption) })
+                    Text(option, fontSize = DsFont.Base, color = theme.inkColor)
+                }
+            }
+            SettingsSwitchRow(
+                title = stringResource(R.string.core_visual_sniffing_metadata_only),
+                checked = sniffing?.optBoolean("metadataOnly", false) ?: false,
+                enabled = enabled
+            ) { checked ->
+                onEdit { it.ensureObj("sniffing").put("metadataOnly", checked) }
+            }
+            SettingsSwitchRow(
+                title = stringResource(R.string.core_visual_sniffing_route_only),
+                checked = sniffing?.optBoolean("routeOnly", false) ?: false,
+                enabled = enabled
+            ) { checked ->
+                onEdit { it.ensureObj("sniffing").put("routeOnly", checked) }
+            }
+        }
+    }
+}
+
 /**
  * فیلدهای مشترکِ streamSettings برای اینباند و اوتباند، با چیدمانِ عینِ پنل:
  * اینباند = بخشِ حمل + جزئیاتِ حمل، بعد بخشِ امنیت + جزئیاتِ امنیت؛ اوتباند =
@@ -1313,6 +1966,10 @@ private fun StreamFields(
             }
         }
     }
+    // دمِ پنل برای اینباند: Sockopt درست قبل از FinalMask می‌آید (اوتباند در مرحلهٔ ۷).
+    if (!outbound) {
+        SockoptFields(stream, enabled, tagPrefix, picker, openPicker, onEdit)
+    }
     FinalMaskField(stream, enabled, tagPrefix, onEdit)
 }
 
@@ -1807,6 +2464,10 @@ private fun TunnelItemEditor(
     ) { checked ->
         onEdit { it.ensureObj("settings").put("followRedirect", checked) }
     }
+    // دمِ شاخهٔ تونل در پنل هم Sockopt و Sniffing دارد (فرمِ tunnel پنل هر دو
+    // را رندر می‌کند)؛ ساک‌اپتِ تونل در streamSettings خودش می‌نشیند.
+    SockoptFields(item.obj("streamSettings"), enabled, "in_tunnel", picker, openPicker, onEdit)
+    SniffingFields(item, enabled, "in_tunnel", onEdit)
 }
 
 @Composable
@@ -1937,12 +2598,23 @@ private fun InboundItemEditor(
     when (protocol) {
         "tunnel", "dokodemo-door" -> TunnelItemEditor(item, enabled, picker, openPicker, onEdit)
         "tun", "wireguard", "http", "mixed", "socks" -> Unit
-        else -> StreamFields(
-            stream = item.obj("streamSettings"), enabled = enabled, realityMode = RealityMode.SERVER,
-            outbound = false, picker = picker, openPicker = openPicker, tagPrefix = "in",
-            protocol = protocol, flow = item.obj("settings")?.str("flow") ?: "", onEdit = onEdit,
-            onOpenScan = onOpenScan
-        )
+        else -> {
+            StreamFields(
+                stream = item.obj("streamSettings"), enabled = enabled, realityMode = RealityMode.SERVER,
+                outbound = false, picker = picker, openPicker = openPicker, tagPrefix = "in",
+                protocol = protocol, flow = item.obj("settings")?.str("flow") ?: "", onEdit = onEdit,
+                onOpenScan = onOpenScan
+            )
+            // دمِ شاخهٔ A عینِ پنل: فال‌بک‌ها (فقط vless/trojan با حملِ tcp) و
+            // بعد اسنیفینگ (همهٔ شاخهٔ A جز hysteria که پنل برایش رندر نمی‌کند).
+            val streamNetwork = item.obj("streamSettings")?.str("network")?.ifBlank { "tcp" } ?: "tcp"
+            if ((protocol == "vless" || protocol == "trojan") && streamNetwork == "tcp") {
+                FallbacksEditor(item.obj("settings"), enabled, "in", picker, openPicker, onEdit)
+            }
+            if (protocol != "hysteria") {
+                SniffingFields(item, enabled, "in", onEdit)
+            }
+        }
     }
     RawItemEditor(item, enabled, "in", onEdit)
 }
