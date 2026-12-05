@@ -372,6 +372,9 @@ class SessionStore(context: Context) {
                 put("expire", u.expire ?: ""); put("created_at", u.createdAt ?: "")
                 put("sub_url", u.subUrl); put("online_at", u.onlineAt ?: ""); put("note", u.note ?: "")
                 if (u.hwidLimit != null) put("hwid_limit", u.hwidLimit)
+                // تعدادِ دستگاه هم باید در کش بماند؛ نبودنش بجِ دستگاهِ
+                // ردیف‌ها را بعد از هر نمایشِ کش پاک می‌کرد.
+                if (u.hwidCount != null) put("hwid_count", u.hwidCount)
                 if (u.onHoldExpireDuration != null) put("on_hold_expire_duration", u.onHoldExpireDuration)
                 if (u.onHoldTimeout != null) put("on_hold_timeout", u.onHoldTimeout)
                 if (u.dataLimitResetStrategy != null) put("data_limit_reset_strategy", u.dataLimitResetStrategy)
@@ -436,6 +439,7 @@ class SessionStore(context: Context) {
                     expire = o.optString("expire").ifBlank { null }, createdAt = o.optString("created_at").ifBlank { null },
                     subUrl = o.optString("sub_url"), onlineAt = onlineAt, isOnline = wasOnline,
                     note = o.optString("note").ifBlank { null }, hwidLimit = if (o.has("hwid_limit") && !o.isNull("hwid_limit")) o.optInt("hwid_limit").takeIf { it >= 0 } else null,
+                    hwidCount = if (o.has("hwid_count") && !o.isNull("hwid_count")) o.optInt("hwid_count").takeIf { it >= 0 } else null,
                     groupIds = o.optJSONArray("group_ids")?.let { a -> (0 until a.length()).map { a.optInt(it) } } ?: emptyList(),
                     groupNames = o.optJSONArray("group_names")?.let { a -> (0 until a.length()).map { a.optString(it) } } ?: emptyList(),
                     onHoldExpireDuration = if (o.has("on_hold_expire_duration") && !o.isNull("on_hold_expire_duration")) o.optLong("on_hold_expire_duration").takeIf { it > 0L } else null,

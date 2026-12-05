@@ -172,6 +172,18 @@ internal class AppSheetState(
         val threshold = (sheetHeightPx * 0.25f).coerceIn(minDragPx, capDragPx)
         return if (dragState.offset >= threshold) AppSheetValue.Closed else AppSheetValue.Open
     }
+
+    /** هم‌گام‌کردنِ لنگرها با ارتفاعِ تازهٔ شیت (بدونِ منطقِ ورود). */
+    internal fun syncAnchors(heightPx: Float) {
+        if (heightPx <= 0f || heightPx == sheetHeightPx) return
+        sheetHeightPx = heightPx
+        dragState.updateAnchors(
+            DraggableAnchors {
+                AppSheetValue.Open at 0f
+                AppSheetValue.Closed at heightPx
+            }
+        )
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
@@ -237,6 +249,8 @@ internal fun AppModalBottomSheet(
     // وقتی خبر داده می‌شود که شیت واقعاً روی صفحه آمده باشد (آفستش از
     // لنگرِ بسته کمتر شده باشد).
     var presented by remember { mutableStateOf(false) }
+    // تغییرِ ارتفاعی که وسطِ درگ رسیده و اعمالش به نشستنِ شیت افتاده است.
+    var pendingHeightPx by remember { mutableStateOf(0f) }
     LaunchedEffect(state) {
         snapshotFlow {
             Triple(
@@ -247,7 +261,16 @@ internal fun AppModalBottomSheet(
         }.collect { (running, value, offset) ->
             val h = state.sheetHeightPx
             if (h > 0f && !offset.isNaN() && offset < h - 0.5f) presented = true
-            if (!running && value == AppSheetValue.Closed && entryStarted && presented) {
+            if (pendingHeightPx > 0f && !offset.isNaN() && offset <= 0f) {
+                val pending = pendingHeightPx
+                pendingHeightPx = 0f
+                state.syncAnchors(pending)
+            }
+            // شرطِ آفست: مقدارِ استیت به‌تنهایی کافی نیست — «بسته» فقط
+            // وقتی بسته است که آفست واقعاً روی لنگرِ بسته نشسته باشد.
+            if (!running && value == AppSheetValue.Closed && entryStarted && presented &&
+                h > 0f && !offset.isNaN() && offset >= h - 0.5f
+            ) {
                 notifyDismiss()
             }
         }
@@ -275,12 +298,20 @@ internal fun AppModalBottomSheet(
             }
 
             override suspend fun onPreFling(available: Velocity): Velocity {
+                // فلینگِ رو به بالا همیشه مالِ محتواست (اسکرول به تهِ
+                // فهرست)؛ شیتِ بازشده چیزی برایش ندارد. نسخهٔ قبلی هر
+                // فلینگی را وقتی شیت حتی کمی جابه‌جا بود می‌بلعید و شیت
+                // را سرِ جایش می‌نشاند — اسکرولِ پنجرهٔ کاربر «به آخر
+                // نمی‌رسید» چون تکانهٔ هر سوایپ خورده می‌شد. فقط فلینگِ
+                // رو به پایین (جهتِ بستن) مالِ شیت است.
+                if (available.y <= 0f) return Velocity.Zero
                 if (state.dragState.offset <= 0f) return Velocity.Zero
                 state.dragState.animateTo(state.settleTarget())
                 return available
             }
 
             override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
+                if (available.y <= 0f) return Velocity.Zero
                 if (state.dragState.offset <= 0f) return Velocity.Zero
                 state.dragState.animateTo(state.settleTarget())
                 return available
@@ -338,19 +369,28 @@ internal fun AppModalBottomSheet(
                         .onSizeChanged { intSize ->
                             val h = intSize.height.toFloat()
                             if (h > 0f && h != state.sheetHeightPx) {
-                                state.sheetHeightPx = h
-                                state.dragState.updateAnchors(
-                                    DraggableAnchors {
-                                        AppSheetValue.Open at 0f
-                                        AppSheetValue.Closed at h
-                                    }
-                                )
+                                val offsetNow = state.dragState.offset
                                 if (!entryStarted) {
+                                    state.syncAnchors(h)
                                     entryStarted = true
                                     scope.launch {
                                         state.isVisible = true
                                         state.dragState.animateTo(AppSheetValue.Open)
                                     }
+                                } else if (offsetNow.isNaN() || offsetNow <= 0f) {
+                                    // شیت سرِ جای بازش است: تغییرِ ارتفاع
+                                    // (لودِ بخش‌های محتوا) بی‌خطر اعمال می‌شود.
+                                    state.syncAnchors(h)
+                                } else {
+                                    // وسطِ درگ/جابه‌جایی ارتفاع عوض شده
+                                    // (لودِ سکشن‌ها، عوض‌کردنِ تبِ ادیتور):
+                                    // لنگرها را الان عوض نمی‌کنیم — آفست
+                                    // زیرِ انگشت clamp می‌شد، شیت «از زیرِ
+                                    // انگشت درمی‌رفت و می‌رفت بالا» و اگر
+                                    // روی لنگرِ بستهٔ تازه می‌نشست، بسته‌شدنِ
+                                    // بی‌انیمیشن رخ می‌داد. اعمالش می‌افتد
+                                    // به وقتی شیت سرِ جایش نشست (ناظرِ بالا).
+                                    pendingHeightPx = h
                                 }
                             }
                         }
