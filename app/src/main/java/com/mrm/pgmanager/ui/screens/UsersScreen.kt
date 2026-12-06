@@ -112,7 +112,7 @@ import com.mrm.pgmanager.ui.designsystem.DsTileRadius
  *
  *  state و منطقِ load/فیلتر/اکشن‌ها بیرون کشیده شده‌اند؛ اجزای دیگر:
  *    · UsersUiState.kt        → state-holder + بارگذاری + ساختِ کوئری + خروجی فایل
- *    · UsersScreenDialogs.kt  → دیالوگ‌ها/ورقه‌ها (جزئیات، ساخت، حذف، فاکتور، …)
+ *    · UsersScreenDialogs.kt  → دیالوگ‌ها/ورقه‌ها (جزئیات، ساخت، حذف، …)
  *    · UsersListItems.kt      → کارت/ردیف‌های فهرست
  *    · UsersScreenControls.kt → سربرگ، آمار، جست‌وجو، فیلترها
  * ────────────────────────────────────────────────────────────────────────── */

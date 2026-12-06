@@ -101,29 +101,6 @@ object DsAccent {
     val IconBg = Color(0xFFFFFBEB)        // faint yellow icon container bg
 }
 
-/**
- * پالتِ پیش‌نمایشِ چاپیِ فاکتور — عمداً جدا از تمِ اپ است (شبیه‌سازیِ برگهٔ چاپی،
- * همیشه روشن)، ولی از پاسِ UI مرحلهٔ ۴ دیگر هاردکدِ پراکنده نیست و همین‌جا
- * کنارِ بقیهٔ توکن‌ها زندگی می‌کند. مقدارها عیناً همان‌های قبلی‌اند.
- */
-object DsInvoice {
-    val Paper = Color(0xFFFFFFFF)
-    val Border = Color(0xFFE8E8EC)
-    val RowBg = Color(0xFFF8F8FA)
-    val BrandBg = Color(0xFFFFF8E1)
-    val Brand = Color(0xFFF4C928)
-    val BrandDeep = Color(0xFFD4A800)
-    val Ink = Color(0xFF202124)
-    val Muted = Color(0xFF74757B)
-    val Danger = Color(0xFFC93B3B)
-    val Success = Color(0xFF1A8C5B)
-    val Faint = Color(0xFFA09C94)
-    /** پس‌زمینهٔ ردیف‌های فرمِ فاکتور در تمِ تیره (در تمِ روشن [RowBg]). */
-    val DarkRowTint: Color = Color.White.copy(alpha = 0.04f)
-    /** اندازهٔ نشانِ برندِ فروشنده روی برگه — بیرون از مقیاسِ تایپوگرافیِ اپ، مخصوصِ چاپ. */
-    val BrandMark = 26.sp
-}
-
 /** آلفاهای معناییِ کامپوننت‌های شیشه‌ای (فقط ثابت‌هایی که واقعاً استفاده می‌شوند). */
 object DsGlass {
     const val RippleContentAlpha = 0.22f

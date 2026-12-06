@@ -68,7 +68,6 @@ fun QuickActionSheet(
     onDelete: () -> Unit,
     onDebtor: (() -> Unit)? = null,
     isDebtor: Boolean = false,
-    onInvoice: (() -> Unit)? = null,
     /**
      * RBAC — اکشن‌های مخربِ ردیف برای ادمینِ بدونِ مجوز پنهان می‌شوند. نامعلوم‌بودنِ
      * مجوز = مجاز (همان قرارِ [com.mrm.pgmanager.data.AdminAccess]).
@@ -132,9 +131,9 @@ fun QuickActionSheet(
                             }
                         }
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(DsSpacing.Mid)) {
-                            QuickActionRow(AppIcon.Note, stringResource(R.string.qa_invoice), theme.accentPrimary, Modifier.weight(1f)) {
-                                if (onInvoice != null) { onInvoice(); onDismiss() } else { onDismiss() }
-                            }
+                            // جایِ کاشیِ فاکتور (حذف‌شده) خالی می‌ماند تا کاشیِ بدهکار
+                            // دقیقاً همان اندازه و جایِ قبلی‌اش را نگه دارد.
+                            Spacer(Modifier.weight(1f))
                             QuickActionRow(if (isDebtor) AppIcon.CheckCircle else AppIcon.Warning, stringResource(if (isDebtor) R.string.qa_settle_debt else R.string.qa_debtor), GlassRed, Modifier.weight(1f)) {
                                 if (onDebtor != null) { onDebtor(); onDismiss() } else { onDismiss() }
                             }

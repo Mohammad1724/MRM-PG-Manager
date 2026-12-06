@@ -348,8 +348,8 @@ class SessionStore(context: Context) {
      * تاریخ آخرین تمدید هر کاربر، به‌صورت ISO (yyyy-MM-dd).
      *
      * پنل فیلد «تاریخ تمدید» ندارد و created_at با تمدید عوض نمی‌شود؛ پس هنگام
-     * تمدید از داخل اپ همین‌جا ثبتش می‌کنیم تا فاکتور شروعِ دوره‌ی جدید را نشان
-     * دهد نه روز ساخت حساب را. کلید با baseUrl ترکیب می‌شود تا idهای تکراریِ
+     * تمدید از داخل اپ همین‌جا ثبتش می‌کنیم تا شروعِ دوره‌ی جدید معلوم باشد
+     * نه روز ساخت حساب. کلید با baseUrl ترکیب می‌شود تا idهای تکراریِ
      * پنل‌های مختلف با هم قاطی نشوند. داده‌ی گذراست و در پشتیبان سریالایز نمی‌شود.
      */
     fun readRenewalDate(baseUrl: String, userId: Long): String? = runCatching {
@@ -583,16 +583,6 @@ class SessionStore(context: Context) {
     fun readDebtorsForBase(baseUrl: String): List<com.mrm.pgmanager.data.model.DebtorInfo> {
         return readDebtors().values.filter { it.baseUrl == baseUrl }
     }
-
-    // === لوگوی فاکتور (در فایل خصوصی برنامه ذخیره می‌شود) ===
-    fun hasInvoiceLogo(): Boolean = prefs.contains("invoice_logo_path")
-    fun readInvoiceLogoPath(): String? = prefs.getString("invoice_logo_path", null)
-    fun saveInvoiceLogoPath(path: String?) = prefs.edit().putString("invoice_logo_path", path).apply()
-    fun clearInvoiceLogo() = prefs.edit().remove("invoice_logo_path").apply()
-
-    // === نام فروشنده/برند برای فاکتور ===
-    fun readInvoiceSeller(): String = prefs.getString("invoice_seller", "") ?: ""
-    fun saveInvoiceSeller(name: String) = prefs.edit().putString("invoice_seller", name).apply()
 
     // === ترجیحاتِ دسترس‌پذیری/حریم خصوصی (فاز ۷) ===
     // Keep old saved sizes on upgrade; never reinterpret an already-written v2 value.

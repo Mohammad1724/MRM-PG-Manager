@@ -167,7 +167,6 @@ internal class UsersUiState(
     var quickTemplates by mutableStateOf<List<UserTemplateItem>>(emptyList())
     var quickTemplatesLoading by mutableStateOf(true)
     var quickTemplatesFailed by mutableStateOf(false)
-    var invoiceDialogUser by mutableStateOf<PanelUser?>(null)
     var debtorDialogUser by mutableStateOf<PanelUser?>(null)
     var resetExpiryTarget by mutableStateOf<PanelUser?>(null)
     /** دیالوگِ «مدیریتِ دستگاه‌ها» (HWID) — از ورقهٔ جزئیات و اکشنِ سریع باز می‌شود. */

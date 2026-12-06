@@ -204,7 +204,6 @@ fun UserDetailsDialog(
     debtorInfo: DebtorInfo? = null,
     onMarkDebtor: (() -> Unit)? = null,
     onClearDebt: (() -> Unit)? = null,
-    onInvoice: (() -> Unit)? = null,
     /**
      * فاز ۶.۳ — «پیش‌نمایش از لیست + تازه‌سازیِ بی‌صدا».
      *
@@ -433,21 +432,18 @@ fun UserDetailsDialog(
                         }
                     }
 
-                    // اطلاعات بیشتر
-                    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(DsSpacing.Xxs)) {
-                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                            SectionLabel(stringResource(R.string.ud_more))
-                            Spacer(Modifier.weight(1f))
-                            Text(if (showMore) "▴" else "▾", fontSize = DsFont.Caption, color = theme.mutedColor, modifier = Modifier.pressScale(0.9f).clickable { showMore = !showMore }.padding(start = 30.dp, top = DsSpacing.Lg, end = DsSpacing.Xs, bottom = DsSpacing.Lg))
-                        }
-                        AnimatedVisibility(visible = showMore, enter = DsTransition.expandEnter, exit = DsTransition.expandExit) {
-                            Column(Modifier.fillMaxWidth().clip(DsRadius.Md).background(theme.cardSurfaceColor).border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Md).padding(horizontal = DsSpacing.Mid, vertical = DsSpacing.Xxs)) {
-                                if (currentUser.groupNames.isNotEmpty()) InfoRow(AppIcon.Folder, stringResource(R.string.ud_group_names), currentUser.groupNames.joinToString("، "))
-                                currentUser.createdAt?.takeIf { it.isNotBlank() }?.let { InfoRow(AppIcon.Calendar, stringResource(R.string.ud_created_at), JalaliCalendar.isoToShamsi(it).ifBlank { it.take(10) }) }
-                                if (currentUser.lifetimeUsedTraffic > currentUser.usedTraffic) InfoRow(AppIcon.Storage, stringResource(R.string.ud_lifetime), formatBytes(currentUser.lifetimeUsedTraffic))
-                                currentUser.ownerAdmin?.let { InfoRow(AppIcon.User, stringResource(R.string.ud_owner), it) }
-                            }
-                        }
+                    // اطلاعات بیشتر — همان کارتِ کشوییِ یکدستِ بقیهٔ بخش‌های این شیت.
+                    DetailsSectionCard(
+                        icon = AppIcon.ListRows,
+                        title = stringResource(R.string.ud_more),
+                        summary = null,
+                        expanded = showMore,
+                        onToggle = { showMore = !showMore }
+                    ) {
+                        if (currentUser.groupNames.isNotEmpty()) InfoRow(AppIcon.Folder, stringResource(R.string.ud_group_names), currentUser.groupNames.joinToString("، "))
+                        currentUser.createdAt?.takeIf { it.isNotBlank() }?.let { InfoRow(AppIcon.Calendar, stringResource(R.string.ud_created_at), JalaliCalendar.isoToShamsi(it).ifBlank { it.take(10) }) }
+                        if (currentUser.lifetimeUsedTraffic > currentUser.usedTraffic) InfoRow(AppIcon.Storage, stringResource(R.string.ud_lifetime), formatBytes(currentUser.lifetimeUsedTraffic))
+                        currentUser.ownerAdmin?.let { InfoRow(AppIcon.User, stringResource(R.string.ud_owner), it) }
                     }
 
                     // دستگاه‌ها: خلاصه + ورود به دیالوگِ کاملِ مدیریت (فقط با
@@ -502,14 +498,14 @@ fun UserDetailsDialog(
                         }
                     }
 
-                    if (debtorInfo != null || onMarkDebtor != null) {
+                    if (debtorInfo != null) {
                         Row(
-                            Modifier.padding(vertical = 4.dp).fillMaxWidth().clip(DsRadius.Md).clickable { if (debtorInfo != null) debtConfirm = true else onMarkDebtor?.invoke() }.background(if (debtorInfo != null) GlassRed.copy(0.06f) else theme.cardSurfaceColor).border(BorderStroke(DsBorder.Hairline, if (debtorInfo != null) GlassRed.copy(0.15f) else theme.borderColor), DsRadius.Md)
+                            Modifier.padding(vertical = 4.dp).fillMaxWidth().clip(DsRadius.Md).clickable { debtConfirm = true }.background(GlassRed.copy(0.06f)).border(BorderStroke(DsBorder.Hairline, GlassRed.copy(0.15f)), DsRadius.Md)
                                 .pressScale(0.98f).padding(horizontal = DsSpacing.Mid, vertical = DsSpacing.Mid),
                             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md)
                         ) {
-                            RoundedAppIcon(if (debtorInfo != null) AppIcon.Warning else AppIcon.Money, tint = if (debtorInfo != null) GlassRed else theme.accentPrimary, size = 14.dp)
-                            Text(if (debtorInfo != null) stringResource(R.string.ud_debt_of, debtorInfo.amount.toString(), debtorInfo.currency) else stringResource(R.string.ud_invoice), fontSize = DsFont.Caption, fontWeight = FontWeight.Bold, color = if (debtorInfo != null) GlassRed else theme.inkColor, modifier = Modifier.weight(1f))
+                            RoundedAppIcon(AppIcon.Warning, tint = GlassRed, size = 14.dp)
+                            Text(stringResource(R.string.ud_debt_of, debtorInfo.amount.toString(), debtorInfo.currency), fontSize = DsFont.Caption, fontWeight = FontWeight.Bold, color = GlassRed, modifier = Modifier.weight(1f))
                             Text("›", fontSize = DsFont.Base, color = theme.mutedColor)
                         }
                     }
@@ -634,8 +630,8 @@ internal fun OnlineIpsCard(
     initiallyExpanded: Boolean = false
 ) {
     val theme = LocalThemeState.current
-    // درخواستِ کاربر: این بخش‌ها منوی کشویی باشند — پیش‌فرض بسته، با خلاصهٔ یک‌خطی
-    // در هدر تا در حالتِ بسته هم بدانی چه خبر است.
+    // درخواستِ کاربر: این بخش‌ها کارتِ کشویی باشند — پیش‌فرض بسته، با خلاصهٔ یک‌خطی
+    // روی ردیفِ هدر که در هر دو حالت دیده می‌شود تا همیشه بدانی چه خبر است.
     var expanded by rememberSaveable { mutableStateOf(initiallyExpanded) }
     val summary = when {
         ips == null -> stringResource(R.string.ud_online_ips_unknown)
@@ -645,113 +641,128 @@ internal fun OnlineIpsCard(
             formatCompactCount(ips.sumOf { it.connections.toLong() })
         )
     }
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(DsSpacing.Xs)) {
-        CollapsibleSectionHeader(
-            title = stringResource(R.string.ud_online_ips),
-            summary = summary,
-            expanded = expanded,
-            onToggle = { expanded = !expanded },
-            testTag = "ips_header"
-        )
-        AnimatedVisibility(visible = expanded, enter = DsTransition.expandEnter, exit = DsTransition.expandExit) {
-        Column(
-            Modifier.fillMaxWidth().clip(DsRadius.Md).background(theme.cardSurfaceColor)
-                .border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Md)
-                .padding(DsSpacing.Md),
-            verticalArrangement = Arrangement.spacedBy(DsSpacing.Sm)
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)) {
-                val totalConn = ips?.sumOf { it.connections.toLong() } ?: 0L
+    DetailsSectionCard(
+        icon = AppIcon.Wifi,
+        title = stringResource(R.string.ud_online_ips),
+        summary = summary,
+        expanded = expanded,
+        onToggle = { expanded = !expanded },
+        testTag = "ips_header"
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)) {
+            val totalConn = ips?.sumOf { it.connections.toLong() } ?: 0L
+            Text(
+                when {
+                    ips == null -> stringResource(R.string.ud_online_ips_unknown)
+                    ips.isEmpty() -> stringResource(R.string.ud_online_ips_empty)
+                    ips.size == 1 -> stringResource(R.string.ud_online_ips_count_one, ips.size, formatCompactCount(totalConn))
+                    else -> stringResource(R.string.ud_online_ips_count, ips.size, formatCompactCount(totalConn))
+                },
+                fontSize = DsFont.Caption, fontWeight = FontWeight.Bold, color = theme.inkColor, modifier = Modifier.weight(1f)
+            )
+            Box(
+                Modifier.heightIn(min = 32.dp).clip(DsRadius.Full).clickable(enabled = !loading) { onCheck() }
+                    .background(theme.accentPrimary.copy(0.10f)).pressScale(0.95f)
+                    .padding(horizontal = DsSpacing.Md, vertical = DsSpacing.Xs),
+                contentAlignment = Alignment.Center
+            ) {
                 Text(
-                    when {
-                        ips == null -> stringResource(R.string.ud_online_ips_unknown)
-                        ips.isEmpty() -> stringResource(R.string.ud_online_ips_empty)
-                        ips.size == 1 -> stringResource(R.string.ud_online_ips_count_one, ips.size, formatCompactCount(totalConn))
-                        else -> stringResource(R.string.ud_online_ips_count, ips.size, formatCompactCount(totalConn))
-                    },
-                    fontSize = DsFont.Caption, fontWeight = FontWeight.Bold, color = theme.inkColor, modifier = Modifier.weight(1f)
+                    stringResource(if (loading) R.string.ud_checking else R.string.ud_check),
+                    fontSize = DsFont.Caption, fontWeight = FontWeight.Bold, color = theme.accentTextColor
                 )
-                Box(
-                    Modifier.heightIn(min = 32.dp).clip(DsRadius.Full).clickable(enabled = !loading) { onCheck() }
-                        .background(theme.accentPrimary.copy(0.10f)).pressScale(0.95f)
-                        .padding(horizontal = DsSpacing.Md, vertical = DsSpacing.Xs),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        stringResource(if (loading) R.string.ud_checking else R.string.ud_check),
-                        fontSize = DsFont.Caption, fontWeight = FontWeight.Bold, color = theme.accentTextColor
-                    )
-                }
             }
-            ips?.take(6)?.forEach { entry ->
-                Row(
-                    Modifier.fillMaxWidth().clip(DsRadius.Sm).background(theme.searchBgColor)
-                        .padding(horizontal = DsSpacing.Md, vertical = DsSpacing.Sm),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)
-                ) {
-                    MrmText(entry.ip, fontSize = DsFont.Caption, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, isTechnical = true)
-                    MrmText(
-                        nodeNames[entry.nodeId] ?: stringResource(R.string.st_node_unknown, entry.nodeId),
-                        fontSize = DsFont.Caption, color = theme.mutedColor, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f)
-                    )
-                    // عددِ خامِ پنل می‌تواند میلیاردی باشد («1791007477 conn.») و نامِ نود را
-                    // له کند؛ همان خطِ خلاصه، فشرده می‌شود.
-                    Text(stringResource(R.string.ud_connections, formatCompactCount(entry.connections.toLong())), fontSize = DsFont.Caption, color = theme.mutedColor, maxLines = 1)
-                }
+        }
+        ips?.take(6)?.forEach { entry ->
+            Row(
+                Modifier.fillMaxWidth().clip(DsRadius.Sm).background(theme.searchBgColor)
+                    .padding(horizontal = DsSpacing.Md, vertical = DsSpacing.Sm),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)
+            ) {
+                MrmText(entry.ip, fontSize = DsFont.Caption, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, isTechnical = true)
+                MrmText(
+                    nodeNames[entry.nodeId] ?: stringResource(R.string.st_node_unknown, entry.nodeId),
+                    fontSize = DsFont.Caption, color = theme.mutedColor, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+                // عددِ خامِ پنل می‌تواند میلیاردی باشد («1791007477 conn.») و نامِ نود را
+                // له کند؛ همان خطِ خلاصه، فشرده می‌شود.
+                Text(stringResource(R.string.ud_connections, formatCompactCount(entry.connections.toLong())), fontSize = DsFont.Caption, color = theme.mutedColor, maxLines = 1)
             }
-            if (ips != null && ips.size > 6) Text(stringResource(R.string.ud_more_items, ips.size - 6), fontSize = DsFont.Caption, color = theme.mutedColor)
         }
-        }
+        if (ips != null && ips.size > 6) Text(stringResource(R.string.ud_more_items, ips.size - 6), fontSize = DsFont.Caption, color = theme.mutedColor)
     }
 }
 
 /**
- * هدرِ کشوییِ بخش‌ها: برچسب + خلاصهٔ یک‌خطی (در حالتِ بسته) + فلش.
+ * کارتِ کشوییِ بخش‌های جزئیات: هدرِ یکدست (کاشیِ آیکون + عنوان + خلاصه + شورونِ واقعی)
+ * و بدنه‌ای که **داخلِ همان کارت**، زیرِ یک جداکنندهٔ مویی، باز می‌شود.
  *
- * عمداً همان زبانِ بصریِ بخشِ «More details» همین شیت است (`▴/▾` + AnimatedVisibility)
- * تا کاربر دو الگوی متفاوت نبیند. کلِ هدر لمس‌پذیر است و با `heightIn(min = 36.dp)`
- * به کفِ لمس نزدیک می‌ماند (Compose خودش تا ۴۸dp گسترش می‌دهد).
+ * قبلاً هدر ردیفی شناور با گلیفِ متنیِ `▴/▾` بود و بدنه کارتِ جداگانه‌ای زیرش —
+ * با زبانِ کارتیِ بقیهٔ اپ هم‌خوانی نداشت (گزارشِ کاربر). خلاصه در هر دو حالت روی
+ * هدر می‌ماند تا در حالتِ بسته هم بدانی چه خبر است. کلِ هدر لمس‌پذیر است؛ شرحِ
+ * دسترس‌پذیری = «عنوان، باز/بستنِ بخش» و اکشنِ لمس را خودِ clickable می‌سازد
+ * (نمی‌خواهیم با onClickِ دستی، سمنتیکِ دکمه را خنثی کنیم).
  */
 @Composable
-private fun CollapsibleSectionHeader(
+private fun DetailsSectionCard(
+    icon: AppIcon,
     title: String,
     summary: String?,
     expanded: Boolean,
     onToggle: () -> Unit,
-    testTag: String
+    testTag: String? = null,
+    content: @Composable ColumnScope.() -> Unit
 ) {
     val theme = LocalThemeState.current
     val expandLabel = stringResource(R.string.cd_expand)
     val collapseLabel = stringResource(R.string.cd_collapse)
-    Row(
-        Modifier
-            .fillMaxWidth()
-            .heightIn(min = 36.dp)
-            .clip(DsRadius.Sm)
-            .clickable(onClick = onToggle)
-            .pressScale(0.98f)
-            // شرح = «عنوان، باز/بستنِ بخش». اکشنِ لمس را خودِ clickable می‌سازد
-            // (نمی‌خواهیم با onClickِ دستی، سمنتیکِ دکمه را خنثی کنیم).
-            .semantics(mergeDescendants = true) {
-                contentDescription = "$title, " + if (expanded) collapseLabel else expandLabel
-            }
-            .testTag(testTag),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)
+    Column(
+        Modifier.fillMaxWidth().clip(DsRadius.Md).background(theme.cardSurfaceColor)
+            .border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Md)
     ) {
-        SectionLabel(title)
-        if (!expanded && summary != null) {
-            Text(
-                summary, fontSize = DsFont.Caption, color = theme.mutedColor,
-                maxLines = 1, overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f)
-            )
-        } else {
-            Spacer(Modifier.weight(1f))
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .heightIn(min = 48.dp)
+                .clickable(onClick = onToggle)
+                .pressScale(0.98f)
+                .semantics(mergeDescendants = true) {
+                    contentDescription = "$title, " + if (expanded) collapseLabel else expandLabel
+                }
+                .then(if (testTag != null) Modifier.testTag(testTag) else Modifier)
+                .padding(horizontal = DsSpacing.Md),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)
+        ) {
+            Box(
+                Modifier.size(30.dp).clip(DsRadius.Sm).background(theme.accentPrimary.copy(alpha = 0.14f)),
+                contentAlignment = Alignment.Center
+            ) {
+                RoundedAppIcon(icon, tint = theme.accentPrimary, size = 15.dp)
+            }
+            Text(title, fontSize = DsFont.Body, fontWeight = FontWeight.SemiBold, color = theme.inkColor)
+            if (summary != null) {
+                Text(
+                    summary, fontSize = DsFont.Caption, color = theme.mutedColor,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.End,
+                    modifier = Modifier.weight(1f)
+                )
+            } else {
+                Spacer(Modifier.weight(1f))
+            }
+            RoundedAppIcon(if (expanded) AppIcon.ChevronUp else AppIcon.ChevronDown, tint = theme.mutedColor, size = 16.dp)
         }
-        Text(if (expanded) "▴" else "▾", fontSize = DsFont.Caption, color = theme.mutedColor)
+        AnimatedVisibility(visible = expanded, enter = DsTransition.expandEnter, exit = DsTransition.expandExit) {
+            Column {
+                // جداکنندهٔ مویی باکس است، نه HorizontalDivider — همان ضخامتِ DsBorder.Hairline.
+                Box(Modifier.fillMaxWidth().padding(horizontal = DsSpacing.Md).height(0.7.dp).background(theme.borderColor))
+                Column(
+                    Modifier.padding(DsSpacing.Md),
+                    verticalArrangement = Arrangement.spacedBy(DsSpacing.Sm)
+                ) { content() }
+            }
+        }
     }
 }
 
@@ -775,57 +786,48 @@ internal fun SubscriptionFetchesCard(list: SubUpdateList, initiallyExpanded: Boo
             latest?.let { lastSeenShort(it, false).ifBlank { JalaliCalendar.isoToShamsi(it) } } ?: "—"
         )
     }
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(DsSpacing.Xs)) {
-        CollapsibleSectionHeader(
-            title = stringResource(R.string.ud_sub_updates),
-            summary = summary,
-            expanded = expanded,
-            onToggle = { expanded = !expanded },
-            testTag = "fetches_header"
+    DetailsSectionCard(
+        icon = AppIcon.Download,
+        title = stringResource(R.string.ud_sub_updates),
+        summary = summary,
+        expanded = expanded,
+        onToggle = { expanded = !expanded },
+        testTag = "fetches_header"
+    ) {
+        Text(
+            if (list.count == 0) stringResource(R.string.ud_sub_updates_empty)
+            else stringResource(R.string.ud_sub_updates_count, list.count),
+            fontSize = DsFont.Caption, fontWeight = FontWeight.Bold, color = theme.inkColor
         )
-        AnimatedVisibility(visible = expanded, enter = DsTransition.expandEnter, exit = DsTransition.expandExit) {
-        Column(
-            Modifier.fillMaxWidth().clip(DsRadius.Md).background(theme.cardSurfaceColor)
-                .border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Md)
-                .padding(DsSpacing.Md),
-            verticalArrangement = Arrangement.spacedBy(DsSpacing.Sm)
-        ) {
-            Text(
-                if (list.count == 0) stringResource(R.string.ud_sub_updates_empty)
-                else stringResource(R.string.ud_sub_updates_count, list.count),
-                fontSize = DsFont.Caption, fontWeight = FontWeight.Bold, color = theme.inkColor
-            )
-            list.updates.take(SUB_FETCH_ROWS).forEach { u ->
-                Row(
-                    Modifier.fillMaxWidth().clip(DsRadius.Sm).background(theme.searchBgColor)
-                        .padding(horizontal = DsSpacing.Md, vertical = DsSpacing.Sm)
-                        .testTag("sub_fetch_row"),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)
-                ) {
+        list.updates.take(SUB_FETCH_ROWS).forEach { u ->
+            Row(
+                Modifier.fillMaxWidth().clip(DsRadius.Sm).background(theme.searchBgColor)
+                    .padding(horizontal = DsSpacing.Md, vertical = DsSpacing.Sm)
+                    .testTag("sub_fetch_row"),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)
+            ) {
+                MrmText(
+                    u.client.ifBlank { "—" }, fontSize = DsFont.Caption, fontWeight = FontWeight.Bold,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis, isTechnical = true,
+                    modifier = Modifier.weight(1f, fill = false)
+                )
+                u.ip?.let { ip ->
                     MrmText(
-                        u.client.ifBlank { "—" }, fontSize = DsFont.Caption, fontWeight = FontWeight.Bold,
-                        maxLines = 1, overflow = TextOverflow.Ellipsis, isTechnical = true,
+                        ip, fontSize = DsFont.Caption, color = theme.mutedColor, maxLines = 1,
+                        overflow = TextOverflow.Ellipsis, isTechnical = true,
                         modifier = Modifier.weight(1f, fill = false)
                     )
-                    u.ip?.let { ip ->
-                        MrmText(
-                            ip, fontSize = DsFont.Caption, color = theme.mutedColor, maxLines = 1,
-                            overflow = TextOverflow.Ellipsis, isTechnical = true,
-                            modifier = Modifier.weight(1f, fill = false)
-                        )
-                    }
-                    Spacer(Modifier.weight(1f))
-                    MrmText(
-                        lastSeenShort(u.createdAt, false).ifBlank { JalaliCalendar.isoToShamsi(u.createdAt) },
-                        fontSize = DsFont.Caption, color = theme.mutedColor, maxLines = 1, isTechnical = true
-                    )
                 }
-            }
-            if (list.updates.size > SUB_FETCH_ROWS) {
-                Text(stringResource(R.string.ud_more_items, list.updates.size - SUB_FETCH_ROWS), fontSize = DsFont.Caption, color = theme.mutedColor)
+                Spacer(Modifier.weight(1f))
+                MrmText(
+                    lastSeenShort(u.createdAt, false).ifBlank { JalaliCalendar.isoToShamsi(u.createdAt) },
+                    fontSize = DsFont.Caption, color = theme.mutedColor, maxLines = 1, isTechnical = true
+                )
             }
         }
+        if (list.updates.size > SUB_FETCH_ROWS) {
+            Text(stringResource(R.string.ud_more_items, list.updates.size - SUB_FETCH_ROWS), fontSize = DsFont.Caption, color = theme.mutedColor)
         }
     }
 }

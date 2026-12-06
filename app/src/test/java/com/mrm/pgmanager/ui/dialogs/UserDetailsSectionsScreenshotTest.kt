@@ -175,7 +175,7 @@ class UserDetailsSectionsScreenshotTest {
         rule.onAllNodesWithTag("sub_fetch_row", useUnmergedTree = true).assertCountEquals(0)
     }
 
-    /** ارتفاعِ بخشِ بسته باید نزدیکِ هدر باشد (≈۳۶dp)، نه صدها dp. */
+    /** ارتفاعِ بخشِ بسته باید نزدیکِ هدر باشد (≈۴۸dp — کارتِ یکدستِ بخش‌ها)، نه صدها dp. */
     @Test fun collapsedSections_areCompact() {
         var collapsedDp = -1f
         rule.setContent {
@@ -188,7 +188,7 @@ class UserDetailsSectionsScreenshotTest {
         }
         rule.waitForIdle()
         collapsedDp = rule.onNodeWithTag("ips_section").fetchSemanticsNode().boundsInRoot.height / density
-        assertTrue("بخشِ بستهٔ IPها ${collapsedDp}dp ارتفاع گرفت (سقفِ ۴۲dp)", collapsedDp <= 42f)
+        assertTrue("بخشِ بستهٔ IPها ${collapsedDp}dp ارتفاع گرفت (سقفِ ۵۰dp)", collapsedDp <= 50f)
     }
 
     /** خلاصهٔ حالتِ بسته باید در درختِ دسترس‌پذیری باشد تا با اسکرین‌ریدر هم بدانی چه خبر است. */

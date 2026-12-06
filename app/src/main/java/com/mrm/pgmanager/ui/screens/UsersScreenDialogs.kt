@@ -641,7 +641,6 @@ internal fun UsersScreenDialogs(
             onDelete = { ui.deleteUser = u },
             onDebtor = { ui.debtorDialogUser = u },
             isDebtor = isDebtor,
-            onInvoice = { ui.invoiceDialogUser = u },
             // RBAC — اکشن‌های مخرب بدونِ مجوز پنهان می‌شوند (پنل ۴۰۳ می‌داد).
             canResetUsage = com.mrm.pgmanager.data.AdminAccess.can("users", "reset_usage"),
             canToggle = com.mrm.pgmanager.data.AdminAccess.can("users", "update"),
@@ -713,10 +712,6 @@ internal fun UsersScreenDialogs(
             },
             // دادهٔ تازهٔ ورقه به ردیفِ پشتش هم می‌رسد (فاز ۶.۲: وصلهٔ ردیف، نه رفرشِ کلِ لیست).
             onRefreshed = { fresh -> ui.patchRows(setOf(fresh.id)) { fresh } },
-            onInvoice = {
-                ui.invoiceDialogUser = user
-                ui.selectedUser = null
-            },
             canResetUsage = com.mrm.pgmanager.data.AdminAccess.can("users", "reset_usage"),
             canToggle = com.mrm.pgmanager.data.AdminAccess.can("users", "update"),
             canEdit = com.mrm.pgmanager.data.AdminAccess.can("users", "update"),
@@ -788,15 +783,6 @@ internal fun UsersScreenDialogs(
     }
     ui.qrUser?.let { user ->
         SubscriptionQrDialog(user = user, onDismiss = { ui.qrUser = null })
-    }
-    ui.invoiceDialogUser?.let { u ->
-        InvoiceDialog(
-            user = u,
-            baseUrl = session.baseUrl,
-            debtorInfo = ui.debtorFor(u),
-            currency = monitoringSettings.debtorCurrency.ifBlank { defaultCurrency },
-            onDismiss = { ui.invoiceDialogUser = null }
-        )
     }
     ui.debtorDialogUser?.let { u ->
         val existing = ui.debtorFor(u)

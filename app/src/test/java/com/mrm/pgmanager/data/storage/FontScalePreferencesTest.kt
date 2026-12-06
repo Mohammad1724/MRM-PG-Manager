@@ -116,14 +116,14 @@ class FontScalePreferencesTest {
         store.saveNodeStates(first, emptyMap())
 
         BackupManager.restoreBackup(context, output.toByteArray().inputStream(),
-            restoreAccounts = false, restoreDebtors = false, restoreSettings = true, restoreInvoice = false)
+            restoreAccounts = false, restoreDebtors = false, restoreSettings = true)
         assertEquals(mapOf(1L to "active|10|false"), store.readNotificationStates(first))
         assertEquals(mapOf(1 to true), store.readNodeStates(first))
 
         store.save(second)
         store.saveNodeStates(second, mapOf(1 to false))
         BackupManager.restoreBackup(context, output.toByteArray().inputStream(),
-            restoreAccounts = false, restoreDebtors = false, restoreSettings = true, restoreInvoice = false)
+            restoreAccounts = false, restoreDebtors = false, restoreSettings = true)
         assertEquals(mapOf(1 to false), store.readNodeStates(second))
         assertEquals(emptyMap<Long, String>(), store.readNotificationStates(second))
     }
@@ -134,7 +134,7 @@ class FontScalePreferencesTest {
         store.saveNodeStates(session, mapOf(1 to true))
         val legacy = """{"_meta":{"v":1},"data":{"notification_states":"{}","node_states":"{\"1\":false}"}}"""
         BackupManager.restoreBackup(context, legacy.byteInputStream(),
-            restoreAccounts = false, restoreDebtors = false, restoreSettings = true, restoreInvoice = false)
+            restoreAccounts = false, restoreDebtors = false, restoreSettings = true)
         assertEquals(mapOf(1 to true), store.readNodeStates(session))
     }
 
@@ -153,8 +153,7 @@ class FontScalePreferencesTest {
             input = output.toByteArray().inputStream(),
             restoreAccounts = false,
             restoreDebtors = false,
-            restoreSettings = true,
-            restoreInvoice = false
+            restoreSettings = true
         )
         assertEquals(90, store.readUiPrefs().fontScalePercent)
     }
@@ -168,7 +167,7 @@ class FontScalePreferencesTest {
         store.saveUiPrefs(store.readUiPrefs().copy(fontScalePercent = 100))
         BackupManager.restoreBackup(
             context = context, input = output.toByteArray().inputStream(), password = password,
-            restoreAccounts = false, restoreDebtors = false, restoreSettings = true, restoreInvoice = false
+            restoreAccounts = false, restoreDebtors = false, restoreSettings = true
         )
         assertEquals(130, store.readUiPrefs().fontScalePercent)
     }
@@ -207,8 +206,7 @@ class FontScalePreferencesTest {
             input = json.byteInputStream(),
             restoreAccounts = false,
             restoreDebtors = false,
-            restoreSettings = restoreSettings,
-            restoreInvoice = false
+            restoreSettings = restoreSettings
         )
     }
 }
