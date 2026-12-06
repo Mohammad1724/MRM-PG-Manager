@@ -692,9 +692,10 @@ private fun tlsCertsToJson(certs: List<TlsCertUi>): JSONArray {
 }
 
 /**
- * ویرایشگرِ فهرستِ گواهی‌های TLS عینِ پنل: هر گواهی یک بلوک با تیترِ
- * «گواهی شمارهٔ n»، انتخاب‌گرِ حالتِ مسیر فایل/محتوای فایل، سوییچِ «سرو روی
- * نود»، فیلدهای همان حالت و OCSP؛ حذفِ هر گواهی و «افزودن گواهی» هم دارد.
+ * ویرایشگرِ فهرستِ گواهی‌های TLS عینِ پنل: هر گواهی یک کارتِ تاشوی جدا
+ * (پیش‌فرض بسته) با تیترِ «گواهی شمارهٔ n» و خلاصهٔ نامِ فایل؛ داخلش
+ * انتخاب‌گرِ حالتِ مسیر فایل/محتوای فایل، سوییچِ «سرو روی نود»، فیلدهای
+ * همان حالت و OCSP؛ حذفِ هر گواهی و «افزودن گواهی» هم دارد.
  * وضعیتِ محلی ندارد — هر ویرایش مستقیم روی JSON می‌نشیند (onReplace).
  */
 @Composable
@@ -711,10 +712,19 @@ private fun CertificatesEditor(
     fun commit(next: List<TlsCertUi>) = onReplace(tlsCertsToJson(next))
     if (showHeader) VSubHeader(R.string.core_visual_tls_certificates)
     items.forEachIndexed { index, cert ->
-        Text(
-            stringResource(R.string.core_visual_tls_cert_index, index + 1),
-            fontSize = DsFont.Body, fontWeight = FontWeight.SemiBold, color = LocalThemeState.current.mutedColor
-        )
+        // هر گواهی کارتِ تاشوی خودش است (پیش‌فرض بسته؛ خلاصه = دمِ نامِ
+        // فایلِ گواهی) تا فهرستِ چندگواهی‌ای کلِ فرم را نکشد (بازبینیِ
+        // ۲۰۲۶-۱۲-۰۶)؛ بدنه همان فیلدهای قبلی است، بدونِ هیچ تغییرِ رفتاری.
+        VSectionCard(
+            title = stringResource(R.string.core_visual_tls_cert_index, index + 1),
+            summary = if (cert.mode == "path") {
+                cert.certificateFile.substringAfterLast('/').ifBlank { cert.keyFile.substringAfterLast('/') }
+                    .takeIf { it.isNotBlank() }
+            } else {
+                null
+            },
+            collapsible = true, initiallyExpanded = false, enabled = enabled
+        ) {
         VChoice(
             if (cert.mode == "content") R.string.core_visual_tls_cert_file_content else R.string.core_visual_tls_cert_file_path,
             cert.mode, listOf("path", "content"), enabled, "${tagPrefix}_certmode_$index", picker, openPicker
@@ -784,6 +794,7 @@ private fun CertificatesEditor(
             },
             enabled = enabled, danger = true
         )
+        }
     }
     VOutlinedButton(
         stringResource(R.string.core_visual_tls_add_certificate),
