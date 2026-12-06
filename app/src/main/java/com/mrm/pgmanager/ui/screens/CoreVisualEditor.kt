@@ -37,6 +37,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -958,6 +959,44 @@ private fun VOutlinedButton(
             color = if (enabled) contentColor else contentColor.copy(alpha = 0.5f),
             maxLines = 1, overflow = TextOverflow.Ellipsis
         )
+    }
+}
+
+/**
+ * سلولِ سوییچ برای شبکه‌های دوستونهٔ فرم (شبکهٔ سوییچ‌های TLS): برچسب
+ * بالا با قدِ رزروشدهٔ دولاین و سوییچ زیرش، تا در هر دو ستون سوییچ‌ها
+ * هم‌تراز بنشینند و برچسب از سوییچش جدا نیفتد (بازبینیِ ۲۰۲۶-۱۲-۰۶؛ قبلاً
+ * SettingsSwitchRowِ تمام‌عرض توی خانهٔ نیم‌عرض می‌نشست و شبکه پراکنده
+ * دیده می‌شد). کلِ سلول تاگل است و همان هپتیک و معنای دسترس‌پذیریِ
+ * SettingsSwitchRow را دارد.
+ */
+@Composable
+private fun VSwitchCell(
+    title: String,
+    checked: Boolean,
+    enabled: Boolean,
+    modifier: Modifier = Modifier,
+    onChange: (Boolean) -> Unit
+) {
+    val theme = LocalThemeState.current
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val stateText = stringResource(if (checked) R.string.a11y_switch_on else R.string.a11y_switch_off)
+    Column(
+        modifier.heightIn(min = 64.dp).clip(DsRadius.Lg)
+            .toggleable(value = checked, enabled = enabled, role = Role.Switch) {
+                com.mrm.pgmanager.utils.Haptics.tick(context)
+                onChange(it)
+            }
+            .semantics { stateDescription = stateText }
+            .padding(vertical = DsSpacing.Sm),
+        verticalArrangement = Arrangement.spacedBy(DsSpacing.Sm)
+    ) {
+        Text(
+            title, Modifier.heightIn(min = 30.dp),
+            fontSize = 11.5.sp, fontWeight = FontWeight.Bold,
+            color = if (enabled) theme.inkColor else theme.mutedColor
+        )
+        PGSwitch(checked = checked, enabled = enabled)
     }
 }
 
@@ -2626,45 +2665,38 @@ private fun StreamSecurityContent(
             ) { value ->
                 onEdit { item -> item.ensureObj("streamSettings").ensureObj("tlsSettings").putTextOrRemove("verifyPeerCertByName", value) }
             }
-            // شبکهٔ سوییچ‌های TLS پنل: دو ردیفِ دوتایی، با نوشتنِ صریحِ boolean.
+            // شبکهٔ سوییچ‌های TLS پنل: دو ردیفِ دوتایی از سلول‌های هم‌تراز،
+            // با نوشتنِ صریحِ boolean.
             VPair {
-                Box(Modifier.weight(1f)) {
-                    SettingsSwitchRow(
-                        title = stringResource(R.string.core_visual_tls_allow_insecure),
-                        checked = tls?.optBoolean("allowInsecure", false) ?: false,
-                        enabled = enabled
-                    ) { checked ->
-                        onEdit { item -> item.ensureObj("streamSettings").ensureObj("tlsSettings").put("allowInsecure", checked) }
-                    }
+                VSwitchCell(
+                    title = stringResource(R.string.core_visual_tls_allow_insecure),
+                    checked = tls?.optBoolean("allowInsecure", false) ?: false,
+                    enabled = enabled, modifier = Modifier.weight(1f)
+                ) { checked ->
+                    onEdit { item -> item.ensureObj("streamSettings").ensureObj("tlsSettings").put("allowInsecure", checked) }
                 }
-                Box(Modifier.weight(1f)) {
-                    SettingsSwitchRow(
-                        title = stringResource(R.string.core_visual_tls_session_resumption),
-                        checked = tls?.optBoolean("enableSessionResumption", false) ?: false,
-                        enabled = enabled
-                    ) { checked ->
-                        onEdit { item -> item.ensureObj("streamSettings").ensureObj("tlsSettings").put("enableSessionResumption", checked) }
-                    }
+                VSwitchCell(
+                    title = stringResource(R.string.core_visual_tls_session_resumption),
+                    checked = tls?.optBoolean("enableSessionResumption", false) ?: false,
+                    enabled = enabled, modifier = Modifier.weight(1f)
+                ) { checked ->
+                    onEdit { item -> item.ensureObj("streamSettings").ensureObj("tlsSettings").put("enableSessionResumption", checked) }
                 }
             }
             VPair {
-                Box(Modifier.weight(1f)) {
-                    SettingsSwitchRow(
-                        title = stringResource(R.string.core_visual_tls_disable_system_root),
-                        checked = tls?.optBoolean("disableSystemRoot", false) ?: false,
-                        enabled = enabled
-                    ) { checked ->
-                        onEdit { item -> item.ensureObj("streamSettings").ensureObj("tlsSettings").put("disableSystemRoot", checked) }
-                    }
+                VSwitchCell(
+                    title = stringResource(R.string.core_visual_tls_disable_system_root),
+                    checked = tls?.optBoolean("disableSystemRoot", false) ?: false,
+                    enabled = enabled, modifier = Modifier.weight(1f)
+                ) { checked ->
+                    onEdit { item -> item.ensureObj("streamSettings").ensureObj("tlsSettings").put("disableSystemRoot", checked) }
                 }
-                Box(Modifier.weight(1f)) {
-                    SettingsSwitchRow(
-                        title = stringResource(R.string.core_visual_tls_reject_unknown_sni),
-                        checked = tls?.optBoolean("rejectUnknownSni", false) ?: false,
-                        enabled = enabled
-                    ) { checked ->
-                        onEdit { item -> item.ensureObj("streamSettings").ensureObj("tlsSettings").put("rejectUnknownSni", checked) }
-                    }
+                VSwitchCell(
+                    title = stringResource(R.string.core_visual_tls_reject_unknown_sni),
+                    checked = tls?.optBoolean("rejectUnknownSni", false) ?: false,
+                    enabled = enabled, modifier = Modifier.weight(1f)
+                ) { checked ->
+                    onEdit { item -> item.ensureObj("streamSettings").ensureObj("tlsSettings").put("rejectUnknownSni", checked) }
                 }
             }
             // آکاردئونِ ECH پنل: هر سه مقدار داخلِ echSockopt می‌نشینند
@@ -3111,10 +3143,11 @@ private fun FinalMaskField(
     if (invalid) {
         Text(stringResource(R.string.host_editor_final_mask_invalid), fontSize = DsFont.Caption, color = GlassRed)
     }
-    // «اعمال» است نه «تمام» — این دکمه JSONِ همین فیلد را روی آیتم می‌نشاند؛
-    // «تمام»ِ صفحه در فوتر است و قبلاً هر دو یکی دیده می‌شدند.
+    // «اعمال JSON» است نه «اعمال»ِ فوتر — این دکمه JSONِ همین فیلد را روی
+    // آیتم می‌نشاند و فوتر آیتم را می‌بندد؛ هر دو قبلاً «Apply» بودند و با
+    // هم اشتباه گرفته می‌شدند (بازبینیِ ۲۰۲۶-۱۲-۰۶).
     PGSecondaryButton(
-        stringResource(R.string.action_apply),
+        stringResource(R.string.core_visual_apply_json),
         modifier = Modifier.fillMaxWidth(),
         onClick = {
             onEdit { item ->
