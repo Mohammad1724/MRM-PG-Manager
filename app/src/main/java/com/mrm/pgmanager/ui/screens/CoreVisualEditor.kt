@@ -844,8 +844,10 @@ private fun VSubHeader(titleRes: Int) {
 
 /**
  * کارتِ بخشِ ویرایشگرِ اینباند — همان سطح و حاشیهٔ SettingsCard اپ
- * (سطحِ کارت + بوردرِ مویی + شعاعِ ۲۰)، تا فرمِ اینباند با بقیهٔ پنجره‌های
- * اپ یک زبان داشته باشد و رودخانهٔ تختِ جعبه‌ها نباشد. در حالتِ تاشو،
+ * (سطحِ کارت + بوردرِ مویی + شعاعِ ۲۰) با پدینگ و فاصله‌های فشرده‌تر
+ * (۱۴/۶dp؛ پاسِ تراکمِ بازبینیِ ۲۰۲۶-۱۲-۰۶، چون فرمِ اینباند بلند است)، تا
+ * فرمِ اینباند با بقیهٔ پنجره‌های اپ یک زبان داشته باشد و رودخانهٔ تختِ
+ * جعبه‌ها نباشد. در حالتِ تاشو،
  * سربرگ کلیک‌خور است و خلاصهٔ وضعیت کنارِ تیتر می‌نشیند (الگوی آکاردئونِ
  * کارت‌های تنظیمات)؛ محتوا فقط ارائه است و هیچ منطقِ ویرایشی ندارد.
  */
@@ -864,8 +866,8 @@ private fun VSectionCard(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp))
             .background(theme.cardSurfaceColor)
             .border(BorderStroke(DsBorder.Hairline, theme.borderColor), RoundedCornerShape(20.dp))
-            .padding(DsSpacing.Xl),
-        verticalArrangement = Arrangement.spacedBy(DsSpacing.Md)
+            .padding(DsSpacing.Screen),
+        verticalArrangement = Arrangement.spacedBy(DsSpacing.Sm)
     ) {
         Row(
             Modifier.then(
@@ -894,7 +896,7 @@ private fun VSectionCard(
         }
         if (collapsible) {
             AnimatedVisibility(visible = expanded) {
-                Column(verticalArrangement = Arrangement.spacedBy(DsSpacing.Md)) { content() }
+                Column(verticalArrangement = Arrangement.spacedBy(DsSpacing.Sm)) { content() }
             }
         } else {
             content()
