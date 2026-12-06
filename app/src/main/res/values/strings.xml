@@ -838,6 +838,8 @@
     <string name="cc_apply_template">Apply template</string>
     <string name="cc_export">Export</string>
     <string name="cc_select_all">Select all</string>
+    <string name="cc_delete">Delete</string>
+    <string name="cc_more">More</string>
     <string name="re_title">Reset subscription time</string>
     <string name="re_subtitle">Enter the real length of the subscription. Expiry is recalculated from today.</string>
     <string name="re_days_label">Subscription length (days)</string>
@@ -1044,11 +1046,11 @@
     <string name="ue_next_plan_carry">Carry over leftover traffic</string>
     <string name="us_bulk_days">Add days</string>
     <string name="us_bulk_data">Add data</string>
-    <string name="us_bulk_revoke">New links</string>
+    <string name="us_bulk_revoke">Revoke Selected Users Subscription</string>
     <string name="us_bulk_amount_days">Days (use a minus sign to take away)</string>
     <string name="us_bulk_amount_gb">Gigabytes (use a minus sign to take away)</string>
     <string name="us_bulk_apply">Apply</string>
-    <string name="us_bulk_revoke_title">Issue new links for %1$d users?</string>
+    <string name="us_bulk_revoke_title">Revoke subscriptions for %1$d selected users?</string>
     <string name="us_bulk_revoke_msg">Every current link stops working at once. Each user has to receive their new one.</string>
     <string name="us_cleanup">Clean up expired</string>
     <string name="us_cleanup_none">Nothing to clean up</string>

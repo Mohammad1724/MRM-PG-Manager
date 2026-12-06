@@ -838,6 +838,8 @@
     <string name="cc_apply_template">اعمال تمپلت</string>
     <string name="cc_export">خروجی گرفتن</string>
     <string name="cc_select_all">انتخاب همه</string>
+    <string name="cc_delete">حذف</string>
+    <string name="cc_more">بیشتر</string>
     <string name="re_title">ریست زمان اشتراک</string>
     <string name="re_subtitle">مدت واقعی اشتراک را وارد کنید. انقضا از امروز دوباره محاسبه می‌شود.</string>
     <string name="re_days_label">مدت اشتراک (روز)</string>
@@ -1043,11 +1045,11 @@
     <string name="ue_next_plan_carry">انتقال حجم باقی‌مانده</string>
     <string name="us_bulk_days">افزودن روز</string>
     <string name="us_bulk_data">افزودن حجم</string>
-    <string name="us_bulk_revoke">لینک تازه</string>
+    <string name="us_bulk_revoke">بازنشانی اشتراک کاربران انتخاب‌شده</string>
     <string name="us_bulk_amount_days">تعداد روز (برای کم‌کردن، منفی بنویس)</string>
     <string name="us_bulk_amount_gb">گیگابایت (برای کم‌کردن، منفی بنویس)</string>
     <string name="us_bulk_apply">اعمال</string>
-    <string name="us_bulk_revoke_title">برای %1$d کاربر لینک تازه صادر شود؟</string>
+    <string name="us_bulk_revoke_title">آیا مطمئن هستید که می‌خواهید اشتراک %1$d کاربر انتخاب‌شده را بازنشانی کنید؟</string>
     <string name="us_bulk_revoke_msg">همهٔ لینک‌های فعلی همان لحظه از کار می‌افتند و هر کاربر باید لینک تازه‌اش را بگیرد.</string>
     <string name="us_cleanup">پاک‌سازی منقضی‌ها</string>
     <string name="us_cleanup_none">چیزی برای پاک‌سازی نیست</string>
