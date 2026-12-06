@@ -13,8 +13,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
@@ -87,6 +89,10 @@ internal fun AppDropdownMenu(
  *   بسته)؛ درگِ کوتاه با settleِ خودِ متریال سرِ جایش برمی‌گردد و
  *   بستن کشیدنِ عمدی می‌خواهد — همان «سخت‌گیری»ای که کاربر از اول
  *   خواسته بود.
+ * - گیتِ فاصله (۲۰۲۶-۱۲-۰۶): نشستن روی Hidden فقط وقتی از
+ *   confirmValueChange رد می‌شود که شیت دستِ‌کم ۲۵٪ از ارتفاعِ خودش
+ *   کشیده شده باشد؛ فلیکِ تندِ کوتاه دیگر نمی‌بنددش. بستنِ برنامه‌ای
+ *   (دکمه، اسکریم، برگشت) از confirmDismiss می‌گذرد و گیت ندارد.
  * - گاردِ صفحه (مثلاً تغییراتِ ذخیره‌نشده) از confirmValueChange روی
  *   مقدارِ Hidden پرسیده می‌شود؛ وتوی آن شیت را باز نگه می‌دارد.
  */
@@ -105,18 +111,55 @@ internal class AppSheetState(
     internal fun confirmDismiss(): Boolean = confirmValueChange(SheetValue.Hidden)
 }
 
+/**
+ * کمینهٔ کشیدنی که بستنِ شیت با درگ لازم دارد، به‌صورت کسری از ارتفاعِ
+ * خودِ شیت (تصمیمِ کاربر ۲۰۲۶-۱۲-۰۶: حدودِ ۱۰٪ می‌بست، بشود ۲۵٪).
+ * سرعتِ فلیک به‌تنهایی کافی نیست؛ آفستِ واقعیِ شیت هنگامِ تصمیمِ نشستن
+ * باید از این کسر گذشته باشد.
+ */
+private const val SHEET_DISMISS_MIN_DRAG_FRACTION = 0.25f
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun rememberAppSheetState(
     confirmValueChange: (SheetValue) -> Boolean = { true }
 ): AppSheetState {
     val currentConfirm by rememberUpdatedState(confirmValueChange)
+    // ارجاعِ دیرهنگام به خودِ استیت: گیتِ فاصله در confirmValueChange به
+    // آفست و لنگرهای همین استیت نیاز دارد، ولی استیت با همان لامبدا ساخته
+    // می‌شود؛ لامبدا فقط هنگامِ نشستن صدا زده می‌شود که ارجاع تا آن موقع
+    // پر شده است.
+    var m3Ref by remember { mutableStateOf<SheetState?>(null) }
     val m3State = rememberModalBottomSheetState(
         skipPartiallyExpanded = true,
         confirmValueChange = { target ->
-            target != SheetValue.Hidden || currentConfirm(SheetValue.Hidden)
+            if (target != SheetValue.Hidden) {
+                true
+            } else {
+                val s = m3Ref
+                val draggedEnough = if (s == null) {
+                    true
+                } else {
+                    val anchors = s.anchors
+                    if (
+                        !anchors.hasPositionFor(SheetValue.Expanded) ||
+                        !anchors.hasPositionFor(SheetValue.Hidden) ||
+                        s.offset.isNaN()
+                    ) {
+                        true
+                    } else {
+                        val expanded = anchors.positionOf(SheetValue.Expanded)
+                        val hidden = anchors.positionOf(SheetValue.Hidden)
+                        val sheetHeight = hidden - expanded
+                        sheetHeight <= 0f ||
+                            (s.offset - expanded) / sheetHeight >= SHEET_DISMISS_MIN_DRAG_FRACTION
+                    }
+                }
+                draggedEnough && currentConfirm(SheetValue.Hidden)
+            }
         }
     )
+    LaunchedEffect(m3State) { m3Ref = m3State }
     return remember(m3State) {
         AppSheetState(m3State) { target -> currentConfirm(target) }
     }
