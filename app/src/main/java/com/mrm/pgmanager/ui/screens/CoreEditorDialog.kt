@@ -47,6 +47,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mrm.pgmanager.R
+import com.mrm.pgmanager.data.api.canonicalCoreConfig
 import com.mrm.pgmanager.data.api.coreTagCanRoundTrip
 import com.mrm.pgmanager.data.model.CoreType
 import com.mrm.pgmanager.data.model.PanelCore
@@ -324,7 +325,23 @@ internal fun CoreEditorDialog(
             configItemAt(draft.config, editing.section, editing.index)
         }
         if (item != null) {
+            // نگهبانِ دورانداختنِ صفحهٔ آیتم (عینِ پنل): عکسِ فوریِ آیتم لحظهٔ
+            // بازشدن گرفته می‌شود — کلیدِ remember فقط بخش/ایندکس است تا با
+            // ویرایش‌ها تازه نشود. بستنِ آیتمِ تغییریافته اول تأیید می‌خواهد و
+            // با تأیید، عکسِ فوری برمی‌گردد (ویرایشِ زنده روی درفت نشسته است).
+            val itemSnapshot = remember(editing.section, editing.index) { item.toString() }
+            var itemDiscardConfirm by remember(editing.section, editing.index) { mutableStateOf(false) }
             val closeItem = { editingItem = null }
+            val itemIsDirty: () -> Boolean = {
+                canonicalCoreConfig(item.toString()) != canonicalCoreConfig(itemSnapshot)
+            }
+            val guardedClose: () -> Unit = {
+                if (itemIsDirty()) {
+                    itemDiscardConfirm = true
+                } else {
+                    closeItem()
+                }
+            }
             val deleteItem = {
                 onDraftChange(
                     draft.copy(
@@ -343,11 +360,40 @@ internal fun CoreEditorDialog(
                 )
             }
             when (editing.section) {
-                0 -> CoreInboundEditorPage(item, name, !saving, editItem, deleteItem, closeItem)
-                1 -> CoreOutboundEditorPage(item, name, !saving, editItem, deleteItem, closeItem)
-                2 -> CoreRoutingRuleEditorPage(item, name, !saving, remember(draft.config) { outboundTagsOf(draft.config) }, editItem, deleteItem, closeItem)
-                3 -> CoreBalancerEditorPage(item, name, !saving, editItem, deleteItem, closeItem)
-                4 -> CoreDnsObjectEditorPage(item, name, !saving, editItem, deleteItem, closeItem)
+                0 -> CoreInboundEditorSheet(
+                    item, name, !saving, editItem, deleteItem, guardedClose,
+                    isDirty = itemIsDirty,
+                    onDirtyDismiss = { itemDiscardConfirm = true },
+                    onOpenScan = onOpenRealityScan
+                )
+                1 -> CoreOutboundEditorPage(
+                    item, name, !saving,
+                    remember(draft.config) { inboundTagsOf(draft.config) },
+                    remember(draft.config) { outboundTagsOf(draft.config) },
+                    editItem, deleteItem, guardedClose
+                )
+                2 -> CoreRoutingRuleEditorPage(item, name, !saving, remember(draft.config) { outboundTagsOf(draft.config) }, editItem, deleteItem, guardedClose)
+                3 -> CoreBalancerEditorPage(item, name, !saving, editItem, deleteItem, guardedClose)
+                4 -> CoreDnsObjectEditorPage(item, name, !saving, editItem, deleteItem, guardedClose)
+            }
+            if (itemDiscardConfirm) {
+                ConfirmActionDialog(
+                    title = stringResource(R.string.host_editor_discard_title),
+                    message = stringResource(R.string.core_editor_discard_message),
+                    confirmLabel = stringResource(R.string.host_editor_discard),
+                    danger = true,
+                    onDismiss = { itemDiscardConfirm = false },
+                    onConfirm = {
+                        editItem { target ->
+                            val keys = target.keys().asSequence().toList()
+                            keys.forEach { target.remove(it) }
+                            val snapshot = JSONObject(itemSnapshot)
+                            snapshot.keys().forEach { key -> target.put(key, snapshot.get(key)) }
+                        }
+                        itemDiscardConfirm = false
+                        closeItem()
+                    }
+                )
             }
         }
     }

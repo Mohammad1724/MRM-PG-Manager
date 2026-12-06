@@ -304,15 +304,6 @@ fun UserDetailsDialog(
     val percentage = if (currentUser.dataLimit > 0L) ((currentUser.usedTraffic * 100f / currentUser.dataLimit).toInt()).coerceIn(0, 100) else 0
     val usageColor = when { percentage < 70 -> GlassGreen; percentage < 90 -> GlassAmber; else -> GlassRed }
     val remainingData = (currentUser.dataLimit - currentUser.usedTraffic).coerceAtLeast(0L)
-    // دورهٔ کاملِ پلن (ساخت تا انقضا) تا کنارِ «چند روز مانده» معلوم باشد پلن
-    // چندروزه بوده — فقط «۹ روز مانده» کافی نیست (بازخوردِ کاربر).
-    val planTotalDays = remember(currentUser.createdAt, currentUser.expire) {
-        val created = com.mrm.pgmanager.utils.DateLogic.parseOnlineAtMillis(currentUser.createdAt)
-        val expire = com.mrm.pgmanager.utils.DateLogic.parseOnlineAtMillis(currentUser.expire)
-        if (created != null && expire != null && expire > created) {
-            kotlin.math.ceil((expire - created) / 86_400_000.0).toLong()
-        } else null
-    }
     val isDisabled = currentUser.status == "disabled"
     val statusColor = when (currentUser.status) {
         "active" -> GlassGreen; "expired" -> GlassRed; "limited" -> GlassAmber
@@ -373,7 +364,7 @@ fun UserDetailsDialog(
 
                     // کادرهای خیلی کوچک‌تر
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)) {
-                        MiniStat(icon = AppIcon.Timer, label = stringResource(R.string.ud_remaining_time), value = currentUser.onHoldDays?.let { stringResource(R.string.dl_on_hold_days, it) } ?: daysLeftLabel(currentUser.expire), modifier = Modifier.weight(1f), suffix = if (currentUser.onHoldDays == null) planTotalDays?.let { stringResource(R.string.ud_of_total_days_fmt, it.toString()) } else null)
+                        MiniStat(icon = AppIcon.Timer, label = stringResource(R.string.ud_remaining_time), value = currentUser.onHoldDays?.let { stringResource(R.string.dl_on_hold_days, it) } ?: daysLeftLabel(currentUser.expire), modifier = Modifier.weight(1f))
                         MiniStat(icon = AppIcon.Storage, label = stringResource(R.string.ud_remaining_data), value = if (unlimitedData) unlimitedLabel else formatBytes(remainingData), modifier = Modifier.weight(1f))
                     }
 

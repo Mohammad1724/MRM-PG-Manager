@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -22,6 +21,7 @@ import com.mrm.pgmanager.R
 import com.mrm.pgmanager.data.model.HostSecurity
 import com.mrm.pgmanager.ui.components.AppIcon
 import com.mrm.pgmanager.ui.designsystem.DsFont
+import com.mrm.pgmanager.ui.dialogs.CheckboxGlyph
 import com.mrm.pgmanager.ui.dialogs.SettingsSwitchRow
 import com.mrm.pgmanager.ui.theme.LocalThemeState
 import com.mrm.pgmanager.utils.normalizePersianDigits
@@ -282,7 +282,7 @@ private fun HostAlpnFilter(draft: HostDraft, enabled: Boolean, onChange: (HostDr
                     }.testTag("host_editor_alpn_$value"),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Checkbox(checked = value in selected, onCheckedChange = null, enabled = enabled)
+                CheckboxGlyph(selected = value in selected)
                 Text(value, color = theme.inkColor, fontSize = DsFont.BodyLg)
             }
         }

@@ -35,6 +35,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -176,6 +177,7 @@ private fun AccountNavChip(
     onClick: () -> Unit
 ) {
     val theme = LocalThemeState.current
+    val context = LocalContext.current
     val cd = stringResource(R.string.cd_account)
     Box(
         Modifier
@@ -185,7 +187,7 @@ private fun AccountNavChip(
             .border(BorderStroke(DsBorder.Hairline, theme.controlBorderColor), DsRadius.Full)
             .semantics { contentDescription = cd }
             .pressScale(0.94f)
-            .clickable(onClick = onClick),
+            .clickable(onClick = { com.mrm.pgmanager.utils.Haptics.tick(context); onClick() }),
         contentAlignment = Alignment.Center
     ) {
         Text(
@@ -219,6 +221,7 @@ private fun NavChip(
     onClick: () -> Unit
 ) {
     val theme = LocalThemeState.current
+    val context = LocalContext.current
     // پس‌زمینهٔ گرادیانیِ حالتِ فعال با آلفا محو/ظاهر می‌شود (Brush را نمی‌شود
     // مثل Color انیمیت کرد)؛ رنگِ آیکون و متن جداگانه می‌لغزد.
     val selectedAlpha by animateFloatAsState(
@@ -254,7 +257,7 @@ private fun NavChip(
             // آیکون‌محور به contentDescription نیاز داریم (وگرنه TalkBack دوبار می‌خواند).
             .semantics { if (!selected) contentDescription = label }
             .pressScale(0.94f)
-            .selectable(selected = selected, role = Role.Tab, onClick = onClick)
+            .selectable(selected = selected, role = Role.Tab, onClick = { com.mrm.pgmanager.utils.Haptics.tick(context); onClick() })
             .padding(
                 start = DsSpacing.Screen,
                 end = if (selected) DsSpacing.Lg else DsSpacing.Screen
@@ -273,6 +276,11 @@ private fun NavChip(
         ) {
             Text(
                 label,
+                // سقفِ پهنای برچسبِ تبِ فعال: بدون آن، برچسبِ بلند
+                // («مدیریت پنل») روی صفحه‌های باریک کپسول را آن‌قدر پهن
+                // می‌کند که تب‌های کناری کامل از کادر بیرون می‌مانند؛
+                // با سقف، برچسب سه‌نقطه می‌شود و چیدمان جمع‌وجور می‌ماند.
+                modifier = Modifier.widthIn(max = 120.dp),
                 fontSize = DsFont.Body,
                 fontWeight = FontWeight.Bold,
                 color = tint,

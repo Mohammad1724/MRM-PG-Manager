@@ -209,6 +209,39 @@ internal class UsersUiState(
     }
 
     /**
+     * تعدادِ دستگاه (hwid_count) غنی‌سازیِ پاسخِ لیست است و پنل آن را در
+     * همهٔ پاسخ‌ها نمی‌فرستد؛ یک رفرشِ بدونِ آن نباید بجِ دستگاهِ
+     * ردیف‌ها را پاک کند (باگِ «باز و بستنِ پنجرهٔ کاربر بج‌ها را
+     * می‌برد»). هرجا مقدارِ تازه null است و مقدارِ قبلی را داریم،
+     * همان قبلی می‌ماند.
+     */
+    private val hwidCountMemory = HashMap<Long, Int>()
+
+    private fun preserveHwidCounts(incoming: List<PanelUser>): List<PanelUser> {
+        incoming.forEach { u -> u.hwidCount?.let { hwidCountMemory[u.id] = it } }
+        users.forEach { u -> u.hwidCount?.let { hwidCountMemory[u.id] = it } }
+        if (hwidCountMemory.isEmpty() || incoming.isEmpty()) return incoming
+        return incoming.map { u ->
+            if (u.hwidCount == null) hwidCountMemory[u.id]?.let { c -> u.copy(hwidCount = c) } ?: u else u
+        }
+    }
+
+    /**
+     * همان چسباندن، در مسیرِ رندر: ردیف‌ها از processedUsers می‌آیند و
+     * این تابع آخرین فیلترِ قبلِ نمایش است — هر مسیری که فهرست را عوض
+     * کرده باشد (رفرش، کش، سِیدِ اولیه) از این‌جا رد می‌شود، پس بجِ
+     * دستگاه تا وقتی مقدارِ تازه‌ای از پنل نرسد با مقدارِ شناخته‌شده
+     * می‌ماند و فقط با عددِ تازه آپدیت می‌شود.
+     */
+    internal fun withKnownHwidCounts(list: List<PanelUser>): List<PanelUser> {
+        list.forEach { u -> u.hwidCount?.let { hwidCountMemory[u.id] = it } }
+        if (hwidCountMemory.isEmpty()) return list
+        return list.map { u ->
+            if (u.hwidCount == null) hwidCountMemory[u.id]?.let { c -> u.copy(hwidCount = c) } ?: u else u
+        }
+    }
+
+    /**
      * بارگذاریِ صفحه‌ایِ سمتِ سرور — حالتِ عادی.
      * فقط همان چند ده کاربری که دیده می‌شوند از شبکه می‌آیند.
      */
@@ -227,11 +260,12 @@ internal class UsersUiState(
             // در پاسخ نیستند دست‌نخورده می‌مانند تا لیست نلرزد.
             val previousOrder = if (silent) users.map { it.id } else emptyList()
             runCatching { PanelApi.usersPage(session, buildQuery(0, limit)) }.onSuccess { page ->
-                users = if (previousOrder.isEmpty()) page.users else {
+                val fresh = if (previousOrder.isEmpty()) page.users else {
                     val incoming = page.users.associateBy { it.id }
                     val merged = previousOrder.mapNotNull { incoming[it] } + page.users.filter { it.id !in previousOrder }
                     merged.ifEmpty { page.users }
                 }
+                users = preserveHwidCounts(fresh)
                 totalMatches = page.total
                 endReached = page.users.isEmpty() || page.users.size >= page.total
                 offlineAt = null
@@ -239,7 +273,7 @@ internal class UsersUiState(
                 if (defaultView) {
                     // همان نقشی که loadAll برای کشِ حافظه/دیسک داشت — حالا در مسیرِ عادی هم:
                     // برگشتن به این تب دوباره اسکلت+درخواست نمی‌شود و حالتِ آفلاین داده دارد.
-                    PanelCache.put(usersKey, page.users)
+                    PanelCache.put(usersKey, users)
                     if (monitoringSettings.offlineCacheEnabled) {
                         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                             // فهرستِ کاملی که MonitoringWorker هر ۱۵ دقیقه می‌نویسد را با یک صفحه
@@ -248,7 +282,7 @@ internal class UsersUiState(
                             // بازنویسی نمی‌کند؛ رمزنگاری و نوشتنِ کلِ prefs برای کشِ آفلاین حداکثر دقیقه‌ای یک‌بار کافی است.
                             val age = store.usersCacheAgeMs(session)
                             val complete = page.users.size >= page.total
-                            if (age == null || (complete && age > 60_000L) || age > 30L * 60L * 1000L) store.saveUsersCache(session, page.users)
+                            if (age == null || (complete && age > 60_000L) || age > 30L * 60L * 1000L) store.saveUsersCache(session, users)
                         }
                     }
                 }
@@ -328,11 +362,12 @@ internal class UsersUiState(
             error = null
             runCatching {
                 val list = PanelApi.users(session)
-                users = list; onlineCount = list.count { it.isOnline }
-                PanelCache.put(usersKey, list)
+                val mergedList = preserveHwidCounts(list)
+                users = mergedList; onlineCount = list.count { it.isOnline }
+                PanelCache.put(usersKey, mergedList)
                 kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                     val age = store.usersCacheAgeMs(session)
-                    if (age == null || age > 60_000L) store.saveUsersCache(session, list)
+                    if (age == null || age > 60_000L) store.saveUsersCache(session, mergedList)
                 }
                 offlineAt = null
                 val settings = store.readMonitoringSettings()
@@ -381,7 +416,7 @@ internal class UsersUiState(
                         com.mrm.pgmanager.data.AdminAccess.can("users", "read") &&
                         com.mrm.pgmanager.utils.ApiErrorMapper.isTransient(kind)) store.readUsersCache(session) else null
                     if (cache != null) {
-                        users = cache.first
+                        users = preserveHwidCounts(cache.first)
                         // شمارش از روی همان فهرستِ کش‌شده (مثل مسیر موفقیت)؛ صفرگذاشتن،
                         // کارتِ «آنلاین» را در فیلترهای محلیِ آفلاین بی‌دلیل خالی می‌کرد.
                         onlineCount = cache.first.count { it.isOnline }

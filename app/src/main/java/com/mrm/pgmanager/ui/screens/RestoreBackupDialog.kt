@@ -4,6 +4,8 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
@@ -97,7 +99,11 @@ internal fun RestoreBackupDialog(
         dragHandle = { Box(Modifier.fillMaxWidth().padding(top = DsSpacing.Mid, bottom = DsSpacing.Sm), contentAlignment = Alignment.Center) { Box(Modifier.width(36.dp).height(4.dp).clip(DsRadius.Full).background(theme.borderColor)) } }
     ) {
         Box(
-            Modifier.fillMaxWidth().paneTitle(stringResource(R.string.set_rs_title))
+            // verticalScroll روی ریشه: کشیدن از بدنهٔ شیت از پلِ اسکرولِ
+            // تودرتوی موتور می‌گذرد و شیت را می‌بندد؛ بدون آن فقط
+            // دستگیره درگ می‌شد.
+            Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
+                .paneTitle(stringResource(R.string.set_rs_title))
                 .navigationBarsPadding()
                 .padding(DsSpacing.Dialog)
         ) {

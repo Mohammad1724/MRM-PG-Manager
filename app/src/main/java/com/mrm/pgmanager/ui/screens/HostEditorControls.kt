@@ -21,7 +21,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.Checkbox
+import com.mrm.pgmanager.ui.dialogs.CheckboxGlyph
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -282,7 +282,7 @@ private fun HostStatusDialog(
                         horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md)
                     ) {
                         Text(label, Modifier.weight(1f), fontSize = DsFont.Base, color = theme.inkColor, textAlign = PGStartAlign())
-                        Checkbox(checked = checked, onCheckedChange = null)
+                        CheckboxGlyph(selected = checked)
                     }
                 }
             }

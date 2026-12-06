@@ -105,10 +105,11 @@ fun SettingsSwitchRow(
     onChange: (Boolean) -> Unit
 ) {
     val theme = LocalThemeState.current
+    val context = androidx.compose.ui.platform.LocalContext.current
     val stateText = stringResource(if (checked) R.string.a11y_switch_on else R.string.a11y_switch_off)
     Row(
         Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(DsRadius.Lg)
-            .toggleable(value = checked, enabled = enabled, role = Role.Switch, onValueChange = onChange)
+            .toggleable(value = checked, enabled = enabled, role = Role.Switch, onValueChange = { com.mrm.pgmanager.utils.Haptics.tick(context); onChange(it) })
             .semantics { stateDescription = stateText }
             .padding(vertical = DsSpacing.Sm),
         verticalAlignment = Alignment.CenterVertically,
@@ -355,32 +356,24 @@ fun CompactGlassField(
     }
 }
 
+/**
+ * ظاهرِ مربعِ چک‌باکسِ اپ (۱۸dp با تیکِ متحرک) بدونِ رفتارِ لمسی — برای
+ * ردیف‌هایی که خودشان toggleable اند و چک‌باکس فقط نمایشِ وضعیت است
+ * (ردیف‌های ALPN و وضعیتِ کاربر در ادیتورِ هاست) تا به‌جای چک‌باکسِ خامِ
+ * متریال، همان مربعِ خودِ اپ دیده شود.
+ */
 @Composable
-fun CheckboxIcon(selected: Boolean, onToggle: () -> Unit, modifier: Modifier = Modifier) {
+fun CheckboxGlyph(selected: Boolean, modifier: Modifier = Modifier) {
     val theme = LocalThemeState.current
-    val context = androidx.compose.ui.platform.LocalContext.current
-    val selectLabel = stringResource(R.string.cd_select)
-    val unselectLabel = stringResource(R.string.cd_unselect)
     val isDark = theme.isDark
     val bg = if (selected) theme.accentPrimary else if (isDark) DsNeutral.CheckboxBgDark else DsNeutral.SurfaceLight
     val borderCol = if (selected) theme.accentPrimary else if (isDark) DsNeutral.CheckboxBorderDark else DsNeutral.CheckboxBorderLight
     Box(
-        // کادرِ لمس/چیدمان: قبلاً `padding(11.dp)` بود → ۴۰dp ظرف برای یک مربعِ ۱۸dp.
-        // آن ۴۰dp در ردیفِ کاربران *بلندترین* فرزند بود و ارتفاعِ ردیف را به ۶۴dp
-        // می‌رساند (۴۰ محتوا + ۲۴ حاشیهٔ کارت) و ۲۲dp هم عرض می‌خورد.
-        // حالا ۶dp → ظرفِ ۳۰dp؛ ظاهرِ مربع همان ۱۸dp و ناحیهٔ لمس را Compose
-        // خودکار تا ۴۸dp گسترش می‌دهد (قفلِ HitAreaTest).
         modifier = modifier
-            .padding(6.dp)
             .size(18.dp)
             .clip(DsRadius.Xs)
-            .toggleable(value = selected, role = Role.Checkbox, onValueChange = {
-                com.mrm.pgmanager.utils.Haptics.tick(context)
-                onToggle()
-            })
             .background(bg)
-            .border(BorderStroke(DsBorder.Hairline, borderCol), DsRadius.Xs)
-            .semantics { contentDescription = if (selected) unselectLabel else selectLabel },
+            .border(BorderStroke(DsBorder.Hairline, borderCol), DsRadius.Xs),
         contentAlignment = Alignment.Center
     ) {
         androidx.compose.animation.AnimatedVisibility(
@@ -407,6 +400,30 @@ fun CheckboxIcon(selected: Boolean, onToggle: () -> Unit, modifier: Modifier = M
                 )
             }
         }
+    }
+}
+
+@Composable
+fun CheckboxIcon(selected: Boolean, onToggle: () -> Unit, modifier: Modifier = Modifier) {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val selectLabel = stringResource(R.string.cd_select)
+    val unselectLabel = stringResource(R.string.cd_unselect)
+    Box(
+        // کادرِ لمس/چیدمان: قبلاً `padding(11.dp)` بود → ۴۰dp ظرف برای یک مربعِ ۱۸dp.
+        // آن ۴۰dp در ردیفِ کاربران *بلندترین* فرزند بود و ارتفاعِ ردیف را به ۶۴dp
+        // می‌رساند (۴۰ محتوا + ۲۴ حاشیهٔ کارت) و ۲۲dp هم عرض می‌خورد.
+        // حالا ۶dp → ظرفِ ۳۰dp؛ ظاهرِ مربع همان ۱۸dp (داخلِ CheckboxGlyph) و
+        // ناحیهٔ لمس را Compose خودکار تا ۴۸dp گسترش می‌دهد (قفلِ HitAreaTest).
+        modifier = modifier
+            .padding(6.dp)
+            .toggleable(value = selected, role = Role.Checkbox, onValueChange = {
+                com.mrm.pgmanager.utils.Haptics.tick(context)
+                onToggle()
+            })
+            .semantics { contentDescription = if (selected) unselectLabel else selectLabel },
+        contentAlignment = Alignment.Center
+    ) {
+        CheckboxGlyph(selected)
     }
 }
 
