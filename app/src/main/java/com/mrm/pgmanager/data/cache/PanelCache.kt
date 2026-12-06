@@ -96,6 +96,12 @@ object PanelCache {
     fun statsTrafficKey(session: Session) = sessionKey("stats.traffic", session)
     fun statsCountKey(session: Session) = sessionKey("stats.count", session)
     fun statsNodeUsageKey(session: Session) = sessionKey("stats.nodeusage", session)
+    fun statsTrafficQueryKey(session: Session, range: String, nodeId: Int?) =
+        "${statsTrafficKey(session)}:$range:${nodeId ?: "all"}"
+    fun statsCountQueryKey(session: Session, range: String, metric: String) =
+        "${statsCountKey(session)}:$range:$metric"
+    fun statsNodeUsageQueryKey(session: Session, range: String, nodeId: Int?) =
+        "${statsNodeUsageKey(session)}:$range:${nodeId ?: "all"}"
     fun nodesKey(session: Session) = sessionKey("nodes", session)
     fun usersKey(session: Session) = sessionKey("users", session)
     fun groupsKey(session: Session) = sessionKey("groups", session)

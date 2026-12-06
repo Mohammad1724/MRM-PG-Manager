@@ -18,3 +18,6 @@ local.properties
 # Python tooling
 __pycache__/
 *.pyc
+
+# Local validation toolchains and generated probes
+.cache/

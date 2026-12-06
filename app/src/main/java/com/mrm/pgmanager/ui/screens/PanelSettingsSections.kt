@@ -89,8 +89,10 @@ internal fun GeneralSettingsTab(
     onSaveRuntime: ((PanelRuntimeSettings, PanelRuntimeSettings) -> Unit)? = null
 ) {
     val theme = LocalThemeState.current
-    var draft by remember(section) { mutableStateOf(section) }
-    var error by remember(section) { mutableStateOf<String?>(null) }
+    // Only fields owned by this form define its draft identity. Variables are edited elsewhere.
+    var draft by remember(section.defaultMethod, section.onHoldTimeoutAction) { mutableStateOf(section) }
+    var error by remember { mutableStateOf<String?>(null) }
+    val candidate = section.copy(defaultMethod = draft.defaultMethod, onHoldTimeoutAction = draft.onHoldTimeoutAction)
 
     val title = stringResource(R.string.ps_general_card)
     val methodLabel = stringResource(R.string.ps_default_method)
@@ -123,14 +125,14 @@ internal fun GeneralSettingsTab(
         }
 
         DraftFooter(
-            dirty = draft != section,
+            dirty = candidate.defaultMethod != section.defaultMethod || candidate.onHoldTimeoutAction != section.onHoldTimeoutAction,
             canEdit = canEdit,
             saving = saving,
             error = error,
             onSave = {
-                val problem = draft.validate()
+                val problem = candidate.validate()
                 error = problem
-                if (problem == null) onSave(draft)
+                if (problem == null) onSave(candidate)
             },
             onRevert = {
                 draft = section
@@ -1342,12 +1344,13 @@ private fun DraftFooter(
     onSave: () -> Unit,
     onRevert: () -> Unit
 ) {
+    TrackSettingsDraft(dirty && canEdit)
     val theme = LocalThemeState.current
     val saveLabel = stringResource(R.string.ps_save)
     val revertLabel = stringResource(R.string.ps_revert)
     val readOnly = stringResource(R.string.ps_readonly)
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(DsSpacing.Sm)) {
-        if (!canEdit) Text(readOnly, fontSize = DsFont.Small, color = theme.mutedColor)
+        if (!canEdit && !saving) Text(readOnly, fontSize = DsFont.Small, color = theme.mutedColor)
         error?.let { InfraBanner(text = settingsErrorText(it), success = false) }
         if (canEdit) Row(
             Modifier.fillMaxWidth(),

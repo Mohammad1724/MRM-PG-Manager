@@ -121,7 +121,9 @@ fun MrmFloatingNav(
     val listState = androidx.compose.foundation.lazy.rememberLazyListState()
     LaunchedEffect(selectedTab) {
         // چون آواتار حساب آیتمِ ۰ است، بخشِ فعال = ایندکس + ۱؛ وسطِ دید بیاور.
-        listState.animateScrollToItem((selectedTab + 1).coerceIn(0, TAB_COUNT), scrollOffset = -80)
+        val index = (selectedTab + 1).coerceIn(0, TAB_COUNT)
+        if (com.mrm.pgmanager.ui.designsystem.MotionPrefs.reduceMotion) listState.scrollToItem(index, scrollOffset = -80)
+        else listState.animateScrollToItem(index, scrollOffset = -80)
     }
     androidx.compose.animation.AnimatedVisibility(
         visible = visible,

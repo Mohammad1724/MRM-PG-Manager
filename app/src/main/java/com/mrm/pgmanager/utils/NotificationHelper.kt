@@ -70,6 +70,8 @@ object NotificationHelper {
 
     /** کلیدهای extra روی intent ضربه‌روی‌اعلان. */
     const val EXTRA_DEST = "mrm_dest"           // مقدارش: DEST_USERS، DEST_STATISTICS یا DEST_DASHBOARD
+    const val EXTRA_ACCOUNT = "mrm_account"
+    const val EXTRA_USER_ID = "mrm_user_id"
     const val EXTRA_USERNAME = "mrm_username"   // برای اعلان‌های کاربر-محور: نام کاربری مقصد
     const val DEST_USERS = "users"
     const val DEST_STATISTICS = "statistics"    // تب «آمار» (ایندکس ۲) — مقصدِ اعلان‌های متریک/نود
@@ -102,7 +104,9 @@ object NotificationHelper {
         message: String,
         targetUsername: String? = null,
         targetTab: String = if (targetUsername != null) DEST_USERS else DEST_DASHBOARD,
-        kind: String? = null
+        kind: String? = null,
+        targetSession: com.mrm.pgmanager.data.model.Session? = null,
+        targetUserId: Long? = null
     ) {
         if (!NotificationManagerCompat.from(context).areNotificationsEnabled()) return
         ensureChannels(context)
@@ -113,7 +117,11 @@ object NotificationHelper {
         val launchIntent = Intent(context, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
             putExtra(EXTRA_DEST, dest)
-            if (dest == DEST_USERS) putExtra(EXTRA_USERNAME, targetUsername.orEmpty())
+            if (dest == DEST_USERS) {
+                putExtra(EXTRA_USERNAME, targetUsername.orEmpty())
+                targetSession?.let { putExtra(EXTRA_ACCOUNT, notificationAccountKey(it)) }
+                targetUserId?.let { putExtra(EXTRA_USER_ID, it) }
+            }
         }
         val flags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
@@ -171,5 +179,7 @@ object NotificationHelper {
     fun consumeDeepLink(intent: Intent) {
         intent.removeExtra(EXTRA_DEST)
         intent.removeExtra(EXTRA_USERNAME)
+        intent.removeExtra(EXTRA_ACCOUNT)
+        intent.removeExtra(EXTRA_USER_ID)
     }
 }

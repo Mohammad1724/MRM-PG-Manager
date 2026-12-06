@@ -195,7 +195,7 @@ fun UserDetailsDialog(
     user: PanelUser,
     onDismiss: () -> Unit,
     onSave: (UserEditorValues, String) -> Unit,
-    onToggle: () -> Unit,
+    onToggle: (PanelUser) -> Unit,
     onDelete: () -> Unit,
     onResetUsage: () -> Unit,
     onResetExpiry: (Int) -> Unit,
@@ -216,6 +216,10 @@ fun UserDetailsDialog(
     /** RBAC — اکشنِ مخرب برای ادمینِ بدونِ مجوز پنهان می‌شود (نامعلوم = مجاز). */
     canResetUsage: Boolean = true,
     canToggle: Boolean = true,
+    canEdit: Boolean = true,
+    editorSaving: Boolean = false,
+    editorSaveBlocked: Boolean = false,
+    editorError: String? = null,
     canDelete: Boolean = true,
     /**
      * باز کردنِ دیالوگِ «مدیریتِ دستگاه‌ها». جایِ دو ردیفِ درون‌خطی نشسته است:
@@ -227,17 +231,21 @@ fun UserDetailsDialog(
     val theme = LocalThemeState.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var currentUser by remember(user) { mutableStateOf(user) }
-    var editOpen by remember { mutableStateOf(false) }
+    val memory: com.mrm.pgmanager.ui.screens.SessionMemory = androidx.lifecycle.viewmodel.compose.viewModel()
+    val detailDraft = memory.bucket("details:${user.id}")
+    var currentUser by detailDraft.retain("currentUser") { mutableStateOf(user) }
+    var editOpen by detailDraft.retain("editOpen") { mutableStateOf(false) }
     var qrOpen by remember { mutableStateOf(false) }
     var usageConfirm by remember { mutableStateOf(false) }
     var expiryConfirm by remember { mutableStateOf(false) }
-    var templatePickerOpen by remember { mutableStateOf(false) }
+    var templatePickerOpen by detailDraft.retain("templatePickerOpen") { mutableStateOf(false) }
     var availableTemplates by remember { mutableStateOf<List<UserTemplateItem>>(emptyList()) }
     var templatesLoading by remember { mutableStateOf(false) }
     var templatesFailed by remember { mutableStateOf(false) }
     var revokeConfirm by remember { mutableStateOf(false) }
     var notesSheetOpen by remember { mutableStateOf(false) }
+    var nextPlanBusy by detailDraft.retain("nextPlanBusy") { mutableStateOf(false) }
+    var nextPlanUnconfirmed by detailDraft.retain("nextPlanUnconfirmed") { mutableStateOf(false) }
     var nextPlanConfirm by remember { mutableStateOf(false) }
     var debtConfirm by remember { mutableStateOf(false) }
     var devices by remember(user.id) { mutableStateOf<List<UserDevice>>(emptyList()) }
@@ -409,7 +417,7 @@ fun UserDetailsDialog(
                     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(DsSpacing.Sm)) {
                         SectionLabel(stringResource(R.string.ud_manage))
                         // ویرایش تمام عرض — همان کپسولِ شیشه‌ایِ اصلی (سکهٔ آیکون + فلش).
-                        PGPrimaryButton(
+                        if (canEdit) PGPrimaryButton(
                             text = stringResource(R.string.ud_edit),
                             onClick = { editOpen = true },
                             modifier = Modifier.fillMaxWidth(),
@@ -418,16 +426,16 @@ fun UserDetailsDialog(
                         )
                         // ردیف اول: 3 تایی
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)) {
-                            CompactAction(icon = AppIcon.Template, label = stringResource(R.string.ud_template), onClick = { templatePickerOpen = true }, modifier = Modifier.weight(1f))
+                            if (canEdit) CompactAction(icon = AppIcon.Template, label = stringResource(R.string.ud_template), onClick = { templatePickerOpen = true }, modifier = Modifier.weight(1f))
                             if (canResetUsage) CompactAction(icon = AppIcon.Reset, label = stringResource(R.string.ud_reset_data), onClick = { usageConfirm = true }, modifier = Modifier.weight(1f))
-                            CompactAction(icon = AppIcon.Calendar, label = stringResource(R.string.ud_reset_time), onClick = { expiryConfirm = true }, modifier = Modifier.weight(1f))
+                            if (canEdit) CompactAction(icon = AppIcon.Calendar, label = stringResource(R.string.ud_reset_time), onClick = { expiryConfirm = true }, modifier = Modifier.weight(1f))
                         }
                         // ردیف دوم: فعال/غیرفعال + حذف (چینش جدید)
                         if (canToggle || canDelete) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)) {
                             if (canToggle) CompactAction(
                                 icon = if (isDisabled) AppIcon.CheckCircle else AppIcon.StatusDisabled,
                                 label = stringResource(if (isDisabled) R.string.ud_enable else R.string.ud_disable),
-                                onClick = { onToggle() }, modifier = Modifier.weight(1f),
+                                onClick = { onToggle(currentUser) }, modifier = Modifier.weight(1f),
                                 tint = if (isDisabled) GlassGreen else GlassAmber
                             )
                             if (canDelete) CompactAction(icon = AppIcon.Delete, label = stringResource(R.string.ud_delete), onClick = { onDelete() }, modifier = Modifier.weight(1f), isDestructive = true)
@@ -496,8 +504,9 @@ fun UserDetailsDialog(
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)) {
                                 RoundedAppIcon(AppIcon.Template, tint = theme.accentPrimary, size = 11.dp)
                                 Text(stringResource(R.string.ud_next_plan), fontSize = DsFont.Caption, fontWeight = FontWeight.Bold, color = theme.inkColor, modifier = Modifier.weight(1f))
-                                if (session != null) Box(Modifier.heightIn(min = 40.dp).clip(DsRadius.Full).clickable { nextPlanConfirm = true }.background(theme.primaryBrush).border(BorderStroke(1.dp, theme.primaryEdge), DsRadius.Full).pressScale(0.95f).padding(horizontal = DsSpacing.Md, vertical = DsSpacing.Xs)) { Text(stringResource(R.string.ud_next_plan_activate), fontSize = DsFont.Caption, fontWeight = FontWeight.Bold, color = theme.onPrimary) }
+                                if (session != null) Box(Modifier.heightIn(min = 40.dp).clip(DsRadius.Full).clickable(enabled = !nextPlanBusy && !nextPlanUnconfirmed && canEdit) { nextPlanConfirm = true }.background(theme.primaryBrush).border(BorderStroke(1.dp, theme.primaryEdge), DsRadius.Full).pressScale(0.95f).padding(horizontal = DsSpacing.Md, vertical = DsSpacing.Xs)) { Text(stringResource(if (nextPlanBusy) R.string.login_step_connecting else R.string.ud_next_plan_activate), fontSize = DsFont.Caption, fontWeight = FontWeight.Bold, color = theme.onPrimary) }
                             }
+                            if (nextPlanUnconfirmed) Text(stringResource(R.string.err_write_unconfirmed), color = GlassRed)
                             Text("${np.dataLimit?.let { formatBytes(it) } ?: unlimitedLabel} · ${(np.expireSeconds ?: 0L) / 86400L}d", fontSize = DsFont.Caption, color = theme.mutedColor)
                         }
                     }
@@ -526,15 +535,44 @@ fun UserDetailsDialog(
             val result = runCatching { session?.let { PanelApi.userTemplates(it) } ?: emptyList() }
             availableTemplates = result.getOrDefault(emptyList()); templatesFailed = result.isFailure; templatesLoading = false
         }
-        BulkApplyTemplateDialog(templates = availableTemplates, selectedCount = 1, onDismiss = { templatePickerOpen = false }, onApply = { id, note -> templatePickerOpen = false; onApplyTemplate?.invoke(id, note) }, isLoading = templatesLoading, loadFailed = templatesFailed)
+        BulkApplyTemplateDialog(templates = availableTemplates, selectedCount = 1, onDismiss = { if (!editorSaving) templatePickerOpen = false }, onApply = { id, note -> onApplyTemplate?.invoke(id, note) }, isLoading = templatesLoading, loadFailed = templatesFailed, saving = editorSaving, saveError = editorError, saveBlocked = editorSaveBlocked, draftKey = "apply-template:${user.id}")
     }
-    if (editOpen) UserEditorDialog(initial = currentUser, onDismiss = { editOpen = false }, onSave = onSave, onApplyTemplateToUser = onApplyTemplate, session = session)
+    if (editOpen) UserEditorDialog(initial = currentUser, onDismiss = { editOpen = false }, onSave = onSave, onApplyTemplateToUser = onApplyTemplate, session = session, saving = editorSaving, saveError = editorError, saveBlocked = editorSaveBlocked)
     if (notesSheetOpen) NotesSheetDialog(note = currentUser.note.orEmpty(), onDismiss = { notesSheetOpen = false }, onEdit = { notesSheetOpen = false; editOpen = true })
     if (qrOpen) SubscriptionQrDialog(user = currentUser, onDismiss = { qrOpen = false })
     if (usageConfirm) ConfirmActionDialog(title = stringResource(R.string.ud_reset_data_title), message = stringResource(R.string.ud_reset_data_msg), onDismiss = { usageConfirm = false }, onConfirm = { usageConfirm = false; currentUser = currentUser.copy(usedTraffic = 0L); onResetUsage() })
-    if (nextPlanConfirm && session != null) ConfirmActionDialog(title = stringResource(R.string.ud_next_plan_activate_title), message = stringResource(R.string.ud_next_plan_activate_msg), onDismiss = { nextPlanConfirm = false }, onConfirm = { nextPlanConfirm = false; scope.launch { runCatching { PanelApi.activateNextPlan(session, currentUser) }.onSuccess { runCatching { PanelApi.user(session, currentUser) }.onSuccess { currentUser = it } } } })
+    if (nextPlanConfirm && session != null) ConfirmActionDialog(
+        title = stringResource(R.string.ud_next_plan_activate_title), message = stringResource(R.string.ud_next_plan_activate_msg),
+        onDismiss = { nextPlanConfirm = false }, onConfirm = {
+            nextPlanConfirm = false
+            if (!nextPlanBusy) {
+                nextPlanBusy = true
+                detailDraft.scope.launch {
+                    val appContext = context.applicationContext
+                    try {
+                        PanelApi.activateNextPlan(session, currentUser)
+                        nextPlanUnconfirmed = true
+                        com.mrm.pgmanager.ui.feedback.AppFeedback.success(appContext.getString(R.string.action_done))
+                        try {
+                            currentUser = PanelApi.user(session, currentUser)
+                            nextPlanUnconfirmed = false
+                            onRefreshed?.invoke(currentUser)
+                        } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+                        catch (e: Exception) {
+                            com.mrm.pgmanager.ui.feedback.AppFeedback.error(appContext.getString(R.string.ux_plan_applied_refresh_failed))
+                        }
+                    } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+                    catch (e: Exception) {
+                        nextPlanUnconfirmed = com.mrm.pgmanager.utils.ApiErrorMapper.kindOf(e) == com.mrm.pgmanager.utils.ApiErrorKind.WRITE_UNCONFIRMED
+                        com.mrm.pgmanager.ui.feedback.AppFeedback.error(com.mrm.pgmanager.utils.ApiErrorMapper.friendly(appContext, e))
+                    }
+                    finally { nextPlanBusy = false }
+                }
+            }
+        }
+    )
     if (revokeConfirm && session != null) ConfirmActionDialog(title = stringResource(R.string.ud_revoke_title), message = stringResource(R.string.ud_revoke_msg), onDismiss = { revokeConfirm = false }, onConfirm = { revokeConfirm = false; scope.launch { runCatching { PanelApi.revokeSubscription(session, currentUser) }.onSuccess { currentUser = it; com.mrm.pgmanager.ui.feedback.AppFeedback.success(revokedMsg) }.onFailure { com.mrm.pgmanager.ui.feedback.AppFeedback.error(subFailedMsg) } } })
-    if (debtConfirm && debtorInfo != null) ConfirmActionDialog(title = stringResource(R.string.ud_debt_clear_title), message = if (debtorInfo.autoDisabled) stringResource(R.string.ud_debt_clear_msg_reenable, currentUser.username) else stringResource(R.string.ud_debt_clear_msg, currentUser.username), confirmLabel = stringResource(R.string.ud_debt_clear_action), onDismiss = { debtConfirm = false }, onConfirm = { debtConfirm = false; onClearDebt?.invoke() })
+    if (debtConfirm && debtorInfo != null) ConfirmActionDialog(title = stringResource(R.string.ud_debt_clear_title), message = if (session?.let { debtorInfo.canAutoEnable(it.baseUrl, currentUser.id, currentUser.username) } == true) stringResource(R.string.ud_debt_clear_msg_reenable, currentUser.username) else stringResource(R.string.ud_debt_clear_msg, currentUser.username), confirmLabel = stringResource(R.string.ud_debt_clear_action), onDismiss = { debtConfirm = false }, onConfirm = { debtConfirm = false; onClearDebt?.invoke() })
     if (expiryConfirm) ResetExpiryDurationDialog(onDismiss = { expiryConfirm = false }, onConfirm = { days -> expiryConfirm = false; onResetExpiry(days) })
 }
 

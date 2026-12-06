@@ -150,7 +150,8 @@ fun PGScreenHeader(
     modifier: Modifier = Modifier,
     settingsLabel: String,
     refreshLabel: String,
-    badge: @Composable (() -> Unit)? = null
+    badge: @Composable (() -> Unit)? = null,
+    showRefresh: Boolean = true
 ) {
     val t = LocalThemeState.current
     Row(
@@ -178,7 +179,7 @@ fun PGScreenHeader(
             )
         }
         Row {
-            PGHeaderAction(AppIcon.Refresh, refreshLabel, onRefresh, spinning = refreshing, compact = true)
+            if (showRefresh) PGHeaderAction(AppIcon.Refresh, refreshLabel, onRefresh, spinning = refreshing, compact = true)
             PGHeaderAction(AppIcon.Settings, settingsLabel, onOpenSettings, compact = true)
         }
     }
@@ -247,8 +248,12 @@ fun PGTabBar(
             labels.forEachIndexed { index, label ->
                 val selected = index == selectedIndex
                 val interaction = remember { MutableInteractionSource() }
+                val bringIntoView = remember { BringIntoViewRequester() }
+                LaunchedEffect(selected, labels) {
+                    if (selected) bringIntoView.bringIntoView()
+                }
                 Box(
-                    Modifier.heightIn(min = DsComponent.MinTouchTarget).widthIn(min = DsComponent.MinTouchTarget)
+                    Modifier.bringIntoViewRequester(bringIntoView).heightIn(min = DsComponent.MinTouchTarget).widthIn(min = DsComponent.MinTouchTarget)
                         .selectable(selected = selected, interactionSource = interaction, indication = null, role = Role.Tab, onClick = { onSelect(index) }),
                     contentAlignment = Alignment.Center
                 ) {

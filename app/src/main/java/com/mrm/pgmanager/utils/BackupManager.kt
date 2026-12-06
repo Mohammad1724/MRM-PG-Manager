@@ -9,34 +9,23 @@ import com.mrm.pgmanager.data.storage.SessionStore
 import com.mrm.pgmanager.data.storage.offlineCacheOwner
 import org.json.JSONArray
 import org.json.JSONObject
-import java.io.ByteArrayOutputStream
+import org.json.JSONException
 import java.io.File
 import java.io.InputStream
 import java.io.OutputStream
-import java.security.MessageDigest
-import java.security.SecureRandom
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
-import javax.crypto.Cipher
-import javax.crypto.SecretKeyFactory
-import javax.crypto.spec.IvParameterSpec
-import javax.crypto.spec.PBEKeySpec
-import javax.crypto.spec.SecretKeySpec
 
 /**
  * مدیریت پشتیبان‌گیری و بازیابی تنظیمات.
- * فرمت فایل: JSON رمزنگاری‌شده با AES-256 (PBKDF2) یا JSON خام (بدون رمز).
+ * خروجیِ رمزدار: AES-256-GCM با PBKDF2؛ خواندنِ CBC قدیمی و JSON خام حفظ شده است.
  */
 object BackupManager {
 
     const val BACKUP_VERSION = 1
     const val FILE_PREFIX = "mrm-backup-"
     const val FILE_EXT = ".mbak"
-    private const val SALT_LEN = 16
-    private const val IV_LEN = 16
-    private const val ITERATIONS = 65536
-    private const val KEY_LEN = 256
 
     data class BackupInfo(
         val version: Int,
@@ -154,7 +143,9 @@ object BackupManager {
             if (!logoPath.isNullOrBlank()) {
                 val f = File(logoPath)
                 if (f.exists()) {
-                    put("logo_b64", android.util.Base64.encodeToString(f.readBytes(), android.util.Base64.NO_WRAP))
+                    put("logo_b64", android.util.Base64.encodeToString(
+                        f.inputStream().use { BackupFileCodec.readBounded(it) }, android.util.Base64.NO_WRAP
+                    ))
                 }
             }
         })
@@ -171,39 +162,6 @@ object BackupManager {
         if (active != null) json.put("monitor_state_owner", offlineCacheOwner(active))
 
         return json
-    }
-
-    // ============ Encrypt/Decrypt ============
-
-    private fun deriveKey(password: String, salt: ByteArray): SecretKeySpec {
-        val factory = SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256")
-        val spec = PBEKeySpec(password.toCharArray(), salt, ITERATIONS, KEY_LEN)
-        val tmp = factory.generateSecret(spec).encoded
-        return SecretKeySpec(tmp, "AES")
-    }
-
-    private fun encrypt(raw: ByteArray, password: String): ByteArray {
-        val salt = ByteArray(SALT_LEN).also { SecureRandom().nextBytes(it) }
-        val iv = ByteArray(IV_LEN).also { SecureRandom().nextBytes(it) }
-        val key = deriveKey(password, salt)
-        val cipher = Cipher.getInstance("AES/CBC/PKCS5Padding")
-        cipher.init(Cipher.ENCRYPT_MODE, key, IvParameterSpec(iv))
-        val enc = cipher.doFinal(raw)
-        // Output: salt(16) + iv(16) + ciphertext
-        return ByteArrayOutputStream(salt.size + iv.size + enc.size).apply {
-            write(salt); write(iv); write(enc)
-        }.toByteArray()
-    }
-
-    private fun decrypt(context: Context, data: ByteArray, password: String): ByteArray {
-        require(data.size > SALT_LEN + IV_LEN) { context.getString(R.string.bk_corrupt) }
-        val salt = data.copyOfRange(0, SALT_LEN)
-        val iv = data.copyOfRange(SALT_LEN, SALT_LEN + IV_LEN)
-        val enc = data.copyOfRange(SALT_LEN + IV_LEN, data.size)
-        val key = deriveKey(password, salt)
-        val cipher = Cipher.getInstance("AES/CBC/PKCS5Padding")
-        cipher.init(Cipher.DECRYPT_MODE, key, IvParameterSpec(iv))
-        return cipher.doFinal(enc)
     }
 
     // ============ Create backup ============
@@ -229,18 +187,17 @@ object BackupManager {
             put("ts", System.currentTimeMillis())
             put("app", appVersion)
             put("encrypted", isEncrypted)
+            if (isEncrypted) put("enc", "AES-256-GCM/PBKDF2-SHA256")
         }
         val container = JSONObject().apply {
             put("_meta", meta)
             put("data", payload)
         }
         val raw = container.toString(2).toByteArray(Charsets.UTF_8)
-        val outBytes = if (password.isNotBlank()) {
-            meta.put("enc", "AES-256/PBKDF2")
-            container.put("_meta", meta)
-            val finalRaw = container.toString(2).toByteArray(Charsets.UTF_8)
-            encrypt(finalRaw, password)
-        } else raw
+        val outBytes = if (isEncrypted) BackupFileCodec.encrypt(raw, password) else {
+            BackupFileCodec.checkSize(raw.size)
+            raw
+        }
         out.use { it.write(outBytes) }
 
         store.saveLastBackupAt(meta.getLong("ts"))
@@ -262,43 +219,44 @@ object BackupManager {
     // ============ Inspect/restore ============
 
     fun inspect(context: Context, input: InputStream, password: String = ""): BackupInfo {
-        val bytes = input.use { it.readBytes() }
-        // آیا محتوا اصلاً شبیه JSON است؟ اگر بله ولی ساختار پشتیبان نباشد، خطای
-        // واقعی (خراب/نامعتبر) باید برسد، نه برچسبِ گمراه‌کننده‌ی «فایل رمزدار».
-        var looksLikeJson = false
-        return try {
-            // Try JSON parse first; if fails treat as encrypted
-            val s = String(bytes, Charsets.UTF_8)
-            val isJson = try { JSONObject(s); true } catch (_: Exception) { s.trimStart().startsWith("{") }
-            looksLikeJson = isJson
-            if (isJson) {
-                parseBackupInfo(context, JSONObject(s))
-            } else {
-                require(password.isNotBlank()) { context.getString(R.string.bk_encrypted_short) }
-                val dec = decrypt(context, bytes, password)
-                parseBackupInfo(context, JSONObject(String(dec, Charsets.UTF_8)))
-            }
-        } catch (e: Exception) {
-            if (password.isBlank() && !looksLikeJson && bytes.size > SALT_LEN + IV_LEN) {
-                throw IllegalArgumentException(context.getString(R.string.bk_encrypted_long), e)
-            }
-            throw e
-        }
+        val decoded = readContainer(input, password)
+        return parseBackupInfo(decoded.container, decoded.encrypted)
     }
 
-    private fun parseBackupInfo(context: Context, obj: JSONObject): BackupInfo {
-        val meta = obj.optJSONObject("_meta") ?: throw IllegalArgumentException(context.getString(R.string.bk_invalid))
-        val data = obj.optJSONObject("data") ?: throw IllegalArgumentException(context.getString(R.string.bk_no_data))
+    private data class DecodedBackup(val container: JSONObject, val encrypted: Boolean)
+
+    /** بازرسی و بازیابی دقیقاً یک مسیرِ محدود و احرازشده را طی می‌کنند. */
+    private fun readContainer(input: InputStream, password: String): DecodedBackup {
+        val bytes = input.use { BackupFileCodec.readBounded(it) }
+        if (!BackupFileCodec.isModern(bytes)) {
+            // CBC قدیمی magic ندارد؛ ابتدا JSON معتبر را می‌پذیریم، نه صرفاً
+            // شروع‌شدن با «{» که ممکن است اولین بایتِ salt تصادفی هم باشد.
+            val plain = try { JSONObject(String(bytes, Charsets.UTF_8)) } catch (_: JSONException) { null }
+            if (plain != null) return DecodedBackup(plain, encrypted = false)
+        }
+        val raw = BackupFileCodec.decrypt(bytes, password)
+        val container = try { JSONObject(String(raw, Charsets.UTF_8)) } catch (e: JSONException) {
+            throw BackupFileException(BackupFileError.INVALID, e)
+        }
+        return DecodedBackup(container, encrypted = true)
+    }
+
+    private fun parseBackupInfo(obj: JSONObject, encrypted: Boolean): BackupInfo {
+        val meta = obj.optJSONObject("_meta") ?: throw BackupFileException(BackupFileError.INVALID)
+        val data = obj.optJSONObject("data") ?: throw BackupFileException(BackupFileError.INVALID)
+        val version = meta.optInt("v", 0)
+        if (version <= 0) throw BackupFileException(BackupFileError.INVALID)
+        if (version > BACKUP_VERSION) throw BackupFileException(BackupFileError.UNSUPPORTED)
         val invoice = data.optJSONObject("invoice")
         return BackupInfo(
-            version = meta.optInt("v", 0),
+            version = version,
             createdAt = meta.optLong("ts", 0L),
             appVersion = meta.optString("app", ""),
             accountsCount = data.optJSONArray("accounts")?.length() ?: 0,
             debtorsCount = data.optJSONArray("debtors")?.length() ?: 0,
             hasLogo = invoice?.optString("logo_b64", "")?.isNotBlank() == true,
             sellerName = invoice?.optString("seller", "") ?: "",
-            encrypted = meta.optBoolean("encrypted", false)
+            encrypted = encrypted
         )
     }
 
@@ -311,17 +269,11 @@ object BackupManager {
         restoreSettings: Boolean = true,
         restoreInvoice: Boolean = true
     ): Pair<Int, String> {
-        val bytes = input.use { it.readBytes() }
-        val container: JSONObject
-        val s0 = String(bytes, Charsets.UTF_8)
-        val looksJson = try { JSONObject(s0); true } catch (_: Exception) { s0.trimStart().startsWith("{") }
-        container = if (looksJson) {
-            JSONObject(s0)
-        } else {
-            require(password.isNotBlank()) { context.getString(R.string.bk_need_password) }
-            JSONObject(String(decrypt(context, bytes, password), Charsets.UTF_8))
-        }
-        val data = container.optJSONObject("data") ?: throw IllegalArgumentException(context.getString(R.string.bk_corrupt))
+        val decoded = readContainer(input, password)
+        val container = decoded.container
+        // تمامِ احراز اصالت و اعتبارسنجیِ نسخه/ساختار پیش از اولین نوشتن در prefs.
+        parseBackupInfo(container, decoded.encrypted)
+        val data = container.getJSONObject("data")
         val store = SessionStore(context)
         var restored = 0
 
@@ -471,7 +423,9 @@ object BackupManager {
                         markedAt = o.optLong("markedAt", System.currentTimeMillis()),
                         notes = o.optString("notes", ""),
                         autoDisabled = o.optBoolean("autoDisabled", false),
-                        userId = o.optLong("userId", 0L)
+                        // بک‌آپ شاهدِ وضعیتِ فعلیِ سرور نیست؛ مالکیتِ قطع عمداً بازیابی نمی‌شود.
+                        userId = o.optLong("userId", 0L),
+                        autoDisabledByApp = false
                     )
                     map[store.debtorKey(base, username)] = d
                 }

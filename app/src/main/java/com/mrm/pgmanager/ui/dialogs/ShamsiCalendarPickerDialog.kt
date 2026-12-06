@@ -64,18 +64,10 @@ fun ShamsiCalendarPickerDialog(initialDateShamsi: String, onDismiss: () -> Unit,
         if (p.size == 3) JalaliCalendar.Date(p[0].toIntOrNull() ?: today.year, p[1].toIntOrNull() ?: today.month, p[2].toIntOrNull() ?: today.day) else today
     }
     var y by remember { mutableStateOf(parsed.year) }
-    var m by remember { mutableStateOf(parsed.month) }
+    var m by remember { mutableStateOf(parsed.month.coerceIn(1, 12)) }
     var d by remember { mutableStateOf(parsed.day) }
-    val daysInMonth = when {
-        m in 1..6 -> 31
-        m in 7..11 -> 30
-        else -> {
-            // محاسبهٔ سال کبیسهٔ شمسی بر پایهٔ چرخهٔ ۳۳ساله (دقت خوب برای سال‌های ۱۲۰۰ تا ۱۵۰۰ ه‍.ش)
-            val mod = ((y - 474) % 33 + 33) % 33
-            val isLeap = mod == 1 || mod == 5 || mod == 9 || mod == 13 || mod == 17 || mod == 22 || mod == 26 || mod == 30
-            if (isLeap) 30 else 29
-        }
-    }
+    val daysInMonth = JalaliCalendar.daysInMonth(y, m)
+    LaunchedEffect(y, m, daysInMonth) { d = d.coerceIn(1, daysInMonth) }
     AppDialog(onDismissRequest = onDismiss) {
         LiquidGlassTheme(themeState = theme, drawBackground = false) {
                 Box(Modifier.fillMaxWidth().paneTitle(stringResource(R.string.cal_title)).clip(DsRadius.Xxl).background(theme.dialogBgColor).border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Xxl).padding(DsSpacing.Dialog)) {
@@ -102,7 +94,7 @@ fun ShamsiCalendarPickerDialog(initialDateShamsi: String, onDismiss: () -> Unit,
                     Row(horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md), modifier = Modifier.fillMaxWidth()) {
                         PGSecondaryButton(stringResource(R.string.cal_cancel), onClick = onDismiss, modifier = Modifier.weight(1f))
                         // بی‌وزن تا «تایید» با آیکونِ تیک جا بماند؛ «انصراف» باقیِ جا را می‌گیرد.
-                        PGPrimaryButton(stringResource(R.string.cal_confirm), onClick = { onDateSelected(JalaliCalendar.Date(y, m, d).toString()); onDismiss() }, icon = AppIcon.Check)
+                        PGPrimaryButton(stringResource(R.string.cal_confirm), enabled = d in 1..daysInMonth, onClick = { onDateSelected(JalaliCalendar.Date(y, m, d.coerceIn(1, daysInMonth)).toString()); onDismiss() }, icon = AppIcon.Check)
                     }
                 }
             }

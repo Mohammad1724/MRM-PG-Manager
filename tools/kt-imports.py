@@ -143,8 +143,9 @@ def check(path: Path, idx, declared, toplevel=None):
             continue
         if own_pkg in homes or own_pkg in declared.get(sym, set()):
             continue
-        # نمادی که فقط با مسیرِ کامل استفاده شده (مثل android.net.Uri.parse)
-        if re.search(r"[\w.]+\." + re.escape(sym) + r"\b", body):
+        # Qualified/member access (also nullable receivers: job?.cancel()).
+        # This heuristic does not resolve receiver types or prove extension availability.
+        if re.search(r"[\w.]+(?:\?\.|\.)" + re.escape(sym) + r"\b", body):
             continue
         problems.append((sym, sorted(homes), sorted(wildcard)))
     return problems

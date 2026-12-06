@@ -73,14 +73,18 @@ private fun toneColor(tone: FeedbackTone) = when (tone) {
  * پیامِ جدید جایگزینِ پیامِ قبلی می‌شود (رفتارِ Toastهای قبلی).
  */
 @Composable
-fun AppFeedbackHost(modifier: Modifier = Modifier) {
+fun AppFeedbackHost(
+    modifier: Modifier = Modifier,
+    events: kotlinx.coroutines.flow.Flow<FeedbackEvent> = AppFeedback.events,
+    windowToken: Any? = null
+) {
     var current by remember { mutableStateOf<FeedbackEvent?>(null) }
     var visible by remember { mutableStateOf(false) }
     // بازبودنِ «جزئیات فنی» (فاز ۵.۲) — تا وقتی باز است، پیام بسته نمی‌شود.
     var expanded by remember { mutableStateOf(false) }
 
-    LaunchedEffect(Unit) {
-        AppFeedback.events.collect { event ->
+    LaunchedEffect(events) {
+        events.collect { event ->
             current = event
             expanded = false
             visible = true
@@ -105,9 +109,9 @@ fun AppFeedbackHost(modifier: Modifier = Modifier) {
 
     Box(modifier) {
         AnimatedVisibility(
-            visible = visible && current != null,
-            enter = slideInVertically { it / 2 } + fadeIn(),
-            exit = slideOutVertically { it / 2 } + fadeOut(),
+            visible = visible && current != null && AppFeedback.topWindow == windowToken,
+            enter = slideInVertically(com.mrm.pgmanager.ui.designsystem.DsAnim.enter()) { it / 2 } + fadeIn(com.mrm.pgmanager.ui.designsystem.DsAnim.enter()),
+            exit = slideOutVertically(com.mrm.pgmanager.ui.designsystem.DsAnim.exit()) { it / 2 } + fadeOut(com.mrm.pgmanager.ui.designsystem.DsAnim.exit()),
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()

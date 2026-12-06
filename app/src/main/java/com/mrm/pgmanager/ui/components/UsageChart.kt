@@ -4,6 +4,11 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalDensity
+import kotlin.math.roundToInt
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -127,28 +132,24 @@ fun UsageChart(
         }
     }
     if (showAxisLabels) {
-        val labels = remember(points) { chartAxisLabels(points) }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            labels.forEach { Text(it, fontSize = DsFont.Caption, color = theme.mutedColor) }
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val fontScale = LocalDensity.current.fontScale
+            val maxTicks = (maxWidth.value / (64f * fontScale)).toInt().coerceIn(2, 5)
+            val ticks = remember(points, maxTicks) { chartAxisTicks(points, maxTicks) }
+            Layout(content = {
+                ticks.forEach { Text(it.label, fontSize = DsFont.Caption, color = theme.mutedColor, maxLines = 1) }
+            }, modifier = Modifier.fillMaxWidth()) { measurables, constraints ->
+                val labels = measurables.map { it.measure(constraints.copy(minWidth = 0, minHeight = 0)) }
+                val width = constraints.maxWidth
+                layout(width, labels.maxOfOrNull { it.height } ?: 0) {
+                    labels.forEachIndexed { index, label ->
+                        val x = (ticks[index].fraction * width - label.width / 2f).roundToInt()
+                            .coerceIn(0, (width - label.width).coerceAtLeast(0))
+                        // place (نه placeRelative): ابتدا و انتهای زمان در فارسی هم با Canvas منطبق‌اند.
+                        label.place(x, 0)
+                    }
+                }
+            }
         }
-    }
-}
-
-/** حداکثر ۵ برچسبِ زمانی از نقاطِ نمودار، با فرمتِ کوتاهِ MM/dd یا HH:mm. */
-fun chartAxisLabels(points: List<TrafficPoint>): List<String> {
-    if (points.isEmpty()) return emptyList()
-    val spanHours = runCatching {
-        val first = java.time.Instant.parse(points.first().timestamp)
-        val last = java.time.Instant.parse(points.last().timestamp)
-        java.time.Duration.between(first, last).toHours()
-    }.getOrDefault(24L)
-    val pattern = if (spanHours <= 48L) "HH:mm" else "MM/dd"
-    val fmt = java.time.format.DateTimeFormatter.ofPattern(pattern)
-        .withZone(java.time.ZoneId.systemDefault())
-
-    val step = (points.size / 5).coerceAtLeast(1)
-    return points.filterIndexed { i, _ -> i % step == 0 }.take(5).map { p ->
-        runCatching { fmt.format(java.time.Instant.parse(p.timestamp)) }
-            .getOrDefault(p.timestamp.take(10))
     }
 }

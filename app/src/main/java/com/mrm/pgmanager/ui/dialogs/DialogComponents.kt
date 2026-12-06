@@ -188,7 +188,7 @@ fun SegmentedControl(
             Box(
                 Modifier.weight(1f).heightIn(min = 48.dp).clip(DsRadius.Full)
                     .primarySurface(theme, selected, DsRadius.Full, idle = Color.Transparent)
-                    .selectable(selected = selected, enabled = enabled, role = Role.Tab, onClick = { onSelect(index) })
+                    .selectable(selected = selected, enabled = enabled && com.mrm.pgmanager.ui.components.LocalFormEnabled.current, role = Role.Tab, onClick = { onSelect(index) })
                     .padding(horizontal = DsSpacing.Xs, vertical = DsSpacing.Sm),
                 contentAlignment = Alignment.Center
             ) {
@@ -321,37 +321,19 @@ fun CompactGlassField(
     keyboardType: KeyboardType = KeyboardType.Number,
     leading: String = "",
     leadingAppIcon: AppIcon? = null,
-    fieldHeight: androidx.compose.ui.unit.Dp = 42.dp
+    fieldHeight: androidx.compose.ui.unit.Dp = 48.dp,
+    enabled: Boolean = true
 ) {
-    val theme = LocalThemeState.current
-    val interaction = remember { MutableInteractionSource() }
-    val focused by interaction.collectIsFocusedAsState()
-    Box(
-        modifier = modifier.fillMaxWidth().heightIn(min = fieldHeight).pgFieldSurface(theme, focused)
-            .padding(horizontal = DsSpacing.Mid),
-        contentAlignment = Alignment.CenterStart
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md), modifier = Modifier.fillMaxWidth()) {
-            if (leadingAppIcon != null) RoundedAppIcon(leadingAppIcon, tint = theme.mutedColor, size = 16.dp) else if (leading.isNotEmpty()) Text(leading, fontSize = DsFont.Body, fontWeight = FontWeight.Bold, color = theme.mutedColor)
-            Box(Modifier.weight(1f)) {
-                if (value.isEmpty()) Text(placeholder, color = theme.tertiaryColor, fontSize = DsFont.Body)
-                BasicTextField(
-                    value = value,
-                    onValueChange = onValueChange,
-                    singleLine = true,
-                    interactionSource = interaction,
-                    keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
-                    visualTransformation = compactFieldVisualTransformation(keyboardType),
-                    cursorBrush = SolidColor(theme.inkColor),
-                    textStyle = TextStyle(color = theme.inkColor, fontSize = DsFont.BodyLg, fontWeight = FontWeight.Bold),
-                    modifier = Modifier.fillMaxWidth().semantics { contentDescription = placeholder }
-                )
-            }
-            if (value.isNotEmpty()) Box(
-                Modifier.padding(10.dp).size(20.dp).clip(DsRadius.Md).clickable { onValueChange("") }.background(if (theme.isDark) Color.White.copy(0.10f) else Color.Black.copy(0.06f)),
-                contentAlignment = Alignment.Center
-            ) { Text("×", fontSize = DsFont.Body, color = theme.mutedColor) }
-        }
+    Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)) {
+        if (leading.isNotEmpty()) Text(leading, color = LocalThemeState.current.mutedColor, fontSize = DsFont.Body)
+        com.mrm.pgmanager.ui.components.PGFormInput(
+            value = value, onValueChange = onValueChange, label = placeholder, placeholder = placeholder,
+            modifier = Modifier.weight(1f).heightIn(min = fieldHeight.coerceAtLeast(48.dp)),
+            enabled = enabled, leading = leadingAppIcon,
+            keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
+            visualTransformation = compactFieldVisualTransformation(keyboardType)
+        )
     }
 }
 
@@ -374,7 +356,7 @@ fun CheckboxIcon(selected: Boolean, onToggle: () -> Unit, modifier: Modifier = M
             .padding(6.dp)
             .size(18.dp)
             .clip(DsRadius.Xs)
-            .toggleable(value = selected, role = Role.Checkbox, onValueChange = {
+            .toggleable(value = selected, enabled = com.mrm.pgmanager.ui.components.LocalFormEnabled.current, role = Role.Checkbox, onValueChange = {
                 com.mrm.pgmanager.utils.Haptics.tick(context)
                 onToggle()
             })
@@ -503,8 +485,8 @@ private fun ChipSelectorItem(
                 DsRadius.Sm
             )
             .then(
-                if (isOption) Modifier.selectable(selected = active, role = Role.RadioButton, onClick = onClick)
-                else Modifier.clickable(onClick = onClick)
+                if (isOption) Modifier.selectable(selected = active, enabled = com.mrm.pgmanager.ui.components.LocalFormEnabled.current, role = Role.RadioButton, onClick = onClick)
+                else Modifier.clickable(enabled = com.mrm.pgmanager.ui.components.LocalFormEnabled.current, onClick = onClick)
             )
             .padding(horizontal = DsSpacing.Mid, vertical = DsSpacing.Md),
         contentAlignment = Alignment.CenterStart

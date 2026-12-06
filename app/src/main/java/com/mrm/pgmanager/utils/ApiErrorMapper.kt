@@ -145,7 +145,13 @@ object ApiErrorMapper {
 
     /** پیامِ نهاییِ کاربر — هرگز متنِ خام نیست. */
     fun friendly(context: Context, e: Throwable?, origin: ErrorOrigin = ErrorOrigin.NETWORK): String =
-        when (kindOf(e, origin)) {
+        if (e is BackupFileException) context.getString(when (e.reason) {
+            BackupFileError.TOO_LARGE -> R.string.bk_too_large
+            BackupFileError.PASSWORD_REQUIRED -> R.string.bk_need_password
+            BackupFileError.AUTHENTICATION -> R.string.bk_auth_failed
+            BackupFileError.INVALID -> R.string.bk_invalid
+            BackupFileError.UNSUPPORTED -> R.string.bk_unsupported
+        }) else when (kindOf(e, origin)) {
             ApiErrorKind.OFFLINE -> context.getString(R.string.err_offline_panel)
             ApiErrorKind.TIMEOUT -> context.getString(R.string.err_timeout_panel)
             ApiErrorKind.TLS -> when (tlsReason(e)) {

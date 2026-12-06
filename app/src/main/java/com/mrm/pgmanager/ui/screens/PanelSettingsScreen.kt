@@ -86,6 +86,23 @@ fun PanelSettingsScreen(session: Session, onBack: () -> Unit) {
     var saving by remember(session, canRead) { mutableStateOf(false) }
 
     val canEdit = canRead && AdminAccess.canFor(session, "settings", "update")
+    val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
+    val drafts = remember(session) { SettingsDraftRegistry() }
+    val visitedTabs = remember(session) { androidx.compose.runtime.mutableStateListOf("general") }
+    var confirmDiscard by remember(session) { mutableStateOf(false) }
+    val requestBack: () -> Unit = {
+        if (!saving) {
+            if (drafts.isDirty) confirmDiscard = true else onBack()
+        }
+    }
+    androidx.activity.compose.BackHandler(onBack = requestBack)
+    if (confirmDiscard) com.mrm.pgmanager.ui.dialogs.ConfirmActionDialog(
+        title = stringResource(R.string.host_editor_discard_title),
+        message = stringResource(R.string.ui_discard_changes_message),
+        confirmLabel = stringResource(R.string.host_editor_discard), danger = true,
+        onDismiss = { confirmDiscard = false },
+        onConfirm = { confirmDiscard = false; if (!saving) onBack() }
+    )
     val savedMessage = stringResource(R.string.ps_saved)
     // Tab ids keep the order stable while optional sections come and go.
     val tabIds = listOf("general", "subscription", "hwid", "notifications") +
@@ -104,6 +121,9 @@ fun PanelSettingsScreen(session: Session, onBack: () -> Unit) {
         }
     }
     LaunchedEffect(tabs.size) { if (tab >= tabs.size) tab = 0 }
+    androidx.compose.runtime.SideEffect {
+        tabIds.getOrNull(tab)?.let { if (it !in visitedTabs) visitedTabs.add(it) }
+    }
 
     suspend fun load() {
         if (!AdminAccess.canFor(session, "settings", "read")) return
@@ -152,16 +172,17 @@ fun PanelSettingsScreen(session: Session, onBack: () -> Unit) {
         }
     }
 
-    /** پس از هر ذخیره، پاسخِ کاملِ سرور جای حالتِ محلی می‌نشیند. */
-    fun persist(call: suspend () -> PanelSettings) {
+    /** Only the submitted section gets a new baseline; unrelated drafts stay mounted. */
+    fun persist(section: String, call: suspend () -> PanelSettings) {
+        if (saving || !AdminAccess.canFor(session, "settings", "update")) return
+        saving = true
+        focusManager.clearFocus()
         scope.launch {
-            if (!AdminAccess.canFor(session, "settings", "update")) return@launch
-            saving = true
             try {
                 val fresh = call()
                 currentCoroutineContext().ensureActive()
                 if (AdminAccess.canFor(session, "settings", "read")) {
-                    settings = fresh
+                    settings = settings?.withSavedSection(fresh, section) ?: fresh
                     PanelCache.put(cacheKey, fresh)
                     banner = null
                     toast = savedMessage
@@ -197,13 +218,14 @@ fun PanelSettingsScreen(session: Session, onBack: () -> Unit) {
         PGPageHeader(
             title = stringResource(R.string.panel_settings_title),
             subtitle = stringResource(R.string.panel_settings_subtitle),
-            onBack = onBack
+            onBack = requestBack
         ) {
             if (canRead) InfraIconButton(
                 icon = AppIcon.Refresh,
                 description = stringResource(R.string.refresh),
                 tint = theme.mutedColor,
-                onClick = { scope.launch { loading = settings == null; load() } }
+                enabled = !saving && !drafts.isDirty,
+                onClick = { if (!saving && !drafts.isDirty) scope.launch { loading = settings == null; load() } }
             )
         }
 
@@ -211,10 +233,16 @@ fun PanelSettingsScreen(session: Session, onBack: () -> Unit) {
         PGTabBar(
             labels = tabs.map { stringResource(it) },
             selectedIndex = tab,
-            onSelect = { tab = it },
+            onSelect = { if (!saving) { focusManager.clearFocus(force = true); tab = it } },
             singleRow = true
         )
 
+        if (saving) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)) {
+                MrmBusyIndicator(color = theme.accentPrimary, size = 18.dp, strokeWidth = 2.dp)
+                Text(stringResource(R.string.ux_saving), color = theme.mutedColor)
+            }
+        }
         if (toast != null) InfraBanner(text = toast.orEmpty(), success = true)
         banner?.let { InfraBanner(text = it, success = false) { banner = null } }
 
@@ -232,25 +260,32 @@ fun PanelSettingsScreen(session: Session, onBack: () -> Unit) {
                     message = loadError
                 )
 
-                current != null -> when (tabIds.getOrNull(tab)) {
+                current != null -> androidx.compose.runtime.CompositionLocalProvider(
+                    LocalSettingsDrafts provides drafts,
+                    com.mrm.pgmanager.ui.components.LocalFormEnabled provides !saving
+                ) {
+                    tabIds.filter { it in visitedTabs }.forEach { id ->
+                        androidx.compose.runtime.key(session, id) {
+                            RetainedSettingsTab(active = id == tabIds.getOrNull(tab)) {
+                                when (id) {
                     "general" -> GeneralSettingsTab(
                         section = current.general,
-                        canEdit = canEdit,
+                        canEdit = canEdit && !saving,
                         saving = saving,
-                        onSave = { draft -> persist { PanelApi.savePanelGeneral(session, current.general, draft) } },
+                        onSave = { draft -> persist("general") { PanelApi.savePanelGeneral(session, current.general, draft) } },
                         runtime = current.runtime,
                         onSaveRuntime = { base, draft ->
-                            persist { PanelApi.savePanelRuntime(session, base, draft) }
+                            persist("runtime") { PanelApi.savePanelRuntime(session, base, draft) }
                         }
                     )
                     "subscription" -> SubscriptionSettingsTab(
                         section = current.subscription,
-                        canEdit = canEdit,
+                        canEdit = canEdit && !saving,
                         saving = saving,
-                        onSave = { draft -> persist { PanelApi.savePanelSubscription(session, current.subscription, draft) } },
+                        onSave = { draft -> persist("subscription") { PanelApi.savePanelSubscription(session, current.subscription, draft) } },
                         variables = current.general.customVariables,
                         onSaveVariables = { vars ->
-                            persist {
+                            persist("variables") {
                                 PanelApi.savePanelGeneral(
                                     session, current.general,
                                     current.general.copy(customVariables = vars)
@@ -260,44 +295,48 @@ fun PanelSettingsScreen(session: Session, onBack: () -> Unit) {
                     )
                     "hwid" -> HwidSettingsTab(
                         section = current.hwid,
-                        canEdit = canEdit,
+                        canEdit = canEdit && !saving,
                         saving = saving,
-                        onSave = { draft -> persist { PanelApi.savePanelHwid(session, current.hwid, draft) } }
+                        onSave = { draft -> persist("hwid") { PanelApi.savePanelHwid(session, current.hwid, draft) } }
                     )
                     "notifications" -> NotificationsSettingsTab(
                         section = current.notifications,
-                        canEdit = canEdit,
+                        canEdit = canEdit && !saving,
                         saving = saving,
-                        onSave = { draft -> persist { PanelApi.savePanelNotifications(session, current.notifications, draft) } },
+                        onSave = { draft -> persist("notifications") { PanelApi.savePanelNotifications(session, current.notifications, draft) } },
                         enableSection = current.notificationEnable,
                         onSaveEnable = { draft ->
-                            persist { PanelApi.savePanelNotificationEnable(session, current.notificationEnable, draft) }
+                            persist("notificationEnable") { PanelApi.savePanelNotificationEnable(session, current.notificationEnable, draft) }
                         }
                     )
                     "telegram" -> current.telegramBot?.let { bot ->
                         TelegramBotSettingsTab(
                             section = bot,
-                            canEdit = canEdit,
+                            canEdit = canEdit && !saving,
                             saving = saving,
-                            onSave = { draft -> persist { PanelApi.savePanelTelegramBot(session, bot, draft) } }
+                            onSave = { draft -> persist("telegramBot") { PanelApi.savePanelTelegramBot(session, bot, draft) } }
                         )
                     }
                     "webhook" -> current.webhook?.let { hook ->
                         WebhookSettingsTab(
                             section = hook,
-                            canEdit = canEdit,
+                            canEdit = canEdit && !saving,
                             saving = saving,
-                            onSave = { draft -> persist { PanelApi.savePanelWebhook(session, hook, draft) } }
+                            onSave = { draft -> persist("webhook") { PanelApi.savePanelWebhook(session, hook, draft) } }
                         )
                     }
                     else -> current.cleanup?.let { cleanup ->
                         CleanupSettingsTab(
                             cleanup = cleanup,
-                            canEdit = canEdit,
+                            canEdit = canEdit && !saving,
                             saving = saving,
-                            onSaveCleanup = { base, draft -> persist { PanelApi.savePanelCleanup(session, base, draft) } },
+                            onSaveCleanup = { base, draft -> persist("cleanup") { PanelApi.savePanelCleanup(session, base, draft) } },
                             session = session
                         )
+                    }
+                                }
+                            }
+                        }
                     }
                 }
             }

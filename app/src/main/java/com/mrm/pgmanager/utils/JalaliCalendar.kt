@@ -41,6 +41,17 @@ object JalaliCalendar {
         var i = 0; while (i < 11 && jDayNo >= jDaysInMonth[i]) { jDayNo -= jDaysInMonth[i]; i++ }
         return Date(jy, i + 1, jDayNo + 1)
     }
+    /** Uses the same conversion algorithm as the submitted date, including leap-year boundaries. */
+    fun daysInMonth(year: Int, month: Int): Int = when (month) {
+        in 1..6 -> 31
+        in 7..11 -> 30
+        12 -> java.time.temporal.ChronoUnit.DAYS.between(
+            LocalDate.parse(jalaliToGregorian(year, 12, 1)),
+            LocalDate.parse(jalaliToGregorian(year + 1, 1, 1))
+        ).toInt()
+        else -> throw IllegalArgumentException("Invalid Jalali month")
+    }
+
     fun jalaliToGregorian(jy: Int, jm: Int, jd: Int): String {
         val safeJm = jm.coerceIn(1, 12)
         val safeJd = jd.coerceIn(1, 31)
