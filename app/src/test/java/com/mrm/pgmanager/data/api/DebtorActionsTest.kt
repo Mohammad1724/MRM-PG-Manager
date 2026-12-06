@@ -39,7 +39,7 @@ class DebtorActionsTest {
     @Volatile private var writeCode = 200
 
     @Before fun setUp() {
-        val context = RuntimeEnvironment.getApplication<android.app.Application>()
+        val context = RuntimeEnvironment.getApplication()
         val prefs = context.getSharedPreferences("debtor-actions-test", Context.MODE_PRIVATE)
         prefs.edit().clear().commit()
         SessionStore.resetPrefsForTests()
