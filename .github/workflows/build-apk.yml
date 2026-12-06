@@ -137,7 +137,6 @@ jobs:
             echo "available=false" >> "$GITHUB_OUTPUT"
           fi
 
-
       - name: Build signed release APK (quick, no R8)
         if: steps.signing.outputs.available == 'true' && steps.mode.outputs.full != 'true'
         run: |
