@@ -59,14 +59,14 @@ class SheetDismissPolicyTest {
         val policy = policy(sheetHeight = 1000)
         assertTrue(policy.allowsHide(0f))
         assertFalse(policy.allowsHide(1f))
-        assertFalse(policy.allowsHide(349f))
-        assertTrue(policy.allowsHide(350f))
+        assertFalse(policy.allowsHide(249f))
+        assertTrue(policy.allowsHide(250f))
     }
 
     @Test fun `oversized content clamps the expanded anchor to zero like Material`() {
         val policy = policy(sheetHeight = 1400)
-        assertFalse(policy.allowsHide(349f))
-        assertTrue(policy.allowsHide(350f))
+        assertFalse(policy.allowsHide(249f))
+        assertTrue(policy.allowsHide(250f))
     }
 
     @Test fun `opening the keyboard updates both anchors without learning animated positions`() {
@@ -74,8 +74,8 @@ class SheetDismissPolicyTest {
         policy.updateLayout(fullHeight = 600, sheetHeight = 550)
         assertTrue(policy.allowsHide(50f))
         assertFalse(policy.allowsHide(51f))
-        assertFalse(policy.allowsHide(242f))
-        assertTrue(policy.allowsHide(243f))
+        assertFalse(policy.allowsHide(187f))
+        assertTrue(policy.allowsHide(188f))
     }
 
     @Test fun `content growth and shrinking immediately replace the old anchors`() {
@@ -91,8 +91,8 @@ class SheetDismissPolicyTest {
     @Test fun `rotation replaces the old window geometry`() {
         val policy = policy()
         policy.updateLayout(fullHeight = 500, sheetHeight = 500)
-        assertFalse(policy.allowsHide(174f))
-        assertTrue(policy.allowsHide(175f))
+        assertFalse(policy.allowsHide(124f))
+        assertTrue(policy.allowsHide(125f))
     }
 
     @Test fun `unmeasured sheets and unavailable offsets fail closed`() {
