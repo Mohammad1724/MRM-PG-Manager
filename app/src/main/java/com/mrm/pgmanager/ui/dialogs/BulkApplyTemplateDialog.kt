@@ -66,9 +66,14 @@ fun BulkApplyTemplateDialog(
     val theme = LocalThemeState.current
     val memory: com.mrm.pgmanager.ui.screens.SessionMemory = androidx.lifecycle.viewmodel.compose.viewModel()
     val draft = draftKey?.let { memory.bucket(it) }
-    var selectedTemplateId by (draft?.retain("template") { mutableStateOf<Int?>(templates.firstOrNull()?.id) }
-        ?: remember { mutableStateOf<Int?>(templates.firstOrNull()?.id) })
-    var note by (draft?.retain("note") { mutableStateOf("") } ?: remember { mutableStateOf("") })
+    val templateState: MutableState<Int?> = if (draft != null)
+        draft.retain("template") { mutableStateOf<Int?>(templates.firstOrNull()?.id) }
+    else remember { mutableStateOf<Int?>(templates.firstOrNull()?.id) }
+    val noteState: MutableState<String> = if (draft != null)
+        draft.retain("note") { mutableStateOf("") }
+    else remember { mutableStateOf("") }
+    var selectedTemplateId by templateState
+    var note by noteState
     val dismiss: () -> Unit = { if (!saving) { draftKey?.let { memory.forget(it) }; onDismiss() } }
     var formError by remember { mutableStateOf<String?>(null) }
 
