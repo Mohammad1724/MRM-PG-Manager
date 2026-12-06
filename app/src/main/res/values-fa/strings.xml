@@ -515,7 +515,7 @@
     <string name="ue_add_days">+%1$d روز</string>
     <string name="ue_advanced">پیشرفته</string>
     <string name="ue_hwid">محدودیت دستگاه</string>
-    <string name="ue_hwid_hint">خالی = پیش‌فرض، ۰ = نامحدود</string>
+    <string name="ue_hwid_hint">پیش‌فرض</string>
     <string name="ue_hwid_help">خالی یعنی سیاست پیش‌فرض پنل. ۰ یعنی بدون محدودیت دستگاه.</string>
     <string name="ue_note">یادداشت داخلی</string>
     <string name="ue_note_hint">فقط ادمین‌ها می‌بینند</string>
@@ -890,7 +890,7 @@
     <string name="ud_created_at">ساخته شده</string>
     <string name="ud_lifetime">مصرف کل</string>
     <string name="ud_owner">ادمین مالک</string>
-    <string name="ud_revoke">لینک تازه</string>
+    <string name="ud_revoke">بازنشانی اشتراک</string>
     <string name="ud_revoke_title">لینک اشتراک تازه صادر شود؟</string>
     <string name="ud_revoke_msg">لینک فعلی همان لحظه از کار می‌افتد. هرکسی که از آن استفاده می‌کند — از جمله خود کاربر — باید لینک تازه را بگیرد.</string>
     <string name="ud_revoked">لینک اشتراک تازه صادر شد</string>

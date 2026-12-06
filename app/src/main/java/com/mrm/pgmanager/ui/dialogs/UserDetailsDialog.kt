@@ -241,7 +241,6 @@ fun UserDetailsDialog(
     var availableTemplates by remember { mutableStateOf<List<UserTemplateItem>>(emptyList()) }
     var templatesLoading by remember { mutableStateOf(false) }
     var templatesFailed by remember { mutableStateOf(false) }
-    var revokeConfirm by remember { mutableStateOf(false) }
     var notesSheetOpen by remember { mutableStateOf(false) }
     var nextPlanBusy by detailDraft.retain("nextPlanBusy") { mutableStateOf(false) }
     var nextPlanUnconfirmed by detailDraft.retain("nextPlanUnconfirmed") { mutableStateOf(false) }
@@ -294,7 +293,6 @@ fun UserDetailsDialog(
     val showQrLabel = stringResource(R.string.us_show_qr)
     val subFailedMsg = stringResource(R.string.ud_sub_failed)
     val unlimitedLabel = stringResource(R.string.ud_unlimited)
-    val revokedMsg = stringResource(R.string.ud_revoked)
 
     fun ensureSub(onResult: (String) -> Unit) {
         if (currentUser.subUrl.isNotBlank()) onResult(currentUser.subUrl)
@@ -524,7 +522,7 @@ fun UserDetailsDialog(
         }
         BulkApplyTemplateDialog(templates = availableTemplates, selectedCount = 1, onDismiss = { if (!editorSaving) templatePickerOpen = false }, onApply = { id, note -> onApplyTemplate?.invoke(id, note) }, isLoading = templatesLoading, loadFailed = templatesFailed, saving = editorSaving, saveError = editorError, saveBlocked = editorSaveBlocked, draftKey = "apply-template:${user.id}")
     }
-    if (editOpen) UserEditorDialog(initial = currentUser, onDismiss = { editOpen = false }, onSave = onSave, onApplyTemplateToUser = onApplyTemplate, session = session, saving = editorSaving, saveError = editorError, saveBlocked = editorSaveBlocked)
+    if (editOpen) UserEditorDialog(initial = currentUser, onDismiss = { editOpen = false }, onSave = onSave, onApplyTemplateToUser = onApplyTemplate, onRevoked = { updated -> currentUser = updated }, session = session, saving = editorSaving, saveError = editorError, saveBlocked = editorSaveBlocked)
     if (notesSheetOpen) NotesSheetDialog(note = currentUser.note.orEmpty(), onDismiss = { notesSheetOpen = false }, onEdit = { notesSheetOpen = false; editOpen = true })
     if (qrOpen) SubscriptionQrDialog(user = currentUser, onDismiss = { qrOpen = false })
     if (usageConfirm) ConfirmActionDialog(title = stringResource(R.string.ud_reset_data_title), message = stringResource(R.string.ud_reset_data_msg), onDismiss = { usageConfirm = false }, onConfirm = { usageConfirm = false; currentUser = currentUser.copy(usedTraffic = 0L); onResetUsage() })
@@ -558,7 +556,6 @@ fun UserDetailsDialog(
             }
         }
     )
-    if (revokeConfirm && session != null) ConfirmActionDialog(title = stringResource(R.string.ud_revoke_title), message = stringResource(R.string.ud_revoke_msg), onDismiss = { revokeConfirm = false }, onConfirm = { revokeConfirm = false; scope.launch { runCatching { PanelApi.revokeSubscription(session, currentUser) }.onSuccess { currentUser = it; com.mrm.pgmanager.ui.feedback.AppFeedback.success(revokedMsg) }.onFailure { com.mrm.pgmanager.ui.feedback.AppFeedback.error(subFailedMsg) } } })
     if (debtConfirm && debtorInfo != null) ConfirmActionDialog(title = stringResource(R.string.ud_debt_clear_title), message = if (session?.let { debtorInfo.canAutoEnable(it.baseUrl, currentUser.id, currentUser.username) } == true) stringResource(R.string.ud_debt_clear_msg_reenable, currentUser.username) else stringResource(R.string.ud_debt_clear_msg, currentUser.username), confirmLabel = stringResource(R.string.ud_debt_clear_action), onDismiss = { debtConfirm = false }, onConfirm = { debtConfirm = false; onClearDebt?.invoke() })
     if (expiryConfirm) ResetExpiryDurationDialog(onDismiss = { expiryConfirm = false }, onConfirm = { days -> expiryConfirm = false; onResetExpiry(days) })
 }

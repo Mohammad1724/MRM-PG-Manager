@@ -492,7 +492,7 @@
     <string name="ue_create_title">New user</string>
     <string name="ue_edit_title">Edit user</string>
     <string name="ue_create_sub">Fill in the details to create an account</string>
-    <string name="ue_edit_sub">Changes apply as soon as you save</string>
+    <string name="ue_edit_sub">Changes apply when you save</string>
     <string name="ue_identity">Identity</string>
     <string name="ue_username">Username</string>
     <string name="ue_username_hint">Enter a username</string>
@@ -515,7 +515,7 @@
     <string name="ue_add_days">+%1$d d</string>
     <string name="ue_advanced">Advanced</string>
     <string name="ue_hwid">Device limit</string>
-    <string name="ue_hwid_hint">Empty = default, 0 = unlimited</string>
+    <string name="ue_hwid_hint">Default</string>
     <string name="ue_hwid_help">Empty uses the panel default policy. 0 means no device limit.</string>
     <string name="ue_note">Internal note</string>
     <string name="ue_note_hint">Only admins can see this</string>
@@ -890,7 +890,7 @@
     <string name="ud_created_at">Created</string>
     <string name="ud_lifetime">Lifetime usage</string>
     <string name="ud_owner">Owner admin</string>
-    <string name="ud_revoke">New link</string>
+    <string name="ud_revoke">Revoke Subscription</string>
     <string name="ud_revoke_title">Issue a new subscription link?</string>
     <string name="ud_revoke_msg">The current link stops working immediately. Anyone using it — including the user — has to receive the new one.</string>
     <string name="ud_revoked">A new subscription link was issued</string>
