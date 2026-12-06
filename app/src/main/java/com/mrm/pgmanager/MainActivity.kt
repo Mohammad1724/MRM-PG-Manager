@@ -84,7 +84,7 @@ import com.mrm.pgmanager.ui.theme.ThemeState
 
 class MainActivity : FragmentActivity() {
     /** دیپ‌لینک دریافتی از اعلان‌ها (مقصد، نام کاربری). توسط MRMApp مصرف و null می‌شود. */
-    var pendingDeepLink by androidx.compose.runtime.mutableStateOf<Pair<String, String>?>(null)
+    internal var pendingDeepLink by androidx.compose.runtime.mutableStateOf<com.mrm.pgmanager.utils.NotificationTarget?>(null)
 
     override fun attachBaseContext(newBase: android.content.Context) {
         val lang = SessionStore(newBase).readAppLanguage()
@@ -133,7 +133,11 @@ class MainActivity : FragmentActivity() {
     private fun readDeepLink(intent: Intent?) {
         if (intent == null) return
         val dest = intent.getStringExtra(NotificationHelper.EXTRA_DEST) ?: return
-        pendingDeepLink = dest to (intent.getStringExtra(NotificationHelper.EXTRA_USERNAME) ?: "")
+        pendingDeepLink = com.mrm.pgmanager.utils.NotificationTarget(
+            dest, intent.getStringExtra(NotificationHelper.EXTRA_USERNAME).orEmpty(),
+            intent.getStringExtra(NotificationHelper.EXTRA_ACCOUNT),
+            if (intent.hasExtra(NotificationHelper.EXTRA_USER_ID)) intent.getLongExtra(NotificationHelper.EXTRA_USER_ID, -1L) else null
+        )
         NotificationHelper.consumeDeepLink(intent)
     }
 }
@@ -270,7 +274,10 @@ fun MRMApp() {
     // ورقهٔ هویت/حساب (جایگزین کشوی کناریِ حذف‌شده) — فاز ۱ نقشه راه UX.
     var showAccountSheet by rememberSaveable { mutableStateOf(false) }
     // دیپ‌لینک اعلان: نام کاربری مقصد برای بازشدن مستقیم جزئیات او در تب کاربران.
-    var deepLinkUsername by remember { mutableStateOf<String?>(null) }
+    val sessionMemory: com.mrm.pgmanager.ui.screens.SessionMemory = androidx.lifecycle.viewmodel.compose.viewModel()
+    sessionMemory.bind(session)
+    var deepLinkTarget by remember { mutableStateOf<com.mrm.pgmanager.utils.NotificationTarget?>(null) }
+    var notificationAccountRequest by remember { mutableStateOf<com.mrm.pgmanager.utils.NotificationTarget?>(null) }
     // درخواستِ «ساخت گروهی» از صفحهٔ تنظیمات: تب کاربران باز می‌شود و دیالوگ را
     // همان‌جا نشان می‌دهد تا لیست پس از ساخت رفرش شود.
     var pendingBulkCreate by rememberSaveable { mutableStateOf(false) }
@@ -330,6 +337,11 @@ fun MRMApp() {
                 .build()
             WorkManager.getInstance(context).enqueueUniquePeriodicWork("mrm_background_monitoring", ExistingPeriodicWorkPolicy.UPDATE, request)
             // زمان‌بندی پشتیبان‌گیری خودکار (store بیرونی از MRMApp استفاده می‌شود)
+            if (store.readBackupEnabled() && !com.mrm.pgmanager.utils.backupDestinationReady(context, store.readBackupUri())) {
+                store.saveBackupEnabled(false)
+                store.saveLastBackupSuccess(false)
+                store.saveLastBackupMessage(context.getString(R.string.ux_backup_not_ready))
+            }
             val hours = if (store.readBackupEnabled()) store.readBackupIntervalHours() else 0
             BackupWorker.schedule(context, hours)
         }
@@ -343,12 +355,20 @@ fun MRMApp() {
         // pending غیرنال بودن یعنی mainActivity هم غیرنال است (کامپایلر smart-cast می‌کند).
         if (pending != null && session != null) {
             mainActivity.pendingDeepLink = null
-            selectedTab = when (pending.first) {
-                NotificationHelper.DEST_USERS -> TAB_USERS
-                NotificationHelper.DEST_STATISTICS -> TAB_STATISTICS
-                else -> TAB_DASHBOARD
+            if (pending.destination == NotificationHelper.DEST_USERS && !pending.belongsTo(session!!)) {
+                if (pending.accountKey == null || pending.userId == null) {
+                    com.mrm.pgmanager.ui.feedback.AppFeedback.info(context.getString(R.string.ux_notification_legacy))
+                } else if (store.readAccounts().none { pending.belongsTo(it) }) {
+                    com.mrm.pgmanager.ui.feedback.AppFeedback.error(context.getString(R.string.ux_notification_account_missing))
+                } else notificationAccountRequest = pending
+            } else {
+                selectedTab = when (pending.destination) {
+                    NotificationHelper.DEST_USERS -> TAB_USERS
+                    NotificationHelper.DEST_STATISTICS -> TAB_STATISTICS
+                    else -> TAB_DASHBOARD
+                }
+                deepLinkTarget = pending.takeIf { it.destination == NotificationHelper.DEST_USERS }
             }
-            deepLinkUsername = pending.second.takeIf { it.isNotBlank() }
         }
     }
 
@@ -375,7 +395,22 @@ fun MRMApp() {
             com.mrm.pgmanager.data.cache.PanelCache.clear()
             com.mrm.pgmanager.data.AdminAccess.reset()
             com.mrm.pgmanager.data.PanelSupport.reset()
+            sessionMemory.bind(acc)
             store.setActive(acc); session = acc; isUnlocked = false; addingAccount = false; showDashboardSettings = false; showPanelInfra = false; showPanelSettings = false; showApiKeys = false; showAdminsRoles = false; showNodeLogs = false
+        }
+        notificationAccountRequest?.let { target ->
+            val account = store.readAccounts().firstOrNull { target.belongsTo(it) }
+            if (account != null) com.mrm.pgmanager.ui.dialogs.ConfirmActionDialog(
+                title = stringResource(R.string.ux_notification_switch_title),
+                message = stringResource(R.string.ux_notification_switch_message, account.username, account.baseUrl),
+                onDismiss = { notificationAccountRequest = null },
+                onConfirm = {
+                    notificationAccountRequest = null
+                    switchAccount(account)
+                    selectedTab = TAB_USERS
+                    deepLinkTarget = target
+                }
+            )
         }
         // انقضای نشست (۴۰۱): برخلافِ خروجِ دستی، حساب در لیستِ چندحسابی می‌ماند و
         // صفحهٔ ورود با آدرس/نامِ کاربریِ همان حساب پیش‌پر می‌شود.
@@ -512,7 +547,10 @@ fun MRMApp() {
             )
             // کلیک روی نوار پایین → پرش نرم به صفحهٔ متناظر.
             LaunchedEffect(selectedTab) {
-                if (pagerState.currentPage != selectedTab) pagerState.animateScrollToPage(selectedTab)
+                if (pagerState.currentPage != selectedTab) {
+                    if (com.mrm.pgmanager.ui.designsystem.MotionPrefs.reduceMotion) pagerState.scrollToPage(selectedTab)
+                    else pagerState.animateScrollToPage(selectedTab)
+                }
             }
             // سوایپِ کاربر → به‌روزرسانیِ آیتمِ فعالِ نوار پایین. settledPage
             // یعنی وقتی حرکت واقعاً تمام شد، نه در میانهٔ کشیدن.
@@ -590,7 +628,7 @@ fun MRMApp() {
                             TAB_TEMPLATES -> TemplatesScreen(pageSession, onOpenSettings = { showDashboardSettings = true })
                             TAB_PANEL -> PanelScreen(
                                 session = pageSession,
-                                onBack = { selectedTab = TAB_DASHBOARD },
+                                onOpenSettings = { showDashboardSettings = true },
                                 onOpenInfra = { showPanelInfra = true },
                                 onOpenPanelSettings = { showPanelSettings = true },
                                 onOpenApiKeys = { showApiKeys = true },
@@ -602,8 +640,8 @@ fun MRMApp() {
                                 onSessionExpired = { onSessionExpired(pageSession) },
                                 themeState = effectiveTheme,
                                 monitoringSettings = monitoringSettings,
-                                deepLinkUsername = deepLinkUsername,
-                                onDeepLinkHandled = { deepLinkUsername = null },
+                                deepLinkTarget = deepLinkTarget,
+                                onDeepLinkHandled = { deepLinkTarget = null },
                                 openBulkCreate = pendingBulkCreate,
                                 onBulkCreateHandled = { pendingBulkCreate = false },
                                 onOpenSettings = { showDashboardSettings = true }

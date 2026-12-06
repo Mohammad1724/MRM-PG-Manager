@@ -1,5 +1,8 @@
 package com.mrm.pgmanager.ui.feedback
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.receiveAsFlow
 
@@ -44,6 +47,9 @@ data class FeedbackEvent(
  * پیامِ هم‌زمان جلوگیری می‌کند (آخرین پیام جایگزینِ قبلی می‌شود).
  */
 object AppFeedback {
+    internal var topWindow by mutableStateOf<Any?>(null)
+        private set
+    internal val windows = WindowFeedbackRouter<FeedbackEvent> { topWindow = it }
     private val channel = Channel<FeedbackEvent>(Channel.BUFFERED)
 
     fun info(message: String, actionLabel: String? = null, onAction: (() -> Unit)? = null) =
@@ -67,9 +73,12 @@ object AppFeedback {
 
     private fun offer(event: FeedbackEvent) {
         if (event.message.isBlank()) return
+        // Root نیز دریافت می‌کند ولی زیرِ پنجره پنهان است؛ بستنِ فوریِ دیالوگ
+        // پیامِ موفقیت را گم نمی‌کند و تایمر از نو شروع نمی‌شود.
+        windows.broadcast(event)
         channel.trySend(event)
     }
 
-    /** جریانِ رویدادها — فقط یک مصرف‌کننده (میزبانِ ریشه) دارد. */
+    /** تنها مصرف‌کنندهٔ این صف host ریشه است؛ پنجره‌ها صف‌های جدا دارند. */
     val events = channel.receiveAsFlow()
 }

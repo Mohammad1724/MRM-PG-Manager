@@ -139,4 +139,32 @@ class PanelCacheTest {
         PanelCache.clear()
         assertNull(PanelCache.get<Any>(PanelCache.trafficKey(session, "LAST_7D")))
     }
+    @Test fun `statistics query keys separate every filter and account`() {
+        val traffic = PanelCache.statsTrafficQueryKey(session, "LAST_24H", null)
+        assertNotEquals(traffic, PanelCache.statsTrafficQueryKey(session, "LAST_7D", null))
+        assertNotEquals(traffic, PanelCache.statsTrafficQueryKey(session, "LAST_24H", 1))
+        assertNotEquals(traffic, PanelCache.statsTrafficQueryKey(session.copy(token = "other"), "LAST_24H", null))
+        assertNotEquals(
+            PanelCache.statsCountQueryKey(session, "LAST_24H", "total"),
+            PanelCache.statsCountQueryKey(session, "LAST_24H", "active")
+        )
+        assertNotEquals(
+            PanelCache.statsNodeUsageQueryKey(session, "LAST_24H", null),
+            PanelCache.statsNodeUsageQueryKey(session, "LAST_24H", 1)
+        )
+        assertNotEquals(traffic, PanelCache.statsNodeUsageQueryKey(session, "LAST_24H", null))
+    }
+
+    @Test fun `fresh dashboard stats do not imply fresh statistics chart resources`() {
+        PanelCache.put(PanelCache.statsKey(session), "dashboard")
+        val queries = listOf(
+            PanelCache.statsKey(session),
+            PanelCache.statsTrafficQueryKey(session, "LAST_24H", null),
+            PanelCache.statsCountQueryKey(session, "LAST_24H", "total")
+        )
+        assertTrue(queries.any { !PanelCache.isFresh(it) })
+        queries.forEach { PanelCache.put(it, "loaded") }
+        assertFalse(queries.any { !PanelCache.isFresh(it) })
+    }
+
 }

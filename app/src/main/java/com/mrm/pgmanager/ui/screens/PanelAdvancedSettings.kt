@@ -400,6 +400,7 @@ private fun AdvancedFooter(
     onRevert: () -> Unit,
     onSave: () -> Unit
 ) {
+    TrackSettingsDraft(dirty && canEdit)
     val theme = LocalThemeState.current
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(DsSpacing.Sm)) {
         if (error) InfraBanner(text = stringResource(errorRes), success = false)

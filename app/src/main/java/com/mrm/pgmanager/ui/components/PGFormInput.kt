@@ -30,6 +30,8 @@ import com.mrm.pgmanager.ui.designsystem.DsSpacing
 import com.mrm.pgmanager.ui.designsystem.pgFieldSurface
 import com.mrm.pgmanager.ui.theme.LocalThemeState
 
+internal val LocalFormEnabled = androidx.compose.runtime.staticCompositionLocalOf { true }
+
 /** A labelled input whose surface matches search fields and other form controls. */
 @Composable
 internal fun PGFormInput(
@@ -47,13 +49,14 @@ internal fun PGFormInput(
     visualTransformation: VisualTransformation = VisualTransformation.None
 ) {
     val theme = LocalThemeState.current
+    val active = enabled && LocalFormEnabled.current
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
-    val style = textStyle.copy(color = if (enabled) theme.inkColor else theme.mutedColor)
+    val style = textStyle.copy(color = if (active) theme.inkColor else theme.mutedColor)
     BasicTextField(
         value = value,
         onValueChange = onValueChange,
-        enabled = enabled,
+        enabled = active,
         singleLine = singleLine,
         maxLines = maxLines,
         keyboardOptions = keyboardOptions,

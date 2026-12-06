@@ -76,23 +76,30 @@ fun StatisticsScreen(
     val theme = LocalThemeState.current
     val scope = rememberCoroutineScope()
     // مثلِ داشبورد: صفحه با آخرین دادهٔ حافظه ساخته می‌شود تا سوایپ خالی نباشد.
+    // فیلترهای واقعی (قبلاً رشتهٔ ثابت و بی‌اثر بودند)
+    var selectedNode by remember { mutableStateOf<PanelNode?>(null) }
+    var nodeMenuOpen by remember { mutableStateOf(false) }
+    var trafficRange by remember { mutableStateOf(StatsRange.LAST_24H) }
+    var countRange by remember { mutableStateOf(StatsRange.LAST_24H) }
+    var countMetric by remember { mutableStateOf(CountMetric.ONLINE) }
+    var metricMenuOpen by remember { mutableStateOf(false) }
     val statsKey = PanelCache.statsKey(session)
-    val trafficKey = PanelCache.statsTrafficKey(session)
-    val countKey = PanelCache.statsCountKey(session)
+    val trafficKey = PanelCache.statsTrafficQueryKey(session, trafficRange.name, selectedNode?.id)
+    val countKey = PanelCache.statsCountQueryKey(session, countRange.name, countMetric.name)
     val nodesKey = PanelCache.nodesKey(session)
     var stats by remember(session) { mutableStateOf(PanelCache.get<SystemStats>(statsKey)) }
-    var trafficPoints by remember(session) {
+    var trafficPoints by remember(session, trafficKey) {
         mutableStateOf(PanelCache.get<List<TrafficPoint>>(trafficKey) ?: emptyList())
     }
-    var countPoints by remember(session) {
+    var countPoints by remember(session, countKey) {
         mutableStateOf(PanelCache.get<List<TrafficPoint>>(countKey) ?: emptyList())
     }
     var nodes by remember(session) {
         mutableStateOf(PanelCache.get<List<PanelNode>>(nodesKey) ?: emptyList())
     }
     // ترافیکِ گزارش‌شده توسطِ خودِ نودها (`/api/node/usage`) — null یعنی هنوز نیامده یا نقش اجازه ندارد.
-    val nodeUsageKey = PanelCache.statsNodeUsageKey(session)
-    var nodeUsage by remember(session) { mutableStateOf(PanelCache.get<List<NodeUsage>>(nodeUsageKey)) }
+    val nodeUsageKey = PanelCache.statsNodeUsageQueryKey(session, trafficRange.name, selectedNode?.id)
+    var nodeUsage by remember(session, nodeUsageKey) { mutableStateOf(PanelCache.get<List<NodeUsage>>(nodeUsageKey)) }
     val canNodeStats = AdminAccess.canFor(session, "nodes", "stats")
     // آمارِ زندهٔ نودها. تا امروز فقط برای اعلانِ «نود آفلاین شد» گرفته می‌شد و
     // هیچ‌جا روی صفحه دیده نمی‌شد.
@@ -109,13 +116,6 @@ fun StatisticsScreen(
     var loadError by remember(session) { mutableStateOf<String?>(null) }
     var refreshing by remember { mutableStateOf(false) }
 
-    // فیلترهای واقعی (قبلاً رشتهٔ ثابت و بی‌اثر بودند)
-    var selectedNode by remember { mutableStateOf<PanelNode?>(null) }
-    var nodeMenuOpen by remember { mutableStateOf(false) }
-    var trafficRange by remember { mutableStateOf(StatsRange.LAST_24H) }
-    var countRange by remember { mutableStateOf(StatsRange.LAST_24H) }
-    var countMetric by remember { mutableStateOf(CountMetric.ONLINE) }
-    var metricMenuOpen by remember { mutableStateOf(false) }
     var outboundState by remember(session, trafficRange, selectedNode?.id, canNodeStats) {
         mutableStateOf<OutboundLoadState>(OutboundLoadState.Loading)
     }
@@ -150,50 +150,73 @@ fun StatisticsScreen(
         loadOutbound()
     }
 
+    var loadRequest by remember(session) { mutableStateOf(0L) }
+    var resourceError by remember(session, trafficKey, countKey) { mutableStateOf<String?>(null) }
     suspend fun load(silent: Boolean = false) {
-        if (!silent) loading = true
-        runCatching { PanelApi.systemStats(session) }
-            .onSuccess {
+        val request = ++loadRequest
+        val requestedTraffic = trafficRange
+        val requestedNode = selectedNode?.id
+        val requestedCount = countRange
+        val requestedMetric = countMetric
+        val requestedTrafficKey = trafficKey
+        val requestedCountKey = countKey
+        val requestedUsageKey = nodeUsageKey
+        fun isCurrent() = request == loadRequest && requestedTraffic == trafficRange &&
+            requestedNode == selectedNode?.id && requestedCount == countRange && requestedMetric == countMetric
+        suspend fun <T> receive(call: suspend () -> T, accept: (T) -> Unit) {
+            try {
+                val result = call()
                 currentCoroutineContext().ensureActive()
+                if (isCurrent()) accept(result)
+            } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+            catch (e: Exception) {
+                if (isCurrent()) resourceError = ApiErrorMapper.friendly(context, e)
+            }
+        }
+        if (!silent) loading = true
+        resourceError = null
+        try {
+            receive({ PanelApi.systemStats(session) }) {
                 stats = it; loadError = null; PanelCache.put(statsKey, it)
-                // نسخهٔ پنل برای دروازهٔ قابلیت‌های 5.5.
                 com.mrm.pgmanager.data.PanelSupport.updateFrom(it)
             }
-            .onFailure {
-                if (it is kotlinx.coroutines.CancellationException) throw it
-                if (stats == null) loadError = com.mrm.pgmanager.utils.ApiErrorMapper.friendly(context, it)
+            if (isCurrent() && stats == null) loadError = resourceError
+            receive({ PanelApi.trafficUsage(session, requestedTraffic, requestedNode) }) {
+                trafficPoints = it; PanelCache.put(requestedTrafficKey, it)
             }
-        runCatching { PanelApi.trafficUsage(session, trafficRange, selectedNode?.id) }
-            .onSuccess { trafficPoints = it; PanelCache.put(trafficKey, it) }
-        runCatching { PanelApi.userCountMetric(session, countMetric, countRange) }
-            .onSuccess { countPoints = it; PanelCache.put(countKey, it) }
-        // N7: خطای گذرا لیست کش‌شده را پاک نمی‌کند. نودها با nodesStrict
-        // گرفته می‌شوند تا ۴۰۳ (نبودِ مجوزِ nodes.read) به «لیست خالی» تبدیل
-        // نشود و صفحه به‌غلط «این پنل نودی ندارد» نشان ندهد؛ در عوض متنِ خطا
-        // دیده می‌شود و «نودی نیست» فقط وقتی می‌آید که پنل واقعاً خالی برگرداند.
-        runCatching { PanelApi.nodesStrict(session) }
-            .onSuccess { nodes = it; nodesError = null; PanelCache.put(nodesKey, it) }
-            .onFailure { if (nodes.isEmpty()) nodesError = com.mrm.pgmanager.utils.ApiErrorMapper.friendly(context, it) }
-        // N6: realtime_stats هم نیازمند nodes.stats است؛ بدون مجوز درخواست ۴۰۳ تضمینی نزن.
-        if (canNodeStats) {
-            runCatching { PanelApi.nodeRealtimeStats(session) }.onSuccess { nodeStats = it }
-            nodeStatsLoaded = true
-        }
-        if (canNodeStats) runCatching { PanelApi.nodeUsage(session, trafficRange, selectedNode?.id) }
-            .onSuccess { nodeUsage = it; PanelCache.put(nodeUsageKey, it) }
-        loading = false
+            receive({ PanelApi.userCountMetric(session, requestedMetric, requestedCount) }) {
+                countPoints = it; PanelCache.put(requestedCountKey, it)
+            }
+            try {
+                val fresh = PanelApi.nodesStrict(session)
+                currentCoroutineContext().ensureActive()
+                if (isCurrent()) { nodes = fresh; nodesError = null; PanelCache.put(nodesKey, fresh) }
+            } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+            catch (e: Exception) { if (isCurrent()) nodesError = ApiErrorMapper.friendly(context, e) }
+            if (canNodeStats) {
+                receive({ PanelApi.nodeRealtimeStats(session) }) { nodeStats = it }
+                if (isCurrent()) nodeStatsLoaded = true
+                receive({ PanelApi.nodeUsage(session, requestedTraffic, requestedNode) }) {
+                    nodeUsage = it; PanelCache.put(requestedUsageKey, it)
+                }
+            }
+        } finally { if (request == loadRequest) loading = false }
     }
-    // با تغییرِ هر فیلتر، داده دوباره از پنل گرفته می‌شود. ولی صرفِ برگشتن به
-    // این تب فیلتری عوض نمی‌کند، پس اگر داده تازه است درخواستی نمی‌رود.
-    var lastQuery by remember(session) { mutableStateOf<String?>(null) }
-    LaunchedEffect(session, trafficRange, selectedNode, countRange, countMetric) {
-        val query = "$trafficRange|${selectedNode?.id}|$countRange|$countMetric"
-        val changed = lastQuery != null && lastQuery != query
-        lastQuery = query
-        if (changed || !PanelCache.isFresh(statsKey)) load(silent = stats != null)
+    // تازه‌بودنِ آمارِ داشبورد جایِ وجود و تازگیِ منابعِ مستقلِ این صفحه را نمی‌گیرد.
+    LaunchedEffect(session, trafficKey, countKey, canNodeStats) {
+        val keys = listOf(statsKey, trafficKey, countKey, nodesKey) +
+            if (canNodeStats) listOf(nodeUsageKey) else emptyList()
+        if (keys.any { !PanelCache.isFresh(it) } || (canNodeStats && !nodeStatsLoaded)) load(silent = stats != null)
+    }
+    fun refresh() {
+        if (refreshing) return
+        refreshing = true
+        scope.launch {
+            try { load(true); loadOutbound() } finally { refreshing = false }
+        }
     }
     val pullState = rememberPullToRefreshState()
-    PullToRefreshBox(isRefreshing = refreshing, onRefresh = { scope.launch { refreshing = true; load(true); loadOutbound(); refreshing = false } }, state = pullState,
+    PullToRefreshBox(isRefreshing = refreshing, onRefresh = { refresh() }, state = pullState,
         indicator = { PullToRefreshDefaults.Indicator(isRefreshing = refreshing, state = pullState, modifier = Modifier.align(Alignment.TopCenter), containerColor = theme.cardSurfaceColor, color = theme.accentTextColor) }) {
 
         Column(Modifier.fillMaxSize().background(theme.backgroundColor).statusBarsPadding().verticalScroll(rememberScrollState()).padding(start = DsSpacing.Screen, end = DsSpacing.Screen, top = DsSpacing.Mid, bottom = DsSpacing.Mid), verticalArrangement = Arrangement.spacedBy(DsSpacing.Mid)) {
@@ -202,11 +225,13 @@ fun StatisticsScreen(
                 title = stringResource(R.string.statistics),
                 subtitle = stringResource(R.string.statistics_subtitle),
                 refreshing = refreshing,
-                onRefresh = { scope.launch { refreshing = true; load(true); loadOutbound(); refreshing = false } },
+                onRefresh = { refresh() },
                 onOpenSettings = onOpenSettings,
                 settingsLabel = settingsLabel,
                 refreshLabel = refreshLabel
             )
+
+            resourceError?.let { InfraBanner(it, success = false) { resourceError = null } }
 
             // ── Nodes selector
             Column(Modifier.fillMaxWidth().clip(DsRadius.Lg).background(theme.cardSurfaceColor).border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Lg).padding(DsSpacing.Card), verticalArrangement = Arrangement.spacedBy(DsSpacing.Sm)) {

@@ -26,9 +26,21 @@ class BackupWorker(context: Context, params: WorkerParameters) : CoroutineWorker
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
         val ctx = applicationContext
         val store = SessionStore(ctx)
+        var createdDocUri: Uri? = null
         try {
             if (!store.readBackupEnabled()) return@withContext Result.success()
-            val uriStr = store.readBackupUri() ?: return@withContext Result.success()
+            val uriStr = store.readBackupUri() ?: run {
+                store.saveBackupEnabled(false)
+                store.saveLastBackupSuccess(false)
+                store.saveLastBackupMessage(ctx.getString(R.string.set_bk_pick_first))
+                return@withContext Result.failure()
+            }
+            if (!com.mrm.pgmanager.utils.backupDestinationReady(ctx, uriStr)) {
+                store.saveBackupEnabled(false)
+                store.saveLastBackupSuccess(false)
+                store.saveLastBackupMessage(ctx.getString(R.string.ux_backup_not_ready))
+                return@withContext Result.failure()
+            }
             val interval = store.readBackupIntervalHours()
             if (interval <= 0) return@withContext Result.success()
 
@@ -49,6 +61,7 @@ class BackupWorker(context: Context, params: WorkerParameters) : CoroutineWorker
                 fileName
             ) ?: return@withContext Result.retry()
 
+            createdDocUri = newDocUri
             val password = store.readBackupPassword()
             val version = ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName ?: ""
             // اگر جریان خروجی null شد نباید «موفق» ثبت شود: سندِ صفر بایتی حذف و
@@ -71,6 +84,8 @@ class BackupWorker(context: Context, params: WorkerParameters) : CoroutineWorker
             store.saveLastBackupMessage(applicationContext.getString(R.string.bk_auto_ok))
             Result.success()
         } catch (e: Exception) {
+            createdDocUri?.let { uri -> runCatching { ctx.contentResolver.delete(uri, null, null) } }
+            if (e is kotlinx.coroutines.CancellationException) throw e
             store.saveLastBackupSuccess(false)
             store.saveLastBackupMessage(
                 applicationContext.getString(
@@ -87,7 +102,7 @@ class BackupWorker(context: Context, params: WorkerParameters) : CoroutineWorker
 
         fun schedule(context: Context, hours: Int) {
             val wm = WorkManager.getInstance(context)
-            if (hours <= 0) {
+            if (hours <= 0 || !com.mrm.pgmanager.utils.backupDestinationReady(context, SessionStore(context).readBackupUri())) {
                 wm.cancelUniqueWork(UNIQUE_NAME)
                 return
             }

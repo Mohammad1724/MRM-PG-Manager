@@ -10,13 +10,13 @@ import androidx.compose.material3.SheetValue
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
@@ -36,7 +36,9 @@ internal fun AppDialog(
 ) {
     val parentDensity = LocalDensity.current
     Dialog(onDismissRequest = onDismissRequest, properties = properties) {
-        CompositionLocalProvider(LocalDensity provides parentDensity, content = content)
+        CompositionLocalProvider(LocalDensity provides parentDensity) {
+            com.mrm.pgmanager.ui.components.WindowFeedbackSurface(content = content)
+        }
     }
 }
 
@@ -65,79 +67,58 @@ internal fun AppDropdownMenu(
     }
 }
 
+/** استیتِ متریال همراه با هندسهٔ واقعیِ همان پنجره؛ بدون کشِ سراسری. */
 @OptIn(ExperimentalMaterial3Api::class)
-private class SheetStateRef {
-    var state: SheetState? = null
+internal class AppSheetState(
+    val materialState: SheetState,
+    val dismissPolicy: SheetDismissPolicy
+) {
+    val isVisible: Boolean get() = materialState.isVisible
 
-    // لنگرها از خودِ API عمومی خوانده نمی‌شوند (anchoredDraggableState در
-    // متریال ۱.۳ internal است)، پس از تاریخچهٔ آفستِ خودِ استیت یاد گرفته
-    // می‌شوند: بیشترین آفست هنگامِ Hidden لنگرِ بسته است و آفستِ هنگامِ
-    // settle در Expanded لنگرِ باز.
-    var hiddenPos: Float = Float.NaN
-    var expandedPos: Float = Float.NaN
+    suspend fun show() = materialState.show()
 }
 
 /**
- * استیتِ مشترکِ همهٔ شیت‌های پایینیِ اپ — با بستنِ سخت‌گیرانه.
+ * همهٔ شیت‌ها از حالتِ کاملاً باز شروع می‌شوند. برای بستن با کشیدن باید حداقل
+ * ۳۵٪ مسیر تا پایین طی شود؛ سرعتِ یک flickِ کوتاه به‌تنهایی کافی نیست.
  *
- * چرا: پیش‌فرضِ متریال برای settle این است که یک flickِ رو به پایین با سرعتِ
- * معمولیِ دست، حتی بعد از چند میلی‌متر کشیدن، شیت را می‌بندد؛ کاربر گزارش
- * کرد «یه ذره می‌کشم پایین، کامل بسته می‌شه». این‌جا `confirmValueChange`
- * بستنِ ژستی را فقط وقتی تأیید می‌کند که شیت دست‌کم ۳۵٪ از مسیرِ باز تا
- * بسته کشیده شده باشد؛ کمتر از آن برمی‌گردد سرِ جایش. بستنِ برنامه‌ای
- * (دکمهٔ بستن، لمسِ اسکریم، hide()) وقتی شیت سرِ جایش است اتفاق می‌افتد —
- * کسرِ کشیدگی آن‌جا ~۰ است و همیشه مجاز می‌ماند. `confirmValueChange`ای که
- * خودِ صفحه می‌دهد (مثلِ گاردِ تغییراتِ ذخیره‌نشده در ادیتورها) بعد از این
- * گیت صدا می‌شود و تصمیمِ نهایی با اوست.
+ * لنگرها در AppModalBottomSheet از اندازهٔ واقعیِ پنجره به‌روز می‌شوند، پس
+ * اسکرول، انیمیشنِ ورود و تغییر ارتفاع با کیبورد نقطهٔ شروع را جابه‌جا نمی‌کنند.
+ * بستن در حالتِ استراحت (اسکریم/دسترسی‌پذیری) مجاز است و گاردهای خودِ صفحه
+ * برای ذخیره‌سازی و تغییراتِ ذخیره‌نشده همچنان تصمیمِ نهایی را می‌گیرند.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun rememberAppSheetState(
     confirmValueChange: (SheetValue) -> Boolean = { true }
-): SheetState {
-    val ref = remember { SheetStateRef() }
+): AppSheetState {
+    val policy = remember { SheetDismissPolicy() }
+    val currentConfirm = rememberUpdatedState(confirmValueChange)
+    // Callback در ساختِ SheetState ثبت می‌شود؛ مرجع برای خواندنِ آفستِ زنده است.
+    val ref = remember { AppSheetStateRef() }
     val state = rememberModalBottomSheetState(
         skipPartiallyExpanded = true,
         confirmValueChange = { target ->
-            if (target == SheetValue.Hidden && !sheetDragDismissAllowed(ref)) {
-                false
-            } else {
-                confirmValueChange(target)
-            }
+            val allowed = target != SheetValue.Hidden || policy.allowsHide(
+                ref.state?.let { runCatching { it.requireOffset() }.getOrNull() }
+            )
+            allowed && currentConfirm.value(target)
         }
     )
     ref.state = state
-    LaunchedEffect(state) {
-        snapshotFlow { runCatching { state.requireOffset() }.getOrNull() to state.currentValue }
-            .collect { (offset, value) ->
-                if (offset == null) return@collect
-                if (value == SheetValue.Hidden && (ref.hiddenPos.isNaN() || offset > ref.hiddenPos)) {
-                    ref.hiddenPos = offset
-                }
-                if (value == SheetValue.Expanded) ref.expandedPos = offset
-            }
-    }
-    return state
+    return remember(state, policy) { AppSheetState(state, policy) }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
-private fun sheetDragDismissAllowed(ref: SheetStateRef): Boolean {
-    val state = ref.state ?: return true
-    val offset = runCatching { state.requireOffset() }.getOrNull() ?: return true
-    val expanded = ref.expandedPos
-    val hidden = ref.hiddenPos
-    if (expanded.isNaN() || hidden.isNaN()) return true
-    val span = hidden - expanded
-    if (span <= 0f) return true
-    val fraction = (offset - expanded) / span
-    return fraction <= 0.002f || fraction >= 0.35f
+private class AppSheetStateRef {
+    var state: SheetState? = null
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun AppModalBottomSheet(
     onDismissRequest: () -> Unit,
-    sheetState: SheetState,
+    sheetState: AppSheetState,
     containerColor: Color,
     contentColor: Color,
     tonalElevation: Dp,
@@ -155,16 +136,29 @@ internal fun AppModalBottomSheet(
     }
     ModalBottomSheet(
         onDismissRequest = onDismissRequest,
-        sheetState = sheetState,
+        sheetState = sheetState.materialState,
+        modifier = Modifier.layout { measurable, constraints ->
+            val placeable = measurable.measure(constraints)
+            // این modifier بیرون از draggableAnchors متریال است؛ همان ارتفاع
+            // قابل‌استفاده (پس از IME) و ارتفاعِ کاملِ Surface را می‌بیند.
+            sheetState.dismissPolicy.updateLayout(
+                fullHeight = if (constraints.hasBoundedHeight) constraints.maxHeight else 0,
+                sheetHeight = placeable.height
+            )
+            layout(placeable.width, placeable.height) {
+                placeable.place(0, 0)
+            }
+        },
         containerColor = containerColor,
         contentColor = contentColor,
         tonalElevation = tonalElevation,
         shape = shape,
         dragHandle = scaledDragHandle
     ) {
-        val sheetScope = this
         CompositionLocalProvider(LocalDensity provides parentDensity) {
-            sheetScope.content()
+            com.mrm.pgmanager.ui.components.WindowFeedbackSurface {
+                androidx.compose.foundation.layout.Column(content = content)
+            }
         }
     }
 }

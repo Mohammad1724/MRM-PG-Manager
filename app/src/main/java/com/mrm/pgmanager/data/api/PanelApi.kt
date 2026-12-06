@@ -2007,10 +2007,16 @@ object PanelApi {
                 val details = response.body?.string()?.take(250).orEmpty()
                 error("Bulk create failed: ${response.code} $details")
             }
-            val o = JSONObject(response.body?.string() ?: "{}")
+            val o = try {
+                JSONObject(response.body?.string() ?: throw java.io.IOException("Empty batch creation response"))
+            } catch (e: Exception) {
+                throw PanelWriteUnconfirmedException(java.io.IOException("Invalid batch creation response", e))
+            }
             val urls = o.optJSONArray("subscription_urls")
+            val created = o.optInt("created", urls?.length() ?: -1)
+            if (created !in 0..count) throw PanelWriteUnconfirmedException()
             BulkCreateResult(
-                created = o.optInt("created", urls?.length() ?: 0),
+                created = created,
                 subscriptionUrls = if (urls == null) emptyList() else List(urls.length()) { absoluteSubUrl(urls.optString(it), session.baseUrl) }
             )
         }

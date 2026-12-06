@@ -1,5 +1,8 @@
 package com.mrm.pgmanager.ui.components
 
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -81,6 +84,7 @@ fun AccountSheet(
             Modifier
                 .fillMaxWidth()
                 .navigationBarsPadding()
+                .verticalScroll(rememberScrollState())
                 .padding(horizontal = DsSpacing.Xl)
                 .padding(bottom = DsSpacing.Xl),
             verticalArrangement = Arrangement.spacedBy(DsSpacing.Sm)
@@ -185,7 +189,7 @@ private fun AccountRow(
     Row(
         Modifier
             .fillMaxWidth()
-            .height(44.dp)
+            .heightIn(min = 48.dp)
             .clip(DsRadius.Sm)
             .background(if (highlight) theme.searchBgColor else Color.Transparent)
             .then(

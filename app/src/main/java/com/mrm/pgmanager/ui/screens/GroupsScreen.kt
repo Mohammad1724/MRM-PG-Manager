@@ -129,6 +129,7 @@ fun GroupsScreen(session: Session, onOpenSettings: () -> Unit = {}) {
     }
 
     val canCreate = com.mrm.pgmanager.data.AdminAccess.can("groups", "create")
+    val canUpdate = com.mrm.pgmanager.data.AdminAccess.can("groups", "update")
     val canDelete = com.mrm.pgmanager.data.AdminAccess.can("groups", "delete")
     Scaffold(
         containerColor = Color.Transparent,
@@ -215,6 +216,10 @@ fun GroupsScreen(session: Session, onOpenSettings: () -> Unit = {}) {
                     }
                 }
 
+                if (groups.isNotEmpty()) loadError?.let { message ->
+                    InfraBanner(message, success = false) { loadError = null }
+                }
+
                 // ── جست‌وجو (فقط وقتی چیزی برای جست‌وجو هست)
                 if (groups.isNotEmpty()) {
                     PGSearchBar(query = query, onQueryChange = { query = it }, placeholder = stringResource(R.string.search_groups))
@@ -239,7 +244,7 @@ fun GroupsScreen(session: Session, onOpenSettings: () -> Unit = {}) {
                         subtitle = stringResource(R.string.no_groups_hint),
                         icon = AppIcon.Folder
                     ) {
-                        PGPrimaryButton(
+                        if (canCreate) PGPrimaryButton(
                             stringResource(R.string.create_group),
                             onClick = { editing = GroupDetail(id = 0, name = "") },
                             icon = AppIcon.Add
@@ -268,6 +273,7 @@ fun GroupsScreen(session: Session, onOpenSettings: () -> Unit = {}) {
                                     GroupRow(
                                         group = group,
                                         onEdit = { editing = group },
+                                        canEdit = canUpdate,
                                         onDelete = if (canDelete) ({ deleting = group }) else null
                                     )
                                 }
@@ -280,7 +286,7 @@ fun GroupsScreen(session: Session, onOpenSettings: () -> Unit = {}) {
     }
 
     // ── ویرایشگر (ساخت/ویرایش)
-    editing?.let { target ->
+    editing?.takeIf { if (it.id == 0) canCreate else canUpdate }?.let { target ->
         GroupEditorDialog(
             initial = target,
             availableInbounds = availableInbounds,
@@ -331,13 +337,13 @@ fun GroupsScreen(session: Session, onOpenSettings: () -> Unit = {}) {
 
 /** یک ردیفِ گروه در فهرست. */
 @Composable
-private fun GroupRow(group: GroupDetail, onEdit: () -> Unit, onDelete: (() -> Unit)?) {
+private fun GroupRow(group: GroupDetail, onEdit: () -> Unit, canEdit: Boolean, onDelete: (() -> Unit)?) {
     val theme = LocalThemeState.current
     val deleteGroupLabel = stringResource(R.string.delete_group_cd)
     Row(
         Modifier.fillMaxWidth().clip(DsRadius.Lg).background(theme.cardSurfaceColor)
             .border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Lg)
-            .clickable { onEdit() }
+            .clickable(enabled = canEdit) { onEdit() }
             .heightIn(min = 40.dp)
             .padding(horizontal = DsSpacing.Card, vertical = DsSpacing.Mid),
         verticalAlignment = Alignment.CenterVertically,
@@ -438,8 +444,9 @@ private fun GroupEditorDialog(
     val canSave = errorKey == null && !duplicate && !saving
 
     AppDialog(onDismissRequest = { if (!saving) onDismiss() }) {
+        androidx.compose.runtime.CompositionLocalProvider(com.mrm.pgmanager.ui.components.LocalFormEnabled provides !saving) {
         Column(
-            Modifier.fillMaxWidth().clip(DsRadius.Lg).background(theme.cardSurfaceColor)
+            Modifier.fillMaxWidth().imePadding().verticalScroll(rememberScrollState()).clip(DsRadius.Lg).background(theme.cardSurfaceColor)
                 .border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Lg)
                 .padding(DsSpacing.Xl),
             verticalArrangement = Arrangement.spacedBy(DsSpacing.Lg)
@@ -480,7 +487,7 @@ private fun GroupEditorDialog(
                             val checked = tag in selectedTags
                             Row(
                                 Modifier.fillMaxWidth()
-                                    .clickable {
+                                    .clickable(enabled = !saving) {
                                         selectedTags = if (checked) selectedTags - tag else selectedTags + tag
                                         touched = true
                                     }
@@ -510,7 +517,7 @@ private fun GroupEditorDialog(
             // غیرفعال‌سازی گروه
             Row(
                 Modifier.fillMaxWidth().clip(DsRadius.Md)
-                    .clickable { disabled = !disabled }
+                    .clickable(enabled = !saving) { disabled = !disabled }
                     .padding(vertical = DsSpacing.Xxs),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(DsSpacing.Mid)
@@ -524,7 +531,7 @@ private fun GroupEditorDialog(
             }
 
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md)) {
-                PGSecondaryButton(stringResource(R.string.cancel), onClick = { if (!saving) onDismiss() }, modifier = Modifier.weight(1f))
+                PGSecondaryButton(stringResource(R.string.cancel), onClick = { if (!saving) onDismiss() }, modifier = Modifier.weight(1f), enabled = !saving)
                 PGPrimaryButton(
                     stringResource(R.string.save_changes),
                     onClick = {
@@ -539,9 +546,10 @@ private fun GroupEditorDialog(
                         }
                     },
                     modifier = Modifier.weight(1f),
-                    enabled = canSave
+                    enabled = canSave, loading = saving, icon = null, adorned = false
                 )
             }
         }
+    }
     }
 }

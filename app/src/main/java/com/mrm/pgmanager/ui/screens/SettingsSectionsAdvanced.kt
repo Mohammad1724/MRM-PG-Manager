@@ -674,6 +674,11 @@ internal fun BackupSection(
     val cantCreate = stringResource(R.string.set_bk_cant_create)
 
     LaunchedEffect(backupFolderUri) {
+        if (backupEnabled && !com.mrm.pgmanager.utils.backupDestinationReady(context, backupFolderUri)) {
+            backupEnabled = false; store.saveBackupEnabled(false)
+            com.mrm.pgmanager.work.BackupWorker.cancel(context)
+            backupLastMsg = pickFirstMsg
+        }
         backupFolderName = if (backupFolderUri != null) {
             val uri = android.net.Uri.parse(backupFolderUri)
             runCatching {
@@ -752,6 +757,8 @@ internal fun BackupSection(
                 )
             }.onSuccess {
                 backupLastMsg = if (manual) manualOkMsg else autoOkMsg
+                store.saveLastBackupAt(System.currentTimeMillis())
+                store.saveLastBackupSuccess(true)
                 store.saveLastBackupMessage(backupLastMsg)
                 withContext(Dispatchers.Main) {
                     com.mrm.pgmanager.ui.feedback.AppFeedback.success(savedMsg)
@@ -805,6 +812,9 @@ internal fun BackupSection(
                 Modifier.padding(vertical = DsSpacing.Xs).fillMaxWidth().height(32.dp).clip(DsRadius.Sm).clickable {
                         store.saveBackupUri(null)
                         backupFolderUri = null
+                        backupEnabled = false
+                        store.saveBackupEnabled(false)
+                        com.mrm.pgmanager.work.BackupWorker.cancel(context)
                     }
                     .background(GlassRed.copy(0.08f))
                     .border(BorderStroke(0.8.dp, GlassRed.copy(0.20f)), DsRadius.Sm)
@@ -821,7 +831,14 @@ internal fun BackupSection(
 
     SettingsCard(stringResource(R.string.set_bk_auto), AppIcon.Backup, accent = theme.accentPrimary) {
         Text(stringResource(R.string.set_bk_auto_desc), fontSize = DsFont.Caption, color = theme.mutedColor)
+        Text(stringResource(if (com.mrm.pgmanager.utils.backupDestinationReady(context, backupFolderUri)) R.string.ux_backup_ready else R.string.ux_backup_not_ready), color = theme.mutedColor)
+        Text(backupLastMsg.ifBlank { stringResource(R.string.ux_backup_never) }, color = theme.mutedColor)
         SettingsSwitchRow(stringResource(R.string.set_bk_auto_switch), null, backupEnabled) { v ->
+            if (v && !com.mrm.pgmanager.utils.backupDestinationReady(context, backupFolderUri)) {
+                com.mrm.pgmanager.ui.feedback.AppFeedback.info(pickFirstMsg)
+                pickBackupDir.launch(null)
+                return@SettingsSwitchRow
+            }
             backupEnabled = v
             store.saveBackupEnabled(v)
             com.mrm.pgmanager.work.BackupWorker.schedule(context, if (v) backupInterval else 0)
@@ -862,7 +879,7 @@ internal fun BackupSection(
                     stringResource(R.string.set_bk_keep_14),
                     stringResource(R.string.set_bk_keep_30)
                 ),
-                selectedIndex = keepValues.indexOf(backupKeep).coerceAtLeast(2)
+                selectedIndex = keepValues.indexOf(backupKeep).takeIf { it >= 0 } ?: 2
             ) { i ->
                 backupKeep = keepValues[i]
                 store.saveBackupKeepCount(backupKeep)
@@ -915,7 +932,7 @@ internal fun BackupSection(
         if (lastAt > 0L) {
             val sdf = java.text.SimpleDateFormat("yyyy/MM/dd HH:mm", java.util.Locale.US)
             Text(
-                stringResource(R.string.set_bk_last, sdf.format(java.util.Date(lastAt))),
+                stringResource(R.string.ux_backup_last_success, sdf.format(java.util.Date(lastAt))),
                 fontSize = DsFont.Caption, color = theme.mutedColor
             )
         }

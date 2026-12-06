@@ -737,6 +737,11 @@
     <string name="bc_result">Result</string>
     <string name="bc_creating">Creating…</string>
     <string name="bc_progress">%1$d of %2$d</string>
+    <string name="bc_result_unconfirmed">The result could not be confirmed. Creation has stopped; refresh the users list before trying again.</string>
+    <string name="bc_confirmed_created_n">%1$d users confirmed created; other results may be unknown</string>
+    <string name="us_action_already_waiting">Another action is already waiting for a connection. Cancel it or wait for it to finish.</string>
+    <string name="us_action_wait_expired">The offline action expired without being sent. Try again when connected.</string>
+    <string name="us_debt_legacy_identity">This older debt is not linked to a verified user ID. Automatic disconnect/reconnect is disabled. Save again only after confirming that the debt belongs to this user.</string>
     <string name="bc_created_n">%1$d users created</string>
     <string name="bc_errors_n">%1$d errors:</string>
     <string name="bc_stop">Cancel and stop</string>
@@ -806,6 +811,9 @@
     <string name="db_debtor_people">%1$d people</string>
     <string name="db_debt_total">Total debt</string>
     <string name="bk_corrupt">The backup file is damaged</string>
+    <string name="bk_too_large">The backup exceeds the 8 MiB size limit. Use a smaller file or reduce the invoice logo size before creating a backup.</string>
+    <string name="bk_auth_failed">The password is incorrect, or the backup is damaged or has been modified.</string>
+    <string name="bk_unsupported">This backup format is not supported. Update the app and try again.</string>
     <string name="bk_ok">Backup complete</string>
     <string name="bk_encrypted_short">This backup is encrypted, enter the password.</string>
     <string name="bk_encrypted_long">This backup file is encrypted. Please enter the password.</string>
@@ -2284,4 +2292,21 @@
     <string name="ce_log_level">Log level</string>
     <string name="ce_domain_strategy">Domain strategy</string>
     <string name="cd_drag_reorder">Drag to reorder</string>
+    <string name="ui_discard_changes_message">Your unsaved changes will be lost.</string>
+
+    <!-- UX flow recovery and identity -->
+    <string name="ux_invalid_days">Enter a whole number of days between 0 and 24855. Invalid text is not unlimited.</string>
+    <string name="ux_unlimited_days">Empty or zero days means no expiry.</string>
+    <string name="ux_server_random_names">The server generates random names. Prefix and digit count do not apply in this mode.</string>
+    <string name="ux_notification_legacy">This old notification has no account identity. Open the user manually in the correct account.</string>
+    <string name="ux_notification_account_missing">The account for this notification is unavailable. Add or sign in to that account first.</string>
+    <string name="ux_notification_user_missing">The exact user in this notification was not found. No other user was opened.</string>
+    <string name="ux_notification_switch_title">Switch to the notification account?</string>
+    <string name="ux_notification_switch_message">This notification belongs to %1$s on %2$s. Switch accounts to open it?</string>
+    <string name="ux_backup_ready">Destination ready for automatic backups. This is not confirmation of a completed backup.</string>
+    <string name="ux_backup_not_ready">Automatic backup is not ready: select a folder with persistent write access.</string>
+    <string name="ux_backup_never">No backup result has been recorded yet.</string>
+    <string name="ux_backup_last_success">Last successful backup: %1$s</string>
+    <string name="ux_plan_applied_refresh_failed">The plan was activated, but refreshing the user failed. Review the current server state before another activation.</string>
+    <string name="ux_saving">Saving… Editing is temporarily paused.</string>
 </resources>
