@@ -329,6 +329,9 @@ class PanelInfraScrollTest {
         try {
             PanelApi.allowCleartextLoopbackForTests = true
             val target = Session(server.url("/").toString().trimEnd('/'), "test-token", "test-admin")
+            // The Nodes tab also loads cores for its filter; a fresh cache entry
+            // keeps that load from consuming the queued host responses below.
+            PanelCache.put(PanelCache.coresKey(target), emptyList<PanelCore>())
             server.enqueue(MockResponse().setBody("[]"))
             server.enqueue(MockResponse().setResponseCode(503))
             server.enqueue(MockResponse().setBody("[]"))
