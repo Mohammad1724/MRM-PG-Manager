@@ -52,6 +52,7 @@ import com.mrm.pgmanager.ui.components.PGTextButton
 import com.mrm.pgmanager.ui.components.RoundedAppIcon
 import com.mrm.pgmanager.ui.dialogs.CheckboxIcon
 import com.mrm.pgmanager.ui.dialogs.ConfirmActionDialog
+import com.mrm.pgmanager.ui.dialogs.PGSwitch
 import com.mrm.pgmanager.ui.dialogs.SettingsSwitchRow
 import androidx.compose.material3.SheetValue
 import com.mrm.pgmanager.ui.designsystem.AppModalBottomSheet
@@ -59,6 +60,7 @@ import com.mrm.pgmanager.ui.designsystem.DsBorder
 import com.mrm.pgmanager.ui.designsystem.rememberAppSheetState
 import com.mrm.pgmanager.ui.designsystem.DsFont
 import com.mrm.pgmanager.ui.designsystem.DsRadius
+import com.mrm.pgmanager.ui.designsystem.DsSemantic
 import com.mrm.pgmanager.ui.designsystem.DsSpacing
 import com.mrm.pgmanager.ui.theme.GlassRed
 import com.mrm.pgmanager.ui.theme.LocalThemeState
@@ -405,7 +407,7 @@ private fun HeadersMapEditor(
                 commit(next)
             }
         }
-        PGTextButton(
+        VOutlinedButton(
             stringResource(R.string.core_visual_tunnel_remove_mapping),
             onClick = {
                 val next = rows.toMutableList()
@@ -442,13 +444,13 @@ private fun HeadersMapEditor(
                 }
             }
         }
-        PGTextButton(
+        VOutlinedButton(
             stringResource(R.string.core_visual_tunnel_remove_mapping),
             onClick = { draftRows = draftRows.filterIndexed { i, _ -> i != index } },
             enabled = enabled, danger = true
         )
     }
-    PGTextButton(
+    VOutlinedButton(
         stringResource(R.string.core_visual_add),
         onClick = { draftRows = draftRows + ("" to "") },
         enabled = enabled
@@ -773,7 +775,7 @@ private fun CertificatesEditor(
             next[index] = cert.copy(ocspStapling = value)
             commit(next)
         }
-        PGTextButton(
+        VOutlinedButton(
             stringResource(R.string.core_visual_tunnel_remove_mapping),
             onClick = {
                 val next = items.toMutableList()
@@ -783,9 +785,10 @@ private fun CertificatesEditor(
             enabled = enabled, danger = true
         )
     }
-    PGTextButton(
+    VOutlinedButton(
         stringResource(R.string.core_visual_tls_add_certificate),
         onClick = { commit(items + TlsCertUi("path", "", "", "", "", "", false)) },
+        modifier = Modifier.fillMaxWidth(),
         enabled = enabled
     )
 }
@@ -903,6 +906,46 @@ private fun VSectionCard(
 @Composable
 private fun VPair(content: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)) { content() }
+}
+
+/**
+ * دکمهٔ کادردارِ جمع‌وجور برای اکشن‌های درون‌فهرستیِ ویرایشگرِ آیتم
+ * (حذفِ گواهی، افزودنِ هدر/گواهی، حذفِ آیتم): PGTextButtonِ بی‌کادر کنارِ
+ * فیلدها دکمه دیده نمی‌شد (بازبینیِ کاربر، ۲۰۲۶-۱۲-۰۶) و دکمه‌های PG*
+ * قرصیِ ۴۸dp برای اکشنِ درون‌ردیفی سنگین‌اند؛ این یکی بوردرِ مویی + سطحِ
+ * خفیف + قدِ لمسیِ ۴۰dp دارد و نوعِ خطرناکش ته‌رنگِ قرمز می‌گیرد.
+ */
+@Composable
+private fun VOutlinedButton(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    danger: Boolean = false
+) {
+    val theme = LocalThemeState.current
+    val contentColor = if (danger) DsSemantic.Danger else theme.inkColor
+    Box(
+        modifier.heightIn(min = 40.dp)
+            .clip(DsRadius.Lg)
+            .background(if (danger) DsSemantic.Danger.copy(alpha = 0.08f) else theme.searchBgColor)
+            .border(
+                BorderStroke(
+                    DsBorder.Hairline,
+                    if (danger) DsSemantic.Danger.copy(alpha = 0.45f) else theme.controlBorderColor
+                ),
+                DsRadius.Lg
+            )
+            .clickable(enabled = enabled) { onClick() }
+            .padding(horizontal = DsSpacing.Lg, vertical = DsSpacing.Sm),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text, fontSize = DsFont.Body, fontWeight = FontWeight.SemiBold,
+            color = if (enabled) contentColor else contentColor.copy(alpha = 0.5f),
+            maxLines = 1, overflow = TextOverflow.Ellipsis
+        )
+    }
 }
 
 /** شبکه‌هایی که بلوکِ جزئیاتِ حمل دارند (عینِ پنل) — فقط برای این‌ها زیرتیترِ «جزئیات حمل» می‌آید. */
@@ -5331,7 +5374,7 @@ internal fun CoreInboundEditorSheet(
                 horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                PGTextButton(
+                VOutlinedButton(
                     stringResource(R.string.core_visual_delete_item), onClick = { deleteConfirm = true },
                     modifier = Modifier.weight(1f), danger = true
                 )
