@@ -289,6 +289,7 @@ internal fun UsersScreen(
                 debtorByUsername = ui.debtorByUsername,
                 serverMode = serverMode,
                 groupFilterId = ui.groupFilterId, ownerFilter = ui.ownerFilter
+            )
         )
     }
 
