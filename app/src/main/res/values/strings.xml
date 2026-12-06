@@ -1921,6 +1921,11 @@
     <string name="node_management_hint">Create and manage nodes; user sync is separate from software updates.</string>
     <string name="node_create_title">Create Node</string>
     <string name="node_edit_title">Modify Node</string>
+    <string name="node_sec_basic">Basic</string>
+    <string name="node_sec_connection">Connection &amp; core</string>
+    <string name="node_sec_limits">Limits &amp; reset</string>
+    <string name="node_edit_sub">This node\'s connection, core and limits</string>
+    <string name="node_create_sub">Add a new node to the panel</string>
     <string name="node_name">Node Name</string>
     <string name="node_address">Node Address</string>
     <string name="node_port">Node Port</string>

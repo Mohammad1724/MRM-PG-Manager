@@ -1920,6 +1920,11 @@
     <string name="node_management_hint">ساخت و مدیریت نودها؛ همگام‌سازی کاربران از به‌روزرسانی نرم‌افزار جداست.</string>
     <string name="node_create_title">افزودن گره</string>
     <string name="node_edit_title">ویرایش گره</string>
+    <string name="node_sec_basic">مشخصات پایه</string>
+    <string name="node_sec_connection">اتصال و هسته</string>
+    <string name="node_sec_limits">محدودیت و بازنشانی</string>
+    <string name="node_edit_sub">اتصال، هسته و محدودیت‌های این گره</string>
+    <string name="node_create_sub">افزودن یک گرهٔ تازه به پنل</string>
     <string name="node_name">نام گره</string>
     <string name="node_address">آدرس گره</string>
     <string name="node_port">پورت گره</string>
