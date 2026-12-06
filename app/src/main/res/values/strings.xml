@@ -2346,6 +2346,7 @@
     <string name="core_visual_tls_certificates">Certificates</string>
     <string name="core_visual_tls_cert_index">Certificate #%1$d</string>
     <string name="core_visual_tls_add_certificate">Add certificate</string>
+    <string name="core_visual_apply_json">Apply JSON</string>
     <string name="core_visual_tls_cert_file_path">File path</string>
     <string name="core_visual_tls_cert_file_content">File content</string>
     <string name="core_visual_tls_certificate_file">Certificate file</string>

@@ -2345,6 +2345,7 @@
     <string name="core_visual_tls_certificates">گواهی‌ها</string>
     <string name="core_visual_tls_cert_index">گواهی شماره %1$d</string>
     <string name="core_visual_tls_add_certificate">افزودن گواهی</string>
+    <string name="core_visual_apply_json">اعمال JSON</string>
     <string name="core_visual_tls_cert_file_path">مسیر فایل</string>
     <string name="core_visual_tls_cert_file_content">محتوای فایل</string>
     <string name="core_visual_tls_certificate_file">فایل گواهی</string>
