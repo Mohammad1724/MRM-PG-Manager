@@ -33,6 +33,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -146,13 +147,14 @@ internal fun HostEditorPickerField(
     tag: String,
     expanded: Boolean? = null,
     help: String? = null,
+    labelColor: Color? = null,
     modifier: Modifier = Modifier.fillMaxWidth(),
     onClick: () -> Unit
 ) {
     val theme = LocalThemeState.current
     val expandedState = expanded?.let { stringResource(if (it) R.string.host_editor_expanded else R.string.host_editor_collapsed) }
     Column(modifier, verticalArrangement = Arrangement.spacedBy(DsSpacing.Xs)) {
-        HostEditorLabel(label, tag, help)
+        HostEditorLabel(label, tag, help, color = labelColor)
         Row(
             Modifier.fillMaxWidth().heightIn(min = DsComponent.Field).pgFieldSurface(theme)
                 .clickable(enabled = enabled, role = Role.Button, onClick = onClick)

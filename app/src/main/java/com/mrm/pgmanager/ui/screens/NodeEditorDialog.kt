@@ -51,6 +51,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -165,7 +166,7 @@ internal fun NodeEditorDialog(
                                     .background(theme.accentPrimary.copy(alpha = 0.12f)),
                                 contentAlignment = Alignment.Center
                             ) {
-                                RoundedAppIcon(AppIcon.Info, tint = theme.accentPrimary, size = 20.dp)
+                                RoundedAppIcon(AppIcon.Server, tint = theme.accentPrimary, size = 20.dp)
                             }
                             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                                 Text(title, Modifier.semantics { heading() }, fontSize = DsFont.Title,
@@ -310,7 +311,7 @@ internal fun NodeEditorFields(
     val theme = LocalThemeState.current
     val existing = initial != null
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        NodeSection(AppIcon.Info, stringResource(R.string.node_sec_basic)) {
+        NodeSection(AppIcon.Server, stringResource(R.string.node_sec_basic)) {
             NodeField(R.string.node_name, draft.name, { onDraftChange(draft.copy(name = it)) }, enabled, "node_editor_name", technical = false,
                 hasError = error == NodeDraftError.NAME, errorText = nodeFieldErrorText(error, NodeDraftError.NAME, R.string.node_name))
             NodeField(R.string.node_address, draft.address, { onDraftChange(draft.copy(address = it)) }, enabled, "node_editor_address", technical = true,
@@ -347,7 +348,8 @@ internal fun NodeEditorFields(
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 NodeField(R.string.node_certificate, draft.certificate, { onDraftChange(draft.copy(certificate = it)) }, enabled,
                     "node_editor_certificate", singleLine = false, technical = true,
-                    hasError = error == NodeDraftError.CERTIFICATE, errorText = nodeFieldErrorText(error, NodeDraftError.CERTIFICATE, R.string.node_certificate))
+                    hasError = error == NodeDraftError.CERTIFICATE, errorText = nodeFieldErrorText(error, NodeDraftError.CERTIFICATE, R.string.node_certificate),
+                    mono = true)
                 Text(stringResource(R.string.node_certificate_hint), fontSize = DsFont.Caption, color = theme.mutedColor)
             }
             NodeField(R.string.node_api_key, draft.apiKey, { onDraftChange(draft.copy(apiKey = it)) }, enabled,
@@ -502,7 +504,8 @@ private fun NodeField(
     secret: Boolean = false,
     modifier: Modifier = Modifier.fillMaxWidth(),
     hasError: Boolean = false,
-    errorText: String? = null
+    errorText: String? = null,
+    mono: Boolean = false
 ) {
     val theme = LocalThemeState.current
     val label = stringResource(labelRes)
@@ -520,8 +523,11 @@ private fun NodeField(
         PGFormInput(value = value, onValueChange = onChange, label = label, placeholder = "", enabled = enabled,
             singleLine = singleLine, keyboardOptions = KeyboardOptions(keyboardType = keyboardType,
                 autoCorrect = false, imeAction = if (singleLine) ImeAction.Next else ImeAction.Default),
-            textStyle = TextStyle(fontSize = DsFont.Base, lineHeight = 20.sp,
+            textStyle = if (mono) TextStyle(fontSize = DsFont.Body, lineHeight = 20.sp, fontFamily = FontFamily.Monospace,
+                textDirection = if (technical) TextDirection.Ltr else TextDirection.Content)
+            else TextStyle(fontSize = DsFont.Base, lineHeight = 20.sp,
                 textDirection = if (technical) TextDirection.Ltr else TextDirection.Content),
+            maxLines = if (mono) 10 else if (singleLine) 1 else 5,
             visualTransformation = if (secret && !revealed) PasswordVisualTransformation() else VisualTransformation.None,
             modifier = Modifier.testTag(tag))
         if (secret) {
@@ -558,7 +564,8 @@ private fun NodeEditorChoice(
     val dangerColor = Color(WcagContrast.forTextOn(DsSemantic.Danger.toArgb(), theme.dialogBgColor.toArgb()))
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         HostEditorPickerField(label = label, value = options.firstOrNull { it.first == selected }?.second ?: selected,
-            enabled = enabled, tag = "node_editor_$key", expanded = picker == key) { onPickerChange(key) }
+            enabled = enabled, tag = "node_editor_$key", expanded = picker == key,
+            labelColor = if (hasError) dangerColor else null) { onPickerChange(key) }
         if (hasError && errorText != null) {
             Text(errorText, fontSize = DsFont.Caption, color = dangerColor)
         }
