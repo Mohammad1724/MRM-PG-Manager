@@ -41,8 +41,6 @@ import com.mrm.pgmanager.ui.designsystem.DsBorder
 import com.mrm.pgmanager.ui.designsystem.DsRadius
 import com.mrm.pgmanager.ui.designsystem.MrmBusyIndicator
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 
@@ -91,7 +89,8 @@ fun BulkCreateUsersDialog(
         e?.message?.contains("409") == true -> context.getString(R.string.bc_err_duplicate)
         e?.message?.contains("422") == true -> context.getString(R.string.bc_err_invalid)
         com.mrm.pgmanager.data.api.PanelApi.isUnauthorized(e) -> context.getString(R.string.bc_err_session)
-        else -> e?.message?.take(60) ?: context.getString(R.string.bc_err_unknown)
+        e is java.io.IOException -> context.getString(R.string.bc_result_unconfirmed)
+        else -> com.mrm.pgmanager.utils.ApiErrorMapper.friendly(context, e)
     }
 
     fun start() {
@@ -103,54 +102,52 @@ fun BulkCreateUsersDialog(
             val normalizedLimit = com.mrm.pgmanager.utils.normalizePersianDigits(limitGb)
             val isoExpire = if (!useTemplate) normalizedDays.toIntOrNull()?.takeIf { it > 0 }?.let { LocalDate.now().plusDays(it.toLong()).toString() } ?: "" else ""
 
-            // مسیرِ سریع: اگر از تمپلت می‌سازیم، پنل خودش می‌تواند دسته‌ای بسازد
-            // (یک درخواست به‌جای N درخواست). در صورتِ خطا به حلقهٔ تکی برمی‌گردیم.
-            if (useTemplate && selectedTemplate != null) {
-                val bulk = runCatching {
-                    PanelApi.bulkCreateUsersFromTemplate(
-                        session = session,
-                        templateId = selectedTemplate!!,
-                        count = count,
-                        sequential = pattern.sequential,
-                        username = if (pattern.sequential) pattern.prefix else null,
-                        startNumber = if (pattern.sequential) pattern.sequentialStart else null,
-                        note = note
-                    )
-                }
-                if (bulk.isSuccess) {
-                    val res = bulk.getOrThrow()
-                    successCount = res.created
-                    progress = count
-                    if (pattern.sequential && successCount > 0) {
-                        store.saveUsernamePattern(pattern.copy(sequentialStart = pattern.sequentialStart + successCount))
+            val names = List(count) { index ->
+                if (pattern.sequential) pattern.sequentialName(index) else pattern.randomName()
+            }
+            try {
+                successCount = runUserCreation(
+                    count = count,
+                    createBatch = if (useTemplate && selectedTemplate != null) {
+                        suspend {
+                            PanelApi.bulkCreateUsersFromTemplate(
+                                session = session, templateId = selectedTemplate!!, count = count,
+                                sequential = pattern.sequential,
+                                username = if (pattern.sequential) pattern.prefix else null,
+                                startNumber = if (pattern.sequential) pattern.sequentialStart else null,
+                                note = note
+                            ).created
+                        }
+                    } else null,
+                    createOne = { index ->
+                        PanelApi.createUser(session, names[index], normalizedLimit.toDoubleOrNull() ?: 0.0,
+                            isoExpire, note, null, emptyList())
+                    },
+                    canContinue = { store.read() == session },
+                    stopAfterError = { it is java.io.IOException || PanelApi.isUnauthorized(it) },
+                    onProgress = { attempted, created, error ->
+                        progress = attempted
+                        successCount = created
+                        if (error != null) errors += friendlyError(error)
                     }
-                    running = false; done = true
-                    return@launch
+                )
+                if (pattern.sequential && progress > 0 && store.read() == session) {
+                    // نام‌های تلاش‌شده هم رزرو می‌شوند تا خطای میانی شمارنده را عقب نبرد.
+                    store.saveUsernamePattern(pattern.copy(sequentialStart = pattern.sequentialStart + progress))
                 }
-                // شکست خورد → ادامه با روشِ تکی تا کاربر بدونِ نتیجه نماند.
+            } finally {
+                running = false
+                done = true
             }
-
-            // در حالت ترتیبی، شمارش از «شروع شمارش» فعلی با گام قابل‌پیگیری پیش می‌رود.
-            for (i in 0 until count) {
-                if (!isActive) break
-                val name = if (pattern.sequential) pattern.sequentialName(i) else pattern.randomName()
-                val result = runCatching {
-                    if (useTemplate) PanelApi.createUserFromTemplate(session, name, selectedTemplate ?: -1, note)
-                    else PanelApi.createUser(session, name, normalizedLimit.toDoubleOrNull() ?: 0.0, isoExpire, note, null, emptyList())
-                }
-                result.onSuccess { successCount++ }.onFailure { errors += "$name: ${friendlyError(it)}" }
-                progress = i + 1
-                if (i + 1 < count) delay(150)
-            }
-            // در حالت ترتیبی، شمارنده جلو می‌رود تا دفعهٔ بعد نام‌های تکراری تولید نشود.
-            if (pattern.sequential && successCount > 0) {
-                store.saveUsernamePattern(pattern.copy(sequentialStart = pattern.sequentialStart + successCount))
-            }
-            running = false; done = true
         }
     }
 
-    AppDialog(onDismissRequest = { if (!running) onDismiss() }) {
+    fun finish() {
+        if (done) onFinished(successCount)
+        onDismiss()
+    }
+
+    AppDialog(onDismissRequest = { if (!running) finish() }) {
         Box(
             Modifier.fillMaxWidth().paneTitle(stringResource(R.string.bc_title)).imePadding().heightIn(max = 640.dp).clip(DsRadius.Xxl)
                 .background(theme.dialogBgColor)
@@ -245,7 +242,7 @@ fun BulkCreateUsersDialog(
                         if (done) {
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md)) {
                                 RoundedAppIcon(AppIcon.CheckCircle, tint = GlassGreen, size = 16.dp)
-                                Text(stringResource(R.string.bc_created_n, successCount), fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = theme.successTextColor)
+                                Text(stringResource(if (errors.isEmpty()) R.string.bc_created_n else R.string.bc_confirmed_created_n, successCount), fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = theme.successTextColor)
                             }
                             if (errors.isNotEmpty()) {
                                 Text(stringResource(R.string.bc_errors_n, errors.size), fontSize = DsFont.Caption, fontWeight = FontWeight.Bold, color = GlassRed)
@@ -256,9 +253,9 @@ fun BulkCreateUsersDialog(
                         }
                     }
                     if (!done) {
-                        PGDangerButton(stringResource(R.string.bc_stop), onClick = { job?.cancel(); running = false; done = true }, modifier = Modifier.fillMaxWidth())
+                        PGDangerButton(stringResource(R.string.bc_stop), onClick = { job?.cancel(); errors += context.getString(R.string.bc_result_unconfirmed); running = false; done = true }, modifier = Modifier.fillMaxWidth())
                     } else {
-                        PGPrimaryButton(stringResource(R.string.bc_close), onClick = { onFinished(successCount); onDismiss() }, modifier = Modifier.fillMaxWidth(), icon = null)
+                        PGPrimaryButton(stringResource(R.string.bc_close), onClick = { finish() }, modifier = Modifier.fillMaxWidth(), icon = null)
                     }
                 }
             }

@@ -151,6 +151,9 @@ internal fun DebtorEditContent(
             if (existing != null) {
                 Text(stringResource(R.string.us_debt_marked_at, java.text.SimpleDateFormat("yyyy/MM/dd HH:mm", java.util.Locale.US).format(java.util.Date(existing.markedAt))), fontSize = DsFont.Caption, color = theme.mutedColor)
             }
+            if (existing != null && existing.userId == 0L) {
+                Text(stringResource(R.string.us_debt_legacy_identity), fontSize = DsFont.Caption, color = theme.warningTextColor)
+            }
             Box(Modifier.fillMaxWidth().heightIn(min = 48.dp).pgFieldSurface(theme, amountFocused).padding(horizontal = DsSpacing.FieldHorizontal, vertical = DsSpacing.Xs), contentAlignment = Alignment.CenterStart) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md), modifier = Modifier.fillMaxWidth()) {
                     Text(currency, fontSize = DsFont.Caption, fontWeight = FontWeight.Bold, color = theme.mutedColor)
@@ -595,7 +598,7 @@ internal fun UsersScreenDialogs(
     }
 
     ui.quickActionUser?.let { u ->
-        val isDebtor = ui.debtorByUsername.containsKey(u.username)
+        val isDebtor = ui.debtorFor(u) != null
         QuickActionSheet(
             user = u,
             onDismiss = { ui.quickActionUser = null },
@@ -651,7 +654,7 @@ internal fun UsersScreenDialogs(
     }
 
     ui.selectedUser?.let { user ->
-        val dInfo = ui.debtorByUsername[user.username]
+        val dInfo = ui.debtorFor(user)
         UserDetailsDialog(
             user = user,
             onDismiss = { ui.selectedUser = null },
@@ -705,17 +708,7 @@ internal fun UsersScreenDialogs(
             debtorInfo = dInfo,
             onMarkDebtor = { ui.selectedUser = null; ui.debtorDialogUser = user },
             onClearDebt = {
-                val wasAutoDisabled = dInfo?.autoDisabled ?: false
-                store.removeDebtor(session.baseUrl, user.username)
-                ui.reloadDebtors()
-                ui.selectedUser = null
-                com.mrm.pgmanager.ui.feedback.AppFeedback.success(context.getString(R.string.us_debt_cleared))
-                if (wasAutoDisabled) {
-                    scope.launch {
-                        runCatching { PanelApi.setDisabled(session, user, false) }
-                            .onSuccess { ui.load(resetHeader = false, silent = true) }
-                    }
-                }
+                if (ui.clearDebt(user, dInfo)) ui.selectedUser = null
             },
             // دادهٔ تازهٔ ورقه به ردیفِ پشتش هم می‌رسد (فاز ۶.۲: وصلهٔ ردیف، نه رفرشِ کلِ لیست).
             onRefreshed = { fresh -> ui.patchRows(setOf(fresh.id)) { fresh } },
@@ -743,7 +736,7 @@ internal fun UsersScreenDialogs(
         }
     }
     if (ui.bulkCreateOpen) {
-        BulkCreateUsersDialog(session = session, onDismiss = { ui.bulkCreateOpen = false }, onFinished = { n -> ui.bulkCreateOpen = false; if (n > 0) ui.load(resetHeader = false, silent = true) })
+        BulkCreateUsersDialog(session = session, onDismiss = { ui.bulkCreateOpen = false }, onFinished = { _ -> ui.bulkCreateOpen = false; ui.load(resetHeader = false, silent = true) })
     }
     if (ui.exportChooserOpen) {
         AppDialog(onDismissRequest = { ui.exportChooserOpen = false }) {
@@ -800,13 +793,13 @@ internal fun UsersScreenDialogs(
         InvoiceDialog(
             user = u,
             baseUrl = session.baseUrl,
-            debtorInfo = ui.debtorByUsername[u.username],
+            debtorInfo = ui.debtorFor(u),
             currency = monitoringSettings.debtorCurrency.ifBlank { defaultCurrency },
             onDismiss = { ui.invoiceDialogUser = null }
         )
     }
     ui.debtorDialogUser?.let { u ->
-        val existing = ui.debtorByUsername[u.username]
+        val existing = ui.debtorFor(u)
         DebtorEditDialog(
             user = u,
             existing = existing,
@@ -820,8 +813,9 @@ internal fun UsersScreenDialogs(
                     currency = monitoringSettings.debtorCurrency.ifBlank { defaultCurrency },
                     markedAt = existing?.markedAt ?: System.currentTimeMillis(),
                     notes = notes,
-                    autoDisabled = existing?.autoDisabled ?: false,
-                    userId = u.id
+                    autoDisabled = existing?.takeIf { it.matchesUser(session.baseUrl, u.id, u.username) }?.autoDisabled ?: false,
+                    userId = u.id,
+                    autoDisabledByApp = existing?.takeIf { it.matchesUser(session.baseUrl, u.id, u.username) }?.autoDisabledByApp ?: false
                 )
                 store.setDebtor(info)
                 ui.reloadDebtors()
@@ -845,32 +839,23 @@ internal fun UsersScreenDialogs(
                     val over = info.isOverdue(monitoringSettings.debtorAutoDisableAfterHours)
                     if (over && u.status != "disabled") {
                         scope.launch {
-                            runCatching { PanelApi.setDisabled(session, u, true) }.onSuccess {
-                                val updated = info.copy(autoDisabled = true)
-                                store.setDebtor(updated)
-                                ui.reloadDebtors()
-                                com.mrm.pgmanager.ui.feedback.AppFeedback.info(context.getString(R.string.us_debt_auto_disabled))
-                            }
+                            runCatching {
+                                com.mrm.pgmanager.data.api.DebtorActions.disableIfOverdue(
+                                    session, info, monitoringSettings.debtorAutoDisableAfterHours, store
+                                )
+                            }.onSuccess { disabled ->
+                                if (disabled) {
+                                    ui.reloadDebtors()
+                                    ui.patchRows(setOf(u.id)) { it.copy(status = "disabled") }
+                                    com.mrm.pgmanager.ui.feedback.AppFeedback.info(context.getString(R.string.us_debt_auto_disabled))
+                                }
+                            }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }
                         }
                     }
                 }
             },
             onClear = {
-                val wasAutoDisabled = ui.debtorByUsername[u.username]?.autoDisabled ?: false
-                store.removeDebtor(session.baseUrl, u.username)
-                ui.reloadDebtors()
-                ui.debtorDialogUser = null
-                com.mrm.pgmanager.ui.feedback.AppFeedback.success(context.getString(R.string.us_debt_cleared))
-                if (wasAutoDisabled) {
-                    scope.launch {
-                        runCatching { PanelApi.setDisabled(session, u, false) }.onSuccess {
-                            // وضعیتِ ردیف فوراً عوض می‌شود؛ رفرشِ بی‌صدا هم‌ترازی می‌آورد (فاز ۶.۲).
-                            ui.patchRows(setOf(u.id)) { it.copy(status = "active") }
-                            ui.load(resetHeader = false, silent = true)
-                            com.mrm.pgmanager.ui.feedback.AppFeedback.success(context.getString(R.string.us_user_enabled))
-                        }
-                    }
-                }
+                if (ui.clearDebt(u, existing)) ui.debtorDialogUser = null
             }
         )
     }

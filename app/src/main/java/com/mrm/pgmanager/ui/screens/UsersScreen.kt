@@ -391,7 +391,7 @@ fun UsersScreen(
                                 if (index >= processedUsers.lastIndex - 4) {
                                     LaunchedEffect(index, processedUsers.size) { ui.loadMore() }
                                 }
-                                Box(Modifier.animateItem().listIntro(listIntro, index)) { LuxuryGridCard(user, selected = ui.selectedUserIds.contains(user.id), onSelectToggle = { ui.selectedUserIds = if (ui.selectedUserIds.contains(user.id)) ui.selectedUserIds - user.id else ui.selectedUserIds + user.id }, onClick = { ui.selectedUser = user }, onShareSubscription = { ui.qrWithFetch(it) }, onLongClick = { ui.quickActionUser = user }, onMore = { ui.quickActionUser = user }, debtorInfo = ui.debtorByUsername[user.username]) }
+                                Box(Modifier.animateItem().listIntro(listIntro, index)) { LuxuryGridCard(user, selected = ui.selectedUserIds.contains(user.id), onSelectToggle = { ui.selectedUserIds = if (ui.selectedUserIds.contains(user.id)) ui.selectedUserIds - user.id else ui.selectedUserIds + user.id }, onClick = { ui.selectedUser = user }, onShareSubscription = { ui.qrWithFetch(it) }, onLongClick = { ui.quickActionUser = user }, onMore = { ui.quickActionUser = user }, debtorInfo = ui.debtorFor(user)) }
                             }
                             if (ui.loadingMore) {
                                 item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) {
@@ -406,7 +406,7 @@ fun UsersScreen(
                                 if (index >= processedUsers.lastIndex - 4) {
                                     LaunchedEffect(index, processedUsers.size) { ui.loadMore() }
                                 }
-                                Box(Modifier.animateItem().listIntro(listIntro, index)) { LuxuryCompactRow(user, selected = ui.selectedUserIds.contains(user.id), onSelectToggle = { ui.selectedUserIds = if (ui.selectedUserIds.contains(user.id)) ui.selectedUserIds - user.id else ui.selectedUserIds + user.id }, onClick = { ui.selectedUser = user }, onShareSubscription = { ui.qrWithFetch(it) }, onLongClick = { ui.quickActionUser = user }, onMore = { ui.quickActionUser = user }, debtorInfo = ui.debtorByUsername[user.username]) }
+                                Box(Modifier.animateItem().listIntro(listIntro, index)) { LuxuryCompactRow(user, selected = ui.selectedUserIds.contains(user.id), onSelectToggle = { ui.selectedUserIds = if (ui.selectedUserIds.contains(user.id)) ui.selectedUserIds - user.id else ui.selectedUserIds + user.id }, onClick = { ui.selectedUser = user }, onShareSubscription = { ui.qrWithFetch(it) }, onLongClick = { ui.quickActionUser = user }, onMore = { ui.quickActionUser = user }, debtorInfo = ui.debtorFor(user)) }
                             }
                             if (ui.loadingMore) {
                                 item {
@@ -421,7 +421,7 @@ fun UsersScreen(
                                 if (index >= processedUsers.lastIndex - 4) {
                                     LaunchedEffect(index, processedUsers.size) { ui.loadMore() }
                                 }
-                                Box(Modifier.animateItem().listIntro(listIntro, index)) { LuxuryMicroRow(user, selected = ui.selectedUserIds.contains(user.id), onSelectToggle = { ui.selectedUserIds = if (ui.selectedUserIds.contains(user.id)) ui.selectedUserIds - user.id else ui.selectedUserIds + user.id }, onClick = { ui.selectedUser = user }, onShareSubscription = { ui.qrWithFetch(it) }, onLongClick = { ui.quickActionUser = user }, onMore = { ui.quickActionUser = user }, debtorInfo = ui.debtorByUsername[user.username]) }
+                                Box(Modifier.animateItem().listIntro(listIntro, index)) { LuxuryMicroRow(user, selected = ui.selectedUserIds.contains(user.id), onSelectToggle = { ui.selectedUserIds = if (ui.selectedUserIds.contains(user.id)) ui.selectedUserIds - user.id else ui.selectedUserIds + user.id }, onClick = { ui.selectedUser = user }, onShareSubscription = { ui.qrWithFetch(it) }, onLongClick = { ui.quickActionUser = user }, onMore = { ui.quickActionUser = user }, debtorInfo = ui.debtorFor(user)) }
                             }
                             if (ui.loadingMore) {
                                 item {
@@ -684,23 +684,19 @@ fun UsersScreen(
         ui.debtorsForCurrentPanel.forEach { d ->
             if (!d.isOverdue(monitoringSettings.debtorAutoDisableAfterHours)) return@forEach
             if (d.autoDisabled) return@forEach
-            val pu = ui.users.find { it.username == d.username } ?: return@forEach
-            if (pu.status == "disabled") {
-                val updated = d.copy(autoDisabled = true)
-                store.setDebtor(updated)
+            if (ui.users.none { d.matchesUser(session.baseUrl, it.id, it.username) }) return@forEach
+            runCatching {
+                com.mrm.pgmanager.data.api.DebtorActions.disableIfOverdue(
+                    session, d, monitoringSettings.debtorAutoDisableAfterHours, store
+                )
+            }.onSuccess { disabled ->
+                if (!disabled) return@onSuccess
                 ui.reloadDebtors()
-                return@forEach
-            }
-            runCatching { PanelApi.setDisabled(session, pu, true) }.onSuccess {
-                val updated = d.copy(autoDisabled = true)
-                store.setDebtor(updated)
-                ui.reloadDebtors()
-                // ردیف همین لحظه «غیرفعال» شود؛ منتظرِ رفرشِ بی‌صدا نمی‌مانیم.
-                ui.patchRows(setOf(pu.id)) { it.copy(status = "disabled") }
+                ui.patchRows(setOf(d.userId)) { it.copy(status = "disabled") }
                 if (monitoringSettings.notificationsEnabled && monitoringSettings.notifyDebtorOverdue) {
                     NotificationHelper.post(context, com.mrm.pgmanager.utils.NotificationIds.debtorOverdue(d.username), NotificationHelper.CHANNEL_EVENTS, context.getString(R.string.us_n_auto_disable), context.getString(R.string.us_n_auto_disable_body, d.username, monitoringSettings.debtorAutoDisableAfterHours, d.amount.toString(), d.currency), targetUsername = d.username, kind = "debtor_overdue")
                 }
-            }
+            }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }
         }
     }
 }

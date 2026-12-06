@@ -18,6 +18,12 @@ import com.mrm.pgmanager.data.storage.SessionStore
 import com.mrm.pgmanager.utils.DateLogic
 import com.mrm.pgmanager.utils.NotificationHelper
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.job
+import com.mrm.pgmanager.utils.PendingUserAction
+import com.mrm.pgmanager.utils.singleUseCallback
 import kotlinx.coroutines.launch
 
 /* ──────────────────────────────────────────────────────────────────────────
@@ -60,6 +66,7 @@ internal class UsersUiState(
      * می‌شود؛ state نیست عمداً — فقط متد‌ها آن را می‌خوانند.
      */
     var monitoringSettings: MonitoringSettings = monitoring
+    private val pendingOfflineAction = PendingUserAction()
 
     /** کلیدِ کشِ فهرست برای این پنل. */
     val usersKey = PanelCache.usersKey(session)
@@ -156,6 +163,9 @@ internal class UsersUiState(
         get() = debtors.values.filter { it.baseUrl == session.baseUrl }
     val debtorByUsername: Map<String, DebtorInfo>
         get() = debtorsForCurrentPanel.associateBy { it.username }
+    fun debtorFor(user: PanelUser): DebtorInfo? = debtorByUsername[user.username]?.takeIf {
+        it.canDisplayFor(session.baseUrl, user.id, user.username)
+    }
     val debtorCount: Int
         get() = debtorsForCurrentPanel.size
 
@@ -164,6 +174,34 @@ internal class UsersUiState(
         get() = currentFilter.serverSide
 
     fun reloadDebtors() { debtors = store.readDebtors() }
+
+    /** هر دو ورودیِ تسویه (جزئیات و فرمِ بدهی) دقیقاً همین گاردها را دارند. */
+    fun clearDebt(user: PanelUser, expected: DebtorInfo?): Boolean {
+        if (store.read() != session || expected == null ||
+            !expected.canDisplayFor(session.baseUrl, user.id, user.username)) return false
+        if (!store.removeDebtorIfUnchanged(expected)) { reloadDebtors(); return false }
+        reloadDebtors()
+        com.mrm.pgmanager.ui.feedback.AppFeedback.success(context.getString(R.string.us_debt_cleared))
+        if (expected.canAutoEnable(session.baseUrl, user.id, user.username)) {
+            scope.launch {
+                runCatching {
+                    com.mrm.pgmanager.data.api.DebtorActions.enableAfterClear(session, expected, store)
+                }.onSuccess { enabled ->
+                    if (enabled) {
+                        patchRows(setOf(user.id)) { it.copy(status = "active") }
+                        load(resetHeader = false, silent = true)
+                        com.mrm.pgmanager.ui.feedback.AppFeedback.success(context.getString(R.string.us_user_enabled))
+                    }
+                }.onFailure {
+                    if (it is CancellationException) throw it
+                    com.mrm.pgmanager.ui.feedback.AppFeedback.error(
+                        com.mrm.pgmanager.utils.ApiErrorMapper.friendly(context, it)
+                    )
+                }
+            }
+        }
+        return true
+    }
 
     fun fetchSub(user: PanelUser, onResult: (PanelUser) -> Unit) {
         scope.launch {
@@ -513,27 +551,45 @@ internal class UsersUiState(
         action: suspend () -> Unit
     ) {
         scope.launch {
-            // فاز ۵.۳ — صفر تلاشِ نوشتاری در آفلاین: به‌جای ۱۵ ثانیه انتظار و
-            // خطای شبکه، همین‌جا نگه می‌داریم و با بازگشتِ اتصال خودکار اجرا می‌کنیم.
+            currentCoroutineContext().ensureActive()
+            if (store.read() != session) { rollback?.invoke(); return@launch }
             if (!com.mrm.pgmanager.utils.NetworkStatus.isOnline(context)) {
-                com.mrm.pgmanager.ui.feedback.AppFeedback.error(
-                    context.getString(R.string.err_offline_queued),
-                    actionLabel = context.getString(R.string.err_retry),
-                    // نام‌دار و نه موقعیتی: در فاز ۶ پارامترِ `rollback` قبل از `action`
-                    // اضافه شد؛ آرگومانِ موقعیتیِ چهارم به‌جای `action` روی `rollback`
-                    // می‌نشست و کامپایل به «No value passed for parameter action» می‌رسید.
-                    onAction = { runAction(
-                        notification = notification,
-                        undo = undo,
-                        successMessage = successMessage,
-                        rollback = rollback,
-                        action = action
-                    ) }
-                )
-                com.mrm.pgmanager.utils.NetworkStatus.awaitOnline(context)
-                if (!com.mrm.pgmanager.utils.NetworkStatus.isOnline(context)) return@launch
+                val waitingJob = currentCoroutineContext().job
+                if (!pendingOfflineAction.tryClaim(waitingJob)) {
+                    rollback?.invoke()
+                    com.mrm.pgmanager.ui.feedback.AppFeedback.info(
+                        context.getString(R.string.us_action_already_waiting),
+                        actionLabel = context.getString(R.string.us_cancel),
+                        onAction = pendingOfflineAction.cancellationCallback()
+                    )
+                    return@launch
+                }
+                try {
+                    // اکشنِ اسنک «لغو» است، نه Retryای که یک job دوم بسازد.
+                    com.mrm.pgmanager.ui.feedback.AppFeedback.error(
+                        context.getString(R.string.err_offline_queued),
+                        actionLabel = context.getString(R.string.us_cancel),
+                        onAction = pendingOfflineAction.cancellationCallback()
+                    )
+                    val connected = com.mrm.pgmanager.utils.NetworkStatus.awaitOnline(context)
+                    currentCoroutineContext().ensureActive()
+                    if (!connected || store.read() != session) {
+                        rollback?.invoke()
+                        if (!connected) com.mrm.pgmanager.ui.feedback.AppFeedback.info(context.getString(R.string.us_action_wait_expired))
+                        return@launch
+                    }
+                } catch (e: CancellationException) {
+                    rollback?.invoke()
+                    throw e
+                } finally {
+                    pendingOfflineAction.release(waitingJob)
+                }
             }
+            currentCoroutineContext().ensureActive()
+            if (store.read() != session) { rollback?.invoke(); return@launch }
             runCatching { action() }.onFailure {
+                if (it is CancellationException) { rollback?.invoke(); throw it }
+                if (store.read() != session) { rollback?.invoke(); return@launch }
                 // پیش‌نمایشِ خوش‌بینانه باید فوراً پس گرفته شود؛ بعدش پیامِ خطا.
                 // رفرشِ بی‌صدا هم می‌آید تا اگر بخشی از تغییرات روی پنل اعمال شده
                 // بود، لیست به واقعیتِ سرور برگردد (نه به حدسِ ما).
@@ -553,7 +609,7 @@ internal class UsersUiState(
                         message = com.mrm.pgmanager.utils.ApiErrorMapper.friendly(context, it),
                         actionLabel = if (retryable) context.getString(R.string.err_retry) else null,
                         onAction = if (retryable) {
-                            { runAction(
+                            singleUseCallback { runAction(
                                 notification = notification,
                                 undo = undo,
                                 successMessage = successMessage,
@@ -565,12 +621,13 @@ internal class UsersUiState(
                     )
                 }
             }.onSuccess {
+                if (store.read() != session) return@launch
                 // بازخوردِ در‌جا (اسنک + لمس) فوری است؛ اعلانِ سیستمی فقط وقتی
                 // خودِ کاربر در تنظیمات فعالش کرده باشد می‌رود (تنظیمات ← رویدادها).
                 com.mrm.pgmanager.utils.Haptics.confirm(context)
                 // یک «بازگرداندن» کافی است: undoِ خودِ undo پیشنهاد نمی‌شود.
                 val undoRunner: (() -> Unit)? = undo?.let { inverse ->
-                    {
+                    singleUseCallback {
                         runAction(successMessage = context.getString(R.string.undo_done)) { inverse() }
                     }
                 }
@@ -651,7 +708,9 @@ internal class UsersUiState(
             list = when (filter) {
                 UserFilter.ONLINE -> list.filter { it.isOnline }
                 UserFilter.NEAR_LIMIT -> list.filter { val p = if (it.dataLimit > 0L) it.usedTraffic.toDouble() / it.dataLimit else 0.0; p >= nearLimitPercent / 100.0 }
-                UserFilter.DEBTOR -> list.filter { debtorByUsername.containsKey(it.username) }
+                UserFilter.DEBTOR -> list.filter { user ->
+                    debtorByUsername[user.username]?.let { it.canDisplayFor(it.baseUrl, user.id, user.username) } == true
+                }
                 else -> filter.panelStatus?.let { st -> list.filter { it.status == st } } ?: list
             }
             return when (sort) {

@@ -26,6 +26,7 @@ class BackupWorker(context: Context, params: WorkerParameters) : CoroutineWorker
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
         val ctx = applicationContext
         val store = SessionStore(ctx)
+        var createdDocUri: Uri? = null
         try {
             if (!store.readBackupEnabled()) return@withContext Result.success()
             val uriStr = store.readBackupUri() ?: return@withContext Result.success()
@@ -49,6 +50,7 @@ class BackupWorker(context: Context, params: WorkerParameters) : CoroutineWorker
                 fileName
             ) ?: return@withContext Result.retry()
 
+            createdDocUri = newDocUri
             val password = store.readBackupPassword()
             val version = ctx.packageManager.getPackageInfo(ctx.packageName, 0).versionName ?: ""
             // اگر جریان خروجی null شد نباید «موفق» ثبت شود: سندِ صفر بایتی حذف و
@@ -71,6 +73,8 @@ class BackupWorker(context: Context, params: WorkerParameters) : CoroutineWorker
             store.saveLastBackupMessage(applicationContext.getString(R.string.bk_auto_ok))
             Result.success()
         } catch (e: Exception) {
+            createdDocUri?.let { uri -> runCatching { ctx.contentResolver.delete(uri, null, null) } }
+            if (e is kotlinx.coroutines.CancellationException) throw e
             store.saveLastBackupSuccess(false)
             store.saveLastBackupMessage(
                 applicationContext.getString(

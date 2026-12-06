@@ -737,6 +737,11 @@
     <string name="bc_result">Result</string>
     <string name="bc_creating">Creating…</string>
     <string name="bc_progress">%1$d of %2$d</string>
+    <string name="bc_result_unconfirmed">The result could not be confirmed. Creation has stopped; refresh the users list before trying again.</string>
+    <string name="bc_confirmed_created_n">%1$d users confirmed created; other results may be unknown</string>
+    <string name="us_action_already_waiting">Another action is already waiting for a connection. Cancel it or wait for it to finish.</string>
+    <string name="us_action_wait_expired">The offline action expired without being sent. Try again when connected.</string>
+    <string name="us_debt_legacy_identity">This older debt is not linked to a verified user ID. Automatic disconnect/reconnect is disabled. Save again only after confirming that the debt belongs to this user.</string>
     <string name="bc_created_n">%1$d users created</string>
     <string name="bc_errors_n">%1$d errors:</string>
     <string name="bc_stop">Cancel and stop</string>
@@ -806,6 +811,9 @@
     <string name="db_debtor_people">%1$d people</string>
     <string name="db_debt_total">Total debt</string>
     <string name="bk_corrupt">The backup file is damaged</string>
+    <string name="bk_too_large">The backup exceeds the 8 MiB size limit. Use a smaller file or reduce the invoice logo size before creating a backup.</string>
+    <string name="bk_auth_failed">The password is incorrect, or the backup is damaged or has been modified.</string>
+    <string name="bk_unsupported">This backup format is not supported. Update the app and try again.</string>
     <string name="bk_ok">Backup complete</string>
     <string name="bk_encrypted_short">This backup is encrypted, enter the password.</string>
     <string name="bk_encrypted_long">This backup file is encrypted. Please enter the password.</string>

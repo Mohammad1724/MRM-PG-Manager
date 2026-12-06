@@ -737,6 +737,11 @@
     <string name="bc_result">نتیجهٔ ساخت</string>
     <string name="bc_creating">در حال ساخت…</string>
     <string name="bc_progress">%1$d از %2$d</string>
+    <string name="bc_result_unconfirmed">نتیجهٔ درخواست تأیید نشد. ساخت متوقف شد؛ پیش از تلاش دوباره، فهرست کاربران را تازه‌سازی و بررسی کنید.</string>
+    <string name="bc_confirmed_created_n">ساخت %1$d کاربر تأیید شد؛ نتیجهٔ سایر درخواست‌ها ممکن است نامعلوم باشد</string>
+    <string name="us_action_already_waiting">یک عملیات دیگر منتظر اتصال است. آن را لغو کنید یا تا پایانش صبر کنید.</string>
+    <string name="us_action_wait_expired">مهلت عملیات آفلاین تمام شد و درخواست ارسال نشد. پس از اتصال دوباره تلاش کنید.</string>
+    <string name="us_debt_legacy_identity">این بدهی قدیمی به شناسهٔ تأییدشدهٔ کاربر متصل نیست و قطع‌و‌وصل خودکار برای آن غیرفعال است. فقط پس از اطمینان از تعلق بدهی به همین کاربر، دوباره ذخیره کنید.</string>
     <string name="bc_created_n">%1$d کاربر ساخته شد</string>
     <string name="bc_errors_n">%1$d خطا:</string>
     <string name="bc_stop">لغو و توقف</string>
@@ -806,6 +811,9 @@
     <string name="db_debtor_people">%1$d نفر</string>
     <string name="db_debt_total">مجموع بدهی</string>
     <string name="bk_corrupt">فایل بکاپ خراب است</string>
+    <string name="bk_too_large">حجم بک‌آپ از سقف ۸ مگابایت بیشتر است. فایل کوچک‌تری انتخاب کنید یا پیش از تهیهٔ بک‌آپ، اندازهٔ لوگوی فاکتور را کاهش دهید.</string>
+    <string name="bk_auth_failed">رمز نادرست است یا فایل بک‌آپ خراب یا دست‌کاری شده است.</string>
+    <string name="bk_unsupported">این نسخهٔ فرمت بک‌آپ پشتیبانی نمی‌شود. برنامه را به‌روز کنید و دوباره تلاش کنید.</string>
     <string name="bk_ok">پشتیبان‌گیری موفق</string>
     <string name="bk_encrypted_short">این بکاپ رمزنگاری شده؛ رمز را وارد کنید.</string>
     <string name="bk_encrypted_long">این فایل بکاپ رمزنگاری شده است. لطفاً رمز را وارد کنید.</string>

@@ -3,7 +3,6 @@ package com.mrm.pgmanager.ui.designsystem
 import androidx.compose.foundation.layout.Box
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
@@ -17,6 +16,8 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import com.mrm.pgmanager.data.model.AppFontScale
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Assert.assertSame
 import org.junit.Rule
 import org.junit.Test
@@ -95,12 +96,21 @@ class AppFontScaledWindowsTest {
         var root: Density? = null
         var sheet: Density? = null
         var handle: Density? = null
+        var appSheet: AppSheetState? = null
+        fun assertDismissGeometry() {
+            val state = requireNotNull(appSheet)
+            val expandedOffset = state.materialState.requireOffset()
+            assertTrue("Explicit dismissal at rest must work", state.dismissPolicy.allowsHide(expandedOffset))
+            assertFalse("One pixel of downward drag must not close the sheet",
+                state.dismissPolicy.allowsHide(expandedOffset + 1f))
+        }
         rule.setContent {
             CompositionLocalProvider(LocalDensity provides deviceDensity) {
                 ProvideAppFontScale(percent) {
                     val rootDensity = LocalDensity.current
                     SideEffect { root = rootDensity }
-                    val state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+                    val state = rememberAppSheetState()
+                    SideEffect { appSheet = state }
                     AppModalBottomSheet(
                         onDismissRequest = {},
                         sheetState = state,
@@ -126,6 +136,7 @@ class AppFontScaledWindowsTest {
             assertEquals(1f, root!!.fontScale, 0.001f)
             assertSame(root, sheet)
             assertSame(root, handle)
+            assertDismissGeometry()
             percent = 180
         }
         rule.runOnIdle {
@@ -133,18 +144,21 @@ class AppFontScaledWindowsTest {
             assertEquals(1.8f, root!!.fontScale, 0.001f)
             assertSame(root, sheet)
             assertSame(root, handle)
+            assertDismissGeometry()
             percent = AppFontScale.SYSTEM_PERCENT
         }
         rule.runOnIdle {
             assertSame(deviceDensity, root)
             assertSame(root, sheet)
             assertSame(root, handle)
+            assertDismissGeometry()
             percent = AppFontScale.DEFAULT_PERCENT
         }
         rule.runOnIdle {
             assertEquals(1f, root!!.fontScale, 0.001f)
             assertSame(root, sheet)
             assertSame(root, handle)
+            assertDismissGeometry()
         }
     }
 }
