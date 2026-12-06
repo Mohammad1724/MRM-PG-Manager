@@ -453,7 +453,7 @@ private fun HeadersMapEditor(
     VOutlinedButton(
         stringResource(R.string.core_visual_add),
         onClick = { draftRows = draftRows + ("" to "") },
-        enabled = enabled
+        enabled = enabled, icon = AppIcon.Add
     )
 }
 
@@ -472,6 +472,10 @@ private fun StringListEditor(
     onChange: (List<String>) -> Unit
 ) {
     var draftRows by remember { mutableStateOf(listOf<String>()) }
+    // حذفِ ردیفِ آخر کنارِ «افزودن» در یک ردیف می‌نشیند: PGTextButton قدِ
+    // ثابتِ ۴۸dp دارد و جدا نشستنش با فاصلهٔ بخش انباشته می‌شد و نوارِ خالیِ
+    // بزرگ دورِ متن می‌ساخت (بازبینیِ زومیِ ۲۰۲۶-۱۲-۰۶).
+    val totalRows = values.size + draftRows.size
     values.forEachIndexed { index, value ->
         PGFormInput(
             value = value,
@@ -484,15 +488,17 @@ private fun StringListEditor(
             placeholder = "",
             enabled = enabled
         )
-        PGTextButton(
-            stringResource(R.string.core_visual_tunnel_remove_mapping),
-            onClick = {
-                val updated = values.toMutableList()
-                updated.removeAt(index)
-                onChange(updated)
-            },
-            enabled = enabled, danger = true
-        )
+        if (index != totalRows - 1) {
+            PGTextButton(
+                stringResource(R.string.core_visual_tunnel_remove_mapping),
+                onClick = {
+                    val updated = values.toMutableList()
+                    updated.removeAt(index)
+                    onChange(updated)
+                },
+                enabled = enabled, danger = true
+            )
+        }
     }
     draftRows.forEachIndexed { index, draft ->
         PGFormInput(
@@ -509,17 +515,41 @@ private fun StringListEditor(
             placeholder = "",
             enabled = enabled
         )
-        PGTextButton(
-            stringResource(R.string.core_visual_tunnel_remove_mapping),
-            onClick = { draftRows = draftRows.filterIndexed { i, _ -> i != index } },
-            enabled = enabled, danger = true
-        )
+        if (values.size + index != totalRows - 1) {
+            PGTextButton(
+                stringResource(R.string.core_visual_tunnel_remove_mapping),
+                onClick = { draftRows = draftRows.filterIndexed { i, _ -> i != index } },
+                enabled = enabled, danger = true
+            )
+        }
     }
-    VOutlinedButton(
-        stringResource(R.string.core_visual_add),
-        onClick = { draftRows = draftRows + "" },
-        enabled = enabled
-    )
+    if (totalRows == 0) {
+        VOutlinedButton(
+            stringResource(R.string.core_visual_add),
+            onClick = { draftRows = draftRows + "" },
+            enabled = enabled, icon = AppIcon.Add
+        )
+    } else {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            PGTextButton(
+                stringResource(R.string.core_visual_tunnel_remove_mapping),
+                onClick = {
+                    if (draftRows.isNotEmpty()) {
+                        draftRows = draftRows.dropLast(1)
+                    } else {
+                        onChange(values.dropLast(1))
+                    }
+                },
+                enabled = enabled, danger = true
+            )
+            Spacer(Modifier.weight(1f))
+            VOutlinedButton(
+                stringResource(R.string.core_visual_add),
+                onClick = { draftRows = draftRows + "" },
+                enabled = enabled, icon = AppIcon.Add
+            )
+        }
+    }
 }
 
 /**
@@ -846,11 +876,15 @@ private fun VSectionHeader(titleRes: Int) {
     Text(stringResource(titleRes), fontSize = DsFont.BodyLg, fontWeight = FontWeight.Bold, color = theme.inkColor)
 }
 
-/** زیرتیترِ بخش عینِ پنل (Transport details / Security details). */
+/**
+ * زیرتیترِ بخش عینِ پنل (Transport details / Security details) — همان صدای
+ * برچسبِ فیلدها (HostEditorLabel: Body/SemiBold/ink) تا همهٔ برچسب‌های فرم
+ * یک لحن داشته باشند (بازبینیِ زومیِ ۲۰۲۶-۱۲-۰۶؛ قبلاً خاکستری بود).
+ */
 @Composable
 private fun VSubHeader(titleRes: Int) {
     val theme = LocalThemeState.current
-    Text(stringResource(titleRes), fontSize = DsFont.Body, fontWeight = FontWeight.SemiBold, color = theme.mutedColor)
+    Text(stringResource(titleRes), fontSize = DsFont.Body, fontWeight = FontWeight.SemiBold, color = theme.inkColor)
 }
 
 /**
@@ -934,7 +968,8 @@ private fun VOutlinedButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
-    danger: Boolean = false
+    danger: Boolean = false,
+    icon: AppIcon? = null
 ) {
     val theme = LocalThemeState.current
     val contentColor = if (danger) DsSemantic.Danger else theme.inkColor
@@ -953,11 +988,23 @@ private fun VOutlinedButton(
             .padding(horizontal = DsSpacing.Lg, vertical = DsSpacing.Sm),
         contentAlignment = Alignment.Center
     ) {
-        Text(
-            text, fontSize = DsFont.Body, fontWeight = FontWeight.SemiBold,
-            color = if (enabled) contentColor else contentColor.copy(alpha = 0.5f),
-            maxLines = 1, overflow = TextOverflow.Ellipsis
-        )
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            if (icon != null) {
+                RoundedAppIcon(
+                    icon,
+                    tint = if (enabled) contentColor else contentColor.copy(alpha = 0.5f),
+                    size = 16.dp
+                )
+            }
+            Text(
+                text, fontSize = DsFont.Body, fontWeight = FontWeight.SemiBold,
+                color = if (enabled) contentColor else contentColor.copy(alpha = 0.5f),
+                maxLines = 1, overflow = TextOverflow.Ellipsis
+            )
+        }
     }
 }
 
@@ -1014,8 +1061,7 @@ private fun VSwitchCell(
                 com.mrm.pgmanager.utils.Haptics.tick(context)
                 onChange(it)
             }
-            .semantics { stateDescription = stateText }
-            .padding(vertical = DsSpacing.Sm),
+            .semantics { stateDescription = stateText },
         verticalArrangement = Arrangement.spacedBy(DsSpacing.Sm)
     ) {
         Text(
