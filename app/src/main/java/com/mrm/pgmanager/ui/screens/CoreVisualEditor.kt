@@ -2012,10 +2012,19 @@ private fun StreamFields(
     val network = if (fixedTransport) protocol else stream?.str("network")?.ifBlank { "tcp" } ?: "tcp"
     val security = stream?.str("security")?.ifBlank { "none" } ?: "none"
     if (grouped) {
-        VSectionCard(title = stringResource(R.string.core_visual_sec_transport)) {
+        // حمل و امنیت در شیتِ اینباند پیش‌فرض بسته‌اند و خلاصه‌شان مقدارِ
+        // فعلی است تا شیت کوتاه باز شود (بازبینیِ ۲۰۲۶-۱۲-۰۶)؛ فقط Base و
+        // کارتِ پروتکل باز می‌مانند. مسیرِ اوتباند/غیرگروهی دست‌نخورده است.
+        VSectionCard(
+            title = stringResource(R.string.core_visual_sec_transport),
+            summary = network, collapsible = true, initiallyExpanded = false, enabled = enabled
+        ) {
             StreamTransportContent(stream, network, fixedTransport, security, outbound, protocol, itemSettings, enabled, tagPrefix, picker, openPicker, onEdit)
         }
-        VSectionCard(title = stringResource(R.string.core_visual_sec_security)) {
+        VSectionCard(
+            title = stringResource(R.string.core_visual_sec_security),
+            summary = security, collapsible = true, initiallyExpanded = false, enabled = enabled
+        ) {
             StreamSecurityContent(stream, security, realityMode, outbound, protocol, flow, enabled, tagPrefix, picker, openPicker, onEdit, onOpenScan, grouped = true)
         }
     } else {
@@ -2402,7 +2411,7 @@ private fun StreamSecurityContent(
                 VSectionCard(
                     title = stringResource(R.string.core_visual_sec_reality),
                     summary = reality?.str("dest")?.takeIf { it.isNotBlank() },
-                    collapsible = true, initiallyExpanded = true, enabled = enabled
+                    collapsible = true, initiallyExpanded = false, enabled = enabled
                 ) {
                     RealityServerFields(reality, enabled, tagPrefix, picker, openPicker, onEdit, onOpenScan)
                 }
@@ -2472,7 +2481,7 @@ private fun StreamSecurityContent(
                 VSectionCard(
                     title = stringResource(R.string.core_visual_tls_certificates),
                     summary = if (certCount > 0) certCount.toString() else null,
-                    collapsible = true, initiallyExpanded = true, enabled = enabled
+                    collapsible = true, initiallyExpanded = false, enabled = enabled
                 ) {
                     CertificatesEditor(tls?.arr("certificates"), enabled, tagPrefix, picker, openPicker, showHeader = false) { rebuilt ->
                         onEdit { item ->
