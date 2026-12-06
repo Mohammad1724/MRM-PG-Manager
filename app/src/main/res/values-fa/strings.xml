@@ -32,9 +32,6 @@
     <string name="users">کاربران</string>
     <string name="refresh">بروزرسانی</string>
     <string name="logout">خروج</string>
-    <string name="acct_title">حساب‌ها</string>
-    <string name="acct_add">افزودن حساب</string>
-    <string name="acct_active">فعال</string>
     <string name="cd_close">بستن</string>
     <string name="limit">سقف حجم</string>
     <string name="expired">منقضی</string>
@@ -856,7 +853,6 @@
     <string name="set_a11y_secure_screen_desc">پیش‌فرض خاموش است تا بتوانید از صفحه عکس بگیرید. فقط ورقهٔ لینک/QR اشتراک همیشه محافظت می‌شود. با روشن‌کردنِ این گزینه، کلِ اپ در اسکرین‌شات، ضبطِ صفحه و فهرستِ اپ‌های اخیر پنهان می‌شود.</string>
     <string name="set_link_copy_warning">هر کسی این لینک را داشته باشد می‌تواند از اشتراک استفاده کند — فقط در جای امن به اشتراک بگذارید.</string>
     <string name="err_generic">خطایی رخ داد</string>
-    <string name="cd_account">فهرست حساب</string>
     <string name="confirm">تایید</string>
     <string name="search_cd">جست‌وجو</string>
     <!-- زمان و مدت -->

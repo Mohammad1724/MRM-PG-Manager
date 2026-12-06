@@ -68,7 +68,6 @@ import com.mrm.pgmanager.ui.screens.SettingsScreen
 import com.mrm.pgmanager.ui.components.AppFeedbackHost
 import com.mrm.pgmanager.ui.components.NotificationPermissionDialog
 import com.mrm.pgmanager.ui.components.rememberNotificationPermissionState
-import com.mrm.pgmanager.ui.components.AccountSheet
 import com.mrm.pgmanager.ui.components.TAB_COUNT
 import com.mrm.pgmanager.ui.components.MrmFloatingNav
 import com.mrm.pgmanager.ui.components.TAB_DASHBOARD
@@ -257,7 +256,7 @@ fun MRMApp() {
     }
     var selectedTab by rememberSaveable { mutableStateOf(0) }
     var showDashboardSettings by rememberSaveable { mutableStateOf(false) }
-    // صفحهٔ «پنلِ من» — سرور/نسخه/نقش/حساب‌ها/زیرساخت. از ورقهٔ حساب باز می‌شود
+    // صفحهٔ «پنلِ من» — سرور/نسخه/نقش/حساب‌ها/زیرساخت، در تبِ مدیریتِ پنل
     // و کاملاً مستقل از تنظیماتِ اپ است (نسخهٔ ۰٫۱۲: جداسازیِ این دو).
     // صفحهٔ «زیرساختِ پنل» (فاز ۲) — روی «پنلِ من» باز می‌شود.
     var showPanelInfra by rememberSaveable { mutableStateOf(false) }
@@ -271,8 +270,6 @@ fun MRMApp() {
     var showNodeLogs by rememberSaveable { mutableStateOf(false) }
     // نودِ انتخابی وقتی از کارتِ «آمار» باز می‌شود؛ null = هر نودِ متصل.
     var nodeLogsId by remember { mutableStateOf<Int?>(null) }
-    // ورقهٔ هویت/حساب (جایگزین کشوی کناریِ حذف‌شده) — فاز ۱ نقشه راه UX.
-    var showAccountSheet by rememberSaveable { mutableStateOf(false) }
     // دیپ‌لینک اعلان: نام کاربری مقصد برای بازشدن مستقیم جزئیات او در تب کاربران.
     val sessionMemory: com.mrm.pgmanager.ui.screens.SessionMemory = androidx.lifecycle.viewmodel.compose.viewModel()
     sessionMemory.bind(session)
@@ -497,9 +494,23 @@ fun MRMApp() {
                     isAppLockEnabled = false
                 }
             }
-            // کشوی کناری در فاز ۱ نقشه راه UX حذف شد: ناوبری با نوار پایین انجام
-            // می‌شود و هویت/حساب‌ها (نام ادمین، سوییچ حساب، افزودن، خروج) به
-            // ورقهٔ AccountSheet منتقل شده‌اند — نه یک ردیف اضافه در نوار پایین.
+            // کشوی کناری و چیپِ آواتار حذف شده‌اند: ناوبری فقط با تب‌های نوار پایین
+            // انجام می‌شود و حساب‌ها/خروج در تنظیماتِ اپ هستند.
+            val handleLogout: () -> Unit = {
+                // خروج از حساب باید صفحه‌های وابسته به نشست را هم ببندد،
+                // وگرنه با ورودِ دوباره روی صفحه می‌مانند.
+                showDashboardSettings = false
+                showPanelInfra = false
+                showPanelSettings = false
+                showApiKeys = false
+                showAdminsRoles = false
+                showNodeLogs = false
+                store.clear()
+                com.mrm.pgmanager.data.cache.PanelCache.clear()
+                com.mrm.pgmanager.data.AdminAccess.reset()
+                session = null
+                isUnlocked = false
+            }
             // ── دکمهٔ برگشتِ گوشی.
             //
             // تا امروز هیچ‌جا رهگیری نمی‌شد و هر بار اپ بسته می‌شد؛ حتی وسطِ
@@ -521,11 +532,9 @@ fun MRMApp() {
                     showPanelInfra -> showPanelInfra = false
                     // ۱. تنظیماتِ اپ باز است → ببند
                     showDashboardSettings -> showDashboardSettings = false
-                    // ۲. ورقهٔ حساب باز است → ببند
-                    showAccountSheet -> showAccountSheet = false
-                    // ۳. در بخشی غیر از داشبورد → برگرد به داشبورد
+                    // ۲. در بخشی غیر از داشبورد → برگرد به داشبورد
                     selectedTab != TAB_DASHBOARD -> selectedTab = TAB_DASHBOARD
-                    // ۴. روی داشبورد → دو بار پشت‌سرهم برای خروج، تا با یک لمسِ
+                    // ۳. روی داشبورد → دو بار پشت‌سرهم برای خروج، تا با یک لمسِ
                     //    اتفاقی کلِ اپ بسته نشود.
                     else -> {
                         val now = System.currentTimeMillis()
@@ -656,12 +665,8 @@ fun MRMApp() {
                     selectedTab = selectedTab,
                     visible = navVisible,
                     onSelect = { selectedTab = it },
-                    modifier = Modifier.align(Alignment.BottomCenter),
-                    accountLabel = session?.username ?: "",
-                    onAccount = { showAccountSheet = true }
+                    modifier = Modifier.align(Alignment.BottomCenter)
                 )
-                // دکمهٔ منو حذف شد: چیپِ آواتار کنارِ نوار ناوبری ورقهٔ AccountSheet را
-                // باز می‌کند (هویت، سوییچ حساب، افزودن حساب، تنظیمات، خروج).
                 // تنظیمات: صفحهٔ کامل روی محتوا (نه دیالوگ) تا با بقیهٔ اپ یکدست باشد.
                 // پس‌زمینهٔ مات جلوی دیده‌شدن صفحهٔ زیرین را می‌گیرد.
                 androidx.compose.animation.AnimatedVisibility(
@@ -690,6 +695,7 @@ fun MRMApp() {
                             // بخشِ «اتصال» در تنظیمات: سوئیچ/افزودنِ حسابِ پنل.
                             onSwitchAccount = switchAccount,
                             onAddAccount = { addingAccount = true },
+                            onLogout = handleLogout,
                             // ساخت گروهی در صفحهٔ کاربران باز می‌شود تا بعد از پایان،
                             // لیستِ کاربران خودش رفرش شود.
                             onBulkCreate = {
@@ -810,33 +816,6 @@ fun MRMApp() {
                     }
                 }
             }
-        }
-        // ورقهٔ هویت/حساب — مستقیم زیرِ ریشه تا اسنکِ بازخوردِ سراسری رویش بنشیند.
-        if (showAccountSheet && session != null) {
-            AccountSheet(
-                adminName = session?.username ?: "",
-                activeBaseUrl = session?.baseUrl ?: "",
-                accounts = store.readAccounts(),
-                onSwitch = { acc -> showAccountSheet = false; switchAccount(acc) },
-                onAddAccount = { showAccountSheet = false; showDashboardSettings = false; addingAccount = true },
-                onOpenSettings = { showAccountSheet = false; showDashboardSettings = true },
-                onLogout = {
-                    showAccountSheet = false
-                    // خروج از حساب باید هر دو صفحهٔ وابسته به نشست را هم ببندد،
-                    // وگرنه صفحهٔ «پنلِ من» با session=null روی صفحه می‌ماند.
-                    showPanelInfra = false
-                    showPanelSettings = false
-                    showApiKeys = false
-                    showAdminsRoles = false
-                    showNodeLogs = false
-                    store.clear()
-                    com.mrm.pgmanager.data.cache.PanelCache.clear()
-                    com.mrm.pgmanager.data.AdminAccess.reset()
-                    session = null
-                    isUnlocked = false
-                },
-                onDismiss = { showAccountSheet = false }
-            )
         }
         // توضیحِ «چرا اعلان؟» پیش از دیالوگِ سیستم — فقط یک‌بار در عمرِ نصب.
         if (notifPromptOpen) {

@@ -120,7 +120,8 @@ fun SettingsScreen(
     onDataRestored: () -> Unit = {},
     // ── بخشِ «اتصال»: سوئیچ/افزودنِ حسابِ پنل (از صفحهٔ «مدیریتِ پنل» آمد).
     onSwitchAccount: (Session) -> Unit = {},
-    onAddAccount: () -> Unit = {}
+    onAddAccount: () -> Unit = {},
+    onLogout: () -> Unit = {}
 ) {
     val theme = LocalThemeState.current
     // بخش‌ها: «اتصال ← ظاهر ← اعلان‌ها و مانیتورینگ ← پیشرفته ← قفلِ برنامه».
@@ -244,15 +245,14 @@ fun SettingsScreen(
                     )
                 }
 
-                // قفلِ برنامه: تنها چیزی که از تبِ «اتصال» اینجا ماند. خروج از حساب
-                // عمداً به ورقهٔ حساب (AccountSheet) سپرده شد تا هویت و خروج کنارِ
-                // هم باشند و تنظیمات فقط «این دستگاه» باشد.
+                // قفلِ برنامه و خروج از حساب: ورقهٔ حساب به خواستِ کاربر حذف شد،
+                // پس خروج حالا در تنظیمات ← امنیت است.
                 SettingsSection.SECURITY -> SecuritySection(
                     isAppLockEnabled = isAppLockEnabled,
                     onAppLockChange = onAppLockChange,
                     appLockTimeout = appLockTimeout,
                     onLockTimeoutChange = onLockTimeoutChange,
-                    onLogout = null
+                    onLogout = onLogout
                 )
             }
             AboutFooter(appVersion = appVersion)
