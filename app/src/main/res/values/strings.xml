@@ -2132,6 +2132,8 @@
     <string name="core_visual_ph_xhttp_path">/</string>
     <string name="core_visual_accept_proxy">Accept PROXY protocol</string>
     <string name="core_visual_heartbeat">Heartbeat period</string>
+    <string name="core_visual_heartbeat_hint">Heartbeat interval in seconds</string>
+    <string name="core_visual_configured">Configured</string>
     <string name="core_visual_headers">Headers</string>
     <string name="core_visual_header_name">Header name</string>
     <string name="core_visual_header_value">Header value</string>

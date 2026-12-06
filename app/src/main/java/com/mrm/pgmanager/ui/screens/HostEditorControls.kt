@@ -311,6 +311,7 @@ internal fun HostEditorSection(
     title: String,
     tag: String,
     enabled: Boolean,
+    summary: String? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
     val theme = LocalThemeState.current
@@ -329,6 +330,12 @@ internal fun HostEditorSection(
             horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md)
         ) {
             Text(title, Modifier.weight(1f), fontSize = DsFont.Base, fontWeight = FontWeight.Bold, color = theme.inkColor)
+            if (summary != null) {
+                Text(
+                    summary, fontSize = DsFont.Caption, color = theme.mutedColor,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis
+                )
+            }
             RoundedAppIcon(if (expanded) AppIcon.ChevronUp else AppIcon.ChevronDown, tint = theme.mutedColor, size = 18.dp)
         }
         if (expanded) Column(

@@ -20,7 +20,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -292,7 +291,7 @@ private data class VisualPicker(
 
 @Composable
 private fun VText(
-    labelRes: Int,
+    labelRes: Int?,
     value: String,
     enabled: Boolean,
     tag: String,
@@ -303,7 +302,7 @@ private fun VText(
     onChange: (String) -> Unit
 ) {
     HostEditorTextField(
-        label = stringResource(labelRes), value = value, onChange = onChange,
+        label = if (labelRes != null) stringResource(labelRes) else "", value = value, onChange = onChange,
         enabled = enabled, hint = if (hintRes != 0) stringResource(hintRes) else "",
         singleLine = singleLine, keyboardType = keyboardType,
         tag = tag, technical = true, modifier = modifier
@@ -516,7 +515,7 @@ private fun StringListEditor(
             enabled = enabled, danger = true
         )
     }
-    PGTextButton(
+    VOutlinedButton(
         stringResource(R.string.core_visual_add),
         onClick = { draftRows = draftRows + "" },
         enabled = enabled
@@ -856,7 +855,7 @@ private fun VSubHeader(titleRes: Int) {
 
 /**
  * کارتِ بخشِ ویرایشگرِ اینباند — همان سطح و حاشیهٔ SettingsCard اپ
- * (سطحِ کارت + بوردرِ مویی + شعاعِ ۲۰) با پدینگ و فاصله‌های فشرده‌تر
+ * (سطحِ کارت + بوردرِ مویی + شعاعِ استانداردِ DsRadius.Lg) با پدینگ و فاصله‌های فشرده‌تر
  * (۱۴/۶dp؛ پاسِ تراکمِ بازبینیِ ۲۰۲۶-۱۲-۰۶، چون فرمِ اینباند بلند است)، تا
  * فرمِ اینباند با بقیهٔ پنجره‌های اپ یک زبان داشته باشد و رودخانهٔ تختِ
  * جعبه‌ها نباشد. در حالتِ تاشو،
@@ -875,9 +874,9 @@ private fun VSectionCard(
     val theme = LocalThemeState.current
     var expanded by remember { mutableStateOf(initiallyExpanded) }
     Column(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp))
+        Modifier.fillMaxWidth().clip(DsRadius.Lg)
             .background(theme.cardSurfaceColor)
-            .border(BorderStroke(DsBorder.Hairline, theme.borderColor), RoundedCornerShape(20.dp))
+            .border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Lg)
             .padding(DsSpacing.Screen),
         verticalArrangement = Arrangement.spacedBy(DsSpacing.Sm)
     ) {
@@ -957,6 +956,34 @@ private fun VOutlinedButton(
         Text(
             text, fontSize = DsFont.Body, fontWeight = FontWeight.SemiBold,
             color = if (enabled) contentColor else contentColor.copy(alpha = 0.5f),
+            maxLines = 1, overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
+/**
+ * دکمهٔ حذفِ فوترِ ویرایشگرِ آیتم: قرصِ کاملِ ۴۸dp با بوردر و متنِ خطر،
+ * هم‌هندسه با PGPrimaryButtonِ کنارش تا فوتر دو زبانِ بصری نداشته باشد
+ * (بازبینیِ ۲۰۲۶-۱۲-۰۶)؛ پس‌زمینه شفاف است تا دکمهٔ اصلی تنها سطحِ پر باشد.
+ */
+@Composable
+private fun VFooterDeleteButton(
+    text: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true
+) {
+    Box(
+        modifier.heightIn(min = 48.dp)
+            .clip(DsRadius.Full)
+            .border(BorderStroke(DsBorder.Hairline, DsSemantic.Danger.copy(alpha = 0.45f)), DsRadius.Full)
+            .clickable(enabled = enabled) { onClick() }
+            .padding(horizontal = DsSpacing.Lg, vertical = DsSpacing.Sm),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text, fontSize = DsFont.Base, fontWeight = FontWeight.SemiBold,
+            color = if (enabled) DsSemantic.Danger else DsSemantic.Danger.copy(alpha = 0.5f),
             maxLines = 1, overflow = TextOverflow.Ellipsis
         )
     }
@@ -1267,7 +1294,8 @@ private fun SockoptFields(
     val configured = sockoptConfigured(sockopt)
     HostEditorSection(
         title = stringResource(R.string.core_visual_sockopt_section),
-        tag = "${tagPrefix}_sockopt", enabled = enabled
+        tag = "${tagPrefix}_sockopt", enabled = enabled,
+        summary = if (configured) stringResource(R.string.core_visual_configured) else null
     ) {
         SettingsSwitchRow(
             title = stringResource(R.string.core_visual_sockopt_enable),
@@ -1653,7 +1681,8 @@ private fun FallbacksEditor(
     }
     HostEditorSection(
         title = stringResource(R.string.core_visual_fallback_title),
-        tag = "${tagPrefix}_fallbacks", enabled = enabled
+        tag = "${tagPrefix}_fallbacks", enabled = enabled,
+        summary = fallbacksArr?.length()?.takeIf { it > 0 }?.toString()
     ) {
         Text(stringResource(R.string.core_visual_fallback_hint), fontSize = DsFont.Caption, color = theme.mutedColor)
         rows.forEachIndexed { index, row ->
@@ -1744,7 +1773,8 @@ private fun SniffingFields(
     }
     HostEditorSection(
         title = stringResource(R.string.core_visual_sniffing_title),
-        tag = "${tagPrefix}_sniffing", enabled = enabled
+        tag = "${tagPrefix}_sniffing", enabled = enabled,
+        summary = if (sniffingEnabled && selected.isNotEmpty()) selected.joinToString(", ") else null
     ) {
         SettingsSwitchRow(
             title = stringResource(R.string.core_visual_sniffing_enabled),
@@ -1769,7 +1799,7 @@ private fun SniffingFields(
                 Row(
                     Modifier.fillMaxWidth().heightIn(min = 48.dp)
                         .toggleable(value = checkedOption, enabled = enabled, role = Role.Checkbox) { toggleDestOverride(option, it) }
-                        .padding(horizontal = 8.dp, vertical = 8.dp),
+                        .padding(horizontal = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
@@ -2083,7 +2113,7 @@ private fun StreamFields(
     SockoptFields(stream, enabled, tagPrefix, picker, openPicker, onEdit, outbound = outbound)
     if (grouped) {
         VSectionCard(title = stringResource(R.string.host_editor_final_mask)) {
-            FinalMaskField(stream, enabled, tagPrefix, onEdit)
+            FinalMaskField(stream, enabled, tagPrefix, onEdit, framed = true)
         }
     } else {
         FinalMaskField(stream, enabled, tagPrefix, onEdit)
@@ -2202,6 +2232,10 @@ private fun StreamTransportContent(
                 ) { value ->
                     onEdit { item -> item.ensureObj("streamSettings").ensureObj("wsSettings").putIntOrRemove("heartbeatPeriod", value) }
                 }
+                Text(
+                    stringResource(R.string.core_visual_heartbeat_hint),
+                    fontSize = DsFont.Caption, color = LocalThemeState.current.mutedColor
+                )
             }
         }
         "grpc" -> {
@@ -2587,7 +2621,10 @@ private fun StreamSecurityContent(
             }
             val ech = tls?.obj("echSockopt")
             if (ech != null) {
-                HostEditorSection(title = stringResource(R.string.core_visual_ech_title), tag = "${tagPrefix}_ech", enabled = enabled) {
+                HostEditorSection(
+                    title = stringResource(R.string.core_visual_ech_title), tag = "${tagPrefix}_ech", enabled = enabled,
+                    summary = stringResource(R.string.core_visual_configured)
+                ) {
                     VText(
                         R.string.core_visual_ech_config, ech.str("configList"), enabled, "${tagPrefix}_echconfig",
                         singleLine = false, hintRes = R.string.core_visual_ph_ech_config_list
@@ -2703,7 +2740,10 @@ private fun StreamSecurityContent(
             // (serverKeys/configList/forceQuery) و خالی‌شدنِ هر سه، کلِ
             // آبجکت را حذف می‌کند — عینِ applyTlsEchPatch پنل.
             val ech = tls?.obj("echSockopt")
-            HostEditorSection(title = stringResource(R.string.core_visual_ech_title), tag = "${tagPrefix}_ech", enabled = enabled) {
+            HostEditorSection(
+                title = stringResource(R.string.core_visual_ech_title), tag = "${tagPrefix}_ech", enabled = enabled,
+                summary = if (ech != null) stringResource(R.string.core_visual_configured) else null
+            ) {
                 VText(
                     R.string.core_visual_ech_key, ech?.str("serverKeys") ?: "", enabled, "${tagPrefix}_echkeys",
                     singleLine = false, hintRes = R.string.core_visual_ph_ech_server_keys
@@ -3131,14 +3171,17 @@ private fun FinalMaskField(
     stream: JSONObject?,
     enabled: Boolean,
     tagPrefix: String,
-    onEdit: ((JSONObject) -> Unit) -> Unit
+    onEdit: ((JSONObject) -> Unit) -> Unit,
+    framed: Boolean = false
 ) {
     val theme = LocalThemeState.current
     var text by remember(stream) { mutableStateOf(stream?.obj("finalMask")?.toString(2) ?: "") }
     val trimmed = text.trim()
     val parsed = remember(text) { if (trimmed.isEmpty()) null else runCatching { JSONObject(trimmed) }.getOrNull() }
     val invalid = trimmed.isNotEmpty() && parsed == null
-    VText(R.string.host_editor_final_mask, text, enabled, "${tagPrefix}_finalmask", singleLine = false) { text = it }
+    // در حالتِ قاب‌دار تیترِ کارت همان برچسب است؛ برچسبِ خودِ فیلد حذف
+    // می‌شود تا عنوان دو بار تکرار نشود (بازبینیِ ۲۰۲۶-۱۲-۰۶).
+    VText(if (framed) null else R.string.host_editor_final_mask, text, enabled, "${tagPrefix}_finalmask", singleLine = false) { text = it }
     Text(stringResource(R.string.host_editor_final_mask_hint), fontSize = DsFont.Caption, color = theme.mutedColor)
     if (invalid) {
         Text(stringResource(R.string.host_editor_final_mask_invalid), fontSize = DsFont.Caption, color = GlassRed)
@@ -3163,15 +3206,23 @@ private enum class RealityMode { SERVER, CLIENT }
 
 @Composable
 private fun RawItemEditor(item: JSONObject, enabled: Boolean, tagPrefix: String, onEdit: ((JSONObject) -> Unit) -> Unit) {
+    val theme = LocalThemeState.current
     var showRaw by remember(item) { mutableStateOf(false) }
     var rawText by remember(item) { mutableStateOf(item.toString(2)) }
     // JSONِ خام راهِ فرار است، نه فیلدِ اصلیِ فرم — دکمهٔ متنیِ جمع‌وجور،
-    // نه دکمهٔ تمام‌عرضِ هم‌وزنِ بقیهٔ فرم (بازبینیِ مرحلهٔ ۱).
-    PGTextButton(
-        stringResource(R.string.core_visual_raw_item),
-        onClick = { showRaw = !showRaw },
-        enabled = enabled
-    )
+    // نه دکمهٔ تمام‌عرضِ هم‌وزنِ بقیهٔ فرم (بازبینیِ مرحلهٔ ۱). چورونِ کنارش
+    // فقط نشانهٔ بازشونده‌بودن است تا مثلِ برچسب خوانده نشود (بازبینیِ ۲۰۲۶-۱۲-۰۶).
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        PGTextButton(
+            stringResource(R.string.core_visual_raw_item),
+            onClick = { showRaw = !showRaw },
+            enabled = enabled
+        )
+        RoundedAppIcon(
+            if (showRaw) AppIcon.ChevronUp else AppIcon.ChevronDown,
+            tint = theme.mutedColor, size = 16.dp
+        )
+    }
     if (showRaw) {
         HostEditorTextField(
             label = stringResource(R.string.core_visual_raw_item), value = rawText,
@@ -5306,9 +5357,9 @@ private fun CoreItemEditorPage(
         closeTag = closeTag,
         onClose = onClose,
         footer = {
-            com.mrm.pgmanager.ui.components.PGTextButton(
+            VFooterDeleteButton(
                 stringResource(R.string.core_visual_delete_item), onClick = { deleteConfirm = true },
-                modifier = Modifier.weight(1f), danger = true
+                modifier = Modifier.weight(1f)
             )
             com.mrm.pgmanager.ui.components.PGPrimaryButton(
                 stringResource(R.string.action_done), onClick = onClose,
@@ -5429,9 +5480,9 @@ internal fun CoreInboundEditorSheet(
                 horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                VOutlinedButton(
+                VFooterDeleteButton(
                     stringResource(R.string.core_visual_delete_item), onClick = { deleteConfirm = true },
-                    modifier = Modifier.weight(1f), danger = true
+                    modifier = Modifier.weight(1f)
                 )
                 com.mrm.pgmanager.ui.components.PGPrimaryButton(
                     stringResource(R.string.action_apply), onClick = onClose,

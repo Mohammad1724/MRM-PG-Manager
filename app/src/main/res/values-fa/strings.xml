@@ -2131,6 +2131,8 @@
     <string name="core_visual_ph_xhttp_path">/</string>
     <string name="core_visual_accept_proxy">پذیرش پروتکل PROXY</string>
     <string name="core_visual_heartbeat">دورهٔ ضربان</string>
+    <string name="core_visual_heartbeat_hint">فاصلهٔ ضربان به ثانیه</string>
+    <string name="core_visual_configured">تنظیم شده</string>
     <string name="core_visual_headers">سرآیندها</string>
     <string name="core_visual_header_name">نام هدر</string>
     <string name="core_visual_header_value">مقدار هدر</string>
