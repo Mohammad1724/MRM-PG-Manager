@@ -56,7 +56,7 @@ jobs:
                 fi
           # چند ثانیه طول می‌کشد و خطاهای منابع را قبل از بیلدِ کندِ Gradle می‌گیرد
   - name: Validate string resources
-    run: python3 tools/check-resources    
+    run: python3 tools/check-resources.py
     
       # همان بررسی‌هایی که تا حالا فقط دستی اجرا می‌شدند: پرانتزِ نامتوازن،
       # importِ گم‌شده، پکیجِ اشتباه در import و فراخوانیِ تابعِ ناموجود.
