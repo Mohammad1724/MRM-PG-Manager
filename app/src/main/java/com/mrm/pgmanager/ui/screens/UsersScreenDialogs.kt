@@ -638,6 +638,18 @@ internal fun UsersScreenDialogs(
                 )
             },
             onResetExpiry = { ui.resetExpiryTarget = u },
+            onRevoke = {
+                // همان سطحِ ایمنیِ ریستِ مصرف: بازنشانی اشتراک اول تأیید می‌خواهد.
+                ui.quickActionUser = null
+                ui.pendingBulk = PendingBulk(
+                    title = context.getString(R.string.ud_revoke_title),
+                    message = context.getString(R.string.ud_revoke_msg),
+                    confirmLabel = context.getString(R.string.us_confirm),
+                    action = {
+                        ui.runAction { PanelApi.revokeSubscription(session, u) }
+                    }
+                )
+            },
             onDelete = { ui.deleteUser = u },
             onDebtor = { ui.debtorDialogUser = u },
             isDebtor = isDebtor,
@@ -646,6 +658,7 @@ internal fun UsersScreenDialogs(
             canToggle = com.mrm.pgmanager.data.AdminAccess.can("users", "update"),
             canEdit = com.mrm.pgmanager.data.AdminAccess.can("users", "update"),
             canDelete = com.mrm.pgmanager.data.AdminAccess.can("users", "delete"),
+            canRevoke = com.mrm.pgmanager.data.AdminAccess.can("users", "revoke_sub"),
             // «مدیریتِ دستگاه‌ها» فقط با مجوزِ hwids.read (بدونِ آن پنل ۴۰۳ می‌داد).
             onDevices = if (com.mrm.pgmanager.data.AdminAccess.can("hwids", "read")) {
                 { ui.quickActionUser = null; ui.devicesUser = u }
