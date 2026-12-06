@@ -75,6 +75,7 @@ fun QuickActionSheet(
      */
     canResetUsage: Boolean = true,
     canToggle: Boolean = true,
+    canEdit: Boolean = true,
     canDelete: Boolean = true,
     /** «مدیریتِ دستگاه‌ها» — فقط با مجوزِ `hwids.read` پاس داده می‌شود. */
     onDevices: (() -> Unit)? = null
@@ -112,12 +113,12 @@ fun QuickActionSheet(
                     
                     Column(verticalArrangement = Arrangement.spacedBy(DsSpacing.Mid)) {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(DsSpacing.Mid)) {
-                            QuickActionRow(AppIcon.Template, stringResource(R.string.qa_template), theme.accentPrimary, Modifier.weight(1f)) { onUseTemplate(); onDismiss() }
-                            QuickActionRow(AppIcon.Edit, stringResource(R.string.qa_edit), theme.inkColor, Modifier.weight(1f)) { onEdit(); onDismiss() }
+                            if (canEdit) QuickActionRow(AppIcon.Template, stringResource(R.string.qa_template), theme.accentPrimary, Modifier.weight(1f)) { onUseTemplate(); onDismiss() }
+                            if (canEdit) QuickActionRow(AppIcon.Edit, stringResource(R.string.qa_edit), theme.inkColor, Modifier.weight(1f)) { onEdit(); onDismiss() }
                         }
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(DsSpacing.Mid)) {
                             if (canResetUsage) QuickActionRow(AppIcon.Reset, stringResource(R.string.qa_reset_data), theme.accentPrimary, Modifier.weight(1f)) { onResetUsage(); onDismiss() }
-                            QuickActionRow(AppIcon.Calendar, stringResource(R.string.qa_reset_time), theme.accentPrimary, Modifier.weight(1f)) { onResetExpiry(); onDismiss() }
+                            if (canEdit) QuickActionRow(AppIcon.Calendar, stringResource(R.string.qa_reset_time), theme.accentPrimary, Modifier.weight(1f)) { onResetExpiry(); onDismiss() }
                         }
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(DsSpacing.Mid)) {
                             QuickActionRow(AppIcon.Copy, stringResource(R.string.qa_copy_link), theme.inkColor, Modifier.weight(1f)) { onCopySub(); onDismiss() }

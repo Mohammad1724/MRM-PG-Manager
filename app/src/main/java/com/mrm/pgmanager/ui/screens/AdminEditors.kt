@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -86,7 +87,7 @@ private fun EditorPageScaffold(
 ) {
     val theme = LocalThemeState.current
     Column(
-        Modifier.fillMaxSize().background(theme.backgroundColor).statusBarsPadding()
+        Modifier.fillMaxSize().background(theme.backgroundColor).statusBarsPadding().navigationBarsPadding().imePadding()
             .padding(
                 start = DsSpacing.Screen, end = DsSpacing.Screen,
                 top = DsSpacing.Screen, bottom = DsSpacing.Mid
@@ -96,8 +97,7 @@ private fun EditorPageScaffold(
         PGPageHeader(title = title, subtitle = subtitle, onBack = onBack)
         error?.let { InfraBanner(text = it, success = false) { onDismissError() } }
         Column(
-            Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState())
-                .navigationBarsPadding(),
+            Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(DsSpacing.Md),
             content = content
         )
@@ -175,7 +175,10 @@ fun AdminEditorPage(
     ).joinToString("|")
     val initialSnapshot = remember { snapshot }
     val dirty = snapshot != initialSnapshot
-    val guardedBack: () -> Unit = { if (dirty && !saving) confirmDiscard = true else onBack() }
+    val guardedBack: () -> Unit = {
+        if (!saving && !deleting) { if (dirty) confirmDiscard = true else onBack() }
+    }
+    androidx.activity.compose.BackHandler(onBack = guardedBack)
 
     val canDelete = !isCreate && initial?.isOwner != true &&
         initial?.username != AdminAccess.current?.username &&
@@ -595,7 +598,10 @@ fun RoleEditorPage(
     ).joinToString("|")
     val initialSnapshot = remember { snapshot }
     val dirty = snapshot != initialSnapshot
-    val guardedBack: () -> Unit = { if (dirty && !saving) confirmDiscard = true else onBack() }
+    val guardedBack: () -> Unit = {
+        if (!saving && !deleting) { if (dirty) confirmDiscard = true else onBack() }
+    }
+    androidx.activity.compose.BackHandler(onBack = guardedBack)
 
     val canDelete = !isCreate && initial?.isOwner != true && AdminAccess.can("admin_roles", "delete")
 

@@ -1,11 +1,11 @@
 package com.mrm.pgmanager.ui.screens
 
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
@@ -33,6 +33,9 @@ import com.mrm.pgmanager.ui.dialogs.CompactGlassField
 import com.mrm.pgmanager.ui.theme.GlassGreen
 import com.mrm.pgmanager.ui.theme.LocalThemeState
 import com.mrm.pgmanager.utils.BackupManager
+import com.mrm.pgmanager.utils.BackupFileException
+import com.mrm.pgmanager.utils.BackupFileError
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -69,6 +72,9 @@ internal fun RestoreBackupDialog(
     var restoreSettings by remember { mutableStateOf(true) }
     var restoreInvoice by remember { mutableStateOf(true) }
     var restoring by remember { mutableStateOf(false) }
+    var inspecting by remember(uri) { mutableStateOf(true) }
+    var inspectionFailed by remember(uri) { mutableStateOf(false) }
+    var resultIsError by remember { mutableStateOf(false) }
     var result by remember { mutableStateOf<String?>(null) }
 
     val pickOneMsg = stringResource(R.string.set_rs_pick_one)
@@ -77,17 +83,32 @@ internal fun RestoreBackupDialog(
     val errorTemplate = stringResource(R.string.set_bk_error)
     val cantOpen = stringResource(R.string.set_bk_cant_open)
 
-    // بازرسیِ فایل: اگر شکست بخورد یعنی احتمالاً رمزدار است.
+    // خواندن و رمزگشایی روی IO؛ هر خطا به‌معنیِ «نیاز به رمز» نیست.
     LaunchedEffect(uri) {
-        runCatching {
-            val ins = context.contentResolver.openInputStream(uri) ?: throw Exception(cantOpen)
-            ins.use { s -> BackupManager.inspect(context, s) }
-        }.onSuccess { info ->
-            preview = info
-            needsPassword = info.encrypted
-        }.onFailure {
-            preview = null
-            needsPassword = true
+        preview = null
+        result = null
+        needsPassword = false
+        passwordInput = ""
+        inspecting = true
+        inspectionFailed = false
+        try {
+            preview = withContext(Dispatchers.IO) {
+                val ins = context.contentResolver.openInputStream(uri) ?: throw Exception(cantOpen)
+                ins.use { BackupManager.inspect(context, it) }
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            needsPassword = e is BackupFileException && e.reason == BackupFileError.PASSWORD_REQUIRED
+            inspectionFailed = !needsPassword
+            if (inspectionFailed) {
+                resultIsError = true
+                result = String.format(errorTemplate, com.mrm.pgmanager.utils.ApiErrorMapper.friendly(
+                    context, e, com.mrm.pgmanager.utils.ErrorOrigin.LOCAL
+                ))
+            }
+        } finally {
+            inspecting = false
         }
     }
 
@@ -102,9 +123,8 @@ internal fun RestoreBackupDialog(
             // verticalScroll روی ریشه: کشیدن از بدنهٔ شیت از پلِ اسکرولِ
             // تودرتوی موتور می‌گذرد و شیت را می‌بندد؛ بدون آن فقط
             // دستگیره درگ می‌شد.
-            Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
-                .paneTitle(stringResource(R.string.set_rs_title))
-                .navigationBarsPadding()
+            Modifier.fillMaxWidth().paneTitle(stringResource(R.string.set_rs_title))
+                .navigationBarsPadding().imePadding().verticalScroll(rememberScrollState())
                 .padding(DsSpacing.Dialog)
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(DsSpacing.Lg)) {
@@ -184,7 +204,7 @@ internal fun RestoreBackupDialog(
                 }
 
                 result?.let {
-                    Text(it, fontSize = DsFont.Caption, color = theme.successTextColor, fontWeight = FontWeight.Bold)
+                    Text(it, fontSize = DsFont.Caption, color = if (resultIsError) com.mrm.pgmanager.ui.designsystem.DsSemantic.Danger else theme.successTextColor, fontWeight = FontWeight.Bold)
                 }
 
                 Row(horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md), modifier = Modifier.fillMaxWidth()) {
@@ -212,7 +232,7 @@ internal fun RestoreBackupDialog(
                     Box(modifier = Modifier.weight(1f)) {
                         PGPrimaryButton(
                             text = stringResource(R.string.set_rs_restore),
-                            enabled = !restoring,
+                            enabled = !restoring && !inspecting && !inspectionFailed,
                             loading = restoring,
                             icon = AppIcon.Restore,
                             onClick = {
@@ -234,6 +254,7 @@ internal fun RestoreBackupDialog(
                                         } ?: throw Exception(cantOpen)
                                     }.onSuccess { (_, msg) ->
                                         withContext(Dispatchers.Main) {
+                                            resultIsError = false
                                             result = String.format(doneTemplate, msg)
                                             preview = null
                                             restoring = false
@@ -241,7 +262,9 @@ internal fun RestoreBackupDialog(
                                             onRestored()
                                         }
                                     }.onFailure { e ->
+                                        if (e is CancellationException) throw e
                                         withContext(Dispatchers.Main) {
+                                            resultIsError = true
                                             result = String.format(errorTemplate, com.mrm.pgmanager.utils.ApiErrorMapper.friendly(context, e, com.mrm.pgmanager.utils.ErrorOrigin.LOCAL))
                                             restoring = false
                                         }

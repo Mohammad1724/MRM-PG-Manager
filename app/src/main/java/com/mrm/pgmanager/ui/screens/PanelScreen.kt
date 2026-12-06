@@ -31,7 +31,9 @@ import androidx.compose.ui.unit.sp
 import com.mrm.pgmanager.R
 import com.mrm.pgmanager.data.model.Session
 import com.mrm.pgmanager.ui.components.AppIcon
-import com.mrm.pgmanager.ui.components.PGPageHeader
+import com.mrm.pgmanager.ui.components.PGScreenHeader
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
 import com.mrm.pgmanager.ui.components.RoundedAppIcon
 import com.mrm.pgmanager.ui.designsystem.DsBorder
 import com.mrm.pgmanager.ui.designsystem.DsFont
@@ -73,7 +75,7 @@ import com.mrm.pgmanager.ui.theme.LocalThemeState
 @Composable
 fun PanelScreen(
     session: Session?,
-    onBack: () -> Unit,
+    onOpenSettings: () -> Unit,
     onOpenInfra: () -> Unit,
     onOpenPanelSettings: () -> Unit = {},
     onOpenApiKeys: () -> Unit = {},
@@ -86,15 +88,17 @@ fun PanelScreen(
         Modifier.fillMaxSize().background(theme.backgroundColor).statusBarsPadding().navigationBarsPadding()
             .padding(
                 start = DsSpacing.Screen, end = DsSpacing.Screen,
-                top = DsSpacing.Screen, bottom = DsSpacing.Mid
+                top = DsSpacing.Mid, bottom = DsSpacing.Mid
             ),
         verticalArrangement = Arrangement.spacedBy(DsSpacing.Mid)
     ) {
-        // ── سربرگ: برگشت + عنوان (هم‌سبکِ سربرگِ تنظیمات و زیرساخت)
-        PGPageHeader(
+        // ── هدرِ تب اصلی؛ برگشت فقط برای زیرصفحه‌هاست.
+        PGScreenHeader(
             title = stringResource(R.string.acct_open_panel),
             subtitle = stringResource(R.string.panel_subtitle),
-            onBack = onBack
+            refreshing = false, onRefresh = {}, showRefresh = false,
+            onOpenSettings = onOpenSettings,
+            settingsLabel = stringResource(R.string.app_settings), refreshLabel = stringResource(R.string.refresh)
         )
 
         Column(
@@ -159,6 +163,7 @@ fun PanelScreen(
                     )
                 }
             }
+            Spacer(Modifier.height(DsSpacing.NavClearance))
         }
     }
 }

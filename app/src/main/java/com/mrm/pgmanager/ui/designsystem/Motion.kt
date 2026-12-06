@@ -29,7 +29,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
@@ -90,7 +89,7 @@ import androidx.compose.ui.unit.dp
  * می‌خواهد، نه نسخهٔ کوتاه‌شدهٔ حرکت.
  */
 object MotionPrefs {
-    @Volatile var reduceMotion: Boolean = false
+    var reduceMotion by mutableStateOf(false)
 
     /** مدت‌زمانِ مؤثر: صفر وقتی کاهشِ حرکت روشن است. */
     fun ms(base: Int): Int = if (reduceMotion) 0 else base
@@ -148,33 +147,33 @@ object DsAnim {
 object DsTransition {
 
     /** دیالوگ/پاپ‌آپ: کمی بزرگ می‌شود و محو می‌آید. */
-    val dialogEnter: EnterTransition =
+    val dialogEnter: EnterTransition get() =
         fadeIn(DsAnim.enter()) + scaleIn(initialScale = 0.94f, animationSpec = DsAnim.enter())
-    val dialogExit: ExitTransition =
+    val dialogExit: ExitTransition get() =
         fadeOut(DsAnim.exit()) + scaleOut(targetScale = 0.96f, animationSpec = DsAnim.exit())
 
     /** صفحهٔ تمام‌صفحه‌ای که روی محتوا می‌آید (مثل تنظیمات). */
-    val screenEnter: EnterTransition =
+    val screenEnter: EnterTransition get() =
         fadeIn(DsAnim.enter()) +
             slideInVertically(DsAnim.enter()) { full -> full / 12 } +
             scaleIn(initialScale = 0.98f, animationSpec = DsAnim.enter())
-    val screenExit: ExitTransition =
+    val screenExit: ExitTransition get() =
         fadeOut(DsAnim.exit()) +
             slideOutVertically(DsAnim.exit()) { full -> full / 14 }
 
     /** بازوبستهٔ بخشِ آکاردئونی. */
-    val expandEnter: EnterTransition =
+    val expandEnter: EnterTransition get() =
         expandVertically(DsAnim.enter(), expandFrom = androidx.compose.ui.Alignment.Top) +
             fadeIn(DsAnim.fast())
-    val expandExit: ExitTransition =
+    val expandExit: ExitTransition get() =
         shrinkVertically(DsAnim.exit(), shrinkTowards = androidx.compose.ui.Alignment.Top) +
             fadeOut(tween(MotionPrefs.ms(DsDuration.Quick)))
 
     /** نوار/پیامِ موقتی که از بالا سُر می‌خورد. */
-    val bannerEnter: EnterTransition =
+    val bannerEnter: EnterTransition get() =
         fadeIn(DsAnim.enter()) + expandVertically(DsAnim.enter()) +
             slideInVertically(DsAnim.enter()) { -it / 3 }
-    val bannerExit: ExitTransition =
+    val bannerExit: ExitTransition get() =
         fadeOut(DsAnim.exit()) + shrinkVertically(DsAnim.exit())
 
     /**

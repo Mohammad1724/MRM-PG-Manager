@@ -57,14 +57,27 @@ fun BulkApplyTemplateDialog(
     onDismiss: () -> Unit,
     onApply: (templateId: Int, note: String) -> Unit,
     isLoading: Boolean = false,
-    loadFailed: Boolean = false
+    loadFailed: Boolean = false,
+    saving: Boolean = false,
+    saveError: String? = null,
+    saveBlocked: Boolean = false,
+    draftKey: String? = null
 ) {
     val theme = LocalThemeState.current
-    var selectedTemplateId by remember { mutableStateOf<Int?>(templates.firstOrNull()?.id) }
-    var note by remember { mutableStateOf("") }
+    val memory: com.mrm.pgmanager.ui.screens.SessionMemory = androidx.lifecycle.viewmodel.compose.viewModel()
+    val draft = draftKey?.let { memory.bucket(it) }
+    val templateState: MutableState<Int?> = if (draft != null)
+        draft.retain("template") { mutableStateOf<Int?>(templates.firstOrNull()?.id) }
+    else remember { mutableStateOf<Int?>(templates.firstOrNull()?.id) }
+    val noteState: MutableState<String> = if (draft != null)
+        draft.retain("note") { mutableStateOf("") }
+    else remember { mutableStateOf("") }
+    var selectedTemplateId by templateState
+    var note by noteState
+    val dismiss: () -> Unit = { if (!saving) { draftKey?.let { memory.forget(it) }; onDismiss() } }
     var formError by remember { mutableStateOf<String?>(null) }
 
-    AppDialog(onDismissRequest = onDismiss) {
+    AppDialog(onDismissRequest = dismiss) {
         LiquidGlassTheme(themeState = theme, drawBackground = false) {
             Box(
                 Modifier.fillMaxWidth().paneTitle(stringResource(R.string.bt_title, selectedCount)).padding(horizontal = DsSpacing.Lg).clip(GlassShape).background(theme.dialogBgColor).border(BorderStroke(1.dp, theme.borderColor), GlassShape).padding(DsSpacing.Xxxl)
@@ -86,7 +99,7 @@ fun BulkApplyTemplateDialog(
                             val sel = selectedTemplateId == t.id
                             // ردیف انتخاب تمپلت: انتخاب‌شده = پرکنندهٔ اصلیِ تم + متنِ روی آن، بقیه = کاشی خاکستری.
                             Box(
-                                Modifier.padding(vertical = 2.dp).fillMaxWidth().height(36.dp).clip(DsRadius.Md).clickable { selectedTemplateId = t.id }
+                                Modifier.padding(vertical = 2.dp).fillMaxWidth().height(36.dp).clip(DsRadius.Md).clickable { if (!saving) selectedTemplateId = t.id }
                                     .primarySurface(theme, sel, DsRadius.Md, idle = theme.searchBgColor, idleBorder = theme.borderColor, idleBorderWidth = 1.dp)
                                     .padding(horizontal = DsSpacing.Lg),
                                 contentAlignment = Alignment.CenterStart
@@ -102,15 +115,16 @@ fun BulkApplyTemplateDialog(
                     Text(stringResource(R.string.bt_none), fontSize = DsFont.Caption, color = GlassRed)
                 }
 
-                CompactGlassField(value = note, onValueChange = { note = it }, placeholder = stringResource(R.string.bt_note_hint), leading = "")
+                CompactGlassField(value = note, onValueChange = { if (!saving) note = it }, placeholder = stringResource(R.string.bt_note_hint), leading = "", keyboardType = androidx.compose.ui.text.input.KeyboardType.Text)
 
+                saveError?.let { Text(it, color = GlassRed, fontSize = DsFont.Caption) }
                 formError?.let { Text(it, color = GlassRed, fontSize = DsFont.Caption) }
 
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(DsSpacing.Mid)) {
-                    PGSecondaryButton(stringResource(R.string.bt_cancel), onClick = onDismiss, modifier = Modifier.weight(1f))
+                    PGSecondaryButton(stringResource(R.string.bt_cancel), onClick = dismiss, enabled = !saving, modifier = Modifier.weight(1f))
                     val pickFirstMsg = stringResource(R.string.bt_pick_first)
                     // بی‌وزن تا متنِ دکمه بریده نشود؛ «لغو» باقیِ جا را می‌گیرد.
-                    PGPrimaryButton(stringResource(R.string.bt_apply), onClick = {
+                    PGPrimaryButton(stringResource(R.string.bt_apply), enabled = !saving && !saveBlocked, loading = saving, onClick = {
                         if (selectedTemplateId == null) formError = pickFirstMsg
                         else onApply(selectedTemplateId!!, note)
                     })

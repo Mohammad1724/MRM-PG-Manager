@@ -42,7 +42,9 @@ internal fun AppDialog(
 ) {
     val parentDensity = LocalDensity.current
     Dialog(onDismissRequest = onDismissRequest, properties = properties) {
-        CompositionLocalProvider(LocalDensity provides parentDensity, content = content)
+        CompositionLocalProvider(LocalDensity provides parentDensity) {
+            com.mrm.pgmanager.ui.components.WindowFeedbackSurface(content = content)
+        }
     }
 }
 
@@ -187,8 +189,13 @@ internal fun AppModalBottomSheet(
                 // ستونِ واسط فقط حاملِ اتصالِ بلعندهٔ تکانه است (نگاه کنید به
                 // SheetScrollFlingSink)؛ چیدمانِ محتوا عینِ قبل می‌ماند چون
                 // همهٔ کال‌سایت‌ها یک ریشهٔ واحد در اسکوپِ ستون می‌گذارند.
+                // WindowFeedbackSurface (از خطِ اصلی) میزبانِ فیدبکِ داخلِ
+                // همان پنجره است؛ ستونِ داخلی‌اش اسکوپِ ستونیِ محتوا را مثلِ
+                // قبل نگه می‌دارد و لنگرهای شیت را دست نمی‌زند.
                 Column(Modifier.nestedScroll(SheetScrollFlingSink)) {
-                    content()
+                    com.mrm.pgmanager.ui.components.WindowFeedbackSurface {
+                        Column(content = content)
+                    }
                 }
             }
         }

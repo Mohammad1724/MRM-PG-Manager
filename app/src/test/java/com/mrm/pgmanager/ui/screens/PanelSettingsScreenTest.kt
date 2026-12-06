@@ -7,6 +7,7 @@ import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import com.mrm.pgmanager.R
@@ -170,6 +171,19 @@ class PanelSettingsScreenTest {
         }
         // با کشِ تازه نباید اصلاً درخواستی رفته باشد (قاعدهٔ «یک بار در ۲۰ ثانیه»).
         assertEquals("کشِ تازه نباید بازخوانی راه بیندازد", 0, server.requestCount)
+    }
+
+    @Test fun switching_tabs_preserves_unsaved_subscription_draft() {
+        installDispatcher()
+        render()
+        rule.onNodeWithText(str(R.string.panel_settings_tab_subscription)).performClick()
+        // The initial URL-prefix field contains "sub" in this fixture.
+        rule.onNodeWithText("sub").performTextReplacement("draft-prefix")
+        rule.onNodeWithText(str(R.string.panel_settings_tab_hwid)).performClick()
+        assertEquals(0, count("draft-prefix"))
+        rule.onNodeWithText(str(R.string.panel_settings_tab_subscription)).performClick()
+        assertEquals(1, count("draft-prefix"))
+        assertTrue(putBodies.isEmpty())
     }
 
     @Test fun switching_tab_replaces_the_previous_section() {

@@ -69,7 +69,7 @@ class MonitoringWorker(context: Context, params: WorkerParameters) : CoroutineWo
             if (oldStates.isNotEmpty()) users.forEach { user ->
                 val old = oldStates[user.id] ?: return@forEach; val now = newStates[user.id] ?: return@forEach
                 if (old == now) return@forEach
-                fun notify(kind: String, title: String, body: String) = NotificationHelper.post(applicationContext, NotificationIds.userEvent(kind, user.id), NotificationHelper.CHANNEL_EVENTS, title, body, targetUsername = user.username, kind = kind)
+                fun notify(kind: String, title: String, body: String) = NotificationHelper.post(applicationContext, NotificationIds.userEvent(kind, user.id), NotificationHelper.CHANNEL_EVENTS, title, body, targetUsername = user.username, targetSession = session, targetUserId = user.id, kind = kind)
                 if (settings.notifyLimited && user.status == "limited" && !old.startsWith("limited")) notify("limited", applicationContext.getString(R.string.us_n_limited), applicationContext.getString(R.string.us_n_limited_body, user.username))
                 if (settings.notifyExpired && user.status == "expired" && !old.startsWith("expired")) notify("expired", applicationContext.getString(R.string.us_n_expired), applicationContext.getString(R.string.us_n_expired_body, user.username))
                 val oldUsage = old.split("|").getOrNull(1)?.toIntOrNull() ?: 0; val usage = if (user.dataLimit > 0L) ((user.usedTraffic * 100L) / user.dataLimit).toInt() else 0
@@ -103,32 +103,10 @@ class MonitoringWorker(context: Context, params: WorkerParameters) : CoroutineWo
                     if (store.read() != session) return Result.success()
                     if (d.autoDisabled) return@forEach
                     if (!d.isOverdue(settings.debtorAutoDisableAfterHours)) return@forEach
-                    // کاربر را در لیست پیدا کن؛ اگر فهرستِ کامل دانلود نشده، فقط همین یک نفر را از پنل می‌پرسیم.
-                    val pu = users.find { it.username == d.username }
-                        ?: runCatching {
-                            // مسیرِ سبک: `/api/users/simple` فقط id و username می‌دهد و
-                            // برای «پیدا کردنِ همین یک نفر» کافی است — نسخهٔ قبلی صفحهٔ
-                            // کاملِ کاربران (با همهٔ فیلدهای سنگین) را برای یک نام می‌گرفت.
-                            val ref = PanelApi.usersSimple(session, search = d.username, limit = 5)
-                                .firstOrNull { it.username == d.username }
-                            // وضعیت برای تصمیمِ «غیرفعال کن یا نه» لازم است؛ فقط وقتی
-                            // پیدا شد همان یک کاربر را کامل می‌خوانیم.
-                            ref?.let { PanelApi.user(session, com.mrm.pgmanager.data.model.PanelUser(id = it.id, username = it.username, status = "", usedTraffic = 0L, dataLimit = 0L, expire = null, createdAt = null)) }
-                        }.getOrNull()
-                        ?: return@forEach
-                    currentCoroutineContext().ensureActive()
-                    if (store.read() != session) return Result.success()
-                    if (pu.status == "disabled") {
-                        // اگر دستی غیرفعال شده، فقط فلگ را بزن
-                        store.setDebtor(d.copy(autoDisabled = true))
-                        return@forEach
-                    }
-                    runCatching { PanelApi.setDisabled(session, pu, true) }.onSuccess {
-                        if (store.read() != session) return Result.success()
-                        store.setDebtor(d.copy(autoDisabled = true))
-                        if (settings.notificationsEnabled && settings.notifyDebtorOverdue) {
-                            NotificationHelper.post(applicationContext, NotificationIds.debtorOverdue(d.username), NotificationHelper.CHANNEL_EVENTS, applicationContext.getString(R.string.us_n_auto_disable), applicationContext.getString(R.string.us_n_auto_disable_body, d.username, settings.debtorAutoDisableAfterHours, d.amount.toString(), d.currency), targetUsername = d.username, kind = "debtor_overdue")
-                        }
+                    if (com.mrm.pgmanager.data.api.DebtorActions.disableIfOverdue(
+                            session, d, settings.debtorAutoDisableAfterHours, store
+                        ) && settings.notificationsEnabled && settings.notifyDebtorOverdue) {
+                        NotificationHelper.post(applicationContext, NotificationIds.debtorOverdue(d.username), NotificationHelper.CHANNEL_EVENTS, applicationContext.getString(R.string.us_n_auto_disable), applicationContext.getString(R.string.us_n_auto_disable_body, d.username, settings.debtorAutoDisableAfterHours, d.amount.toString(), d.currency), targetUsername = d.username, targetSession = session, targetUserId = d.userId, kind = "debtor_overdue")
                     }
                 }
             }

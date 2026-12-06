@@ -42,4 +42,15 @@ class ReduceMotionTest {
         MotionPrefs.reduceMotion = true
         assertTrue(MotionPrefs.ms(DsDuration.Normal) == 0)
     }
+    @Test fun `transitions re-read motion preference after first access`() {
+        MotionPrefs.reduceMotion = false
+        val normalDialog = DsTransition.dialogEnter
+        val normalBanner = DsTransition.bannerExit
+        MotionPrefs.reduceMotion = true
+        assertFalse(normalDialog == DsTransition.dialogEnter)
+        assertFalse(normalBanner == DsTransition.bannerExit)
+        MotionPrefs.reduceMotion = false
+        assertTrue(normalDialog == DsTransition.dialogEnter)
+    }
+
 }

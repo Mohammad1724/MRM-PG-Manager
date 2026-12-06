@@ -25,6 +25,7 @@ class SessionStore(context: Context) {
     companion object {
         private const val FONT_SCALE_KEY = "ui_font_scale_percent_v2"
         private const val LEGACY_FONT_SCALE_KEY = "ui_font_scale_percent"
+        private val debtorLock = Any()
         private val offlineCacheLock = Any()
         // Session transitions from the UI, widget and workers share this process-wide lock.
         private val sessionLock = Any()
@@ -519,14 +520,15 @@ class SessionStore(context: Context) {
                 markedAt = o.optLong("markedAt", o.optLong("marked_at", System.currentTimeMillis())),
                 notes = o.optString("notes", o.optString("note", "")),
                 autoDisabled = o.optBoolean("autoDisabled", o.optBoolean("auto_disabled", false)),
-                userId = o.optLong("userId", o.optLong("user_id", 0L))
+                userId = o.optLong("userId", o.optLong("user_id", 0L)),
+                autoDisabledByApp = o.optBoolean("autoDisabledByApp", false)
             )
             map[debtorKey(baseUrl, username)] = info
         }
         map
     }.getOrDefault(emptyMap())
 
-    fun saveDebtors(map: Map<String, com.mrm.pgmanager.data.model.DebtorInfo>) {
+    fun saveDebtors(map: Map<String, com.mrm.pgmanager.data.model.DebtorInfo>) = synchronized(debtorLock) {
         val arr = org.json.JSONArray()
         map.values.forEach { d ->
             arr.put(org.json.JSONObject().apply {
@@ -538,6 +540,7 @@ class SessionStore(context: Context) {
                 put("notes", d.notes)
                 put("autoDisabled", d.autoDisabled)
                 put("userId", d.userId)
+                put("autoDisabledByApp", d.autoDisabledByApp)
             })
         }
         prefs.edit().putString("debtors", arr.toString()).apply()
@@ -547,16 +550,34 @@ class SessionStore(context: Context) {
         return readDebtors()[debtorKey(baseUrl, username)]
     }
 
-    fun setDebtor(info: com.mrm.pgmanager.data.model.DebtorInfo) {
+    fun setDebtor(info: com.mrm.pgmanager.data.model.DebtorInfo) = synchronized(debtorLock) {
         val map = readDebtors().toMutableMap()
         map[debtorKey(info.baseUrl, info.username)] = info
         saveDebtors(map)
     }
 
-    fun removeDebtor(baseUrl: String, username: String) {
+    fun removeDebtor(baseUrl: String, username: String) = synchronized(debtorLock) {
         val map = readDebtors().toMutableMap()
         map.remove(debtorKey(baseUrl, username))
         saveDebtors(map)
+    }
+
+    /** پاسخِ دیررسِ قطع نباید بدهیِ تسویه‌شده/ویرایش‌شده را دوباره بسازد. */
+    fun markDebtorAutoDisabled(session: Session, expected: com.mrm.pgmanager.data.model.DebtorInfo): Boolean =
+        synchronized(sessionLock) {
+            if (read() != session || expected.baseUrl != session.baseUrl || expected.userId <= 0L) return@synchronized false
+            synchronized(debtorLock) {
+                if (getDebtor(expected.baseUrl, expected.username) != expected) false
+                else {
+                    setDebtor(expected.copy(autoDisabled = true, autoDisabledByApp = true))
+                    true
+                }
+            }
+        }
+
+    fun removeDebtorIfUnchanged(expected: com.mrm.pgmanager.data.model.DebtorInfo): Boolean = synchronized(debtorLock) {
+        if (getDebtor(expected.baseUrl, expected.username) != expected) false
+        else { removeDebtor(expected.baseUrl, expected.username); true }
     }
 
     fun readDebtorsForBase(baseUrl: String): List<com.mrm.pgmanager.data.model.DebtorInfo> {

@@ -121,13 +121,13 @@ import com.mrm.pgmanager.ui.designsystem.DsTileRadius
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
-fun UsersScreen(
+internal fun UsersScreen(
     session: Session,
     /** پنل ۴۰۱ داد: نشست منقضی شده — حساب حفظ می‌شود و به صفحهٔ ورود می‌رویم. */
     onSessionExpired: () -> Unit,
     themeState: ThemeState,
     monitoringSettings: com.mrm.pgmanager.data.model.MonitoringSettings = com.mrm.pgmanager.data.model.MonitoringSettings(),
-    deepLinkUsername: String? = null,
+    deepLinkTarget: com.mrm.pgmanager.utils.NotificationTarget? = null,
     onDeepLinkHandled: () -> Unit = {},
     /** درخواستِ بازکردنِ دیالوگ «ساخت گروهی» از بیرون (صفحهٔ تنظیمات). */
     openBulkCreate: Boolean = false,
@@ -139,7 +139,19 @@ fun UsersScreen(
     val defaultCurrency = stringResource(R.string.us_currency)
     val store = remember { SessionStore(context) }
     // ── فاز ۱.۳: state + منطقِ load/فیلتر در UsersUiState؛ اینجا فقطِ ترکیبِ UI ──
-    val ui = remember(session) { UsersUiState(scope, context, session, store, monitoringSettings, onSessionExpired) }
+    val memory: SessionMemory = androidx.lifecycle.viewmodel.compose.viewModel()
+    val retained = memory.bucket("users")
+    val ui = retained.retain("state") { UsersUiState(retained.scope, context.applicationContext, session, store, monitoringSettings, onSessionExpired) }
+    SideEffect {
+        ui.onSessionExpired = onSessionExpired
+        ui.onEditorCommitted = { id ->
+            memory.forget("editor:${id ?: "new"}")
+            if (id != null) {
+                memory.forget("details:$id")
+                memory.forget("apply-template:$id")
+            }
+        }
+    }
     // مقدارِ تازهٔ تنظیماتِ مانیتورینگ (که در composition عوض می‌شود) به state-holder می‌رسد.
     SideEffect { ui.monitoringSettings = monitoringSettings }
     /** آیا فیلترِ فعلی را پنل می‌تواند اعمال کند؟ (بدهکار و نزدیک‌به‌سقف محلی‌اند) */
@@ -177,9 +189,9 @@ fun UsersScreen(
     LaunchedEffect(session, ui.query, ui.currentFilter, ui.currentSort, ui.groupFilterId, ui.ownerFilter) {
         if (ui.firstLoad) {
             ui.firstLoad = false
-            // فقط وقتی داده کهنه است سراغِ پنل می‌رویم؛ وگرنه سوایپ بینِ تب‌ها هر
-            // بار یک درخواست می‌شد و همان‌جا انیمیشن می‌پرید.
-            if (!PanelCache.isFresh(ui.usersKey)) ui.load(silent = ui.users.isNotEmpty())
+            // Reconcile cached rows silently once to initialize the exact query/total for pagination.
+            // The retained state prevents every tab remount from becoming another first load.
+            ui.load(silent = ui.users.isNotEmpty())
             return@LaunchedEffect
         }
         // دیبانس: با هر حرفی که تایپ می‌شود درخواست نفرست.
@@ -194,21 +206,31 @@ fun UsersScreen(
             runCatching { PanelApi.admins(session) }.onSuccess { ui.adminOptions = it }
         }
     }
-    LaunchedEffect(deepLinkUsername, session) {
-        val name = deepLinkUsername ?: return@LaunchedEffect
-        // با صفحه‌بندیِ سمتِ سرور فقط ۶۰ کاربرِ اول در حافظه‌اند؛ اگر کاربرِ اعلان
-        // بینشان نبود، همان یک نفر را از پنل می‌پرسیم — قبلاً لمسِ اعلان بی‌صدا هیچ کاری نمی‌کرد.
-        val local = ui.users.find { it.username == name }
-        val target = local ?: runCatching {
-            PanelApi.usersPage(session, com.mrm.pgmanager.data.model.UserQuery(search = name, limit = 5))
-                .users.firstOrNull { it.username == name }
-        }.getOrNull()
-        if (target != null) {
-            ui.query = ""
-            ui.currentFilter = UserFilter.ALL
-            ui.selectedUser = target
+    LaunchedEffect(deepLinkTarget, session) {
+        val link = deepLinkTarget ?: return@LaunchedEffect
+        try {
+            if (!link.belongsTo(session) || link.userId == null) {
+                com.mrm.pgmanager.ui.feedback.AppFeedback.error(context.getString(R.string.ux_notification_account_missing))
+                return@LaunchedEffect
+            }
+            // Fetch by immutable id; never fall back to a same-named replacement.
+            val target = PanelApi.user(session, PanelUser(link.userId, link.username, "", 0L, 0L, null, null))
+                .takeIf { link.matches(it.id, it.username) }
+            if (target == null) com.mrm.pgmanager.ui.feedback.AppFeedback.info(context.getString(R.string.ux_notification_user_missing))
+            else {
+                ui.changeScope()
+                ui.query = ""; ui.currentFilter = UserFilter.ALL
+                ui.groupFilterId = null; ui.ownerFilter = null
+                ui.selectedUser = target
+                ui.load(resetHeader = false)
+            }
+        } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+        catch (e: Exception) {
+            val message = if (com.mrm.pgmanager.utils.ApiErrorMapper.kindOf(e) == com.mrm.pgmanager.utils.ApiErrorKind.NOT_FOUND)
+                context.getString(R.string.ux_notification_user_missing) else com.mrm.pgmanager.utils.ApiErrorMapper.friendly(context, e)
+            com.mrm.pgmanager.ui.feedback.AppFeedback.error(message)
         }
-        onDeepLinkHandled()
+        finally { onDeepLinkHandled() }
     }
     // درخواستِ ساخت گروهی از صفحهٔ تنظیمات: دیالوگ را همین‌جا باز می‌کنیم تا
     // پس از پایان، لیست کاربران رفرش شود.
@@ -254,7 +276,7 @@ fun UsersScreen(
     // نتیجه را خراب می‌کند (مثلاً صفحهٔ دوم را با معیارِ دیگری مرتب می‌کند).
     // منطقِ فیلتر/مرتب‌سازیِ سمتِ گوشی در `UsersUiState.processUsers` است؛
     // اینجا فقط با همان کلیدها صدا زده می‌شود (بدونِ تغییرِ رفتار).
-    val processedUsers = remember(ui.users, ui.query, ui.currentFilter, ui.currentSort, monitoringSettings.nearLimitPercent, ui.debtorByUsername, serverMode) {
+    val processedUsers = remember(ui.users, ui.query, ui.currentFilter, ui.currentSort, monitoringSettings.nearLimitPercent, ui.debtorByUsername, serverMode, ui.groupFilterId, ui.ownerFilter) {
         // بجِ دستگاه در مسیرِ رندر دوباره چسبانده می‌شود تا هیچ مسیرِ
         // جایگزینیِ فهرست نتواند آن را بی‌صدا پاک کند.
         ui.withKnownHwidCounts(
@@ -265,11 +287,14 @@ fun UsersScreen(
                 sort = ui.currentSort,
                 nearLimitPercent = monitoringSettings.nearLimitPercent,
                 debtorByUsername = ui.debtorByUsername,
-                serverMode = serverMode
-            )
+                serverMode = serverMode,
+                groupFilterId = ui.groupFilterId, ownerFilter = ui.ownerFilter
         )
     }
 
+    LaunchedEffect(processedUsers) {
+        ui.selectedUserIds = ui.selectedUserIds.intersect(processedUsers.map { it.id }.toSet())
+    }
     val loadingGridState = rememberLazyGridState()
     val gridState = rememberLazyGridState()
     val compactListState = rememberLazyListState()
@@ -380,7 +405,7 @@ fun UsersScreen(
                             icon = if (noMatches) AppIcon.Search else AppIcon.Users
                         ) {
                             if (noMatches) {
-                                com.mrm.pgmanager.ui.components.PGSecondaryButton(stringResource(R.string.clear_filter), onClick = { ui.query = ""; ui.currentFilter = com.mrm.pgmanager.data.model.UserFilter.ALL; ui.groupFilterId = null; ui.ownerFilter = null }, modifier = Modifier.height(36.dp))
+                                com.mrm.pgmanager.ui.components.PGSecondaryButton(stringResource(R.string.clear_filter), onClick = { ui.changeScope(); ui.query = ""; ui.currentFilter = com.mrm.pgmanager.data.model.UserFilter.ALL; ui.groupFilterId = null; ui.ownerFilter = null }, modifier = Modifier.height(36.dp))
                             }
                             if (com.mrm.pgmanager.data.AdminAccess.can("users", "create")) com.mrm.pgmanager.ui.components.PGPrimaryButton(stringResource(R.string.create_user), onClick = { ui.createUser = true }, icon = AppIcon.UserAdd)
                         }
@@ -393,9 +418,17 @@ fun UsersScreen(
                         ViewMode.GRID -> LazyVerticalGrid(state = gridState, modifier = Modifier.testTag("users_screen_list"), columns = GridCells.Fixed(2), horizontalArrangement = Arrangement.spacedBy(DsSpacing.Mid), verticalArrangement = Arrangement.spacedBy(DsSpacing.Mid), contentPadding = PaddingValues(bottom = 140.dp)) {
                             itemsIndexed(processedUsers, key = { _, u -> u.id }) { index, user ->
                                 if (index >= processedUsers.lastIndex - 4) {
-                                    LaunchedEffect(index, processedUsers.size) { ui.loadMore() }
+                                    LaunchedEffect(index, processedUsers.size) { if (ui.pageError == null) ui.loadMore() }
                                 }
-                                Box(Modifier.animateItem().listIntro(listIntro, index)) { LuxuryGridCard(user, selected = ui.selectedUserIds.contains(user.id), onSelectToggle = { ui.selectedUserIds = if (ui.selectedUserIds.contains(user.id)) ui.selectedUserIds - user.id else ui.selectedUserIds + user.id }, onClick = { ui.selectedUser = user }, onShareSubscription = { ui.qrWithFetch(it) }, onLongClick = { ui.quickActionUser = user }, onMore = { ui.quickActionUser = user }, debtorInfo = ui.debtorByUsername[user.username]) }
+                                Box(Modifier.animateItem().listIntro(listIntro, index)) { LuxuryGridCard(user, selected = ui.selectedUserIds.contains(user.id), onSelectToggle = { ui.selectedUserIds = if (ui.selectedUserIds.contains(user.id)) ui.selectedUserIds - user.id else ui.selectedUserIds + user.id }, onClick = { ui.selectedUser = user }, onShareSubscription = { ui.qrWithFetch(it) }, onLongClick = { ui.quickActionUser = user }, onMore = { ui.quickActionUser = user }, debtorInfo = ui.debtorFor(user)) }
+                            }
+                            if (ui.pageError != null) {
+                                item {
+                                    Column(Modifier.fillMaxWidth().padding(DsSpacing.Md)) {
+                                        Text(ui.pageError.orEmpty(), color = themeState.mutedColor)
+                                        PGSecondaryButton(stringResource(R.string.retry), onClick = { ui.loadMore() })
+                                    }
+                                }
                             }
                             if (ui.loadingMore) {
                                 item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) {
@@ -408,9 +441,17 @@ fun UsersScreen(
                         ViewMode.COMPACT_LIST -> LazyColumn(state = compactListState, modifier = Modifier.testTag("users_screen_list"), verticalArrangement = Arrangement.spacedBy(DsSpacing.Mid), contentPadding = PaddingValues(bottom = 140.dp)) {
                             itemsIndexed(processedUsers, key = { _, u -> u.id }) { index, user ->
                                 if (index >= processedUsers.lastIndex - 4) {
-                                    LaunchedEffect(index, processedUsers.size) { ui.loadMore() }
+                                    LaunchedEffect(index, processedUsers.size) { if (ui.pageError == null) ui.loadMore() }
                                 }
-                                Box(Modifier.animateItem().listIntro(listIntro, index)) { LuxuryCompactRow(user, selected = ui.selectedUserIds.contains(user.id), onSelectToggle = { ui.selectedUserIds = if (ui.selectedUserIds.contains(user.id)) ui.selectedUserIds - user.id else ui.selectedUserIds + user.id }, onClick = { ui.selectedUser = user }, onShareSubscription = { ui.qrWithFetch(it) }, onLongClick = { ui.quickActionUser = user }, onMore = { ui.quickActionUser = user }, debtorInfo = ui.debtorByUsername[user.username]) }
+                                Box(Modifier.animateItem().listIntro(listIntro, index)) { LuxuryCompactRow(user, selected = ui.selectedUserIds.contains(user.id), onSelectToggle = { ui.selectedUserIds = if (ui.selectedUserIds.contains(user.id)) ui.selectedUserIds - user.id else ui.selectedUserIds + user.id }, onClick = { ui.selectedUser = user }, onShareSubscription = { ui.qrWithFetch(it) }, onLongClick = { ui.quickActionUser = user }, onMore = { ui.quickActionUser = user }, debtorInfo = ui.debtorFor(user)) }
+                            }
+                            if (ui.pageError != null) {
+                                item {
+                                    Column(Modifier.fillMaxWidth().padding(DsSpacing.Md)) {
+                                        Text(ui.pageError.orEmpty(), color = themeState.mutedColor)
+                                        PGSecondaryButton(stringResource(R.string.retry), onClick = { ui.loadMore() })
+                                    }
+                                }
                             }
                             if (ui.loadingMore) {
                                 item {
@@ -423,9 +464,17 @@ fun UsersScreen(
                         ViewMode.MICRO_LIST -> LazyColumn(state = microListState, modifier = Modifier.testTag("users_screen_list"), verticalArrangement = Arrangement.spacedBy(DsSpacing.Md), contentPadding = PaddingValues(bottom = 140.dp)) {
                             itemsIndexed(processedUsers, key = { _, u -> u.id }) { index, user ->
                                 if (index >= processedUsers.lastIndex - 4) {
-                                    LaunchedEffect(index, processedUsers.size) { ui.loadMore() }
+                                    LaunchedEffect(index, processedUsers.size) { if (ui.pageError == null) ui.loadMore() }
                                 }
-                                Box(Modifier.animateItem().listIntro(listIntro, index)) { LuxuryMicroRow(user, selected = ui.selectedUserIds.contains(user.id), onSelectToggle = { ui.selectedUserIds = if (ui.selectedUserIds.contains(user.id)) ui.selectedUserIds - user.id else ui.selectedUserIds + user.id }, onClick = { ui.selectedUser = user }, onShareSubscription = { ui.qrWithFetch(it) }, onLongClick = { ui.quickActionUser = user }, onMore = { ui.quickActionUser = user }, debtorInfo = ui.debtorByUsername[user.username]) }
+                                Box(Modifier.animateItem().listIntro(listIntro, index)) { LuxuryMicroRow(user, selected = ui.selectedUserIds.contains(user.id), onSelectToggle = { ui.selectedUserIds = if (ui.selectedUserIds.contains(user.id)) ui.selectedUserIds - user.id else ui.selectedUserIds + user.id }, onClick = { ui.selectedUser = user }, onShareSubscription = { ui.qrWithFetch(it) }, onLongClick = { ui.quickActionUser = user }, onMore = { ui.quickActionUser = user }, debtorInfo = ui.debtorFor(user)) }
+                            }
+                            if (ui.pageError != null) {
+                                item {
+                                    Column(Modifier.fillMaxWidth().padding(DsSpacing.Md)) {
+                                        Text(ui.pageError.orEmpty(), color = themeState.mutedColor)
+                                        PGSecondaryButton(stringResource(R.string.retry), onClick = { ui.loadMore() })
+                                    }
+                                }
                             }
                             if (ui.loadingMore) {
                                 item {
@@ -509,22 +558,26 @@ fun UsersScreen(
                     }
 
                     Spacer(Modifier.height(DsSpacing.Sm))
-                    GlassSearchBar(query = ui.query, onQueryChange = { ui.query = it })
+                    if (ui.waitingAction) {
+                        Text(stringResource(R.string.err_offline_queued) + "\n" + ui.waitingLabel, color = themeState.mutedColor)
+                        PGSecondaryButton(stringResource(R.string.us_cancel), onClick = { ui.cancelWaitingAction() })
+                    }
+                    GlassSearchBar(query = ui.query, onQueryChange = { if (ui.query != it) { ui.changeScope(); ui.query = it } })
                     Spacer(Modifier.height(DsSpacing.Md))
                     FilterAndControlBar(
                         currentFilter = ui.currentFilter,
-                        onFilterChange = { ui.currentFilter = it },
+                        onFilterChange = { if (ui.currentFilter != it) { ui.changeScope(); ui.currentFilter = it } },
                         currentSort = ui.currentSort,
-                        onSortChange = { ui.currentSort = it },
+                        onSortChange = { if (ui.currentSort != it) { ui.changeScope(); ui.currentSort = it } },
                         viewMode = ui.viewMode,
                         onViewModeChange = { ui.viewMode = it; store.saveViewMode(it) },
                         debtorCount = ui.debtorCount,
                         groups = ui.groupOptions,
                         groupFilterId = ui.groupFilterId,
-                        onGroupFilterChange = { ui.groupFilterId = it },
+                        onGroupFilterChange = { if (ui.groupFilterId != it) { ui.changeScope(); ui.groupFilterId = it } },
                         admins = ui.adminOptions,
                         ownerFilter = ui.ownerFilter,
-                        onOwnerFilterChange = { ui.ownerFilter = it },
+                        onOwnerFilterChange = { if (ui.ownerFilter != it) { ui.changeScope(); ui.ownerFilter = it } },
                         expiringWindowDays = com.mrm.pgmanager.data.model.UserQuery.expiringWindowDays(monitoringSettings.nearExpiryDays)
                     )
                     // چند تا از چند تا — با صفحه‌بندی، دانستنش لازم است.
@@ -635,16 +688,12 @@ fun UsersScreen(
                         },
                         onExport = { ui.exportChooserOpen = true },
                         onDelete = { val ids = ui.selectedUserIds.toSet(); ui.selectedUserIds = emptySet(); ui.pendingBulk = PendingBulk(title = context.getString(R.string.us_bulk_delete_title, ids.size), message = context.getString(R.string.us_bulk_delete_msg) + bulkDeletePreviewText(context, processedUsers.filter { it.id in ids }), confirmLabel = context.getString(R.string.us_delete), danger = true, confirmWord = if (ids.size >= 5) context.getString(R.string.us_confirm_delete_word) else null, action = {
-                            // حذف برگشت‌پذیر نیست، ولی «پیش‌نمایشِ فوری» یعنی ردیف بلافاصله
-                            // برود. اگر پنل خطا داد، `runAction` فقط اعلان می‌دهد و رفرشِ
-                            // بی‌صدا لیستِ واقعی را برمی‌گرداند — پس اینجا عکسِ لحظه‌ای
-                            // (rollback) نمی‌گیریم تا ردیفِ حذف‌شده دوباره ظاهر نشود.
-                            ui.removeRows(ids)
+                            // Keep rows until server reconciliation; deletion has no safe optimistic inverse.
                             ui.runAction(notification = context.getString(R.string.us_n_bulk_delete) to context.getString(R.string.us_n_bulk_delete_body, ids.size)) { PanelApi.bulkDeleteUsers(session, ids) }
                         }) },
                         onResetUsage = { val ids = ui.selectedUserIds.toSet(); ui.selectedUserIds = emptySet(); ui.pendingBulk = PendingBulk(title = context.getString(R.string.us_bulk_reset_title, ids.size), message = context.getString(R.string.us_bulk_reset_msg) + bulkResetPreviewText(context, processedUsers.filter { it.id in ids }), confirmLabel = context.getString(R.string.us_confirm), action = { ui.runOptimistic(ids = ids, notification = context.getString(R.string.us_n_bulk_reset) to context.getString(R.string.us_n_bulk_reset_body, ids.size), patch = { row -> row.copy(usedTraffic = 0L) }) { PanelApi.bulkResetUsersUsage(session, ids) } }) },
-                        onDisable = { val ids = ui.selectedUserIds.toSet(); ui.selectedUserIds = emptySet(); ui.pendingBulk = PendingBulk(title = context.getString(R.string.us_bulk_disable_title, ids.size), message = context.getString(R.string.us_bulk_disable_msg) + bulkDisablePreviewText(context, processedUsers.filter { it.id in ids }), confirmLabel = context.getString(R.string.us_confirm), action = { ui.runOptimistic(ids = ids, notification = context.getString(R.string.us_n_bulk_disable) to context.getString(R.string.us_n_bulk_disable_body, ids.size), undo = { PanelApi.bulkEnableUsers(session, ids) }, patch = { row -> row.copy(status = "disabled") }) { PanelApi.bulkDisableUsers(session, ids) } }) },
-                        onEnable = { val ids = ui.selectedUserIds.toSet(); ui.selectedUserIds = emptySet(); ui.pendingBulk = PendingBulk(title = context.getString(R.string.us_bulk_enable_title, ids.size), message = context.getString(R.string.us_bulk_enable_msg) + bulkEnablePreviewText(context, processedUsers.filter { it.id in ids }), confirmLabel = context.getString(R.string.us_confirm), action = { ui.runOptimistic(ids = ids, notification = context.getString(R.string.us_n_bulk_enable) to context.getString(R.string.us_n_bulk_enable_body, ids.size), undo = { PanelApi.bulkDisableUsers(session, ids) }, patch = { row -> row.copy(status = "active") }) { PanelApi.bulkEnableUsers(session, ids) } }) },
+                        onDisable = { val ids = ui.selectedUserIds.toSet(); ui.selectedUserIds = emptySet(); ui.pendingBulk = PendingBulk(title = context.getString(R.string.us_bulk_disable_title, ids.size), message = context.getString(R.string.us_bulk_disable_msg) + bulkDisablePreviewText(context, processedUsers.filter { it.id in ids }), confirmLabel = context.getString(R.string.us_confirm), action = { ui.runOptimistic(ids = ids, notification = context.getString(R.string.us_n_bulk_disable) to context.getString(R.string.us_n_bulk_disable_body, ids.size), undo = null, patch = { row -> row.copy(status = "disabled") }) { PanelApi.bulkDisableUsers(session, ids) } }) },
+                        onEnable = { val ids = ui.selectedUserIds.toSet(); ui.selectedUserIds = emptySet(); ui.pendingBulk = PendingBulk(title = context.getString(R.string.us_bulk_enable_title, ids.size), message = context.getString(R.string.us_bulk_enable_msg) + bulkEnablePreviewText(context, processedUsers.filter { it.id in ids }), confirmLabel = context.getString(R.string.us_confirm), action = { ui.runOptimistic(ids = ids, notification = context.getString(R.string.us_n_bulk_enable) to context.getString(R.string.us_n_bulk_enable_body, ids.size), undo = null, patch = { row -> row.copy(status = "active") }) { PanelApi.bulkEnableUsers(session, ids) } }) },
                         onApplyTemplate = {
                             ui.showBulkTemplateDialog = true
                         },
@@ -688,23 +737,19 @@ fun UsersScreen(
         ui.debtorsForCurrentPanel.forEach { d ->
             if (!d.isOverdue(monitoringSettings.debtorAutoDisableAfterHours)) return@forEach
             if (d.autoDisabled) return@forEach
-            val pu = ui.users.find { it.username == d.username } ?: return@forEach
-            if (pu.status == "disabled") {
-                val updated = d.copy(autoDisabled = true)
-                store.setDebtor(updated)
+            if (ui.users.none { d.matchesUser(session.baseUrl, it.id, it.username) }) return@forEach
+            runCatching {
+                com.mrm.pgmanager.data.api.DebtorActions.disableIfOverdue(
+                    session, d, monitoringSettings.debtorAutoDisableAfterHours, store
+                )
+            }.onSuccess { disabled ->
+                if (!disabled) return@onSuccess
                 ui.reloadDebtors()
-                return@forEach
-            }
-            runCatching { PanelApi.setDisabled(session, pu, true) }.onSuccess {
-                val updated = d.copy(autoDisabled = true)
-                store.setDebtor(updated)
-                ui.reloadDebtors()
-                // ردیف همین لحظه «غیرفعال» شود؛ منتظرِ رفرشِ بی‌صدا نمی‌مانیم.
-                ui.patchRows(setOf(pu.id)) { it.copy(status = "disabled") }
+                ui.patchRows(setOf(d.userId)) { it.copy(status = "disabled") }
                 if (monitoringSettings.notificationsEnabled && monitoringSettings.notifyDebtorOverdue) {
-                    NotificationHelper.post(context, com.mrm.pgmanager.utils.NotificationIds.debtorOverdue(d.username), NotificationHelper.CHANNEL_EVENTS, context.getString(R.string.us_n_auto_disable), context.getString(R.string.us_n_auto_disable_body, d.username, monitoringSettings.debtorAutoDisableAfterHours, d.amount.toString(), d.currency), targetUsername = d.username, kind = "debtor_overdue")
+                    NotificationHelper.post(context, com.mrm.pgmanager.utils.NotificationIds.debtorOverdue(d.username), NotificationHelper.CHANNEL_EVENTS, context.getString(R.string.us_n_auto_disable), context.getString(R.string.us_n_auto_disable_body, d.username, monitoringSettings.debtorAutoDisableAfterHours, d.amount.toString(), d.currency), targetUsername = d.username, targetSession = session, targetUserId = d.userId, kind = "debtor_overdue")
                 }
-            }
+            }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }
         }
     }
 }

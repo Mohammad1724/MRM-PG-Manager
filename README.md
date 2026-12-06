@@ -23,6 +23,9 @@ see `docs/PANEL-5.5-COMPAT.md`. Device counts need no gate: they appear only if 
   from template), edit, disable, reset usage, revoke subscription, next plan, HWID devices, QR / copy
   subscription, invoices, debtor tracking with optional auto‑disable. Device counts come straight from the
   list response (`hwid_count`, panel 5.5+) — no extra request per row.
+  Bulk creation never falls back to replaying uncertain writes; offline actions share one cancellable
+  wait, and debtor automation verifies user IDs and app-owned disablement. See
+  [user action safety](docs/USER-ACTION-SAFETY.md) for migration behavior and validation limits.
 - **Two separate homes**: *app settings* (theme, language, notifications, user‑form defaults,
   data & backup, app lock) and **My panel** (server, panel version/compatibility, role & scopes, accounts,
   test connection) — see `docs/SETTINGS-SPLIT.md`.
@@ -90,5 +93,9 @@ Contributing conventions (commit-message language, what must pass before pushing
 
 - Use an HTTPS panel address; cleartext HTTP is rejected.
 - For background monitoring prefer an API key over a password login.
+- Password-protected backups created by 0.16.7+ use authenticated AES-256-GCM. Older CBC and
+  plain JSON backups remain readable up to an 8 MiB file limit; older app versions cannot restore
+  the new encrypted format. Legacy CBC and plain JSON do not provide authentication; only restore
+  trusted files. Plain backups contain account tokens. See `docs/BACKUP-SECURITY.md`.
 - Reseller/operator roles see only the actions their permissions allow; the panel remains the authority and
   its error `detail` is shown when a request is rejected.

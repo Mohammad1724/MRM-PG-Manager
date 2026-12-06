@@ -150,6 +150,7 @@ fun TemplatesScreen(session: Session, onOpenSettings: () -> Unit = {}) {
     }
 
     val canCreate = com.mrm.pgmanager.data.AdminAccess.can("templates", "create")
+    val canUpdate = com.mrm.pgmanager.data.AdminAccess.can("templates", "update")
     val canDelete = com.mrm.pgmanager.data.AdminAccess.can("templates", "delete")
     Scaffold(
         containerColor = Color.Transparent,
@@ -237,6 +238,10 @@ fun TemplatesScreen(session: Session, onOpenSettings: () -> Unit = {}) {
                     }
                 }
 
+                if (templates.isNotEmpty()) loadError?.let { message ->
+                    InfraBanner(message, success = false) { loadError = null }
+                }
+
                 if (templates.isNotEmpty()) {
                     PGSearchBar(
                         query = query, onQueryChange = { query = it },
@@ -263,7 +268,7 @@ fun TemplatesScreen(session: Session, onOpenSettings: () -> Unit = {}) {
                         subtitle = stringResource(R.string.no_templates_hint),
                         icon = AppIcon.Template
                     ) {
-                        PGPrimaryButton(
+                        if (canCreate) PGPrimaryButton(
                             stringResource(R.string.create_template),
                             onClick = { editing = UserTemplateItem(id = 0, name = "") },
                             icon = AppIcon.Add
@@ -290,6 +295,7 @@ fun TemplatesScreen(session: Session, onOpenSettings: () -> Unit = {}) {
                                         template = tpl,
                                         groups = availableGroups,
                                         onEdit = { editing = tpl },
+                                        canEdit = canUpdate,
                                         onDelete = if (canDelete) ({ deleting = tpl }) else null
                                     )
                                 }
@@ -302,7 +308,7 @@ fun TemplatesScreen(session: Session, onOpenSettings: () -> Unit = {}) {
     }
 
     // ── ویرایشگر (ساخت/ویرایش)
-    editing?.let { target ->
+    editing?.takeIf { if (it.id == 0) canCreate else canUpdate }?.let { target ->
         TemplateEditorDialog(
             initial = target,
             availableGroups = availableGroups,
@@ -351,6 +357,7 @@ private fun TemplateRow(
     template: UserTemplateItem,
     groups: List<Group>,
     onEdit: () -> Unit,
+    canEdit: Boolean,
     onDelete: (() -> Unit)?
 ) {
     val deleteTemplateLabel = stringResource(R.string.delete_template_cd)
@@ -375,7 +382,7 @@ private fun TemplateRow(
     Row(
         Modifier.fillMaxWidth().clip(DsRadius.Lg).background(theme.cardSurfaceColor)
             .border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Lg)
-            .clickable { onEdit() }
+            .clickable(enabled = canEdit) { onEdit() }
             .heightIn(min = 40.dp)
             .padding(horizontal = DsSpacing.Card, vertical = DsSpacing.Mid),
         verticalAlignment = Alignment.CenterVertically,
@@ -528,8 +535,9 @@ private fun TemplateEditorDialog(
     )
 
     AppDialog(onDismissRequest = { if (!saving) onDismiss() }) {
+        androidx.compose.runtime.CompositionLocalProvider(com.mrm.pgmanager.ui.components.LocalFormEnabled provides !saving) {
         Column(
-            Modifier.fillMaxWidth().clip(DsRadius.Lg).background(theme.cardSurfaceColor)
+            Modifier.fillMaxWidth().imePadding().verticalScroll(rememberScrollState()).clip(DsRadius.Lg).background(theme.cardSurfaceColor)
                 .border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Lg)
                 .padding(DsSpacing.Xl),
             verticalArrangement = Arrangement.spacedBy(DsSpacing.Lg)
@@ -542,7 +550,7 @@ private fun TemplateEditorDialog(
             // فرم بلند است؛ محتوا داخل ناحیهٔ اسکرول‌شونده می‌ماند تا دکمه‌ها
             // همیشه پایین دیده شوند.
             Column(
-                Modifier.heightIn(max = 420.dp).verticalScroll(rememberScrollState()),
+                Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(DsSpacing.Lg)
             ) {
                 // ── نام
@@ -613,7 +621,7 @@ private fun TemplateEditorDialog(
                                 val checked = g.id in selectedGroups
                                 Row(
                                     Modifier.fillMaxWidth()
-                                        .clickable {
+                                        .clickable(enabled = !saving) {
                                             selectedGroups =
                                                 if (checked) selectedGroups - g.id else selectedGroups + g.id
                                             touched = true
@@ -645,7 +653,7 @@ private fun TemplateEditorDialog(
                 // ── تنظیمات پیشرفته (جمع‌شونده)
                 Row(
                     Modifier.fillMaxWidth().clip(DsRadius.Md)
-                        .clickable { showAdvanced = !showAdvanced }
+                        .clickable(enabled = !saving) { showAdvanced = !showAdvanced }
                         .heightIn(min = 40.dp)
                         .padding(vertical = DsSpacing.Xs),
                     verticalAlignment = Alignment.CenterVertically,
@@ -754,7 +762,7 @@ private fun TemplateEditorDialog(
                     // سوییچ‌ها
                     Row(
                         Modifier.fillMaxWidth().clip(DsRadius.Md)
-                            .clickable { resetUsages = !resetUsages }
+                            .clickable(enabled = !saving) { resetUsages = !resetUsages }
                             .padding(vertical = DsSpacing.Xxs),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(DsSpacing.Mid)
@@ -764,7 +772,7 @@ private fun TemplateEditorDialog(
                     }
                     Row(
                         Modifier.fillMaxWidth().clip(DsRadius.Md)
-                            .clickable { isDisabled = !isDisabled }
+                            .clickable(enabled = !saving) { isDisabled = !isDisabled }
                             .padding(vertical = DsSpacing.Xxs),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(DsSpacing.Mid)
@@ -783,7 +791,7 @@ private fun TemplateEditorDialog(
                 PGSecondaryButton(
                     stringResource(R.string.cancel),
                     onClick = { if (!saving) onDismiss() },
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier.weight(1f), enabled = !saving
                 )
                 PGPrimaryButton(
                     stringResource(R.string.save_changes),
@@ -815,9 +823,10 @@ private fun TemplateEditorDialog(
                         }
                     },
                     modifier = Modifier.weight(1f),
-                    enabled = canSave
+                    enabled = canSave, loading = saving, icon = null, adorned = false
                 )
             }
         }
+    }
     }
 }

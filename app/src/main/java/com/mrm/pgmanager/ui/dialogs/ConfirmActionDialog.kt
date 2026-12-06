@@ -73,7 +73,7 @@ fun ConfirmActionDialog(
     val wordSatisfied = confirmWord == null || typed.trim() == confirmWord
     AppDialog(onDismissRequest = onDismiss) {
         LiquidGlassTheme(themeState = theme, drawBackground = false) {
-            Box(Modifier.fillMaxWidth().paneTitle(title).clip(DsRadius.Xxl).background(theme.dialogBgColor).border(BorderStroke(1.dp, theme.borderColor), DsRadius.Xxl).padding(DsSpacing.Xxxl)) {
+            Box(Modifier.fillMaxWidth().paneTitle(title).imePadding().verticalScroll(rememberScrollState()).clip(DsRadius.Xxl).background(theme.dialogBgColor).border(BorderStroke(1.dp, theme.borderColor), DsRadius.Xxl).padding(DsSpacing.Xxxl)) {
                 Column(verticalArrangement = Arrangement.spacedBy(DsSpacing.Xl)) {
                     Text(title, fontWeight = FontWeight.ExtraBold, fontSize = DsFont.BaseLg, color = theme.inkColor)
                     Text(message, fontSize = 13.5.sp, color = theme.mutedColor, lineHeight = 20.sp)
