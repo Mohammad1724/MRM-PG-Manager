@@ -13,12 +13,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -99,6 +98,7 @@ internal fun AppDropdownMenu(
 @OptIn(ExperimentalMaterial3Api::class)
 internal class AppSheetState(
     internal val m3State: SheetState,
+    internal val dismissPolicy: SheetDismissPolicy,
     private val confirmValueChange: (SheetValue) -> Boolean
 ) {
     val isVisible: Boolean get() = m3State.isVisible
@@ -111,58 +111,36 @@ internal class AppSheetState(
     internal fun confirmDismiss(): Boolean = confirmValueChange(SheetValue.Hidden)
 }
 
-/**
- * کمینهٔ کشیدنی که بستنِ شیت با درگ لازم دارد، به‌صورت کسری از ارتفاعِ
- * خودِ شیت (تصمیمِ کاربر ۲۰۲۶-۱۲-۰۶: حدودِ ۱۰٪ می‌بست، بشود ۲۵٪).
- * سرعتِ فلیک به‌تنهایی کافی نیست؛ آفستِ واقعیِ شیت هنگامِ تصمیمِ نشستن
- * باید از این کسر گذشته باشد.
- */
-private const val SHEET_DISMISS_MIN_DRAG_FRACTION = 0.25f
-
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun rememberAppSheetState(
     confirmValueChange: (SheetValue) -> Boolean = { true }
 ): AppSheetState {
+    val policy = remember { SheetDismissPolicy() }
     val currentConfirm by rememberUpdatedState(confirmValueChange)
-    // ارجاعِ دیرهنگام به خودِ استیت: گیتِ فاصله در confirmValueChange به
-    // آفست و لنگرهای همین استیت نیاز دارد، ولی استیت با همان لامبدا ساخته
-    // می‌شود؛ لامبدا فقط هنگامِ نشستن صدا زده می‌شود که ارجاع تا آن موقع
-    // پر شده است.
-    var m3Ref by remember { mutableStateOf<SheetState?>(null) }
+    // ارجاعِ ساده به خودِ استیت برای خواندنِ آفستِ زنده در لحظهٔ تصمیمِ
+    // نشستن؛ در متریال ۱.۳ آفستِ شیت فقط با requireOffset() خوانده می‌شود
+    // (anchors و offset عمومی نیستند). لنگرها را SheetDismissPolicy از
+    // اندازهٔ واقعیِ پنجره می‌گیرد، نه از آفستِ متحرک.
+    val ref = remember { AppSheetStateRef() }
     val m3State = rememberModalBottomSheetState(
         skipPartiallyExpanded = true,
         confirmValueChange = { target ->
-            if (target != SheetValue.Hidden) {
-                true
-            } else {
-                val s = m3Ref
-                val draggedEnough = if (s == null) {
-                    true
-                } else {
-                    val anchors = s.anchors
-                    if (
-                        !anchors.hasPositionFor(SheetValue.Expanded) ||
-                        !anchors.hasPositionFor(SheetValue.Hidden) ||
-                        s.offset.isNaN()
-                    ) {
-                        true
-                    } else {
-                        val expanded = anchors.positionOf(SheetValue.Expanded)
-                        val hidden = anchors.positionOf(SheetValue.Hidden)
-                        val sheetHeight = hidden - expanded
-                        sheetHeight <= 0f ||
-                            (s.offset - expanded) / sheetHeight >= SHEET_DISMISS_MIN_DRAG_FRACTION
-                    }
-                }
-                draggedEnough && currentConfirm(SheetValue.Hidden)
-            }
+            target != SheetValue.Hidden ||
+                (policy.allowsHide(
+                    ref.state?.let { runCatching { it.requireOffset() }.getOrNull() }
+                ) && currentConfirm(SheetValue.Hidden))
         }
     )
-    LaunchedEffect(m3State) { m3Ref = m3State }
-    return remember(m3State) {
-        AppSheetState(m3State) { target -> currentConfirm(target) }
+    ref.state = m3State
+    return remember(m3State, policy) {
+        AppSheetState(m3State, policy) { target -> currentConfirm(target) }
     }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+private class AppSheetStateRef {
+    var state: SheetState? = null
 }
 
 /**
@@ -216,6 +194,19 @@ internal fun AppModalBottomSheet(
                 currentOnDismiss()
             },
             sheetState = sheetState.m3State,
+            modifier = Modifier.layout { measurable, constraints ->
+                val placeable = measurable.measure(constraints)
+                // هندسهٔ گیتِ بستن از اندازهٔ واقعیِ همین پنجره خوانده
+                // می‌شود (بیرون از لنگرهای داخلیِ متریال): ارتفاعِ قابلِ
+                // استفاده و ارتفاعِ کاملِ خودِ شیت.
+                sheetState.dismissPolicy.updateLayout(
+                    fullHeight = if (constraints.hasBoundedHeight) constraints.maxHeight else 0,
+                    sheetHeight = placeable.height
+                )
+                layout(placeable.width, placeable.height) {
+                    placeable.place(0, 0)
+                }
+            },
             containerColor = containerColor,
             contentColor = contentColor,
             tonalElevation = tonalElevation,
