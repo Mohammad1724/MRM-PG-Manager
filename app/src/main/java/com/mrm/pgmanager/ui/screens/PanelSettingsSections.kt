@@ -291,7 +291,7 @@ internal fun SubscriptionSettingsTab(
                 label = announceLabel,
                 value = draft.announce,
                 enabled = canEdit,
-                onChange = { draft = draft.copy(announce = it.take(128)) }
+                onChange = { draft = draft.copy(announce = it) }
             )
             Text("${draft.announce.length}/128", fontSize = DsFont.Small, color = theme.mutedColor)
             LabeledField(
@@ -439,7 +439,7 @@ internal fun SubscriptionSettingsTab(
                     label = stringResource(R.string.ps_app_name),
                     value = app.name,
                     enabled = canEdit,
-                    onChange = { value -> update { it.copy(name = value.take(32)) } }
+                    onChange = { value -> update { it.copy(name = value) } }
                 )
                 InfraFieldLabel(stringResource(R.string.ps_app_platform))
                 ChipSelector(
@@ -602,7 +602,7 @@ internal fun HwidSettingsTab(
                 placeholder = unlimited,
                 enabled = canEdit && draft.enabled,
                 keyboardType = KeyboardType.Number,
-                onChange = { fallback = it.filter(Char::isDigit).take(4) }
+                onChange = { fallback = it.trim(); error = null }
             )
             LabeledField(
                 label = minLabel,
@@ -610,7 +610,7 @@ internal fun HwidSettingsTab(
                 placeholder = unlimited,
                 enabled = canEdit && draft.enabled,
                 keyboardType = KeyboardType.Number,
-                onChange = { minLimit = it.filter(Char::isDigit).take(4) }
+                onChange = { minLimit = it.trim(); error = null }
             )
             LabeledField(
                 label = maxLabel,
@@ -618,19 +618,26 @@ internal fun HwidSettingsTab(
                 placeholder = unlimited,
                 enabled = canEdit && draft.enabled,
                 keyboardType = KeyboardType.Number,
-                onChange = { maxLimit = it.filter(Char::isDigit).take(4) }
+                onChange = { maxLimit = it.trim(); error = null }
             )
             Text(hint, fontSize = DsFont.Small, color = theme.mutedColor)
         }
 
         DraftFooter(
-            dirty = draftNow() != section,
+            dirty = draftNow() != section ||
+                fallback != section.fallbackLimit?.toString().orEmpty() ||
+                minLimit != section.minLimit?.toString().orEmpty() ||
+                maxLimit != section.maxLimit?.toString().orEmpty(),
             canEdit = canEdit,
             saving = saving,
             error = error,
             onSave = {
                 val candidate = draftNow()
-                val problem = candidate.validate()
+                // Non-numeric / over-4-digit input must error, never be
+                // filtered or truncated into a different limit.
+                val problem = if (listOf(fallback, minLimit, maxLimit).any {
+                        it.isNotBlank() && (it.length > 4 || !it.all(Char::isDigit))
+                    }) "settings_err_hwid_limit" else candidate.validate()
                 error = problem
                 if (problem == null) onSave(candidate)
             },
@@ -685,8 +692,10 @@ internal fun NotificationsSettingsTab(
     var enableError by remember(enableSection) { mutableStateOf<String?>(null) }
 
     fun draftEnableNow(): PanelNotificationEnableSection = enableDraft.copy(
-        adminWarningPercentages = percentages.split(',')
-            .mapNotNull { it.trim().toIntOrNull() }.filter { it in 1..100 }.distinct().sorted()
+        // Strict parse; null (invalid entry) falls back to the saved list for
+        // dirty-checking only — saving is blocked by the footer validation.
+        adminWarningPercentages = parseIntList(percentages, 1..100)
+            ?: enableSection.adminWarningPercentages
     )
 
     TabScaffold {
@@ -729,15 +738,16 @@ internal fun NotificationsSettingsTab(
                 value = chat,
                 placeholder = "-100…",
                 enabled = canEdit,
-                keyboardType = KeyboardType.Number,
-                onChange = { chat = it.trim() }
+                // Ascii, not Number: many Number keyboards have no minus key.
+                keyboardType = KeyboardType.Ascii,
+                onChange = { chat = it.trim(); error = null }
             )
             LabeledField(
                 label = topicLabel,
                 value = topic,
                 enabled = canEdit,
                 keyboardType = KeyboardType.Number,
-                onChange = { topic = it.trim() }
+                onChange = { topic = it.trim(); error = null }
             )
         }
 
@@ -769,13 +779,19 @@ internal fun NotificationsSettingsTab(
         // فوترِ کانال‌ها بلافاصله بعدِ کارت‌های خودش می‌آید؛ قبلاً هر دو فوترِ
         // تب تهِ صفحه پشتِ سرِ هم بودند و مثلِ دوبار رندر شدن دیده می‌شدند.
         DraftFooter(
-            dirty = draftNow() != section,
+            dirty = draftNow() != section ||
+                chat != section.telegramChatId?.toString().orEmpty() ||
+                topic != section.telegramTopicId?.toString().orEmpty(),
             canEdit = canEdit,
             saving = saving,
             error = error,
             onSave = {
                 val candidate = draftNow()
-                val problem = candidate.validate()
+                // Garbage must error, not parse to null and clear the saved id.
+                // Blank stays the explicit way to clear.
+                val problem = if ((chat.isNotBlank() && chat.trim().toLongOrNull() == null) ||
+                    (topic.isNotBlank() && topic.trim().toLongOrNull() == null)
+                ) "settings_err_chat_topic_id" else candidate.validate()
                 error = problem
                 if (problem == null) onSave(candidate)
             },
@@ -807,19 +823,29 @@ internal fun NotificationsSettingsTab(
                         value = percentages,
                         placeholder = "50, 80, 95",
                         enabled = canEdit,
-                        keyboardType = KeyboardType.Number,
-                        onChange = { percentages = it }
+                        // Ascii, not Number: Number keyboards have no comma key.
+                        keyboardType = KeyboardType.Ascii,
+                        onChange = { percentages = it; enableError = null }
                     )
                 }
             }
         }
 
         DraftFooter(
-            dirty = draftEnableNow() != enableSection,
+            dirty = draftEnableNow() != enableSection ||
+                percentages != enableSection.adminWarningPercentages.joinToString(", "),
             canEdit = canEdit,
             saving = saving,
             error = enableError,
-            onSave = { onSaveEnable(draftEnableNow()) },
+            onSave = {
+                // Invalid entries must error, not be silently dropped.
+                if (parseIntList(percentages, 1..100) == null) {
+                    enableError = "settings_err_warning_percentages"
+                } else {
+                    enableError = null
+                    onSaveEnable(draftEnableNow())
+                }
+            },
             onRevert = {
                 enableDraft = enableSection
                 percentages = enableSection.adminWarningPercentages.joinToString(", ")
@@ -956,8 +982,17 @@ internal fun TelegramBotSettingsTab(
 
 // ── تبِ وبهوکِ سیستمی ────────────────────────────────────────────────────────
 
-private fun parseIntList(text: String, range: IntRange): List<Int> =
-    text.split(',').mapNotNull { it.trim().toIntOrNull() }.filter { it in range }.distinct().sorted()
+/**
+ * Strict comma-separated int list: blank text is an empty list; any entry that
+ * is blank, non-numeric or outside [range] makes the whole input invalid
+ * (null) so the caller can surface an error instead of silently dropping it.
+ */
+private fun parseIntList(text: String, range: IntRange): List<Int>? {
+    if (text.isBlank()) return emptyList()
+    val values = text.split(',').map { it.trim().toIntOrNull() ?: return null }
+    if (values.any { it !in range }) return null
+    return values.distinct().sorted()
+}
 
 @Composable
 internal fun WebhookSettingsTab(
@@ -975,8 +1010,10 @@ internal fun WebhookSettingsTab(
     var error by remember(section) { mutableStateOf<String?>(null) }
 
     fun draftNow(): PanelWebhookSection = draft.copy(
-        daysLeft = parseIntList(days, 0..3650),
-        usagePercent = parseIntList(percents, 1..100),
+        // Strict parse; null falls back to the saved list for dirty-checking
+        // only — saving is blocked by the footer validation below.
+        daysLeft = parseIntList(days, 0..3650) ?: section.daysLeft,
+        usagePercent = parseIntList(percents, 1..100) ?: section.usagePercent,
         timeoutSeconds = timeout.trim().toIntOrNull() ?: 0,
         recurrentSeconds = recurrent.trim().toIntOrNull() ?: 0
     )
@@ -1042,30 +1079,31 @@ internal fun WebhookSettingsTab(
                 value = days,
                 placeholder = "1, 3, 7",
                 enabled = canEdit && draft.enable,
-                keyboardType = KeyboardType.Number,
-                onChange = { days = it }
+                // Ascii, not Number: Number keyboards have no comma key.
+                keyboardType = KeyboardType.Ascii,
+                onChange = { days = it; error = null }
             )
             LabeledField(
                 label = stringResource(R.string.ps_webhook_usage_percent),
                 value = percents,
                 placeholder = "80, 95",
                 enabled = canEdit && draft.enable,
-                keyboardType = KeyboardType.Number,
-                onChange = { percents = it }
+                keyboardType = KeyboardType.Ascii,
+                onChange = { percents = it; error = null }
             )
             LabeledField(
                 label = stringResource(R.string.ps_webhook_timeout),
                 value = timeout,
                 enabled = canEdit && draft.enable,
                 keyboardType = KeyboardType.Number,
-                onChange = { timeout = it.filter(Char::isDigit).take(5) }
+                onChange = { timeout = it.trim(); error = null }
             )
             LabeledField(
                 label = stringResource(R.string.ps_webhook_recurrent),
                 value = recurrent,
                 enabled = canEdit && draft.enable,
                 keyboardType = KeyboardType.Number,
-                onChange = { recurrent = it.filter(Char::isDigit).take(6) }
+                onChange = { recurrent = it.trim(); error = null }
             )
             LabeledField(
                 label = stringResource(R.string.ps_proxy_url),
@@ -1078,13 +1116,26 @@ internal fun WebhookSettingsTab(
         }
 
         DraftFooter(
-            dirty = draftNow() != section,
+            dirty = draftNow() != section ||
+                days != section.daysLeft.joinToString(", ") ||
+                percents != section.usagePercent.joinToString(", ") ||
+                timeout != section.timeoutSeconds.toString() ||
+                recurrent != section.recurrentSeconds.toString(),
             canEdit = canEdit,
             saving = saving,
             error = error,
             onSave = {
                 val candidate = draftNow()
-                val problem = candidate.validate()
+                // Invalid entries must error, not be silently dropped,
+                // filtered or truncated into different values.
+                val problem = when {
+                    parseIntList(days, 0..3650) == null -> "settings_err_webhook_days"
+                    parseIntList(percents, 1..100) == null -> "settings_err_webhook_percent"
+                    (timeout.isNotBlank() && (timeout.length > 5 || !timeout.all(Char::isDigit))) ||
+                        (recurrent.isNotBlank() && (recurrent.length > 6 || !recurrent.all(Char::isDigit))) ->
+                        "settings_err_webhook_timing_digits"
+                    else -> candidate.validate()
+                }
                 error = problem
                 if (problem == null) onSave(candidate)
             },
@@ -1396,5 +1447,11 @@ private fun settingsErrorText(code: String): String = when (code) {
     PanelSettingsErrors.SUB_APP_NAME -> stringResource(R.string.settings_err_sub_app_name)
     PanelSettingsErrors.SUB_APP_IMPORT_URL -> stringResource(R.string.settings_err_sub_app_import_url)
     "settings_err_integer" -> stringResource(R.string.settings_err_integer)
+    "settings_err_hwid_limit" -> stringResource(R.string.settings_err_hwid_limit)
+    "settings_err_chat_topic_id" -> stringResource(R.string.settings_err_chat_topic_id)
+    "settings_err_warning_percentages" -> stringResource(R.string.settings_err_warning_percentages)
+    "settings_err_webhook_days" -> stringResource(R.string.settings_err_webhook_days)
+    "settings_err_webhook_percent" -> stringResource(R.string.settings_err_webhook_percent)
+    "settings_err_webhook_timing_digits" -> stringResource(R.string.settings_err_webhook_timing_digits)
     else -> code
 }

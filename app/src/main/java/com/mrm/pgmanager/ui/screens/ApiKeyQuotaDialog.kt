@@ -51,7 +51,7 @@ internal fun ApiKeyQuotaDialog(
     var error by remember(key) { mutableStateOf<String?>(null) }
     var pending by remember(key) { mutableStateOf<ApiKeyQuota?>(null) }
     val invalid = stringResource(R.string.ak_quota_invalid)
-    val dirty = limit != key.maxRequests?.toString().orEmpty() || deleteOnLimit != key.deleteOnLimit
+    val dirty = limit != key.maxRequests?.toString().orEmpty() || deleteOnLimit != (key.deleteOnLimit == true)
 
     AppDialog(onDismissRequest = { if (!busy) onDismiss() }) {
         Column(

@@ -367,6 +367,7 @@ fun ApiKeysScreen(session: Session, onBack: () -> Unit) {
             confirmLabel = stringResource(R.string.ak_rotate),
             onDismiss = { rotating = null },
             onConfirm = {
+                rotating = null
                 busyId = target.id
                 scope.launch {
                     if (!AdminAccess.canFor(session, "api_keys", "delete")) {
@@ -387,7 +388,6 @@ fun ApiKeysScreen(session: Session, onBack: () -> Unit) {
                             if (AdminAccess.canFor(session, "api_keys", "read")) banner = ApiErrorMapper.friendly(context, it)
                         }
                     busyId = null
-                    rotating = null
                 }
             }
         )
@@ -402,6 +402,7 @@ fun ApiKeysScreen(session: Session, onBack: () -> Unit) {
             danger = true,
             onDismiss = { deleting = null },
             onConfirm = {
+                deleting = null
                 busyId = target.id
                 scope.launch {
                     if (!AdminAccess.canFor(session, "api_keys", "delete")) {
@@ -418,7 +419,6 @@ fun ApiKeysScreen(session: Session, onBack: () -> Unit) {
                             if (AdminAccess.canFor(session, "api_keys", "read")) banner = ApiErrorMapper.friendly(context, it)
                         }
                     busyId = null
-                    deleting = null
                 }
             }
         )
@@ -597,7 +597,7 @@ private fun CreateApiKeyDialog(
     )
     val values = listOf("0", "30", "90", "365")
 
-    AppDialog(onDismissRequest = onDismiss) {
+    AppDialog(onDismissRequest = { if (!busy) onDismiss() }) {
         Column(
             Modifier.fillMaxWidth().clip(DsRadius.Xxl).background(theme.dialogBgColor)
                 .border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Xxl)
@@ -652,7 +652,8 @@ private fun CreateApiKeyDialog(
             ) {
                 PGTextButton(
                     text = stringResource(R.string.cd_close),
-                    onClick = onDismiss
+                    onClick = onDismiss,
+                    enabled = !busy
                 )
                 PGPrimaryButton(
                     // برچسبِ تأیید جدا از عنوانِ دیالوگ: «ساخت کلید» عنوان است،

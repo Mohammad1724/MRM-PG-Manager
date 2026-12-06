@@ -90,10 +90,11 @@ internal fun HostsSection(session: Session, sectionTabs: @Composable () -> Unit)
     val saveNotice = editorSnapshot.notice?.takeIf { it.session == session }
 
     val hostsKey = PanelCache.hostsKey(session)
-    var hosts by remember(session) {
-        mutableStateOf(PanelCache.get<List<PanelHost>>(hostsKey) ?: emptyList())
-    }
-    var loading by remember(session) { mutableStateOf(PanelCache.get<List<PanelHost>>(hostsKey) == null) }
+    val accessState = com.mrm.pgmanager.data.AdminAccess.state
+    val canRead = com.mrm.pgmanager.data.AdminAccess.can("hosts", "read")
+    // Only restore cached data after this session's read permission is verified (cf. Cores).
+    var hosts by remember(session) { mutableStateOf(emptyList<PanelHost>()) }
+    var loading by remember(session) { mutableStateOf(true) }
     var loadError by remember { mutableStateOf<String?>(null) }
     var query by remember { mutableStateOf("") }
     var toast by remember { mutableStateOf<String?>(null) }
@@ -115,6 +116,12 @@ internal fun HostsSection(session: Session, sectionTabs: @Composable () -> Unit)
     val msgDisabledFmt = stringResource(R.string.host_disabled_fmt)
 
     suspend fun load() {
+        if (!canRead) {
+            hosts = emptyList()
+            loading = false
+            loadError = null
+            return
+        }
         try {
             try {
                 hosts = PanelApi.hosts(session)
@@ -125,18 +132,29 @@ internal fun HostsSection(session: Session, sectionTabs: @Composable () -> Unit)
             } catch (e: Exception) {
                 loadError = com.mrm.pgmanager.utils.ApiErrorMapper.friendly(context, e)
             }
-            // Keep the shared inbound cache warm for the other infrastructure sections.
-            PanelCache.put(PanelCache.inboundsKey(session), PanelApi.inboundTags(session))
+            // Keep the shared inbound cache warm for the other infrastructure
+            // sections. Cache-warming only: its failure must not escape load().
+            try {
+                PanelCache.put(PanelCache.inboundsKey(session), PanelApi.inboundTags(session))
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // The hosts result above already stands.
+            }
         } finally {
             loading = false
         }
     }
 
-    LaunchedEffect(session) {
+    LaunchedEffect(session, canRead) {
         editor.bind(session)
-        if (!PanelCache.isFresh(hostsKey)) {
-            loading = hosts.isEmpty()
+        if (!canRead) {
             load()
+        } else {
+            val cached = PanelCache.get<List<PanelHost>>(hostsKey)
+            hosts = cached ?: emptyList()
+            loading = cached == null
+            if (cached == null || !PanelCache.isFresh(hostsKey)) load()
         }
     }
 
@@ -170,8 +188,9 @@ internal fun HostsSection(session: Session, sectionTabs: @Composable () -> Unit)
 
     val allTags = remember(hosts) { hosts.mapNotNull { it.inboundTag }.filter { it.isNotBlank() }.distinct().sorted() }
 
-    val canCreate = com.mrm.pgmanager.data.AdminAccess.can("hosts", "create")
-    val canUpdate = com.mrm.pgmanager.data.AdminAccess.can("hosts", "update")
+    val canCreate = canRead && com.mrm.pgmanager.data.AdminAccess.can("hosts", "create")
+    val canUpdate = canRead && com.mrm.pgmanager.data.AdminAccess.can("hosts", "update")
+    val canDeleteHosts = canRead && com.mrm.pgmanager.data.AdminAccess.can("hosts", "delete")
 
     // جابه‌جاییِ هاست‌ها با درگ از دستگیرهٔ ردیف (جایگزینِ دیالوگِ ترتیب)؛
     // فقط وقتی جست‌وجو و فیلترها خالی‌اند — قاعدهٔ خودِ پنل.
@@ -200,10 +219,13 @@ internal fun HostsSection(session: Session, sectionTabs: @Composable () -> Unit)
             }
         }
     )
-    val canDeleteHosts = com.mrm.pgmanager.data.AdminAccess.can("hosts", "delete")
 
     fun runBulk(actionName: String) {
-        if (bulkBusy || selectedIds.isEmpty()) return
+        val permitted = when (actionName) {
+            "enable", "disable" -> canUpdate
+            else -> canDeleteHosts
+        }
+        if (bulkBusy || selectedIds.isEmpty() || !permitted) return
         bulkBusy = true
         val ids = selectedIds
         scope.launch {
@@ -245,20 +267,20 @@ internal fun HostsSection(session: Session, sectionTabs: @Composable () -> Unit)
                     InfraSectionHeader(
                         title = stringResource(R.string.hosts_title),
                         subtitle = stringResource(R.string.hosts_subtitle),
-                        count = hosts.size,
-                        onRefresh = { scope.launch { loading = hosts.isEmpty(); load() } },
+                        count = if (canRead) hosts.size else null,
+                        onRefresh = { if (canRead) scope.launch { loading = hosts.isEmpty(); load() } },
                         onAdd = if (canCreate) ({ editor.open(session, PanelHost(id = 0, remark = "")) }) else null,
                         addLabel = stringResource(R.string.add_host)
                     )
                     if (toast != null) InfraBanner(text = toast.orEmpty(), success = true)
                     banner?.let { InfraBanner(text = it, success = false) { banner = null } }
-                    if (hosts.isNotEmpty()) {
+                    if (canRead && hosts.isNotEmpty()) {
                         PGSearchBar(
                             query = query, onQueryChange = { query = it },
                             placeholder = stringResource(R.string.search_hosts)
                         )
                     }
-                    if (hosts.isNotEmpty()) {
+                    if (canRead && hosts.isNotEmpty()) {
                         HostFilterRow(
                             statusFilters = statusFilters,
                             onStatusToggle = { value ->
@@ -275,12 +297,12 @@ internal fun HostsSection(session: Session, sectionTabs: @Composable () -> Unit)
                             onDisabledSelect = { disabledFilter = if (disabledFilter == it) null else it }
                         )
                     }
-                    if (hosts.isNotEmpty() && filtered.isNotEmpty() && !readableRows) {
+                    if (canRead && hosts.isNotEmpty() && filtered.isNotEmpty() && !readableRows) {
                         InfraTableHeader(HOST_COLUMNS)
                     }
                     // آدرس‌های ‎{…}‎ متغیرِ پنل‌اند، نه خرابیِ داده: یک خط توضیح
                     // کافی است تا خام‌دیدنشان سؤال نشود.
-                    if (hosts.any { h -> h.addresses.any { it.contains('{') } }) {
+                    if (canRead && hosts.any { h -> h.addresses.any { it.contains('{') } }) {
                         Text(
                             stringResource(R.string.hosts_vars_hint),
                             fontSize = DsFont.Small, color = theme.mutedColor
@@ -290,7 +312,7 @@ internal fun HostsSection(session: Session, sectionTabs: @Composable () -> Unit)
             },
             overlay = {
                 androidx.compose.animation.AnimatedVisibility(
-                    visible = selectedIds.isNotEmpty(),
+                    visible = canRead && selectedIds.isNotEmpty(),
                     modifier = Modifier.align(Alignment.TopCenter)
                         .padding(horizontal = DsSpacing.Screen, vertical = DsSpacing.Xs),
                     enter = androidx.compose.animation.fadeIn() +
@@ -303,8 +325,8 @@ internal fun HostsSection(session: Session, sectionTabs: @Composable () -> Unit)
                         busy = bulkBusy,
                         onClose = { selectedIds = emptySet() },
                         actions = buildList {
-                            add(InfraBulkAction(stringResource(R.string.host_toggle_enable)) { bulkConfirm = "enable" })
-                            add(InfraBulkAction(stringResource(R.string.host_toggle_disable)) { bulkConfirm = "disable" })
+                            if (canUpdate) add(InfraBulkAction(stringResource(R.string.host_toggle_enable)) { bulkConfirm = "enable" })
+                            if (canUpdate) add(InfraBulkAction(stringResource(R.string.host_toggle_disable)) { bulkConfirm = "disable" })
                             if (canDeleteHosts) add(InfraBulkAction(stringResource(R.string.delete_host), danger = true) { bulkConfirm = "delete" })
                         }
                     )
@@ -312,6 +334,17 @@ internal fun HostsSection(session: Session, sectionTabs: @Composable () -> Unit)
             }
         ) {
             when {
+                accessState == com.mrm.pgmanager.data.AdminAccessState.Unknown ||
+                    accessState == com.mrm.pgmanager.data.AdminAccessState.Loading -> item(key = "hosts_access_loading") {
+                    InfraSkeletonRows()
+                }
+                !canRead -> item(key = "hosts_permission") {
+                    MrmEmptyState(
+                        title = stringResource(if (accessState == com.mrm.pgmanager.data.AdminAccessState.Unavailable) R.string.access_unavailable_title else R.string.infra_read_permission),
+                        subtitle = if (accessState == com.mrm.pgmanager.data.AdminAccessState.Unavailable) stringResource(R.string.access_unavailable) else stringResource(R.string.infra_read_permission_hint, "hosts.read"),
+                        icon = AppIcon.Lock
+                    )
+                }
                 loading && hosts.isEmpty() -> item(key = "hosts_loading") {
                     InfraSkeletonRows()
                 }
@@ -336,7 +369,12 @@ internal fun HostsSection(session: Session, sectionTabs: @Composable () -> Unit)
                         title = stringResource(R.string.no_results),
                         subtitle = stringResource(R.string.no_results_hint),
                         icon = AppIcon.Search
-                    ) { PGSecondaryButton(stringResource(R.string.clear_filter), onClick = { query = "" }) }
+                    ) {
+                        PGSecondaryButton(stringResource(R.string.clear_filter), onClick = {
+                            query = ""; statusFilters = emptySet(); tagFilters = emptySet()
+                            securityFilter = null; disabledFilter = null
+                        })
+                    }
                 }
                 else -> itemsIndexed(filtered, key = { _, host -> host.id }) { index, host ->
                     Box(Modifier.animateItem().listIntro(requireNotNull(intro), index).then(dragReorder.itemModifier(host.id))) {
@@ -364,7 +402,7 @@ internal fun HostsSection(session: Session, sectionTabs: @Composable () -> Unit)
                                     busyId = null
                                 }
                             }) else null,
-                            onDelete = if (canUpdate) ({ deleting = host }) else null,
+                            onDelete = if (canDeleteHosts) ({ deleting = host }) else null,
                             dragHandle = if (reorderActive) {
                                 { ReorderGripHandle(dragReorder.handleModifier(host.id)) }
                             } else null
@@ -425,7 +463,7 @@ internal fun HostsSection(session: Session, sectionTabs: @Composable () -> Unit)
         )
     }
 
-    deleting?.let { target ->
+    deleting?.takeIf { canDeleteHosts }?.let { target ->
         ConfirmActionDialog(
             title = stringResource(R.string.delete_host),
             message = stringResource(R.string.delete_host_confirm, target.remark),
@@ -443,7 +481,7 @@ internal fun HostsSection(session: Session, sectionTabs: @Composable () -> Unit)
         )
     }
 
-    bulkConfirm?.takeIf { selectedIds.isNotEmpty() }?.let { actionName ->
+    bulkConfirm?.takeIf { selectedIds.isNotEmpty() && if (it == "delete") canDeleteHosts else canUpdate }?.let { actionName ->
         val labelRes = when (actionName) {
             "enable" -> R.string.host_toggle_enable
             "disable" -> R.string.host_toggle_disable

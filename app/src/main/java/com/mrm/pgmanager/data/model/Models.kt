@@ -179,7 +179,7 @@ data class PanelRoleAccess(
     val allowedGroupIds: List<Int>? = null
 )
 
-/** `hwid` نقش — حالت (`use_global` | `force_on` | `force_off`) به‌همراهِ سقف‌های HWID. */
+/** `hwid` نقش — حالت (`disabled` | `use_global` | `override`) به‌همراهِ سقف‌های HWID. */
 data class PanelRoleHwid(
     val mode: String = "use_global",
     val enabled: Boolean = true,
@@ -198,7 +198,7 @@ data class PanelAdminRole(
     val permissions: Map<String, Map<String, Int>> = emptyMap(),
     /** `limits.max_users` — سقفِ کاربرانِ این نقش، `null` یعنی بی‌سقف. */
     val maxUsers: Int? = null,
-    /** `hwid.mode` — `use_global` | `force_on` | `force_off` (نقش‌ها می‌توانند سراسری را رد کنند). */
+    /** `hwid.mode` — `disabled` | `use_global` | `override` (نقش‌ها می‌توانند سراسری را رد کنند). */
     val hwidMode: String? = null,
     val limits: PanelRoleLimits = PanelRoleLimits(),
     val features: PanelRoleFeatures = PanelRoleFeatures(),

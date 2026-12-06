@@ -315,7 +315,7 @@ private fun CoresSectionContent(
                         core = core,
                         busy = busyId == core.id,
                         selected = core.id in selectedIds,
-                        onToggleSelect = if (canDelete) ({
+                        onToggleSelect = if (canDelete && core.id > 1) ({
                             selectedIds = if (core.id in selectedIds) selectedIds - core.id else selectedIds + core.id
                         }) else null,
                         onEdit = if (canUpdate && busyId == null) ({ editor.open(session, core) }) else null,
@@ -390,17 +390,17 @@ private fun CoresSectionContent(
         )
     }
 
-    if (bulkConfirm && canDelete && selectedIds.isNotEmpty()) {
+    if (bulkConfirm && canDelete && selectedIds.any { it > 1 }) {
         ConfirmActionDialog(
             title = stringResource(R.string.delete_core),
-            message = stringResource(R.string.core_bulk_confirm, selectedIds.size),
+            message = stringResource(R.string.core_bulk_confirm, selectedIds.count { it > 1 }),
             confirmLabel = stringResource(R.string.delete_core),
             danger = true,
             onDismiss = { bulkConfirm = false },
             onConfirm = {
                 bulkConfirm = false
                 bulkBusy = true
-                val ids = selectedIds.toList()
+                val ids = selectedIds.filter { it > 1 }
                 scope.launch {
                     try {
                         val count = PanelApi.bulkDeleteCores(session, ids)

@@ -343,6 +343,7 @@ fun NodeLogsScreen(session: Session, nodeId: Int? = null, onBack: () -> Unit) {
         filter = filter,
         onBack = onBack,
         onDismissError = { streamError = null },
+        onDismissNodesError = { nodesError = null },
         onRefresh = {
             scope.launch {
                 if (canLogs) {
@@ -419,6 +420,7 @@ internal fun NodeLogsContent(
     filter: NodeLogFilter,
     onBack: () -> Unit,
     onDismissError: () -> Unit,
+    onDismissNodesError: () -> Unit = {},
     onRefresh: () -> Unit,
     onSelectNode: (Int) -> Unit,
     onTogglePause: () -> Unit,
@@ -449,7 +451,9 @@ internal fun NodeLogsContent(
             onBack = onBack
         ) {
             if (total > 0) PGBadge("$total")
-            InfraIconButton(
+            // Without nodes.logs the refresh could only no-op; hide it like
+            // the other permission-gated header actions.
+            if (canLogs) InfraIconButton(
                 icon = AppIcon.Refresh,
                 description = stringResource(R.string.refresh),
                 tint = theme.mutedColor,
@@ -457,8 +461,14 @@ internal fun NodeLogsContent(
             )
         }
 
-        streamError?.let { InfraBanner(text = it, success = false) { onDismissError() } }
-        if (nodes.isNotEmpty()) nodesError?.let { InfraBanner(text = it, success = false) }
+        // A failed stream reports its error once, in the status row below
+        // (next to Reconnect); the banner is for transient/retrying errors.
+        if (stream != NodeLogStream.Failed) streamError?.let {
+            InfraBanner(text = it, success = false) { onDismissError() }
+        }
+        if (nodes.isNotEmpty()) nodesError?.let {
+            InfraBanner(text = it, success = false) { onDismissNodesError() }
+        }
 
         when {
             // نقشِ بدونِ `nodes.logs`: درخواست ۴۰۳ می‌گرفت و پیامِ پنل برای
@@ -511,7 +521,7 @@ internal fun NodeLogsContent(
                                 NodeLogStream.Retrying -> stringResource(R.string.nl_retrying)
                                 NodeLogStream.Streaming -> stringResource(R.string.nl_streaming)
                                 NodeLogStream.Ended -> stringResource(R.string.nl_ended)
-                                NodeLogStream.Failed -> stringResource(R.string.nl_failed)
+                                NodeLogStream.Failed -> streamError ?: stringResource(R.string.nl_failed)
                                 NodeLogStream.Idle -> stringResource(R.string.nl_idle)
                             }
                             Row(

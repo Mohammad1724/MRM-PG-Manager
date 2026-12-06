@@ -103,10 +103,11 @@ internal fun ClientTemplatesSection(session: Session, sectionTabs: @Composable (
     val scope = rememberCoroutineScope()
 
     val key = PanelCache.clientTemplatesKey(session)
-    var templates by remember(session) {
-        mutableStateOf(PanelCache.get<List<ClientTemplate>>(key) ?: emptyList())
-    }
-    var loading by remember(session) { mutableStateOf(PanelCache.get<List<ClientTemplate>>(key) == null) }
+    val accessState = com.mrm.pgmanager.data.AdminAccess.state
+    val canRead = com.mrm.pgmanager.data.AdminAccess.can("client_templates", "read")
+    // Only restore cached data after this session's read permission is verified (cf. Cores).
+    var templates by remember(session) { mutableStateOf(emptyList<ClientTemplate>()) }
+    var loading by remember(session) { mutableStateOf(true) }
     var loadError by remember { mutableStateOf<String?>(null) }
     var query by remember { mutableStateOf("") }
     var typeFilter by remember { mutableStateOf("") }
@@ -124,16 +125,31 @@ internal fun ClientTemplatesSection(session: Session, sectionTabs: @Composable (
     val msgDeleted = stringResource(R.string.ct_deleted)
 
     suspend fun load() {
-        runCatching { PanelApi.clientTemplates(session) }
-            .onSuccess { templates = it; loadError = null; PanelCache.put(key, it) }
-            .onFailure { loadError = com.mrm.pgmanager.utils.ApiErrorMapper.friendly(context, it) }
+        if (!canRead) {
+            templates = emptyList()
+            loading = false
+            loadError = null
+            return
+        }
+        try {
+            val result = PanelApi.clientTemplates(session)
+            templates = result; loadError = null; PanelCache.put(key, result)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            loadError = com.mrm.pgmanager.utils.ApiErrorMapper.friendly(context, e)
+        }
         loading = false
     }
 
-    LaunchedEffect(session) {
-        if (!PanelCache.isFresh(key)) {
-            loading = templates.isEmpty()
+    LaunchedEffect(session, canRead) {
+        if (!canRead) {
             load()
+        } else {
+            val cached = PanelCache.get<List<ClientTemplate>>(key)
+            templates = cached ?: emptyList()
+            loading = cached == null
+            if (cached == null || !PanelCache.isFresh(key)) load()
         }
     }
 
@@ -151,9 +167,9 @@ internal fun ClientTemplatesSection(session: Session, sectionTabs: @Composable (
                 (q.isEmpty() || t.name.contains(q, ignoreCase = true))
         }
     }
-    val canCreate = com.mrm.pgmanager.data.AdminAccess.can("client_templates", "create")
-    val canUpdate = com.mrm.pgmanager.data.AdminAccess.can("client_templates", "update")
-    val canDelete = com.mrm.pgmanager.data.AdminAccess.can("client_templates", "delete")
+    val canCreate = canRead && com.mrm.pgmanager.data.AdminAccess.can("client_templates", "create")
+    val canUpdate = canRead && com.mrm.pgmanager.data.AdminAccess.can("client_templates", "update")
+    val canDelete = canRead && com.mrm.pgmanager.data.AdminAccess.can("client_templates", "delete")
 
     val intro = if (filtered.isNotEmpty()) rememberListIntro() else null
     InfraScrollableContent(
@@ -164,8 +180,8 @@ internal fun ClientTemplatesSection(session: Session, sectionTabs: @Composable (
                 InfraSectionHeader(
                     title = stringResource(R.string.ct_title),
                     subtitle = stringResource(R.string.ct_subtitle),
-                    count = templates.size,
-                    onRefresh = { scope.launch { loading = templates.isEmpty(); load() } },
+                    count = if (canRead) templates.size else null,
+                    onRefresh = { if (canRead) scope.launch { loading = templates.isEmpty(); load() } },
                     onAdd = if (canCreate) ({
                         editing = ClientTemplate(
                             id = 0, name = "", templateType = ClientTemplateType.CLASH, content = ""
@@ -175,7 +191,7 @@ internal fun ClientTemplatesSection(session: Session, sectionTabs: @Composable (
                 )
                 if (toast != null) InfraBanner(text = toast.orEmpty(), success = true)
                 banner?.let { InfraBanner(text = it, success = false) { banner = null } }
-                if (templates.isNotEmpty()) {
+                if (canRead && templates.isNotEmpty()) {
                     PGSearchBar(
                         query = query, onQueryChange = { query = it },
                         placeholder = stringResource(R.string.search_ct)
@@ -200,12 +216,12 @@ internal fun ClientTemplatesSection(session: Session, sectionTabs: @Composable (
                         }
                     }
                 }
-                if (templates.isNotEmpty() && filtered.isNotEmpty()) InfraTableHeader(CT_COLUMNS)
+                if (canRead && templates.isNotEmpty() && filtered.isNotEmpty()) InfraTableHeader(CT_COLUMNS)
             }
         },
         overlay = {
             androidx.compose.animation.AnimatedVisibility(
-                visible = selectedIds.isNotEmpty(),
+                visible = canRead && selectedIds.isNotEmpty(),
                 modifier = Modifier.align(Alignment.TopCenter)
                     .padding(horizontal = DsSpacing.Screen, vertical = DsSpacing.Xs),
                 enter = androidx.compose.animation.fadeIn() +
@@ -217,14 +233,25 @@ internal fun ClientTemplatesSection(session: Session, sectionTabs: @Composable (
                     count = selectedIds.size,
                     busy = bulkBusy,
                     onClose = { selectedIds = emptySet() },
-                    actions = listOf(
-                        InfraBulkAction(stringResource(R.string.delete_ct), danger = true) { bulkConfirm = true }
-                    )
+                    actions = buildList {
+                        if (canDelete) add(InfraBulkAction(stringResource(R.string.delete_ct), danger = true) { bulkConfirm = true })
+                    }
                 )
             }
         }
     ) {
         when {
+            accessState == com.mrm.pgmanager.data.AdminAccessState.Unknown ||
+                accessState == com.mrm.pgmanager.data.AdminAccessState.Loading -> item(key = "templates_access_loading") {
+                InfraSkeletonRows()
+            }
+            !canRead -> item(key = "templates_permission") {
+                MrmEmptyState(
+                    title = stringResource(if (accessState == com.mrm.pgmanager.data.AdminAccessState.Unavailable) R.string.access_unavailable_title else R.string.infra_read_permission),
+                    subtitle = if (accessState == com.mrm.pgmanager.data.AdminAccessState.Unavailable) stringResource(R.string.access_unavailable) else stringResource(R.string.infra_read_permission_hint, "client_templates.read"),
+                    icon = AppIcon.Lock
+                )
+            }
             loading && templates.isEmpty() -> item(key = "templates_loading") {
                 InfraSkeletonRows()
             }
@@ -299,7 +326,7 @@ internal fun ClientTemplatesSection(session: Session, sectionTabs: @Composable (
         )
     }
 
-    deleting?.let { target ->
+    deleting?.takeIf { canDelete }?.let { target ->
         ConfirmActionDialog(
             title = stringResource(R.string.delete_ct),
             message = stringResource(R.string.delete_ct_confirm, target.name),
@@ -317,7 +344,7 @@ internal fun ClientTemplatesSection(session: Session, sectionTabs: @Composable (
         )
     }
 
-    if (bulkConfirm && selectedIds.isNotEmpty()) {
+    if (bulkConfirm && canDelete && selectedIds.isNotEmpty()) {
         ConfirmActionDialog(
             title = stringResource(R.string.ct_bulk_title),
             message = stringResource(R.string.ct_bulk_confirm, selectedIds.size),
@@ -415,13 +442,10 @@ private fun ClientTemplateEditorDialog(
     var type by remember(initial.id) { mutableStateOf(initial.templateType) }
     // در حالتِ ساخت، پنل برای هر نوع یک محتوای پیش‌فرضِ آماده می‌گذارد؛ اپ هم
     // با همان متن‌ها شروع می‌کند و با عوض‌شدنِ نوع، محتوا هم عوض می‌شود.
-    var content by remember(initial.id) {
-        mutableStateOf(
-            if (isCreate && initial.content.isBlank()) {
-                com.mrm.pgmanager.data.model.ClientTemplateDefaults.contentFor(initial.templateType)
-            } else initial.content
-        )
-    }
+    val initialContent = if (isCreate && initial.content.isBlank()) {
+        com.mrm.pgmanager.data.model.ClientTemplateDefaults.contentFor(initial.templateType)
+    } else initial.content
+    var content by remember(initial.id) { mutableStateOf(initialContent) }
     var isDefault by remember(initial.id) { mutableStateOf(initial.isDefault) }
     var saving by remember { mutableStateOf(false) }
     var touched by remember { mutableStateOf(false) }
@@ -447,8 +471,15 @@ private fun ClientTemplateEditorDialog(
     }
     val canSave = errorKey == null && !saving
     val charCount = stringResource(R.string.ct_chars_fmt, content.length)
+    val dirty = name != initial.name || type != initial.templateType ||
+        content != initialContent || isDefault != initial.isDefault
+    var discardConfirmation by remember(initial.id) { mutableStateOf(false) }
+    fun requestDismiss() {
+        if (saving) return
+        if (dirty) discardConfirmation = true else onDismiss()
+    }
 
-    AppDialog(onDismissRequest = { if (!saving) onDismiss() }) {
+    AppDialog(onDismissRequest = { requestDismiss() }) {
         Column(
             Modifier.fillMaxWidth().heightIn(max = 620.dp).imePadding()
                 .clip(DsRadius.Xxl).background(theme.dialogBgColor)
@@ -478,8 +509,14 @@ private fun ClientTemplateEditorDialog(
                     labels = ClientTemplateType.ALL.map { templateTypeLabel(it) },
                     selected = type,
                     onSelect = {
+                        // Only swap in the new type's default when the content is
+                        // still untouched/default; never overwrite typed content.
+                        val untouched = content.isBlank() ||
+                            content == com.mrm.pgmanager.data.model.ClientTemplateDefaults.contentFor(type)
                         type = it
-                        content = com.mrm.pgmanager.data.model.ClientTemplateDefaults.contentFor(it)
+                        if (untouched) {
+                            content = com.mrm.pgmanager.data.model.ClientTemplateDefaults.contentFor(it)
+                        }
                         serverError = null
                     }
                 )
@@ -547,7 +584,7 @@ private fun ClientTemplateEditorDialog(
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md)) {
                 PGSecondaryButton(
                     stringResource(R.string.cancel),
-                    onClick = { if (!saving) onDismiss() },
+                    onClick = { requestDismiss() },
                     modifier = Modifier.weight(1f)
                 )
                 PGPrimaryButton(
@@ -573,5 +610,15 @@ private fun ClientTemplateEditorDialog(
                 )
             }
         }
+    }
+    if (discardConfirmation) {
+        ConfirmActionDialog(
+            title = stringResource(R.string.ue_discard_title),
+            message = stringResource(R.string.ue_discard_msg),
+            confirmLabel = stringResource(R.string.ue_discard_confirm),
+            danger = true,
+            onDismiss = { discardConfirmation = false },
+            onConfirm = { discardConfirmation = false; if (!saving) onDismiss() }
+        )
     }
 }

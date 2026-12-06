@@ -58,6 +58,7 @@ import com.mrm.pgmanager.ui.components.MrmText
 import com.mrm.pgmanager.ui.components.PGBadge
 import com.mrm.pgmanager.ui.components.PGPrimaryButton
 import com.mrm.pgmanager.ui.components.PGSecondaryButton
+import com.mrm.pgmanager.ui.components.PGWrapRow
 import com.mrm.pgmanager.ui.components.RoundedAppIcon
 import com.mrm.pgmanager.ui.designsystem.DsBorder
 import com.mrm.pgmanager.ui.designsystem.DsFont
@@ -72,6 +73,8 @@ import com.mrm.pgmanager.ui.theme.LocalThemeState
 import com.mrm.pgmanager.ui.theme.primarySurface
 import com.mrm.pgmanager.utils.ApiErrorMapper
 import com.mrm.pgmanager.utils.formatBytes
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 
 /**
@@ -107,8 +110,18 @@ fun AdminsRolesScreen(session: Session, onBack: () -> Unit) {
 
     var admins by remember(session) { mutableStateOf(PanelCache.get<List<PanelAdmin>>(adminsCacheKey) ?: emptyList()) }
     var roles by remember(session) { mutableStateOf(PanelCache.get<List<PanelAdminRole>>(rolesCacheKey) ?: emptyList()) }
-    var loading by remember(session) { mutableStateOf(admins.isEmpty() && roles.isEmpty()) }
-    var loadError by remember(session) { mutableStateOf<String?>(null) }
+    // Per-tab loading/error: one list served from cache must not make the
+    // other tab claim "empty" while it loads, and a failure in one tab is
+    // that tab's error only (not a banner plus a full-screen error).
+    var adminsLoading by remember(session) {
+        mutableStateOf(admins.isEmpty() && !PanelCache.isFresh(adminsCacheKey))
+    }
+    var rolesLoading by remember(session) {
+        mutableStateOf(canReadRoles && roles.isEmpty() && !PanelCache.isFresh(rolesCacheKey))
+    }
+    var adminsError by remember(session) { mutableStateOf<String?>(null) }
+    var rolesError by remember(session) { mutableStateOf<String?>(null) }
+    var refreshing by remember(session) { mutableStateOf(false) }
     var detail by remember { mutableStateOf<PanelAdminRole?>(null) }
     var creatingAdmin by remember { mutableStateOf(false) }
     var editingAdmin by remember { mutableStateOf<PanelAdmin?>(null) }
@@ -122,20 +135,34 @@ fun AdminsRolesScreen(session: Session, onBack: () -> Unit) {
     val canUpdateRoles = AdminAccess.can("admin_roles", "update")
 
     suspend fun load() {
-        var failure: Throwable? = null
-        runCatching { PanelApi.admins(session) }
-            .onSuccess { admins = it; PanelCache.put(adminsCacheKey, it) }
-            .onFailure { failure = it }
-        if (canReadRoles) {
-            runCatching { PanelApi.adminRoles(session) }
-                .onSuccess { roles = it.roles; PanelCache.put(rolesCacheKey, it.roles) }
-                .onFailure { if (failure == null) failure = it }
+        refreshing = true
+        if (admins.isEmpty()) adminsLoading = true
+        if (canReadRoles && roles.isEmpty()) rolesLoading = true
+        try {
+            coroutineScope {
+                val adminsJob = async {
+                    runCatching { PanelApi.admins(session) }
+                        .onSuccess { admins = it; PanelCache.put(adminsCacheKey, it); adminsError = null }
+                        .onFailure { adminsError = ApiErrorMapper.friendly(context, it) }
+                    adminsLoading = false
+                }
+                val rolesJob = if (canReadRoles) async {
+                    runCatching { PanelApi.adminRoles(session) }
+                        .onSuccess { roles = it.roles; PanelCache.put(rolesCacheKey, it.roles); rolesError = null }
+                        .onFailure { rolesError = ApiErrorMapper.friendly(context, it) }
+                    rolesLoading = false
+                } else null
+                adminsJob.await()
+                rolesJob?.await()
+            }
+        } finally {
+            adminsLoading = false
+            rolesLoading = false
+            refreshing = false
         }
-        loadError = failure?.let { ApiErrorMapper.friendly(context, it) }
-        loading = false
     }
 
-    LaunchedEffect(session) { if (!PanelCache.isFresh(adminsCacheKey) || !PanelCache.isFresh(rolesCacheKey)) load() }
+    LaunchedEffect(session, canReadRoles) { if (!PanelCache.isFresh(adminsCacheKey) || (canReadRoles && !PanelCache.isFresh(rolesCacheKey))) load() }
 
     val tabs = buildList {
         add(R.string.ar_tab_admins)
@@ -150,6 +177,9 @@ fun AdminsRolesScreen(session: Session, onBack: () -> Unit) {
             session = session,
             initial = editingAdmin,
             roles = roles,
+            rolesLoading = rolesLoading,
+            rolesError = rolesError,
+            canReadRoles = canReadRoles,
             onBack = { creatingAdmin = false; editingAdmin = null },
             onSaved = { msg ->
                 creatingAdmin = false; editingAdmin = null; notice = msg
@@ -192,11 +222,13 @@ fun AdminsRolesScreen(session: Session, onBack: () -> Unit) {
             subtitle = stringResource(R.string.ar_subtitle),
             onBack = onBack
         ) {
+            if (refreshing) MrmBusyIndicator(color = theme.accentPrimary, size = 16.dp, strokeWidth = 2.dp)
             InfraIconButton(
                 icon = AppIcon.Refresh,
                 description = stringResource(R.string.refresh),
                 tint = theme.mutedColor,
-                onClick = { scope.launch { loading = admins.isEmpty() && roles.isEmpty(); load() } }
+                onClick = { scope.launch { load() } },
+                enabled = !refreshing
             )
         }
 
@@ -206,20 +238,9 @@ fun AdminsRolesScreen(session: Session, onBack: () -> Unit) {
             onSelect = { tab = it }
         )
 
-        loadError?.let { InfraBanner(text = it, success = false) { loadError = null } }
         notice?.let { InfraBanner(text = it, success = true) { notice = null } }
 
         when {
-            loading -> Box(
-                Modifier.fillMaxWidth().heightIn(min = 160.dp),
-                contentAlignment = Alignment.Center
-            ) { MrmBusyIndicator(color = theme.accentPrimary, size = 40.dp, strokeWidth = 2.5.dp) }
-
-            loadError != null && admins.isEmpty() && roles.isEmpty() -> MrmErrorState(
-                onRetry = { scope.launch { loading = true; load() } },
-                message = loadError
-            )
-
             tab == 0 -> Column(
                 Modifier.fillMaxWidth().weight(1f),
                 verticalArrangement = Arrangement.spacedBy(DsSpacing.Md)
@@ -230,7 +251,20 @@ fun AdminsRolesScreen(session: Session, onBack: () -> Unit) {
                     icon = AppIcon.UserAdd,
                     modifier = Modifier.fillMaxWidth()
                 )
-                if (admins.isEmpty()) MrmEmptyState(
+                // Stale list + failed refresh: one closable banner. No list
+                // at all: the error state below is the only surface.
+                if (admins.isNotEmpty()) adminsError?.let {
+                    InfraBanner(text = it, success = false) { adminsError = null }
+                }
+                if (adminsLoading && admins.isEmpty()) Box(
+                    Modifier.fillMaxWidth().heightIn(min = 160.dp),
+                    contentAlignment = Alignment.Center
+                ) { MrmBusyIndicator(color = theme.accentPrimary, size = 40.dp, strokeWidth = 2.5.dp) }
+                else if (adminsError != null && admins.isEmpty()) MrmErrorState(
+                    onRetry = { scope.launch { load() } },
+                    message = adminsError
+                )
+                else if (admins.isEmpty()) MrmEmptyState(
                     title = stringResource(R.string.ar_admins_empty),
                     subtitle = stringResource(R.string.ar_admins_empty_hint),
                     icon = AppIcon.Users
@@ -266,7 +300,18 @@ fun AdminsRolesScreen(session: Session, onBack: () -> Unit) {
                     icon = AppIcon.Add,
                     modifier = Modifier.fillMaxWidth()
                 )
-                if (roles.isEmpty()) MrmEmptyState(
+                if (roles.isNotEmpty()) rolesError?.let {
+                    InfraBanner(text = it, success = false) { rolesError = null }
+                }
+                if (rolesLoading && roles.isEmpty()) Box(
+                    Modifier.fillMaxWidth().heightIn(min = 160.dp),
+                    contentAlignment = Alignment.Center
+                ) { MrmBusyIndicator(color = theme.accentPrimary, size = 40.dp, strokeWidth = 2.5.dp) }
+                else if (rolesError != null && roles.isEmpty()) MrmErrorState(
+                    onRetry = { scope.launch { load() } },
+                    message = rolesError
+                )
+                else if (roles.isEmpty()) MrmEmptyState(
                     title = stringResource(R.string.ar_roles_empty),
                     subtitle = stringResource(R.string.ar_roles_empty_hint),
                     icon = AppIcon.Lock
@@ -479,7 +524,11 @@ private fun RoleDetailsDialog(
                             resourceLabelText(context, resource),
                             fontSize = DsFont.Caption, fontWeight = FontWeight.Bold, color = theme.inkColor
                         )
-                        Row(horizontalArrangement = Arrangement.spacedBy(DsSpacing.Xs)) {
+                        PGWrapRow(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalGap = DsSpacing.Xs,
+                            verticalGap = DsSpacing.Xs
+                        ) {
                             actions.keys.sortedBy { actionLabelOrder(it) }.forEach { action ->
                                 val own = actions[action] == PermissionScope.OWN
                                 PGBadge(

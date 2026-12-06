@@ -36,6 +36,7 @@ import com.mrm.pgmanager.data.api.NodeEditConflictException
 import com.mrm.pgmanager.data.api.NodeWriteUnconfirmedException
 import com.mrm.pgmanager.data.api.PanelApi
 import com.mrm.pgmanager.data.cache.PanelCache
+import com.mrm.pgmanager.data.model.PanelCore
 import com.mrm.pgmanager.data.model.PanelNode
 import com.mrm.pgmanager.data.model.Session
 import com.mrm.pgmanager.ui.components.AppIcon
@@ -90,14 +91,12 @@ private fun NodesSectionContent(session: Session, sectionTabs: @Composable () ->
     val canDelete = AdminAccess.can("nodes", "delete")
     val canReconnect = AdminAccess.can("nodes", "reconnect")
     val canUpdateCore = AdminAccess.can("nodes", "update_core")
+    val canReadCores = AdminAccess.can("cores", "read")
     // کش‌اول، هم‌الگو با بقیهٔ بخش‌های زیرساخت (هاست/کور): اگر کشِ تازه هست
     // همان را نشان بده و شبکه را فقط وقتی صدا بزن که کش کهنه/غایب است.
-    var nodes by remember(session) {
-        mutableStateOf(PanelCache.get<List<PanelNode>>(PanelCache.nodesKey(session)) ?: emptyList())
-    }
-    var loading by remember(session) {
-        mutableStateOf(PanelCache.get<List<PanelNode>>(PanelCache.nodesKey(session)) == null)
-    }
+    // Only restore cached data after this session's read permission is verified (cf. Cores).
+    var nodes by remember(session) { mutableStateOf(emptyList<PanelNode>()) }
+    var loading by remember(session) { mutableStateOf(true) }
     var loadError by remember(session) { mutableStateOf<String?>(null) }
     var query by remember(session) { mutableStateOf("") }
     var banner by remember(session) { mutableStateOf<String?>(null) }
@@ -123,7 +122,9 @@ private fun NodesSectionContent(session: Session, sectionTabs: @Composable () ->
     // فیلترهای پنل: وضعیت (چندانتخابی) + کور (تک‌انتخابی از کشِ کورها).
     var statusFilters by remember(session) { mutableStateOf<Set<String>>(emptySet()) }
     var coreFilter by remember(session) { mutableStateOf<Int?>(null) }
-    val cores = PanelCache.get<List<com.mrm.pgmanager.data.model.PanelCore>>(PanelCache.coresKey(session)) ?: emptyList()
+    // Observed state, not a one-off cache read during composition: a cold cache
+    // used to mean the core filter (and editor core options) never appeared.
+    var cores by remember(session) { mutableStateOf(emptyList<PanelCore>()) }
     // انتخابِ گروهی و عملیاتِ bulk — مربعِ تیک همیشه کنارِ هر ردیف است.
     var selectedIds by remember(session) { mutableStateOf<Set<Int>>(emptySet()) }
     var bulkConfirm by remember(session) { mutableStateOf<String?>(null) }
@@ -134,10 +135,31 @@ private fun NodesSectionContent(session: Session, sectionTabs: @Composable () ->
     var statusCheck by remember(session) { mutableStateOf<Triple<Long, Boolean, String?>?>(null) }
     val canStats = AdminAccess.can("nodes", "stats")
 
+    /** Core list for the filter and the editor; failure only hides those options. */
+    suspend fun loadCores() {
+        if (!canReadCores) {
+            cores = emptyList()
+            return
+        }
+        PanelCache.get<List<PanelCore>>(PanelCache.coresKey(session))?.let { cores = it }
+        if (PanelCache.isFresh(PanelCache.coresKey(session))) return
+        try {
+            val result = PanelApi.cores(session)
+            kotlinx.coroutines.currentCoroutineContext().ensureActive()
+            cores = result
+            PanelCache.put(PanelCache.coresKey(session), result)
+        } catch (error: CancellationException) {
+            throw error
+        } catch (_: Exception) {
+            // The nodes list already stands; keep any cached cores.
+        }
+    }
+
     suspend fun load() {
         val request = ++loadRequest
         if (!canRead) {
             nodes = emptyList(); loading = false; loadError = null
+            loadCores()
             return
         }
         try {
@@ -159,6 +181,7 @@ private fun NodesSectionContent(session: Session, sectionTabs: @Composable () ->
         } finally {
             if (request == loadRequest) loading = false
         }
+        loadCores()
     }
 
     fun toggleNode(target: PanelNode) {
@@ -185,7 +208,10 @@ private fun NodesSectionContent(session: Session, sectionTabs: @Composable () ->
     }
 
     fun runBulk(actionName: String) {
-        val ids = selectedIds.toList()
+        // The row action requires a connected node; bulk update skips disconnected ones.
+        val ids = if (actionName == "update") {
+            nodes.filter { it.id in selectedIds && it.isConnected }.map { it.id }
+        } else selectedIds.toList()
         if (ids.isEmpty() || bulkBusy) return
         bulkBusy = true
         scope.launch {
@@ -250,11 +276,13 @@ private fun NodesSectionContent(session: Session, sectionTabs: @Composable () ->
 
     LaunchedEffect(session, canRead) {
         state.bind(session)
-        if (!PanelCache.isFresh(PanelCache.nodesKey(session))) {
-            loading = canRead
+        if (!canRead) {
             load()
         } else {
-            loading = false
+            val cached = PanelCache.get<List<PanelNode>>(PanelCache.nodesKey(session))
+            nodes = cached ?: emptyList()
+            loading = cached == null
+            if (cached == null || !PanelCache.isFresh(PanelCache.nodesKey(session))) load() else loadCores()
         }
     }
     LaunchedEffect(notice) {
@@ -330,7 +358,7 @@ private fun NodesSectionContent(session: Session, sectionTabs: @Composable () ->
                 onAdd = if (canCreate && action == null) ({ state.open(session, null) }) else null,
                 addLabel = stringResource(R.string.node_create_title)
             )
-            if (canReconnect && nodes.isNotEmpty()) {
+            if (canRead && canReconnect && nodes.isNotEmpty()) {
                 PGSecondaryButton(
                     stringResource(R.string.nodes_reconnect_all),
                     onClick = { reconnectAllConfirm = true },
@@ -339,9 +367,9 @@ private fun NodesSectionContent(session: Session, sectionTabs: @Composable () ->
             }
             toast?.let { InfraBanner(it, success = true) }
             banner?.let { InfraBanner(it, success = false) { banner = null } }
-            if (nodes.isNotEmpty()) loadError?.let { InfraBanner(it, success = false) { loadError = null } }
-            if (nodes.isNotEmpty()) PGSearchBar(query, onQueryChange = { query = it }, placeholder = stringResource(R.string.node_search))
-            if (nodes.isNotEmpty()) {
+            if (canRead && nodes.isNotEmpty()) loadError?.let { InfraBanner(it, success = false) { loadError = null } }
+            if (canRead && nodes.isNotEmpty()) PGSearchBar(query, onQueryChange = { query = it }, placeholder = stringResource(R.string.node_search))
+            if (canRead && nodes.isNotEmpty()) {
                 NodeFilterRow(
                     statusFilters = statusFilters,
                     onToggleStatus = { status ->
@@ -352,11 +380,11 @@ private fun NodesSectionContent(session: Session, sectionTabs: @Composable () ->
                     onCoreFilter = { coreFilter = it }
                 )
             }
-            if (filtered.isNotEmpty()) InfraTableHeader(NODE_COLUMNS)
+            if (canRead && filtered.isNotEmpty()) InfraTableHeader(NODE_COLUMNS)
         }
     }, overlay = {
             androidx.compose.animation.AnimatedVisibility(
-                visible = selectedIds.isNotEmpty(),
+                visible = canRead && selectedIds.isNotEmpty(),
                 modifier = Modifier.align(Alignment.TopCenter)
                     .padding(horizontal = DsSpacing.Screen, vertical = DsSpacing.Xs),
                 enter = androidx.compose.animation.fadeIn() +
@@ -373,7 +401,7 @@ private fun NodesSectionContent(session: Session, sectionTabs: @Composable () ->
                         if (canUpdate) add(InfraBulkAction(stringResource(R.string.node_disable)) { bulkConfirm = "disable" })
                         if (canReconnect) add(InfraBulkAction(stringResource(R.string.node_reconnect)) { bulkConfirm = "reconnect" })
                         if (canUpdate) add(InfraBulkAction(stringResource(R.string.node_reset_usage)) { bulkConfirm = "reset" })
-                        if (canUpdate) add(InfraBulkAction(stringResource(R.string.node_update_software)) { bulkConfirm = "update" })
+                        if (canUpdateCore && nodes.any { it.id in selectedIds && it.isConnected }) add(InfraBulkAction(stringResource(R.string.node_update_software)) { bulkConfirm = "update" })
                         if (canDelete) add(InfraBulkAction(stringResource(R.string.node_delete), danger = true) { bulkConfirm = "delete" })
                     }
                 )
@@ -403,7 +431,9 @@ private fun NodesSectionContent(session: Session, sectionTabs: @Composable () ->
             }
             filtered.isEmpty() -> item(key = "node_no_results") {
                 MrmEmptyState(title = stringResource(R.string.no_results), subtitle = stringResource(R.string.no_results_hint), icon = AppIcon.Search) {
-                    PGSecondaryButton(stringResource(R.string.clear_filter), onClick = { query = "" })
+                    PGSecondaryButton(stringResource(R.string.clear_filter), onClick = {
+                        query = ""; statusFilters = emptySet(); coreFilter = null
+                    })
                 }
             }
             else -> itemsIndexed(filtered, key = { _, item -> item.id }) { _, node ->
@@ -427,7 +457,7 @@ private fun NodesSectionContent(session: Session, sectionTabs: @Composable () ->
                     busy = action?.nodeId == node.id || togglingId == node.id,
                     footer = { NodeVersionUsageFooter(node) },
                     selected = node.id in selectedIds,
-                    onToggleSelect = if (canUpdate || canDelete || canReconnect) ({
+                    onToggleSelect = if (canUpdate || canDelete || canReconnect || canUpdateCore) ({
                         selectedIds = if (node.id in selectedIds) selectedIds - node.id else selectedIds + node.id
                     }) else null,
                     actions = buildList {
@@ -563,7 +593,14 @@ private fun NodesSectionContent(session: Session, sectionTabs: @Composable () ->
         nodeName = target.name, action = kind, onDismiss = { maintenance = null },
         onConfirm = { argument -> maintenance = null; startAction(target, kind, argument) }
     ) }
-    bulkConfirm?.let { actionName ->
+    bulkConfirm?.takeIf { actionName ->
+        canRead && when (actionName) {
+            "delete" -> canDelete
+            "reconnect" -> canReconnect
+            "update" -> canUpdateCore
+            else -> canUpdate
+        }
+    }?.let { actionName ->
         val labelRes = when (actionName) {
             "delete" -> R.string.node_delete
             "disable" -> R.string.node_disable
@@ -574,7 +611,10 @@ private fun NodesSectionContent(session: Session, sectionTabs: @Composable () ->
         }
         ConfirmActionDialog(
             title = stringResource(labelRes),
-            message = stringResource(R.string.node_bulk_confirm, selectedIds.size),
+            message = if (actionName == "update") {
+                val connected = nodes.count { it.id in selectedIds && it.isConnected }
+                stringResource(R.string.node_bulk_update_confirm, connected, selectedIds.size - connected)
+            } else stringResource(R.string.node_bulk_confirm, selectedIds.size),
             confirmLabel = stringResource(labelRes), danger = actionName == "delete" || actionName == "reset",
             onDismiss = { bulkConfirm = null },
             onConfirm = { bulkConfirm = null; runBulk(actionName) }

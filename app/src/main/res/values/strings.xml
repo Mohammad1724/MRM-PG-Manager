@@ -1175,8 +1175,6 @@
     <string name="ar_role_hwid">HWID policy</string>
     <string name="ar_role_hwid_mode">HWID Mode</string>
     <string name="ar_hwid_use_global">Use Global Settings</string>
-    <string name="ar_hwid_force_on">Force on</string>
-    <string name="ar_hwid_force_off">Force off</string>
     <string name="ar_hwid_enabled">HWID enabled</string>
     <string name="ar_hwid_forced">HWID forced</string>
     <string name="ar_hwid_require_manual">Require HWID for manual subscription</string>
@@ -2623,4 +2621,16 @@
     <string name="ux_backup_last_success">Last successful backup: %1$s</string>
     <string name="ux_plan_applied_refresh_failed">The plan was activated, but refreshing the user failed. Review the current server state before another activation.</string>
     <string name="ux_saving">Saving… Editing is temporarily paused.</string>
+    <string name="node_bulk_update_confirm">This action will be applied to %1$d connected selected nodes. %2$d disconnected nodes will be skipped.</string>
+    <string name="settings_err_hwid_limit">HWID limits must be whole numbers of up to 4 digits, or empty.</string>
+    <string name="settings_err_chat_topic_id">Chat ID and topic ID must be whole numbers (a chat ID may start with -), or empty to clear.</string>
+    <string name="settings_err_warning_percentages">Warning percentages must be whole numbers from 1 to 100, separated by commas.</string>
+    <string name="settings_err_webhook_days">Days left must be whole numbers from 0 to 3650, separated by commas.</string>
+    <string name="settings_err_webhook_percent">Usage percent must be whole numbers from 1 to 100, separated by commas.</string>
+    <string name="settings_err_webhook_timing_digits">Timeout (up to 5 digits) and retry interval (up to 6 digits) must be whole numbers.</string>
+    <string name="ar_hwid_disabled">Disabled</string>
+    <string name="ar_hwid_override">Override Settings</string>
+    <string name="ar_roles_no_permission">Your role cannot read admin roles, so no role can be selected.</string>
+    <string name="ar_templates_no_permission">Your role cannot read templates; existing selections are kept.</string>
+    <string name="ar_groups_no_permission">Your role cannot read groups; existing selections are kept.</string>
 </resources>

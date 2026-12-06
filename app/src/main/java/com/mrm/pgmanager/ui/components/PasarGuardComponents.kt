@@ -39,6 +39,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import com.mrm.pgmanager.ui.designsystem.DsAnim
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -433,12 +434,16 @@ fun PGSegmentedControl(
     labels: List<String>,
     selectedIndex: Int,
     onSelect: (Int) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true
 ) {
     val theme = LocalThemeState.current
+    // Same form-wide gate the other controls honour: while a form saves,
+    // segments must not accept edits that the in-flight save would lose.
+    val active = enabled && LocalFormEnabled.current
     val segmentShape = DsRadius.concentric(12.dp, DsSpacing.Xs)
     Row(
-        modifier.fillMaxWidth().clip(DsRadius.Lg).background(theme.searchBgColor)
+        modifier.fillMaxWidth().alpha(if (active) 1f else 0.55f).clip(DsRadius.Lg).background(theme.searchBgColor)
             .border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Lg)
             .padding(DsSpacing.Xs).selectableGroup(),
         horizontalArrangement = Arrangement.spacedBy(DsSpacing.Xs)
@@ -449,7 +454,7 @@ fun PGSegmentedControl(
             Box(
                 Modifier.weight(1f).heightIn(min = 40.dp)
                     .clip(segmentShape).primarySurface(theme, selected, segmentShape, idle = Color.Transparent)
-                    .selectable(selected = selected, interactionSource = interaction, indication = null, role = Role.Tab, onClick = { onSelect(index) }),
+                    .selectable(selected = selected, enabled = active, interactionSource = interaction, indication = null, role = Role.Tab, onClick = { onSelect(index) }),
                 contentAlignment = Alignment.Center
             ) {
                 Text(

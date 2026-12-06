@@ -57,15 +57,17 @@ class AdminsRolesApiTest {
                       "permissions":{"users":{"read":{"scope":1},"update":{"scope":1},
                                               "reset_usage":{"scope":1},"delete":null},
                                      "api_keys":{"create":true}},
-                      "limits":{"max_users":25},"hwid":{"mode":"force_on"}}
-                   ],"total":2}"""
+                      "limits":{"max_users":25},"hwid":{"mode":"override"}},
+                     {"id":3,"name":"Operator","is_owner":false,"created_at":"2026-01-03T00:00:00Z",
+                      "permissions":{},"limits":{},"hwid":{"mode":"disabled"}}
+                   ],"total":3}"""
             )
         )
         val list = PanelApi.adminRoles(session)
 
         assertEquals("/api/admin-roles?offset=0&limit=100", server.takeRequest().path)
-        assertEquals(2, list.total)
-        assertEquals(2, list.roles.size)
+        assertEquals(3, list.total)
+        assertEquals(3, list.roles.size)
 
         val owner = list.roles[0]
         assertTrue(owner.isOwner)
@@ -79,7 +81,10 @@ class AdminsRolesApiTest {
         assertEquals(PermissionScope.OWN, reseller.permissions["users"]?.get("read"))
         assertEquals(PermissionScope.OWN, reseller.permissions["users"]?.get("reset_usage"))
         assertEquals(25, reseller.maxUsers)
-        assertEquals("force_on", reseller.hwidMode)
+        // Panel 5.6 HWIDMode values: disabled / use_global / override.
+        assertEquals("use_global", owner.hwidMode)
+        assertEquals("override", reseller.hwidMode)
+        assertEquals("disabled", list.roles[2].hwidMode)
         // ۳ مجوز در users (منهای delete) + ۱ در api_keys
         assertEquals(4, reseller.allowedActionCount)
     }

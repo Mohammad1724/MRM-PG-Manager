@@ -1174,8 +1174,6 @@
     <string name="ar_role_hwid">سیاست HWID</string>
     <string name="ar_role_hwid_mode">حالت HWID</string>
     <string name="ar_hwid_use_global">استفاده از تنظیمات سراسری</string>
-    <string name="ar_hwid_force_on">روشن اجباری</string>
-    <string name="ar_hwid_force_off">خاموش اجباری</string>
     <string name="ar_hwid_enabled">HWID فعال</string>
     <string name="ar_hwid_forced">HWID اجباری</string>
     <string name="ar_hwid_require_manual">الزام HWID برای اشتراک دستی</string>
@@ -2622,4 +2620,16 @@
     <string name="ux_backup_last_success">آخرین بک‌آپ موفق: %1$s</string>
     <string name="ux_plan_applied_refresh_failed">پلن فعال شد، اما تازه‌سازی کاربر شکست خورد. پیش از اقدام دوباره وضعیت فعلی سرور را بررسی کنید.</string>
     <string name="ux_saving">در حال ذخیره… ویرایش موقتاً متوقف است.</string>
+    <string name="node_bulk_update_confirm">این عملیات روی %1$d نودِ متصلِ انتخاب‌شده اعمال می‌شود و %2$d نودِ قطع‌شده نادیده گرفته می‌شود.</string>
+    <string name="settings_err_hwid_limit">سقف‌های HWID باید عدد صحیحِ حداکثر ۴ رقمی باشند یا خالی بمانند.</string>
+    <string name="settings_err_chat_topic_id">شناسهٔ چت و شناسهٔ تاپیک باید عدد صحیح باشند (شناسهٔ چت می‌تواند با «-» شروع شود) یا برای پاک‌کردن خالی بمانند.</string>
+    <string name="settings_err_warning_percentages">درصدهای هشدار باید عددهای صحیحِ ۱ تا ۱۰۰ باشند و با کاما (,) از هم جدا شوند.</string>
+    <string name="settings_err_webhook_days">روزهای باقی‌مانده باید عددهای صحیحِ ۰ تا ۳۶۵۰ باشند و با کاما (,) از هم جدا شوند.</string>
+    <string name="settings_err_webhook_percent">مقادیرِ درصد مصرف باید عددهای صحیحِ ۱ تا ۱۰۰ باشند و با کاما (,) از هم جدا شوند.</string>
+    <string name="settings_err_webhook_timing_digits">مهلت (حداکثر ۵ رقم) و فاصلهٔ تلاشِ مجدد (حداکثر ۶ رقم) باید عدد صحیح باشند.</string>
+    <string name="ar_hwid_disabled">غیرفعال</string>
+    <string name="ar_hwid_override">بازنویسی تنظیمات</string>
+    <string name="ar_roles_no_permission">نقش شما اجازهٔ مشاهدهٔ نقش‌های مدیر را ندارد، پس نقشی قابل انتخاب نیست.</string>
+    <string name="ar_templates_no_permission">نقش شما اجازهٔ مشاهدهٔ قالب‌ها را ندارد؛ انتخاب‌های فعلی حفظ می‌شوند.</string>
+    <string name="ar_groups_no_permission">نقش شما اجازهٔ مشاهدهٔ گروه‌ها را ندارد؛ انتخاب‌های فعلی حفظ می‌شوند.</string>
 </resources>
