@@ -68,8 +68,13 @@ android {
             // هیچ‌چیز به‌خاطرِ reflection با نام نشکند. قواعدِ لازمِ کتابخانه‌ها
             // (Tink، OkHttp، WorkManager، Compose) همراهِ خودشان می‌آید؛ چند مورد
             // برای اطمینان در proguard-rules.pro تکرار شده است.
-            isMinifyEnabled = true
-            isShrinkResources = true
+            // بیلدِ سریعِ CI برای دورهای اصلاح: با -PskipR8 امضا همانِ ریلیز
+            // می‌ماند (نصب به‌صورتِ آپدیت روی نسخهٔ قبلی ممکن است) ولی R8 و
+            // کوچک‌سازیِ منابع رد می‌شوند. بیلدِ کاملِ نهایی بدونِ این
+            // پراپرتی گرفته می‌شود تا قواعدِ R8 همان‌جا آزموده شوند.
+            val skipR8 = providers.gradleProperty("skipR8").map { it.toBoolean() }.getOrElse(false)
+            isMinifyEnabled = !skipR8
+            isShrinkResources = !skipR8
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             signingConfig = signingConfigs.getByName("release")
         }
