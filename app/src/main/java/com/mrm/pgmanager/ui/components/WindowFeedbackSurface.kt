@@ -2,6 +2,8 @@ package com.mrm.pgmanager.ui.components
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -35,7 +37,9 @@ internal fun WindowFeedbackSurface(content: @Composable () -> Unit) {
         Box {
             content()
             Box(Modifier.matchParentSize()) {
-                AppFeedbackHost(modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth(), events = events, windowToken = windowToken)
+                // Keep transient messages off the bottom save/share/close actions. The inset
+                // affects only the overlay, never the sheet's measured content or anchors.
+                AppFeedbackHost(modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 128.dp).fillMaxWidth(), events = events, windowToken = windowToken)
             }
         }
     }
