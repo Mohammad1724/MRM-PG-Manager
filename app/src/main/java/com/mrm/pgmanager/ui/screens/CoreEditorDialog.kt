@@ -332,8 +332,11 @@ internal fun CoreEditorDialog(
             val itemSnapshot = remember(editing.section, editing.index) { item.toString() }
             var itemDiscardConfirm by remember(editing.section, editing.index) { mutableStateOf(false) }
             val closeItem = { editingItem = null }
+            val itemIsDirty: () -> Boolean = {
+                canonicalCoreConfig(item.toString()) != canonicalCoreConfig(itemSnapshot)
+            }
             val guardedClose: () -> Unit = {
-                if (canonicalCoreConfig(item.toString()) != canonicalCoreConfig(itemSnapshot)) {
+                if (itemIsDirty()) {
                     itemDiscardConfirm = true
                 } else {
                     closeItem()
@@ -357,7 +360,12 @@ internal fun CoreEditorDialog(
                 )
             }
             when (editing.section) {
-                0 -> CoreInboundEditorPage(item, name, !saving, editItem, deleteItem, guardedClose, onOpenRealityScan)
+                0 -> CoreInboundEditorSheet(
+                    item, name, !saving, editItem, deleteItem, guardedClose,
+                    isDirty = itemIsDirty,
+                    onDirtyDismiss = { itemDiscardConfirm = true },
+                    onOpenScan = onOpenRealityScan
+                )
                 1 -> CoreOutboundEditorPage(
                     item, name, !saving,
                     remember(draft.config) { inboundTagsOf(draft.config) },

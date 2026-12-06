@@ -1,5 +1,6 @@
 package com.mrm.pgmanager.ui.screens
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -7,12 +8,19 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
@@ -24,10 +32,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.paneTitle
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.mrm.pgmanager.R
@@ -35,10 +48,14 @@ import com.mrm.pgmanager.ui.components.AppIcon
 import com.mrm.pgmanager.ui.components.PGFormInput
 import com.mrm.pgmanager.ui.components.PGSecondaryButton
 import com.mrm.pgmanager.ui.components.PGTextButton
+import com.mrm.pgmanager.ui.components.RoundedAppIcon
 import com.mrm.pgmanager.ui.dialogs.CheckboxIcon
 import com.mrm.pgmanager.ui.dialogs.ConfirmActionDialog
 import com.mrm.pgmanager.ui.dialogs.SettingsSwitchRow
+import androidx.compose.material3.SheetValue
+import com.mrm.pgmanager.ui.designsystem.AppModalBottomSheet
 import com.mrm.pgmanager.ui.designsystem.DsBorder
+import com.mrm.pgmanager.ui.designsystem.rememberAppSheetState
 import com.mrm.pgmanager.ui.designsystem.DsFont
 import com.mrm.pgmanager.ui.designsystem.DsRadius
 import com.mrm.pgmanager.ui.designsystem.DsSpacing
@@ -684,11 +701,12 @@ private fun CertificatesEditor(
     tagPrefix: String,
     picker: VisualPicker?,
     openPicker: (VisualPicker) -> Unit,
+    showHeader: Boolean = true,
     onReplace: (JSONArray) -> Unit
 ) {
     val items = tlsCertsForUi(certs)
     fun commit(next: List<TlsCertUi>) = onReplace(tlsCertsToJson(next))
-    VSubHeader(R.string.core_visual_tls_certificates)
+    if (showHeader) VSubHeader(R.string.core_visual_tls_certificates)
     items.forEachIndexed { index, cert ->
         Text(
             stringResource(R.string.core_visual_tls_cert_index, index + 1),
@@ -818,6 +836,66 @@ private fun VSectionHeader(titleRes: Int) {
 private fun VSubHeader(titleRes: Int) {
     val theme = LocalThemeState.current
     Text(stringResource(titleRes), fontSize = DsFont.Body, fontWeight = FontWeight.SemiBold, color = theme.mutedColor)
+}
+
+/**
+ * کارتِ بخشِ ویرایشگرِ اینباند — همان سطح و حاشیهٔ SettingsCard اپ
+ * (سطحِ کارت + بوردرِ مویی + شعاعِ ۲۰)، تا فرمِ اینباند با بقیهٔ پنجره‌های
+ * اپ یک زبان داشته باشد و رودخانهٔ تختِ جعبه‌ها نباشد. در حالتِ تاشو،
+ * سربرگ کلیک‌خور است و خلاصهٔ وضعیت کنارِ تیتر می‌نشیند (الگوی آکاردئونِ
+ * کارت‌های تنظیمات)؛ محتوا فقط ارائه است و هیچ منطقِ ویرایشی ندارد.
+ */
+@Composable
+private fun VSectionCard(
+    title: String,
+    summary: String? = null,
+    collapsible: Boolean = false,
+    initiallyExpanded: Boolean = true,
+    enabled: Boolean = true,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    val theme = LocalThemeState.current
+    var expanded by remember { mutableStateOf(initiallyExpanded) }
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp))
+            .background(theme.cardSurfaceColor)
+            .border(BorderStroke(DsBorder.Hairline, theme.borderColor), RoundedCornerShape(20.dp))
+            .padding(DsSpacing.Xl),
+        verticalArrangement = Arrangement.spacedBy(DsSpacing.Md)
+    ) {
+        Row(
+            Modifier.then(
+                if (collapsible) Modifier.fillMaxWidth().clickable(enabled = enabled) { expanded = !expanded }
+                else Modifier
+            ),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(DsSpacing.Mid)
+        ) {
+            Text(title, fontSize = DsFont.Base, fontWeight = FontWeight.ExtraBold, color = theme.inkColor)
+            if (summary != null || collapsible) {
+                Spacer(Modifier.weight(1f))
+                if (summary != null) {
+                    Text(
+                        summary, fontSize = DsFont.Caption, color = theme.mutedColor,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis
+                    )
+                }
+                if (collapsible) {
+                    RoundedAppIcon(
+                        if (expanded) AppIcon.ChevronUp else AppIcon.ChevronDown,
+                        tint = theme.mutedColor, size = 18.dp
+                    )
+                }
+            }
+        }
+        if (collapsible) {
+            AnimatedVisibility(visible = expanded) {
+                Column(verticalArrangement = Arrangement.spacedBy(DsSpacing.Md)) { content() }
+            }
+        } else {
+            content()
+        }
+    }
 }
 
 /** ردیفِ دوفیلدیِ عینِ پنل (Tag|Protocol، Listen|Port، Host|Path). */
@@ -1866,7 +1944,8 @@ private fun StreamFields(
     flow: String = "",
     itemSettings: JSONObject? = null,
     onEdit: ((JSONObject) -> Unit) -> Unit,
-    onOpenScan: () -> Unit = {}
+    onOpenScan: () -> Unit = {},
+    grouped: Boolean = false
 ) {
     // حملِ hysteria/masque ثابت است (نامِ پروتکل = مقدارِ network) و پنل
     // برایشان انتخاب‌گر نشان نمی‌دهد؛ مقدارِ ذخیره‌شدهٔ دیگری هم اگر باشد،
@@ -1875,11 +1954,53 @@ private fun StreamFields(
     val fixedTransport = if (outbound) protocol == "masque" else protocol in FIXED_TRANSPORT_PROTOCOLS
     val network = if (fixedTransport) protocol else stream?.str("network")?.ifBlank { "tcp" } ?: "tcp"
     val security = stream?.str("security")?.ifBlank { "none" } ?: "none"
-    if (outbound) {
-        VSectionHeader(R.string.core_visual_sec_stream_security)
+    if (grouped) {
+        VSectionCard(title = stringResource(R.string.core_visual_sec_transport)) {
+            StreamTransportContent(stream, network, fixedTransport, security, outbound, protocol, itemSettings, enabled, tagPrefix, picker, openPicker, onEdit)
+        }
+        VSectionCard(title = stringResource(R.string.core_visual_sec_security)) {
+            StreamSecurityContent(stream, security, realityMode, outbound, protocol, flow, enabled, tagPrefix, picker, openPicker, onEdit, onOpenScan, grouped = true)
+        }
     } else {
-        VSectionHeader(R.string.core_visual_sec_transport)
+        if (outbound) {
+            VSectionHeader(R.string.core_visual_sec_stream_security)
+        } else {
+            VSectionHeader(R.string.core_visual_sec_transport)
+        }
+        StreamTransportContent(stream, network, fixedTransport, security, outbound, protocol, itemSettings, enabled, tagPrefix, picker, openPicker, onEdit)
+        if (!outbound) {
+            VSectionHeader(R.string.core_visual_sec_security)
+        }
+        StreamSecurityContent(stream, security, realityMode, outbound, protocol, flow, enabled, tagPrefix, picker, openPicker, onEdit, onOpenScan, grouped = false)
     }
+    // دمِ پنل: Sockopt درست قبل از FinalMask می‌آید — برای اوتباند هم با
+    // نوعِ اوتباندِ ساک‌اپت (بدونِ acceptProxyProtocol، با dialerProxy).
+    SockoptFields(stream, enabled, tagPrefix, picker, openPicker, onEdit, outbound = outbound)
+    if (grouped) {
+        VSectionCard(title = stringResource(R.string.host_editor_final_mask)) {
+            FinalMaskField(stream, enabled, tagPrefix, onEdit)
+        }
+    } else {
+        FinalMaskField(stream, enabled, tagPrefix, onEdit)
+    }
+}
+
+/** محتوای بخشِ حملِ StreamFields (از بدنهٔ قبلی بدونِ هیچ تغییرِ رفتاری جدا شده). */
+@Composable
+private fun StreamTransportContent(
+    stream: JSONObject?,
+    network: String,
+    fixedTransport: Boolean,
+    security: String,
+    outbound: Boolean,
+    protocol: String,
+    itemSettings: JSONObject?,
+    enabled: Boolean,
+    tagPrefix: String,
+    picker: VisualPicker?,
+    openPicker: (VisualPicker) -> Unit,
+    onEdit: ((JSONObject) -> Unit) -> Unit
+) {
     if (!fixedTransport) {
         VChoice(
             if (outbound) R.string.core_visual_transport_protocol else R.string.core_visual_transport_type,
@@ -2169,9 +2290,25 @@ private fun StreamFields(
             }
         }
     }
-    if (!outbound) {
-        VSectionHeader(R.string.core_visual_sec_security)
-    }
+}
+
+/** محتوای بخشِ امنیتِ StreamFields (از بدنهٔ قبلی بدونِ هیچ تغییرِ رفتاری جدا شده). */
+@Composable
+private fun StreamSecurityContent(
+    stream: JSONObject?,
+    security: String,
+    realityMode: RealityMode,
+    outbound: Boolean,
+    protocol: String,
+    flow: String,
+    enabled: Boolean,
+    tagPrefix: String,
+    picker: VisualPicker?,
+    openPicker: (VisualPicker) -> Unit,
+    onEdit: ((JSONObject) -> Unit) -> Unit,
+    onOpenScan: () -> Unit,
+    grouped: Boolean
+) {
     VChoice(
         R.string.core_visual_security_type, security,
         if (outbound) {
@@ -2204,115 +2341,16 @@ private fun StreamFields(
     if (security == "reality") {
         val reality = stream?.obj("realitySettings")
         if (realityMode == RealityMode.SERVER) {
-            // ترتیبِ پنل: serverNames، دکمهٔ جفت‌کلید، privateKey، publicKey
-            // (فقط‌خواندنی)، دکمهٔ تولیدِ شناسهٔ کوتاه، shortIds، target + اسکن،
-            // fingerprint، Spider X، maxTimeDiff، show، xver، جفتِ ML-DSA-65.
-            VSubHeader(R.string.core_visual_server_names)
-            StringListEditor(reality?.arr("serverNames").toStringList(), enabled, "${tagPrefix}_servernames") { values ->
-                onEdit { item ->
-                    val r = item.ensureObj("streamSettings").ensureObj("realitySettings")
-                    if (values.isEmpty()) r.remove("serverNames") else r.put("serverNames", JSONArray().apply { values.forEach { put(it) } })
+            if (grouped) {
+                VSectionCard(
+                    title = stringResource(R.string.core_visual_sec_reality),
+                    summary = reality?.str("dest")?.takeIf { it.isNotBlank() },
+                    collapsible = true, initiallyExpanded = true, enabled = enabled
+                ) {
+                    RealityServerFields(reality, enabled, tagPrefix, picker, openPicker, onEdit, onOpenScan)
                 }
-            }
-            PGSecondaryButton(
-                stringResource(R.string.core_visual_reality_key_pair),
-                onClick = {
-                    val keyPair = RealityKeyGen.generateKeyPair()
-                    onEdit { item ->
-                        val r = item.ensureObj("streamSettings").ensureObj("realitySettings")
-                        r.put("privateKey", keyPair.first)
-                        r.put("publicKey", keyPair.second)
-                    }
-                },
-                modifier = Modifier.fillMaxWidth(),
-                enabled = enabled
-            )
-            VText(
-                R.string.core_visual_private_key, reality?.str("privateKey") ?: "", enabled, "${tagPrefix}_privkey",
-                hintRes = R.string.core_visual_ph_reality_private_key
-            ) { value ->
-                onEdit { item -> item.ensureObj("streamSettings").ensureObj("realitySettings").putTextOrRemove("privateKey", value) }
-            }
-            VText(
-                R.string.core_visual_public_key, reality?.str("publicKey") ?: "", false, "${tagPrefix}_pubkey",
-                hintRes = R.string.core_visual_ph_reality_public_key
-            ) { }
-            PGSecondaryButton(
-                stringResource(R.string.core_visual_generate_short_id),
-                onClick = {
-                    val generated = RealityKeyGen.shortId()
-                    onEdit { item ->
-                        val r = item.ensureObj("streamSettings").ensureObj("realitySettings")
-                        val current = r.arr("shortIds").toStringList()
-                        if (generated !in current) {
-                            r.put("shortIds", JSONArray().apply { (current + generated).forEach { put(it) } })
-                        }
-                    }
-                },
-                modifier = Modifier.fillMaxWidth(),
-                enabled = enabled
-            )
-            VSubHeader(R.string.core_visual_short_ids)
-            StringListEditor(reality?.arr("shortIds").toStringList(), enabled, "${tagPrefix}_shortids") { values ->
-                onEdit { item ->
-                    val r = item.ensureObj("streamSettings").ensureObj("realitySettings")
-                    if (values.isEmpty()) r.remove("shortIds") else r.put("shortIds", JSONArray().apply { values.forEach { put(it) } })
-                }
-            }
-            VText(
-                R.string.core_visual_dest, reality?.str("dest") ?: "", enabled, "${tagPrefix}_dest",
-                hintRes = R.string.core_visual_ph_reality_target
-            ) { value ->
-                onEdit { item -> item.ensureObj("streamSettings").ensureObj("realitySettings").put("dest", value) }
-            }
-            PGSecondaryButton(
-                stringResource(R.string.core_visual_scan_target),
-                onClick = onOpenScan,
-                modifier = Modifier.fillMaxWidth(),
-                enabled = enabled
-            )
-            VText(
-                R.string.core_visual_fingerprint, reality?.str("fingerprint") ?: "", enabled, "${tagPrefix}_rfp",
-                hintRes = R.string.core_visual_ph_fingerprint
-            ) { value ->
-                onEdit { item -> item.ensureObj("streamSettings").ensureObj("realitySettings").putTextOrRemove("fingerprint", value) }
-            }
-            VText(
-                R.string.core_visual_reality_spider_x, reality?.str("spiderX") ?: "", enabled, "${tagPrefix}_spiderx",
-                hintRes = R.string.core_visual_ph_reality_spider_x
-            ) { value ->
-                onEdit { item -> item.ensureObj("streamSettings").ensureObj("realitySettings").putTextOrRemove("spiderX", value) }
-            }
-            VIntField(
-                R.string.core_visual_reality_max_time_diff, reality?.intValue("maxTimeDiff"), enabled, "${tagPrefix}_maxtimediff",
-                hintRes = R.string.core_visual_ph_reality_max_time_diff
-            ) { value ->
-                onEdit { item -> item.ensureObj("streamSettings").ensureObj("realitySettings").putIntOrRemove("maxTimeDiff", value) }
-            }
-            SettingsSwitchRow(
-                title = stringResource(R.string.core_visual_reality_show),
-                checked = reality?.optBoolean("show", false) ?: false,
-                enabled = enabled
-            ) { checked ->
-                onEdit { item -> item.ensureObj("streamSettings").ensureObj("realitySettings").put("show", checked) }
-            }
-            VIntField(
-                R.string.core_visual_reality_xver, reality?.intValue("xver"), enabled, "${tagPrefix}_xver",
-                hintRes = R.string.core_visual_ph_reality_xver
-            ) { value ->
-                onEdit { item -> item.ensureObj("streamSettings").ensureObj("realitySettings").putIntOrRemove("xver", value) }
-            }
-            VText(
-                R.string.core_visual_reality_mldsa65_verify, reality?.str("mldsa65Verify") ?: "", enabled, "${tagPrefix}_mldsa65verify",
-                hintRes = R.string.core_visual_ph_reality_mldsa_verify
-            ) { value ->
-                onEdit { item -> item.ensureObj("streamSettings").ensureObj("realitySettings").putTextOrRemove("mldsa65Verify", value) }
-            }
-            VText(
-                R.string.core_visual_reality_mldsa65_seed, reality?.str("mldsa65Seed") ?: "", enabled, "${tagPrefix}_mldsa65seed",
-                hintRes = R.string.core_visual_ph_reality_mldsa_seed
-            ) { value ->
-                onEdit { item -> item.ensureObj("streamSettings").ensureObj("realitySettings").putTextOrRemove("mldsa65Seed", value) }
+            } else {
+                RealityServerFields(reality, enabled, tagPrefix, picker, openPicker, onEdit, onOpenScan)
             }
         } else {
             VText(
@@ -2372,10 +2410,26 @@ private fun StreamFields(
             // سرور، ALPN، اثرانگشت، نسخه‌های TLS، مجموعهٔ رمز و بقیه، بعد
             // شبکهٔ سوییچ‌ها و آکاردئونِ ECH. اوتباند در مرحلهٔ ۷ کامل می‌شود
             // و این‌جا رفتارش دست‌نخورده می‌ماند.
-            CertificatesEditor(tls?.arr("certificates"), enabled, tagPrefix, picker, openPicker) { rebuilt ->
-                onEdit { item ->
-                    val t = item.ensureObj("streamSettings").ensureObj("tlsSettings")
-                    if (rebuilt.length() == 0) t.remove("certificates") else t.put("certificates", rebuilt)
+            if (grouped) {
+                val certCount = tls?.arr("certificates")?.length() ?: 0
+                VSectionCard(
+                    title = stringResource(R.string.core_visual_tls_certificates),
+                    summary = if (certCount > 0) certCount.toString() else null,
+                    collapsible = true, initiallyExpanded = true, enabled = enabled
+                ) {
+                    CertificatesEditor(tls?.arr("certificates"), enabled, tagPrefix, picker, openPicker, showHeader = false) { rebuilt ->
+                        onEdit { item ->
+                            val t = item.ensureObj("streamSettings").ensureObj("tlsSettings")
+                            if (rebuilt.length() == 0) t.remove("certificates") else t.put("certificates", rebuilt)
+                        }
+                    }
+                }
+            } else {
+                CertificatesEditor(tls?.arr("certificates"), enabled, tagPrefix, picker, openPicker) { rebuilt ->
+                    onEdit { item ->
+                        val t = item.ensureObj("streamSettings").ensureObj("tlsSettings")
+                        if (rebuilt.length() == 0) t.remove("certificates") else t.put("certificates", rebuilt)
+                    }
                 }
             }
         }
@@ -2588,10 +2642,129 @@ private fun StreamFields(
             }
         }
     }
-    // دمِ پنل: Sockopt درست قبل از FinalMask می‌آید — برای اوتباند هم با
-    // نوعِ اوتباندِ ساک‌اپت (بدونِ acceptProxyProtocol، با dialerProxy).
-    SockoptFields(stream, enabled, tagPrefix, picker, openPicker, onEdit, outbound = outbound)
-    FinalMaskField(stream, enabled, tagPrefix, onEdit)
+}
+
+/** بلوکِ REALITY سمتِ سرور (اینباند) — از بدنهٔ StreamFields بدونِ تغییرِ رفتاری جدا شده. */
+@Composable
+private fun RealityServerFields(
+    reality: JSONObject?,
+    enabled: Boolean,
+    tagPrefix: String,
+    picker: VisualPicker?,
+    openPicker: (VisualPicker) -> Unit,
+    onEdit: ((JSONObject) -> Unit) -> Unit,
+    onOpenScan: () -> Unit
+) {
+    // ترتیبِ پنل: serverNames، دکمهٔ جفت‌کلید، privateKey، publicKey
+    // (فقط‌خواندنی)، دکمهٔ تولیدِ شناسهٔ کوتاه، shortIds، target + اسکن،
+    // fingerprint، Spider X، maxTimeDiff، show، xver، جفتِ ML-DSA-65.
+    VSubHeader(R.string.core_visual_server_names)
+    StringListEditor(reality?.arr("serverNames").toStringList(), enabled, "${tagPrefix}_servernames") { values ->
+        onEdit { item ->
+            val r = item.ensureObj("streamSettings").ensureObj("realitySettings")
+            if (values.isEmpty()) r.remove("serverNames") else r.put("serverNames", JSONArray().apply { values.forEach { put(it) } })
+        }
+    }
+    PGSecondaryButton(
+        stringResource(R.string.core_visual_reality_key_pair),
+        onClick = {
+            val keyPair = RealityKeyGen.generateKeyPair()
+            onEdit { item ->
+                val r = item.ensureObj("streamSettings").ensureObj("realitySettings")
+                r.put("privateKey", keyPair.first)
+                r.put("publicKey", keyPair.second)
+            }
+        },
+        modifier = Modifier.fillMaxWidth(),
+        enabled = enabled
+    )
+    VText(
+        R.string.core_visual_private_key, reality?.str("privateKey") ?: "", enabled, "${tagPrefix}_privkey",
+        hintRes = R.string.core_visual_ph_reality_private_key
+    ) { value ->
+        onEdit { item -> item.ensureObj("streamSettings").ensureObj("realitySettings").putTextOrRemove("privateKey", value) }
+    }
+    VText(
+        R.string.core_visual_public_key, reality?.str("publicKey") ?: "", false, "${tagPrefix}_pubkey",
+        hintRes = R.string.core_visual_ph_reality_public_key
+    ) { }
+    PGSecondaryButton(
+        stringResource(R.string.core_visual_generate_short_id),
+        onClick = {
+            val generated = RealityKeyGen.shortId()
+            onEdit { item ->
+                val r = item.ensureObj("streamSettings").ensureObj("realitySettings")
+                val current = r.arr("shortIds").toStringList()
+                if (generated !in current) {
+                    r.put("shortIds", JSONArray().apply { (current + generated).forEach { put(it) } })
+                }
+            }
+        },
+        modifier = Modifier.fillMaxWidth(),
+        enabled = enabled
+    )
+    VSubHeader(R.string.core_visual_short_ids)
+    StringListEditor(reality?.arr("shortIds").toStringList(), enabled, "${tagPrefix}_shortids") { values ->
+        onEdit { item ->
+            val r = item.ensureObj("streamSettings").ensureObj("realitySettings")
+            if (values.isEmpty()) r.remove("shortIds") else r.put("shortIds", JSONArray().apply { values.forEach { put(it) } })
+        }
+    }
+    VText(
+        R.string.core_visual_dest, reality?.str("dest") ?: "", enabled, "${tagPrefix}_dest",
+        hintRes = R.string.core_visual_ph_reality_target
+    ) { value ->
+        onEdit { item -> item.ensureObj("streamSettings").ensureObj("realitySettings").put("dest", value) }
+    }
+    PGSecondaryButton(
+        stringResource(R.string.core_visual_scan_target),
+        onClick = onOpenScan,
+        modifier = Modifier.fillMaxWidth(),
+        enabled = enabled
+    )
+    VText(
+        R.string.core_visual_fingerprint, reality?.str("fingerprint") ?: "", enabled, "${tagPrefix}_rfp",
+        hintRes = R.string.core_visual_ph_fingerprint
+    ) { value ->
+        onEdit { item -> item.ensureObj("streamSettings").ensureObj("realitySettings").putTextOrRemove("fingerprint", value) }
+    }
+    VText(
+        R.string.core_visual_reality_spider_x, reality?.str("spiderX") ?: "", enabled, "${tagPrefix}_spiderx",
+        hintRes = R.string.core_visual_ph_reality_spider_x
+    ) { value ->
+        onEdit { item -> item.ensureObj("streamSettings").ensureObj("realitySettings").putTextOrRemove("spiderX", value) }
+    }
+    VIntField(
+        R.string.core_visual_reality_max_time_diff, reality?.intValue("maxTimeDiff"), enabled, "${tagPrefix}_maxtimediff",
+        hintRes = R.string.core_visual_ph_reality_max_time_diff
+    ) { value ->
+        onEdit { item -> item.ensureObj("streamSettings").ensureObj("realitySettings").putIntOrRemove("maxTimeDiff", value) }
+    }
+    SettingsSwitchRow(
+        title = stringResource(R.string.core_visual_reality_show),
+        checked = reality?.optBoolean("show", false) ?: false,
+        enabled = enabled
+    ) { checked ->
+        onEdit { item -> item.ensureObj("streamSettings").ensureObj("realitySettings").put("show", checked) }
+    }
+    VIntField(
+        R.string.core_visual_reality_xver, reality?.intValue("xver"), enabled, "${tagPrefix}_xver",
+        hintRes = R.string.core_visual_ph_reality_xver
+    ) { value ->
+        onEdit { item -> item.ensureObj("streamSettings").ensureObj("realitySettings").putIntOrRemove("xver", value) }
+    }
+    VText(
+        R.string.core_visual_reality_mldsa65_verify, reality?.str("mldsa65Verify") ?: "", enabled, "${tagPrefix}_mldsa65verify",
+        hintRes = R.string.core_visual_ph_reality_mldsa_verify
+    ) { value ->
+        onEdit { item -> item.ensureObj("streamSettings").ensureObj("realitySettings").putTextOrRemove("mldsa65Verify", value) }
+    }
+    VText(
+        R.string.core_visual_reality_mldsa65_seed, reality?.str("mldsa65Seed") ?: "", enabled, "${tagPrefix}_mldsa65seed",
+        hintRes = R.string.core_visual_ph_reality_mldsa_seed
+    ) { value ->
+        onEdit { item -> item.ensureObj("streamSettings").ensureObj("realitySettings").putTextOrRemove("mldsa65Seed", value) }
+    }
 }
 
 /**
@@ -3370,151 +3543,165 @@ private fun InboundItemEditor(
     onOpenScan: () -> Unit = {}
 ) {
     val protocol = item.str("protocol")
-    // جفت‌های عینِ پنل: Tag|Protocol و Listen|Port.
-    VPair {
-        VText(R.string.core_visual_tag, item.str("tag"), enabled, "in_tag", modifier = Modifier.weight(1f)) { value ->
-            onEdit { it.put("tag", value) }
-        }
-        VChoice(
-            R.string.core_visual_protocol, protocol, INBOUND_PROTOCOLS, enabled, "in_protocol", picker, openPicker,
-            modifier = Modifier.weight(1f)
-        ) { value ->
-            onEdit { target ->
-                target.put("protocol", value)
-                // حملِ hysteria/masque ثابت است و هر دو فقط TLS دارند (مدلِ
-                // ساختِ پنل): network و security هم‌زمان با پروتکل می‌نشینند
-                // تا فرمِ ثابتِ حمل و بخشِ امنیت روی مقادیرِ واقعی کار کنند.
-                if (value == "hysteria" || value == "masque") {
-                    val s = target.ensureObj("streamSettings")
-                    s.put("network", value)
-                    s.put("security", "tls")
-                    if (s.obj("tlsSettings") == null) s.put("tlsSettings", JSONObject())
-                }
-            }
-        }
-    }
-    VPair {
-        VText(
-            R.string.core_visual_listen, item.str("listen"), enabled, "in_listen",
-            modifier = Modifier.weight(1f), hintRes = R.string.core_visual_ph_listen
-        ) { value ->
-            onEdit { target -> if (value.isBlank()) target.remove("listen") else target.put("listen", value) }
-        }
-        // پورت می‌تواند رشتهٔ چندپورتی هم باشد («443,2097,2098» عینِ پنل)؛ عددِ
-        // ساده عدد می‌ماند، رشته دست‌نخورده برمی‌گردد.
-        VText(
-            R.string.core_visual_port,
-            when (val raw = item.opt("port")) {
-                is String -> raw
-                is Number -> raw.toString()
-                else -> ""
-            },
-            enabled, "in_port",
-            modifier = Modifier.weight(1f), hintRes = R.string.core_visual_ph_port
-        ) { value ->
-            onEdit { target ->
-                val trimmed = value.trim()
-                val port = trimmed.toIntOrNull()
-                when {
-                    port != null -> target.put("port", port)
-                    trimmed.isBlank() -> target.remove("port")
-                    else -> target.put("port", trimmed)
-                }
-            }
-        }
-    }
-    if (protocol == "vless") {
-        // ترتیبِ پنل: اول encryption (خالی = «none»)، بعد decryption.
-        val encryption = item.obj("settings")?.str("encryption") ?: ""
-        VText(
-            R.string.core_visual_encryption, encryption, enabled, "in_encryption",
-            hintRes = R.string.core_visual_ph_encryption
-        ) { value ->
-            onEdit { it.ensureObj("settings").put("encryption", if (value.isBlank()) "none" else value) }
-        }
-        // «حذف رمزنگاری» پنل: encryption برمی‌گردد به none و decryption پاک می‌شود.
-        if (encryption.isNotBlank() && encryption != "none") {
-            PGTextButton(
-                stringResource(R.string.core_visual_remove_encryption),
-                onClick = {
-                    onEdit { target ->
-                        val settings = target.ensureObj("settings")
-                        settings.put("encryption", "none")
-                        settings.remove("decryption")
-                    }
-                },
-                enabled = enabled, danger = true
-            )
-        }
-        VText(
-            R.string.core_visual_decryption, item.obj("settings")?.str("decryption") ?: "", enabled, "in_decryption",
-            hintRes = R.string.core_visual_ph_decryption
-        ) { value ->
-            onEdit { it.ensureObj("settings").put("decryption", value) }
-        }
-    }
-    if (protocol == "shadowsocks") {
-        val ssSettings = item.obj("settings")
-        val ssMethod = ssSettings?.str("method")?.ifBlank { SS_METHODS.first() } ?: SS_METHODS.first()
-        // جفتِ پنل: Method|Network.
+    VSectionCard(title = stringResource(R.string.core_visual_sec_base)) {
+        // جفت‌های عینِ پنل: Tag|Protocol و Listen|Port.
         VPair {
+            VText(R.string.core_visual_tag, item.str("tag"), enabled, "in_tag", modifier = Modifier.weight(1f)) { value ->
+                onEdit { it.put("tag", value) }
+            }
             VChoice(
-                R.string.core_visual_ss_method, ssMethod, SS_METHODS, enabled, "in_ssmethod", picker, openPicker,
+                R.string.core_visual_protocol, protocol, INBOUND_PROTOCOLS, enabled, "in_protocol", picker, openPicker,
                 modifier = Modifier.weight(1f)
             ) { value ->
                 onEdit { target ->
-                    val s = target.ensureObj("settings")
-                    s.put("method", value)
-                    // عینِ پنل: روشِ غیر۲۰۲۲ رمزِ ذخیره‌شده را پاک می‌کند.
-                    if (value !in SS_PASSWORD_METHODS) s.remove("password")
+                    target.put("protocol", value)
+                    // حملِ hysteria/masque ثابت است و هر دو فقط TLS دارند (مدلِ
+                    // ساختِ پنل): network و security هم‌زمان با پروتکل می‌نشینند
+                    // تا فرمِ ثابتِ حمل و بخشِ امنیت روی مقادیرِ واقعی کار کنند.
+                    if (value == "hysteria" || value == "masque") {
+                        val s = target.ensureObj("streamSettings")
+                        s.put("network", value)
+                        s.put("security", "tls")
+                        if (s.obj("tlsSettings") == null) s.put("tlsSettings", JSONObject())
+                    }
                 }
             }
-            VChoice(
-                R.string.core_visual_network, ssSettings?.str("network")?.ifBlank { "tcp,udp" } ?: "tcp,udp",
-                SS_NETWORKS, enabled, "in_ssnetwork", picker, openPicker,
-                modifier = Modifier.weight(1f)
+        }
+        VPair {
+            VText(
+                R.string.core_visual_listen, item.str("listen"), enabled, "in_listen",
+                modifier = Modifier.weight(1f), hintRes = R.string.core_visual_ph_listen
             ) { value ->
-                onEdit { it.ensureObj("settings").put("network", value) }
+                onEdit { target -> if (value.isBlank()) target.remove("listen") else target.put("listen", value) }
+            }
+            // پورت می‌تواند رشتهٔ چندپورتی هم باشد («443,2097,2098» عینِ پنل)؛ عددِ
+            // ساده عدد می‌ماند، رشته دست‌نخورده برمی‌گردد.
+            VText(
+                R.string.core_visual_port,
+                when (val raw = item.opt("port")) {
+                    is String -> raw
+                    is Number -> raw.toString()
+                    else -> ""
+                },
+                enabled, "in_port",
+                modifier = Modifier.weight(1f), hintRes = R.string.core_visual_ph_port
+            ) { value ->
+                onEdit { target ->
+                    val trimmed = value.trim()
+                    val port = trimmed.toIntOrNull()
+                    when {
+                        port != null -> target.put("port", port)
+                        trimmed.isBlank() -> target.remove("port")
+                        else -> target.put("port", trimmed)
+                    }
+                }
+            }
+    }
+    }
+    if (protocol == "vless") {
+        VSectionCard(title = protocol) {
+            // ترتیبِ پنل: اول encryption (خالی = «none»)، بعد decryption.
+            val encryption = item.obj("settings")?.str("encryption") ?: ""
+            VText(
+                R.string.core_visual_encryption, encryption, enabled, "in_encryption",
+                hintRes = R.string.core_visual_ph_encryption
+            ) { value ->
+                onEdit { it.ensureObj("settings").put("encryption", if (value.isBlank()) "none" else value) }
+            }
+            // «حذف رمزنگاری» پنل: encryption برمی‌گردد به none و decryption پاک می‌شود.
+            if (encryption.isNotBlank() && encryption != "none") {
+                PGTextButton(
+                    stringResource(R.string.core_visual_remove_encryption),
+                    onClick = {
+                        onEdit { target ->
+                            val settings = target.ensureObj("settings")
+                            settings.put("encryption", "none")
+                            settings.remove("decryption")
+                        }
+                    },
+                    enabled = enabled, danger = true
+                )
+            }
+            VText(
+                R.string.core_visual_decryption, item.obj("settings")?.str("decryption") ?: "", enabled, "in_decryption",
+                hintRes = R.string.core_visual_ph_decryption
+            ) { value ->
+                onEdit { it.ensureObj("settings").put("decryption", value) }
             }
         }
-        if (ssMethod in SS_PASSWORD_METHODS) {
-            VText(R.string.core_visual_ss_password, ssSettings?.str("password") ?: "", enabled, "in_sspassword") { value ->
-                onEdit { it.ensureObj("settings").put("password", value) }
+    }
+    if (protocol == "shadowsocks") {
+        VSectionCard(title = protocol) {
+            val ssSettings = item.obj("settings")
+            val ssMethod = ssSettings?.str("method")?.ifBlank { SS_METHODS.first() } ?: SS_METHODS.first()
+            // جفتِ پنل: Method|Network.
+            VPair {
+                VChoice(
+                    R.string.core_visual_ss_method, ssMethod, SS_METHODS, enabled, "in_ssmethod", picker, openPicker,
+                    modifier = Modifier.weight(1f)
+                ) { value ->
+                    onEdit { target ->
+                        val s = target.ensureObj("settings")
+                        s.put("method", value)
+                        // عینِ پنل: روشِ غیر۲۰۲۲ رمزِ ذخیره‌شده را پاک می‌کند.
+                        if (value !in SS_PASSWORD_METHODS) s.remove("password")
+                    }
+                }
+                VChoice(
+                    R.string.core_visual_network, ssSettings?.str("network")?.ifBlank { "tcp,udp" } ?: "tcp,udp",
+                    SS_NETWORKS, enabled, "in_ssnetwork", picker, openPicker,
+                    modifier = Modifier.weight(1f)
+                ) { value ->
+                    onEdit { it.ensureObj("settings").put("network", value) }
+                }
             }
-            // تولیدِ رمز عینِ کیتِ پنل: بایتِ تصادفیِ امن (۱۶ برای aes-128 و ۳۲ برای aes-256) با Base64ِ استاندارد.
-            PGTextButton(
-                stringResource(R.string.core_visual_generate_password),
-                onClick = {
-                    val bytes = ByteArray(if (ssMethod == "2022-blake3-aes-128-gcm") 16 else 32)
-                    java.security.SecureRandom().nextBytes(bytes)
-                    val generated = android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP)
-                    onEdit { it.ensureObj("settings").put("password", generated) }
-                },
-                enabled = enabled
-            )
+            if (ssMethod in SS_PASSWORD_METHODS) {
+                VText(R.string.core_visual_ss_password, ssSettings?.str("password") ?: "", enabled, "in_sspassword") { value ->
+                    onEdit { it.ensureObj("settings").put("password", value) }
+                }
+                // تولیدِ رمز عینِ کیتِ پنل: بایتِ تصادفیِ امن (۱۶ برای aes-128 و ۳۲ برای aes-256) با Base64ِ استاندارد.
+                PGTextButton(
+                    stringResource(R.string.core_visual_generate_password),
+                    onClick = {
+                        val bytes = ByteArray(if (ssMethod == "2022-blake3-aes-128-gcm") 16 else 32)
+                        java.security.SecureRandom().nextBytes(bytes)
+                        val generated = android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP)
+                        onEdit { it.ensureObj("settings").put("password", generated) }
+                    },
+                    enabled = enabled
+                )
+            }
         }
     }
     // شاخه‌بندیِ پنل: B تونل فرمِ خودش را دارد؛ C (tun/wireguard/http/mixed/socks)
     // فرمِ تنظیماتِ اختصاصی می‌گیرد و بلوکِ استریم ندارد؛ بقیه (شاخهٔ A و
     // پروتکل‌های ناشناخته) بلوکِ استریم می‌گیرند.
     when (protocol) {
-        "tunnel", "dokodemo-door" -> TunnelItemEditor(item, enabled, picker, openPicker, onEdit)
+        "tunnel", "dokodemo-door" -> VSectionCard(title = protocol) {
+            TunnelItemEditor(item, enabled, picker, openPicker, onEdit)
+        }
         "tun" -> {
-            TunItemEditor(item, enabled, onEdit)
+            VSectionCard(title = protocol) {
+                TunItemEditor(item, enabled, onEdit)
+            }
             // دمِ شاخهٔ C برای tun فقط اسنیفینگ است؛ پنل برای tun ساک‌اپت و
             // FinalMask رندر نمی‌کند.
             SniffingFields(item, enabled, "in_tun", onEdit)
         }
         "wireguard", "http", "mixed", "socks" -> {
-            when (protocol) {
-                "wireguard" -> WireguardItemEditor(item, enabled, onEdit)
-                "http" -> HttpItemEditor(item, enabled, onEdit)
-                else -> MixedItemEditor(item, enabled, onEdit)
+            VSectionCard(title = protocol) {
+                when (protocol) {
+                    "wireguard" -> WireguardItemEditor(item, enabled, onEdit)
+                    "http" -> HttpItemEditor(item, enabled, onEdit)
+                    else -> MixedItemEditor(item, enabled, onEdit)
+                }
             }
             // دمِ شاخهٔ C عینِ پنل: Sockopt، بعد FinalMask، بعد اسنیفینگ —
             // هر سه روی streamSettings خودِ آیتم می‌نشینند.
             SockoptFields(item.obj("streamSettings"), enabled, "in_c", picker, openPicker, onEdit)
-            FinalMaskField(item.obj("streamSettings"), enabled, "in_c", onEdit)
+            VSectionCard(title = stringResource(R.string.host_editor_final_mask)) {
+                FinalMaskField(item.obj("streamSettings"), enabled, "in_c", onEdit)
+            }
             SniffingFields(item, enabled, "in_c", onEdit)
         }
         else -> {
@@ -3523,7 +3710,7 @@ private fun InboundItemEditor(
                 outbound = false, picker = picker, openPicker = openPicker, tagPrefix = "in",
                 protocol = protocol, flow = item.obj("settings")?.str("flow") ?: "",
                 itemSettings = item.obj("settings"), onEdit = onEdit,
-                onOpenScan = onOpenScan
+                onOpenScan = onOpenScan, grouped = true
             )
             // دمِ شاخهٔ A عینِ پنل: فال‌بک‌ها (فقط vless/trojan با حملِ tcp) و
             // بعد اسنیفینگ (همهٔ شاخهٔ A جز hysteria که پنل برایش رندر نمی‌کند).
@@ -5048,26 +5235,120 @@ private fun CoreItemEditorPage(
     }
 }
 
+/**
+ * میزبانِ ویرایشِ اینباند: شیتِ استانداردِ متریال به جای صفحهٔ تمام‌صفحه —
+ * سقفِ ارتفاع و اسکرولِ داخلیِ خودِ شیت مشکلِ سرریزِ پنجره‌های دیالوگ را
+ * ندارد. بستن با درگ/بک وقتی فرم تغییر کرده با confirmValueChange وتو
+ * می‌شود و به همان گفت‌وگوی دورریختنِ ویرایشگرِ کور می‌رسد؛ اسکریم و × و
+ * «اعمال» هم از همان مسیرِ محافظ‌دارِ قبلی (onClose) می‌روند، پس نتیجهٔ
+ * هر مسیر دقیقاً مثلِ صفحهٔ قبلی است. فوتر یک ردیف است: حذفِ آیتم (با
+ * تأیید) + اعمال. بقیهٔ ویرایشگرهای آیتم روی همان صفحهٔ قبلی می‌مانند.
+ */
 @Composable
-internal fun CoreInboundEditorPage(
+internal fun CoreInboundEditorSheet(
     item: JSONObject,
     coreName: String,
     enabled: Boolean,
     onEdit: ((JSONObject) -> Unit) -> Unit,
     onDelete: () -> Unit,
     onClose: () -> Unit,
+    isDirty: () -> Boolean,
+    onDirtyDismiss: () -> Unit,
     onOpenScan: () -> Unit = {}
 ) {
+    val theme = LocalThemeState.current
+    val title = stringResource(R.string.ce_edit_inbound)
     var picker by remember { mutableStateOf<VisualPicker?>(null) }
-    CoreItemEditorPage(
-        title = stringResource(R.string.ce_edit_inbound),
-        subtitle = coreName,
-        windowTag = "core_inbound_window",
-        closeTag = "core_inbound_close",
-        onClose = onClose,
-        onDelete = onDelete
+    var deleteConfirm by remember { mutableStateOf(false) }
+    val sheetState = rememberAppSheetState(
+        confirmValueChange = { target ->
+            if (target != SheetValue.Hidden) {
+                true
+            } else if (isDirty()) {
+                onDirtyDismiss()
+                false
+            } else {
+                true
+            }
+        }
+    )
+    AppModalBottomSheet(
+        onDismissRequest = onClose,
+        sheetState = sheetState,
+        containerColor = theme.dialogBgColor,
+        contentColor = theme.inkColor,
+        tonalElevation = 0.dp,
+        shape = DsRadius.SheetTop,
+        dragHandle = {
+            Box(
+                Modifier.fillMaxWidth().padding(top = DsSpacing.Mid, bottom = DsSpacing.Sm),
+                contentAlignment = Alignment.Center
+            ) {
+                Box(Modifier.width(36.dp).height(4.dp).clip(DsRadius.Full).background(theme.borderColor))
+            }
+        }
     ) {
-        InboundItemEditor(item = item, enabled = enabled, onEdit = onEdit, openPicker = { picker = it }, picker = picker, onOpenScan = onOpenScan)
+        Column(
+            Modifier.fillMaxWidth().heightIn(max = 720.dp)
+                .navigationBarsPadding().imePadding().padding(bottom = DsSpacing.Md)
+                .testTag("core_inbound_window")
+                .semantics { paneTitle = title }
+        ) {
+            Row(
+                Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 4.dp, bottom = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md)
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        title, Modifier.semantics { heading() },
+                        fontSize = DsFont.Title, fontWeight = FontWeight.Bold, color = theme.inkColor,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        coreName,
+                        fontSize = DsFont.Body, color = theme.mutedColor,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis
+                    )
+                }
+                HostEditorSmallIconButton(
+                    icon = AppIcon.Close, label = stringResource(R.string.cd_close),
+                    enabled = true, tag = "core_inbound_close", onClick = onClose
+                )
+            }
+            Box(Modifier.fillMaxWidth().height(DsBorder.Hairline).background(theme.borderColor))
+            Column(
+                Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(DsSpacing.Md)
+            ) {
+                InboundItemEditor(item = item, enabled = enabled, onEdit = onEdit, openPicker = { picker = it }, picker = picker, onOpenScan = onOpenScan)
+            }
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                PGTextButton(
+                    stringResource(R.string.core_visual_delete_item), onClick = { deleteConfirm = true },
+                    modifier = Modifier.weight(1f), danger = true
+                )
+                com.mrm.pgmanager.ui.components.PGPrimaryButton(
+                    stringResource(R.string.action_apply), onClick = onClose,
+                    modifier = Modifier.weight(1f), icon = null, adorned = false
+                )
+            }
+        }
+    }
+    if (deleteConfirm) {
+        ConfirmActionDialog(
+            title = stringResource(R.string.core_visual_delete_confirm_title),
+            message = stringResource(R.string.core_visual_delete_confirm_message),
+            confirmLabel = stringResource(R.string.core_visual_delete_item),
+            danger = true,
+            onDismiss = { deleteConfirm = false },
+            onConfirm = { deleteConfirm = false; onDelete() }
+        )
     }
     picker?.let { active ->
         HostEditorOptionsDialog(
