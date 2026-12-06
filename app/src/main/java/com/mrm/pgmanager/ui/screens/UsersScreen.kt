@@ -672,8 +672,15 @@ internal fun UsersScreen(
                     BulkActionsBar(
                         selectedCount = ui.selectedUserIds.size,
                         onClear = { ui.selectedUserIds = emptySet() },
+                        allSelected = processedUsers.isNotEmpty() && processedUsers.all { it.id in ui.selectedUserIds },
                         onSelectAll = {
-                            ui.selectedUserIds = processedUsers.map { it.id }.toSet()
+                            val allIds = processedUsers.map { it.id }.toSet()
+                            if (allIds.isNotEmpty() && ui.selectedUserIds.containsAll(allIds)) {
+                                // توگل: وقتی همه انتخاب‌اند، همان دکمه کلِ انتخاب را برمی‌دارد.
+                                ui.selectedUserIds = emptySet()
+                                return@BulkActionsBar
+                            }
+                            ui.selectedUserIds = allIds
                             // با صفحه‌بندیِ سمتِ سرور فقط ردیف‌های بارگذاری‌شده قابلِ
                             // انتخاب‌اند؛ اگر کلِ مطابق‌ها بیشتر بود ادمین باید بداند
                             // «انتخاب همه» همه‌ی نتیجه‌ها را پوشش نداده است.

@@ -838,6 +838,8 @@
     <string name="cc_apply_template">Apply template</string>
     <string name="cc_export">Export</string>
     <string name="cc_select_all">Select all</string>
+    <string name="cc_select_none">None</string>
+    <string name="cc_deselect_all">Deselect all</string>
     <string name="cc_delete">Delete</string>
     <string name="cc_more">More</string>
     <string name="re_title">Reset subscription time</string>

@@ -436,6 +436,8 @@ fun BulkActionsBar(
     onEnable: () -> Unit,
     onApplyTemplate: () -> Unit,
     onSelectAll: () -> Unit = {},
+    /** وقتی همهٔ ردیف‌های بارگذاری‌شده انتخاب‌اند، دکمهٔ «همه» به «هیچ‌کدام» برمی‌گردد (توگلِ انتخاب). */
+    allSelected: Boolean = false,
     onExport: () -> Unit = {},
     onGroupAdd: () -> Unit = {},
     onGroupRemove: () -> Unit = {},
@@ -494,15 +496,20 @@ fun BulkActionsBar(
             // اکشن‌های اصلی روی خودِ نوارند — قبلاً همه داخلِ منوی «•••» دفن بودند
             // و «انتخاب همه» دقیقاً موقعِ انتخاب‌کردن در دسترس نبود.
             val selectAllLabel = if (isFa) stringResource(R.string.cc_select_all) else "Select All"
+            val selectNoneLabel = if (isFa) stringResource(R.string.cc_deselect_all) else "Deselect All"
             val enableLabel = if (isFa) stringResource(R.string.cc_enable) else "Enable"
             val disableLabel = if (isFa) stringResource(R.string.cc_disable) else "Disable"
             val resetLabel = if (isFa) stringResource(R.string.cc_reset_data) else "Reset Usage"
             val deleteLabel = if (isFa) stringResource(R.string.cc_delete) else "Delete"
             val moreLabel = if (isFa) stringResource(R.string.cc_more) else "More"
             BulkBarAction(
-                icon = AppIcon.Users, tint = theme.inkColor,
-                caption = if (isFa) stringResource(R.string.cc_select_all) else "All",
-                description = selectAllLabel, onClick = onSelectAll
+                icon = AppIcon.Users, tint = if (allSelected) theme.mutedColor else theme.inkColor,
+                caption = if (allSelected) {
+                    if (isFa) stringResource(R.string.cc_select_none) else "None"
+                } else {
+                    if (isFa) stringResource(R.string.cc_select_all) else "All"
+                },
+                description = if (allSelected) selectNoneLabel else selectAllLabel, onClick = onSelectAll
             )
             if (canToggle) {
                 BulkBarAction(icon = AppIcon.Check, tint = GlassGreen, caption = enableLabel, description = enableLabel, onClick = onEnable)
