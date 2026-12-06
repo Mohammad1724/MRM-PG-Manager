@@ -39,8 +39,8 @@ object DsNeutral {
      * مرزِ کنترل در تمِ تیره. «سفیدِ ۱۴٪» قبلی روی سطحِ تیره فقط ۱.۵ می‌داد؛
      * این معادلِ ترکیبِ سفیدِ ۳۸٪ روی `SurfaceDark` است (3.59 ✓).
      */
-    val ControlBorderDark = Color(0xFF707174)
-    val MutedOnDark = Color(0xFFA6A7AD)
+    val ControlBorderDark = Color(0xFF6B7690)
+    val MutedOnDark = Color(0xFF9FB0CC)
     val HairlineLight = Color(0xFFDFE3E9) // border — یک پله عمیق‌تر شد تا کارت روی پس‌زمینه مرزِ خوانا داشته باشد
     val HairlineSubtle = Color(0xFFEEF0F3)
     val SurfaceLight = Color(0xFFFFFFFF)  // cards
@@ -49,17 +49,17 @@ object DsNeutral {
     val BackgroundAlt = Color(0xFFF3F4F6)
 
     // رنگ‌هایی که پیش‌تر در کامپوننت‌ها هاردکد بودند (پاس UI مرحلهٔ ۱ — مقدارها عیناً حفظ شده‌اند).
-    val TileBorderDark = Color(0xFF606068)     // بوردرِ کاشی‌ها، تمِ تیره (DialogComponents)
+    val TileBorderDark = Color(0xFF525F7E)     // بوردرِ کاشی‌ها، تمِ تیره (DialogComponents)
     val TileBorderLight = Color(0xFF9C978C)    // بوردرِ کاشی‌ها، تمِ روشن
-    val CheckboxBgDark = Color(0xFF383842)     // پس‌زمینهٔ چک‌باکسِ انتخاب‌نشده، تمِ تیره
-    val CheckboxBorderDark = Color(0xFF8E8C98) // بوردرِ چک‌باکسِ انتخاب‌نشده، تمِ تیره
+    val CheckboxBgDark = Color(0xFF323A52)     // پس‌زمینهٔ چک‌باکسِ انتخاب‌نشده، تمِ تیره
+    val CheckboxBorderDark = Color(0xFF8891AC) // بوردرِ چک‌باکسِ انتخاب‌نشده، تمِ تیره
     val CheckboxBorderLight = Color(0xFFB8BBC2) // بوردرِ چک‌باکسِ انتخاب‌نشده، تمِ روشن
     val ChartGridDark = Color(0xFF374151)      // خطوطِ گریدِ نمودارِ مصرف، تمِ تیره
 
-    val SurfaceDark = Color(0xFF191A1E)
-    val SurfaceSoftDark = Color(0xFF222327)
-    val SurfaceMutedDark = Color(0xFF2A2B30)
-    val BackgroundDark = Color(0xFF0E0F12)
+    val SurfaceDark = Color(0xFF141E33)
+    val SurfaceSoftDark = Color(0xFF1B2742)
+    val SurfaceMutedDark = Color(0xFF232F4E)
+    val BackgroundDark = Color(0xFF0A0F1E)
     val AmoledBlack = Color(0xFF000000)
     val InkDark = Color(0xFFF2F3F5)
 }
