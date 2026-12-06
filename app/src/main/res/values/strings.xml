@@ -1963,7 +1963,9 @@
     <string name="node_status_connected">Connected</string>
     <string name="node_status_connecting">Connecting</string>
     <string name="node_status_error">Error</string>
-    <string name="node_secret_keep_hint">Existing credentials are not shown. Leave the certificate and key blank to keep them.</string>
+    <string name="common_show">Show</string>
+    <string name="common_hide">Hide</string>
+    <string name="node_secret_keep_hint">Current certificate and key are shown — edit them to replace, leave them as they are to keep them.</string>
     <string name="node_secret_create_hint">Enter the node certificate and API key. This editor protects sensitive content.</string>
     <string name="node_invalid_field_fmt">Check the value of “%1$s”.</string>
     <string name="node_discard_message">Your unsaved node edits will be lost.</string>

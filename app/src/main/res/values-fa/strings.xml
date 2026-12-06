@@ -1962,7 +1962,9 @@
     <string name="node_status_connected">متصل</string>
     <string name="node_status_connecting">در حال اتصال</string>
     <string name="node_status_error">خطا</string>
-    <string name="node_secret_keep_hint">اطلاعات محرمانهٔ موجود نمایش داده نمی‌شوند. برای حفظ گواهی و کلید، آن‌ها را خالی بگذارید.</string>
+    <string name="common_show">نمایش</string>
+    <string name="common_hide">مخفی کردن</string>
+    <string name="node_secret_keep_hint">گواهی و کلید فعلی نمایش داده شده‌اند — برای جایگزینی ویرایش کنید و برای نگه‌داشتن، دست‌نخورده بگذارید.</string>
     <string name="node_secret_create_hint">گواهی و کلید API نود را وارد کنید. این ویرایشگر از محتوای حساس محافظت می‌کند.</string>
     <string name="node_invalid_field_fmt">مقدار «%1$s» را بررسی کنید.</string>
     <string name="node_discard_message">تغییرات ذخیره‌نشدهٔ نود از دست می‌روند.</string>

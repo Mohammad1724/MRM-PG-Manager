@@ -16,11 +16,12 @@ import org.robolectric.annotation.Config
 class NodeEditMergeTest {
     private val fakeKey = "11111111-1111-4111-8111-111111111111"
     private val replacementKey = "22222222-2222-4222-8222-222222222222"
+    private val certificate by lazy { requireNotNull(javaClass.getResource("/node-test-cert.pem")).readText() }
 
     private fun nodeJson(): JSONObject = JSONObject()
         .put("id", 7).put("name", "  Alpha  ").put("address", "node.example.test")
         .put("port", 62050).put("api_port", 63123).put("usage_coefficient", 1.25)
-        .put("connection_type", "grpc").put("server_ca", "fake-certificate")
+        .put("connection_type", "grpc").put("server_ca", certificate)
         .put("keep_alive", 60).put("core_config_id", 2).put("api_key", fakeKey)
         .put("data_limit", 9007199254740993L).put("data_limit_reset_strategy", "month")
         .put("reset_time", -1).put("default_timeout", 10).put("internal_timeout", 15)
@@ -41,6 +42,17 @@ class NodeEditMergeTest {
         assertFalse(body.has("proxy_url"))
         assertFalse(body.has("data_limit"))
         assertEquals(9007199254740993L, before.dataLimit)
+    }
+
+    @Test fun `draft is prefilled with current secrets and an edited certificate is sent`() {
+        val before = snapshot()
+        val draft = NodeDraft.from(before)
+        assertEquals(certificate, draft.certificate)
+        assertEquals(fakeKey, draft.apiKey)
+        val edited = certificate.replace("\n", "\r\n")
+        val body = NodeEditMerge.update(before, before, draft.copy(certificate = edited))
+        assertEquals(edited.trim(), body.getString("server_ca"))
+        assertFalse(body.has("api_key"))
     }
 
     @Test fun `unchanged names are not silently trimmed`() {

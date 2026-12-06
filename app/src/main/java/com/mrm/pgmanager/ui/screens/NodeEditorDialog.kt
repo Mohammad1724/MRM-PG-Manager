@@ -507,6 +507,8 @@ private fun NodeField(
     val theme = LocalThemeState.current
     val label = stringResource(labelRes)
     val dangerColor = Color(WcagContrast.forTextOn(DsSemantic.Danger.toArgb(), theme.dialogBgColor.toArgb()))
+    // فیلدهای راز پیش‌فرض ماسک‌شده‌اند؛ کاربر می‌تواند موقتاً مقدار را ببیند.
+    var revealed by remember { mutableStateOf(false) }
     Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
         if (hasError) {
             // همان متن و سبکِ HostEditorLabel، فقط با رنگِ خطر — لیبلِ خطادار باید
@@ -520,8 +522,18 @@ private fun NodeField(
                 autoCorrect = false, imeAction = if (singleLine) ImeAction.Next else ImeAction.Default),
             textStyle = TextStyle(fontSize = DsFont.Base, lineHeight = 20.sp,
                 textDirection = if (technical) TextDirection.Ltr else TextDirection.Content),
-            visualTransformation = if (secret) PasswordVisualTransformation() else VisualTransformation.None,
+            visualTransformation = if (secret && !revealed) PasswordVisualTransformation() else VisualTransformation.None,
             modifier = Modifier.testTag(tag))
+        if (secret) {
+            Row(Modifier.fillMaxWidth()) {
+                Spacer(Modifier.weight(1f))
+                PGTextButton(
+                    stringResource(if (revealed) R.string.common_hide else R.string.common_show),
+                    onClick = { revealed = !revealed },
+                    enabled = enabled
+                )
+            }
+        }
         if (hasError && errorText != null) {
             Text(errorText, fontSize = DsFont.Caption, color = dangerColor)
         }

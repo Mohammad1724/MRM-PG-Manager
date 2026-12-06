@@ -757,7 +757,7 @@ object PanelApi {
         }
     }
 
-    /** The returned snapshot keeps only hashes of credentials and never enters the shared cache. */
+    /** The returned snapshot holds credentials in memory only and never enters the shared cache. */
     internal suspend fun nodeSnapshot(session: Session, nodeId: Int): NodeSnapshot = withContext(Dispatchers.IO) {
         require(nodeId > 0)
         val request = requestBuilder(session, "${session.baseUrl}/api/node/$nodeId").get().build()
