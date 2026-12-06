@@ -2156,6 +2156,8 @@
     <string name="core_visual_password">رمز عبور</string>
     <string name="core_visual_method">روش رمزنگاری</string>
     <string name="core_visual_server_public_key">کلید عمومی سرور</string>
+    <string name="core_visual_sec_base">پایه</string>
+    <string name="core_visual_sec_reality">REALITY</string>
     <string name="core_visual_sec_transport">حمل</string>
     <string name="core_visual_sec_transport_details">جزئیات حمل</string>
     <string name="core_visual_sec_security">امنیت</string>

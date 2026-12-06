@@ -2157,6 +2157,8 @@
     <string name="core_visual_password">Password</string>
     <string name="core_visual_method">Method</string>
     <string name="core_visual_server_public_key">Server Public Key</string>
+    <string name="core_visual_sec_base">Base</string>
+    <string name="core_visual_sec_reality">REALITY</string>
     <string name="core_visual_sec_transport">Transport</string>
     <string name="core_visual_sec_transport_details">Transport details</string>
     <string name="core_visual_sec_security">Security</string>
