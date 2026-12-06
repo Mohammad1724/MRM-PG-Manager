@@ -37,9 +37,10 @@ internal fun WindowFeedbackSurface(content: @Composable () -> Unit) {
         Box {
             content()
             Box(Modifier.matchParentSize()) {
-                // Keep transient messages off the bottom save/share/close actions. The inset
-                // affects only the overlay, never the sheet's measured content or anchors.
-                AppFeedbackHost(modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 128.dp).fillMaxWidth(), events = events, windowToken = windowToken)
+                // Window forms can have several stacked footer actions (copy, share, save,
+                // close). Put feedback below the header, not over any of those footers.
+                // Only the overlay is positioned; sheet content/anchors do not change.
+                AppFeedbackHost(modifier = Modifier.align(Alignment.TopCenter).padding(top = 56.dp).fillMaxWidth(), events = events, windowToken = windowToken)
             }
         }
     }
