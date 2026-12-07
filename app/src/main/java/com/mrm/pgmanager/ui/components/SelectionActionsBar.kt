@@ -114,9 +114,10 @@ internal fun SelectionActionsBar(
         // Overflowed inline actions form their own first menu group (-1), so a
         // divider separates them from the caller's grouped menu actions.
         val overflow = actions.drop(capacity).map { it.copy(group = -1) } + menuActions
+        val barMaxWidth = maxWidth
         Box {
             Row(
-                Modifier.widthIn(max = maxWidth).animateContentSize()
+                Modifier.widthIn(max = barMaxWidth).animateContentSize()
                     .shadow(8.dp, DsRadius.Full)
                     .clip(DsRadius.Full)
                     .background(theme.cardSurfaceColor)
@@ -139,7 +140,7 @@ internal fun SelectionActionsBar(
                 SelectionBarAction(AppIcon.Users, theme.inkColor,
                     stringResource(if (allSelected) R.string.cc_select_none else R.string.all),
                     stringResource(if (allSelected) R.string.cc_deselect_all else R.string.cc_select_all),
-                    enabled = true, width = columnWidth, dividerAfter = true, onSelectAll)
+                    enabled = true, width = columnWidth, dividerAfter = true, action = onSelectAll)
                 inline.forEach { action ->
                     SelectionBarAction(action.icon, action.tint, action.caption, action.label,
                         enabled = !busy, width = columnWidth, action = action.onClick)
