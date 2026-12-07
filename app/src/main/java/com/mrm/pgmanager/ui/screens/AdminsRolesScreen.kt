@@ -299,6 +299,7 @@ fun AdminsRolesScreen(
     // ویرایشگرها صفحه‌های درختیِ همین صفحه‌اند؛ تا بازند ناوبریِ شل قفل است
     // تا سوایپ صفحهٔ زیرِ ویرایشگر را جابه‌جا نکند.
     val editorOpen = creatingAdmin || editingAdminId != null || creatingRole || editingRoleId != null
+    val navigateToTab = com.mrm.pgmanager.ui.components.rememberTabPagerNavigation(pagerState, !editorOpen)
     LaunchedEffect(editorOpen) { onModalOpenChange(editorOpen) }
     DisposableEffect(Unit) { onDispose { onModalOpenChange(false) } }
 
@@ -368,11 +369,7 @@ fun AdminsRolesScreen(
             labels = tabs.map { stringResource(it) },
             selectedIndex = pagerState.currentPage.coerceIn(tabs.indices),
             onSelect = { index ->
-                scope.launch {
-                    if (com.mrm.pgmanager.ui.designsystem.MotionPrefs.reduceMotion) {
-                        pagerState.scrollToPage(index)
-                    } else pagerState.animateScrollToPage(index)
-                }
+                navigateToTab(index)
             }
         )
 

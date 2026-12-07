@@ -19,7 +19,6 @@ import kotlinx.coroutines.launch
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -49,7 +48,6 @@ fun PanelInfraScreen(
 ) {
     val theme = LocalThemeState.current
     val context = androidx.compose.ui.platform.LocalContext.current
-    val scope = rememberCoroutineScope()
     val embedded = LocalEmbeddedInShell.current
     val shellPageActive = LocalPageActive.current
     // ویرایشگرِ کور در ریشهٔ این صفحه رندر می‌شود (نه داخلِ تبِ کورها و نه
@@ -96,6 +94,7 @@ fun PanelInfraScreen(
     // را جابه‌جا کند (نه پیجرِ تب‌ها، نه پیجرِ ورودی‌های شل).
     val editorOpen = editorSnapshot.active?.takeIf { it.session == session }
         ?.takeIf { if (it.initial.id == 0) canCreateCore else canUpdateCore } != null
+    val navigateToTab = com.mrm.pgmanager.ui.components.rememberTabPagerNavigation(pagerState, !editorOpen)
     LaunchedEffect(editorOpen) { onModalOpenChange(editorOpen) }
     DisposableEffect(Unit) { onDispose { onModalOpenChange(false) } }
 
@@ -131,10 +130,7 @@ fun PanelInfraScreen(
                 labels = tabs.map { stringResource(it) },
                 selectedIndex = pagerState.currentPage,
                 onSelect = { index ->
-                    if (!editorOpen) scope.launch {
-                        if (MotionPrefs.reduceMotion) pagerState.scrollToPage(index)
-                        else pagerState.animateScrollToPage(index)
-                    }
+                    navigateToTab(index)
                 },
                 modifier = Modifier.testTag("infra_scrollable_tabs"),
                 compact = true,

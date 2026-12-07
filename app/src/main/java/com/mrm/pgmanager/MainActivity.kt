@@ -540,10 +540,10 @@ fun MRMApp() {
             )
             // کلیک روی نوار پایین → پرش نرم به صفحهٔ متناظر.
             LaunchedEffect(selectedTab) {
-                if (pagerState.currentPage != selectedTab) {
-                    if (com.mrm.pgmanager.ui.designsystem.MotionPrefs.reduceMotion) pagerState.scrollToPage(selectedTab)
-                    else pagerState.animateScrollToPage(selectedTab)
-                }
+                // Always honour the latest tab request, even if currentPage
+                // still equals it halfway through an interrupted animation.
+                if (com.mrm.pgmanager.ui.designsystem.MotionPrefs.reduceMotion) pagerState.scrollToPage(selectedTab)
+                else pagerState.animateScrollToPage(selectedTab)
             }
             // سوایپِ کاربر → به‌روزرسانیِ آیتمِ فعالِ نوار پایین. settledPage
             // یعنی وقتی حرکت واقعاً تمام شد، نه در میانهٔ کشیدن.
@@ -577,9 +577,11 @@ fun MRMApp() {
                     androidx.compose.foundation.pager.HorizontalPager(
                         state = pagerState,
                         modifier = Modifier.fillMaxSize(),
-                        // ویرایشگرِ باز/پیش‌نویسِ کثیف در شلِ مدیریتِ پنل:
-                        // سوایپِ تبِ اصلی هم صفحه را از زیرش نمی‌کشد.
-                        userScrollEnabled = !(selectedTab == TAB_PANEL && panelNavigationLocked),
+                        // Body swipes in Manage Panel belong only to its inner
+                        // tabs. Keep this off through the entire exit animation.
+                        userScrollEnabled = com.mrm.pgmanager.ui.components.mainPagerSwipeEnabled(
+                            selectedTab, pagerState.settledPage, TAB_PANEL
+                        ),
                         // یک صفحه از هر طرف از قبل ساخته می‌شود تا سوایپ محتوای
                         // آماده را نشان بدهد، نه صفحه‌ای که وسطِ انیمیشن دارد
                         // ساخته می‌شود. قبلاً صفر بود چون هر صفحه با ساخته‌شدن
