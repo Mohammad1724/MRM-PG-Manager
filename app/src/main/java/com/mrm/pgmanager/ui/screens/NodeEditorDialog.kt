@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -25,14 +24,12 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -78,8 +75,6 @@ import com.mrm.pgmanager.ui.designsystem.DsBorder
 import com.mrm.pgmanager.ui.designsystem.DsFont
 import com.mrm.pgmanager.ui.designsystem.DsRadius
 import com.mrm.pgmanager.ui.designsystem.DsSpacing
-import com.mrm.pgmanager.ui.designsystem.AppModalBottomSheet
-import com.mrm.pgmanager.ui.designsystem.rememberAppSheetState
 import com.mrm.pgmanager.ui.designsystem.DsSemantic
 import com.mrm.pgmanager.ui.designsystem.MrmBusyIndicator
 import com.mrm.pgmanager.ui.designsystem.SecureContent
@@ -88,7 +83,6 @@ import com.mrm.pgmanager.ui.dialogs.ConfirmActionDialog
 import com.mrm.pgmanager.ui.dialogs.paneTitle
 import com.mrm.pgmanager.ui.theme.LiquidGlassTheme
 import com.mrm.pgmanager.ui.theme.LocalThemeState
-import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -113,20 +107,11 @@ internal fun NodeEditorDialog(
     val currentDirty by rememberUpdatedState(dirty)
     val currentSaving by rememberUpdatedState(editor.saving)
     val currentDismiss by rememberUpdatedState(onDismiss)
-    val scope = rememberCoroutineScope()
-    val sheet = rememberAppSheetState { target ->
-        when {
-            target != SheetValue.Hidden -> true
-            currentSaving -> false
-            currentDirty -> { discard = true; false }
-            else -> true
-        }
-    }
+
     fun requestDismiss() {
         if (currentSaving) return
         if (currentDirty) {
             discard = true
-            if (!sheet.isVisible) scope.launch { sheet.show() }
         } else currentDismiss()
     }
 
@@ -135,49 +120,19 @@ internal fun NodeEditorDialog(
     // زیرِ خودِ فیلد می‌نشیند (NodeEditorFields با پارامترِ error).
     val displayedError = editor.error
 
-    AppModalBottomSheet(
-        onDismissRequest = ::requestDismiss, sheetState = sheet,
-        containerColor = theme.dialogBgColor, contentColor = theme.inkColor,
-        tonalElevation = 0.dp, shape = DsRadius.SheetTop,
-        dragHandle = {
-            Box(Modifier.fillMaxWidth().heightIn(min = 24.dp), contentAlignment = Alignment.Center) {
-                Box(Modifier.size(width = 36.dp, height = 4.dp)
-                    .background(theme.mutedColor.copy(alpha = 0.35f), DsRadius.Full))
-            }
-        }
-    ) {
+    com.mrm.pgmanager.ui.components.AppEditorPage(onBack = ::requestDismiss) {
         SecureContent {
             LiquidGlassTheme(themeState = theme, drawBackground = false) {
                 BoxWithConstraints(
-                    Modifier.fillMaxWidth().heightIn(max = 800.dp).fillMaxHeight(0.94f)
+                    Modifier.fillMaxSize()
                         .navigationBarsPadding().imePadding().paneTitle(title).testTag("node_editor_window")
                 ) {
                     var footerHeightPx by remember { mutableIntStateOf(0) }
                     val footerHeight = with(LocalDensity.current) { footerHeightPx.toDp() }
                     Column(Modifier.fillMaxSize()) {
-                        Row(
-                            Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 16.dp, vertical = 4.dp)
-                                .testTag("node_editor_header"),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Box(
-                                Modifier.size(40.dp).clip(DsRadius.Md)
-                                    .background(theme.accentPrimary.copy(alpha = 0.12f)),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                RoundedAppIcon(AppIcon.Server, tint = theme.accentPrimary, size = 20.dp)
-                            }
-                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                Text(title, Modifier.semantics { heading() }, fontSize = DsFont.Title,
-                                    fontWeight = FontWeight.Bold, color = theme.inkColor)
-                                Text(
-                                    stringResource(if (editor.nodeId == null) R.string.node_create_sub else R.string.node_edit_sub),
-                                    fontSize = DsFont.Caption, color = theme.mutedColor
-                                )
-                            }
-                            PGCloseButton(onClick = ::requestDismiss, modifier = Modifier.testTag("node_editor_close"))
-                        }
+                        InfraEditorHeader(icon = AppIcon.Server, title = title, subtitle = stringResource(if (editor.nodeId == null) R.string.node_create_sub else R.string.node_edit_sub),
+                            page = true, onClose = ::requestDismiss, closeEnabled = !editor.saving,
+                            closeTag = "node_editor_close", modifier = Modifier.testTag("node_editor_header"))
                         Column(
                             Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())
                                 .testTag("node_editor_scroll").padding(horizontal = 16.dp, vertical = 12.dp),
@@ -204,23 +159,15 @@ internal fun NodeEditorDialog(
                             .onSizeChanged { footerHeightPx = it.height }.testTag("node_editor_footer")
                     ) {
                         displayedError?.let {
-                            Text(it, modifier = Modifier.fillMaxWidth()
-                                .padding(horizontal = 16.dp, vertical = 4.dp)
-                                .semantics { liveRegion = LiveRegionMode.Polite }.testTag("node_editor_error"),
-                                fontSize = DsFont.Body, fontWeight = FontWeight.SemiBold,
-                                color = Color(WcagContrast.forTextOn(DsSemantic.Danger.toArgb(), theme.dialogBgColor.toArgb())))
+                            InfraEditorError(it, modifier = Modifier.testTag("node_editor_error"))
                         }
-                        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            PGTextButton(stringResource(R.string.cancel), onClick = ::requestDismiss,
-                                modifier = Modifier.weight(0.35f).testTag("node_editor_cancel"), enabled = !editor.saving)
-                            PGPrimaryButton(stringResource(R.string.save_changes), onClick = {
-                                attempted = true
-                                if (draft?.validationError(editor.nodeId == null, editor.initial) == null && draft != null) onSave()
-                            }, modifier = Modifier.weight(0.65f).testTag("node_editor_save"), icon = null,
-                                enabled = draft != null && !editor.loading && !editor.saving && !editor.blocked && (dirty || editor.nodeId == null),
-                                loading = editor.saving)
-                        }
+                        InfraEditorFooter(
+                            cancelLabel = stringResource(R.string.cancel), saveLabel = stringResource(if (editor.nodeId == null) R.string.node_create_title else R.string.save_changes),
+                            onCancel = ::requestDismiss, onSave = { attempted = true
+                if (draft?.validationError(editor.nodeId == null, editor.initial) == null && draft != null) onSave() },
+                            saveEnabled = draft != null && !editor.loading && !editor.blocked && (dirty || editor.nodeId == null), saving = editor.saving,
+                            cancelTag = "node_editor_cancel", saveTag = "node_editor_save"
+                        )
                     }
                 }
             }

@@ -1,5 +1,11 @@
 package com.mrm.pgmanager.ui.screens
 
+import androidx.compose.ui.graphics.toArgb
+
+import androidx.compose.foundation.rememberScrollState
+
+import androidx.compose.foundation.verticalScroll
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -151,10 +157,11 @@ internal fun InfraSectionHeader(
     title: String,
     subtitle: String,
     count: Int?,
-    onRefresh: () -> Unit,
+    onRefresh: (() -> Unit)?,
     refreshing: Boolean = false,
     onAdd: (() -> Unit)?,
-    addLabel: String
+    addLabel: String,
+    alignActionsToEnd: Boolean = false
 ) {
     val theme = LocalThemeState.current
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(DsSpacing.Xxs)) {
@@ -162,16 +169,16 @@ internal fun InfraSectionHeader(
             Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)
         ) {
-            // weight با fill=false: عنوان تا جا دارد طبیعی اندازه می‌گیرد و اگر جا
-            // نبود سه‌نقطه می‌خورد — وگرنه (به‌جای Spacerِ قبلی) عنوانِ بلند دکمه‌های
-            // تازه‌سازی/افزودن را از ردیف بیرون می‌انداخت.
+            // Default: keep title/count together. The compact Nodes toolbar
+            // opts into a filled title slot to anchor refresh/add at the end.
+            // Both variants leave the fixed 48dp action targets intact.
             Text(
                 title, fontSize = DsFont.BodyLg, fontWeight = FontWeight.Bold, color = theme.inkColor,
                 maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = PGStartAlign(),
-                modifier = Modifier.weight(1f, fill = false)
+                modifier = Modifier.weight(1f, fill = alignActionsToEnd)
             )
             if (count != null && count > 0) PGBadge("$count")
-            InfraIconButton(
+            if (onRefresh != null) InfraIconButton(
                 icon = AppIcon.Refresh,
                 description = stringResource(R.string.refresh),
                 tint = theme.mutedColor,
@@ -186,7 +193,7 @@ internal fun InfraSectionHeader(
                 onClick = onAdd
             )
         }
-        Text(
+        if (subtitle.isNotBlank()) Text(
             subtitle, fontSize = DsFont.Caption, color = theme.mutedColor, maxLines = 2,
             textAlign = PGStartAlign()
         )
@@ -281,122 +288,17 @@ internal fun InfraBulkBar(
     modifier: Modifier = Modifier
 ) {
     val theme = LocalThemeState.current
-    var moreOpen by remember { mutableStateOf(false) }
-    // روی نوار حداکثر سه اکشن؛ بقیه در «بیشتر» تا کپسول از عرضِ گوشی نزند.
-    val inline = if (actions.size <= 3) actions else actions.take(2)
-    val overflow = if (actions.size <= 3) emptyList() else actions.drop(2)
-    Row(
-        modifier
-            .shadow(8.dp, DsRadius.Full)
-            .clip(DsRadius.Full)
-            .background(theme.cardSurfaceColor)
-            .border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Full)
-            .padding(horizontal = DsSpacing.Md, vertical = DsSpacing.Sm),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(DsSpacing.Xs)
-    ) {
-        Text(
-            stringResource(R.string.node_selected_fmt, count),
-            fontSize = DsFont.Caption, fontWeight = FontWeight.Bold, color = theme.inkColor,
-            maxLines = 1,
-            modifier = Modifier.semantics {
-                liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite
-            }
-        )
-        Box(Modifier.width(1.dp).height(16.dp).background(theme.borderColor))
-        InfraBulkBarAction(
-            icon = AppIcon.CheckCircle,
-            tint = if (allSelected) theme.mutedColor else theme.inkColor,
-            caption = stringResource(if (allSelected) R.string.cc_select_none else R.string.cc_select_all),
-            description = stringResource(if (allSelected) R.string.cc_deselect_all else R.string.cc_select_all),
-            enabled = !busy,
-            onClick = onSelectAllToggle
-        )
-        inline.forEach { action ->
-            InfraBulkBarAction(
-                icon = action.icon,
+    com.mrm.pgmanager.ui.components.SelectionActionsBar(
+        count = count, busy = busy, allSelected = allSelected,
+        onSelectAll = onSelectAllToggle, onClear = onClose, modifier = modifier,
+        actions = actions.map { action ->
+            com.mrm.pgmanager.ui.components.SelectionAction(
+                label = action.label, icon = action.icon, caption = action.caption,
                 tint = if (action.danger) DsSemantic.Danger else theme.accentPrimary,
-                caption = action.caption,
-                description = action.label,
-                enabled = !busy,
                 onClick = action.onClick
             )
         }
-        if (overflow.isNotEmpty()) {
-            Box {
-                InfraBulkBarAction(
-                    icon = AppIcon.More, tint = theme.inkColor,
-                    caption = stringResource(R.string.cc_more),
-                    description = stringResource(R.string.cc_more),
-                    enabled = !busy,
-                    onClick = { moreOpen = true }
-                )
-                AppDropdownMenu(expanded = moreOpen, onDismissRequest = { moreOpen = false }) {
-                    overflow.forEach { action ->
-                        DropdownMenuItem(
-                            text = {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md)
-                                ) {
-                                    RoundedAppIcon(
-                                        action.icon,
-                                        tint = if (action.danger) DsSemantic.Danger else theme.accentPrimary,
-                                        size = 16.dp
-                                    )
-                                    Text(
-                                        action.label, fontSize = DsFont.Body,
-                                        color = if (action.danger) DsSemantic.Danger else theme.inkColor
-                                    )
-                                }
-                            },
-                            onClick = { moreOpen = false; action.onClick() },
-                            modifier = Modifier.heightIn(min = 48.dp)
-                        )
-                    }
-                }
-            }
-        }
-        Box(Modifier.width(1.dp).height(16.dp).background(theme.borderColor))
-        InfraIconButton(
-            icon = AppIcon.Close,
-            description = stringResource(R.string.cd_close),
-            tint = theme.inkColor,
-            onClick = onClose,
-            enabled = !busy,
-            busy = busy
-        )
-    }
-}
-
-/** یک اکشنِ نوارِ گروهی: آیکون روی کپشنِ کوتاه، هدفِ لمسیِ کامل. */
-@Composable
-private fun InfraBulkBarAction(
-    icon: AppIcon,
-    tint: Color,
-    caption: String,
-    description: String,
-    enabled: Boolean,
-    onClick: () -> Unit
-) {
-    val theme = LocalThemeState.current
-    val shownTint = if (enabled) tint else theme.mutedColor.copy(alpha = 0.5f)
-    Column(
-        Modifier.width(44.dp).heightIn(min = 48.dp).clip(DsRadius.Lg)
-            .clickable(enabled = enabled, onClick = onClick)
-            .semantics { contentDescription = description }
-            .padding(vertical = DsSpacing.Xs),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center
-    ) {
-        RoundedAppIcon(icon, tint = shownTint, size = 16.dp)
-        Text(
-            caption, fontSize = DsFont.Micro, fontWeight = FontWeight.Medium, color = shownTint,
-            maxLines = 1, softWrap = false,
-            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-            modifier = Modifier.padding(top = DsSpacing.Xxs)
-        )
-    }
+    )
 }
 
 /** دکمهٔ ابزاریِ آرامِ سربرگ (Reconnect All / Reality Scan): ردیفِ متنیِ
@@ -438,7 +340,8 @@ internal fun InfraEditorHeader(
     onClose: () -> Unit,
     closeEnabled: Boolean = true,
     closeTag: String? = null,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    page: Boolean = false
 ) {
     val theme = LocalThemeState.current
     Row(
@@ -460,15 +363,22 @@ internal fun InfraEditorHeader(
                 maxLines = 1, overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.semantics { heading() }
             )
-            Text(
+            if (subtitle.isNotBlank()) Text(
                 subtitle, fontSize = DsFont.Caption, color = theme.mutedColor,
                 maxLines = 1, overflow = TextOverflow.Ellipsis
             )
         }
+        if (page) {
+            com.mrm.pgmanager.ui.components.PGBackButton(
+                onClick = onClose, enabled = closeEnabled,
+                modifier = if (closeTag != null) Modifier.testTag(closeTag) else Modifier
+            )
+        } else {
         PGCloseButton(
             onClick = onClose, enabled = closeEnabled,
             modifier = if (closeTag != null) Modifier.testTag(closeTag) else Modifier
         )
+        }
     }
 }
 
@@ -481,6 +391,7 @@ internal fun InfraEditorFooter(
     onSave: () -> Unit,
     saveEnabled: Boolean = true,
     saving: Boolean = false,
+    busy: Boolean = saving,
     cancelTag: String? = null,
     saveTag: String? = null,
     modifier: Modifier = Modifier
@@ -490,13 +401,13 @@ internal fun InfraEditorFooter(
         horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md)
     ) {
         PGTextButton(
-            cancelLabel, onClick = onCancel, enabled = !saving,
+            cancelLabel, onClick = onCancel, enabled = !busy,
             modifier = Modifier.weight(0.35f)
                 .then(if (cancelTag != null) Modifier.testTag(cancelTag) else Modifier)
         )
         PGPrimaryButton(
             saveLabel, onClick = onSave, icon = null,
-            enabled = saveEnabled && !saving, loading = saving,
+            enabled = saveEnabled && !busy, loading = saving,
             modifier = Modifier.weight(0.65f)
                 .then(if (saveTag != null) Modifier.testTag(saveTag) else Modifier)
         )
@@ -829,6 +740,7 @@ internal fun InfraReadableRow(
     slots: InfraSlots? = null,
     nameTag: String? = null,
     rowTag: String? = null,
+    fullWidthDetails: Boolean = false,
     footer: (@Composable () -> Unit)? = null
 ) {
     val theme = LocalThemeState.current
@@ -842,47 +754,64 @@ internal fun InfraReadableRow(
             .background(if (selected == true) theme.accentPrimary.copy(alpha = 0.12f) else theme.cardSurfaceColor)
             .border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Lg)
             .then(if (onEdit != null) Modifier.clickable { onEdit() } else Modifier)
-            .padding(start = DsSpacing.Card, end = DsSpacing.Card, top = DsSpacing.Xxs, bottom = DsSpacing.Sm),
+            .padding(start = DsSpacing.Card, end = DsSpacing.Card, top = if (fullWidthDetails) DsSpacing.Md else DsSpacing.Xxs,
+                bottom = if (fullWidthDetails) DsSpacing.Lg else DsSpacing.Sm),
         verticalArrangement = Arrangement.spacedBy(DsSpacing.Xxs)
     ) {
         Row(
             Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)
         ) {
-            InfraLeadingCells(effectiveSlots, dot, dotDescription, selected, onToggleSelect, dragHandle)
+            if (fullWidthDetails) {
+                dragHandle?.invoke()
+                if (onToggleSelect != null) com.mrm.pgmanager.ui.dialogs.CheckboxIcon(
+                    selected = selected == true, onToggle = onToggleSelect
+                )
+                if (dot != null) Box(
+                    Modifier.size(InfraDotSlot).then(
+                        if (dotDescription != null) Modifier.semantics { contentDescription = dotDescription } else Modifier
+                    ), contentAlignment = Alignment.Center
+                ) {
+                    Box(Modifier.size(7.dp).clip(DsRadius.Full).background(dot))
+                }
+            } else {
+                InfraLeadingCells(effectiveSlots, dot, dotDescription, selected, onToggleSelect, dragHandle)
+            }
             Text(
                 name,
                 modifier = Modifier.weight(1f)
                     .then(if (nameTag != null) Modifier.testTag(nameTag) else Modifier),
-                fontSize = DsFont.BodyLg, lineHeight = 18.sp, fontWeight = FontWeight.SemiBold,
+                fontSize = if (fullWidthDetails) DsFont.Base else DsFont.BodyLg,
+                lineHeight = if (fullWidthDetails) 20.sp else 18.sp, fontWeight = FontWeight.SemiBold,
                 color = if (muted) theme.mutedColor else theme.inkColor,
                 textAlign = PGStartAlign()
             )
-            InfraRowActions(busy = busy, actions = actions)
+            if (!fullWidthDetails || busy || actions.isNotEmpty()) InfraRowActions(busy = busy, actions = actions)
         }
         val indent = infraLeadingWidth(effectiveSlots) + DsSpacing.Sm +
             if (effectiveSlots.grip) InfraGripSlot + DsSpacing.Sm else 0.dp
         Column(
-            Modifier.fillMaxWidth().padding(start = indent, end = DsSpacing.Xs),
+            Modifier.fillMaxWidth().padding(start = if (fullWidthDetails) 0.dp else indent, end = DsSpacing.Xs),
             verticalArrangement = Arrangement.spacedBy(DsSpacing.Xxs)
         ) {
-            lines.forEach { line -> InfraInfoLineRow(line) }
+            lines.forEach { line -> InfraInfoLineRow(line, readable = fullWidthDetails) }
             footer?.invoke()
         }
     }
 }
 
 @Composable
-private fun InfraInfoLineRow(line: InfraInfoLine) {
+internal fun InfraInfoLineRow(line: InfraInfoLine, readable: Boolean = false) {
     val theme = LocalThemeState.current
     // Match the paragraph and layout widths, while preserving value space at normal text sizes.
-    val labelWidth = (54f * androidx.compose.ui.platform.LocalDensity.current.fontScale)
-        .coerceIn(54f, 96f).dp
+    val baseLabelWidth = if (readable) 84f else 54f
+    val labelWidth = (baseLabelWidth * androidx.compose.ui.platform.LocalDensity.current.fontScale)
+        .coerceIn(baseLabelWidth, if (readable) 132f else 96f).dp
     Row(
         Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)
     ) {
         Text(
-            "${line.label}:", fontSize = DsFont.Small, lineHeight = 16.sp, color = theme.mutedColor,
+            "${line.label}:", fontSize = if (readable) DsFont.Body else DsFont.Small, lineHeight = if (readable) 20.sp else 16.sp, color = theme.mutedColor,
             modifier = Modifier.width(labelWidth).alignByBaseline()
                 .then(if (line.tag != null) Modifier.testTag("${line.tag}_label") else Modifier),
             textAlign = PGStartAlign()
@@ -891,7 +820,7 @@ private fun InfraInfoLineRow(line: InfraInfoLine) {
             line.value,
             modifier = Modifier.weight(1f).alignByBaseline()
                 .then(if (line.tag != null) Modifier.testTag(line.tag) else Modifier),
-            fontSize = DsFont.Caption, lineHeight = 16.sp, color = theme.inkColor,
+            fontSize = if (readable) DsFont.BodyLg else DsFont.Caption, lineHeight = if (readable) 20.sp else 16.sp, color = theme.inkColor,
             style = if (line.technical) {
                 androidx.compose.ui.text.TextStyle(
                     textDirection = androidx.compose.ui.text.style.TextDirection.Ltr
@@ -1070,4 +999,21 @@ internal fun ReorderGripHandle(
             size = 18.dp
         )
     }
+}
+
+/** Long server errors must not push the editor's actions out of a short IME viewport. */
+@Composable
+internal fun InfraEditorError(
+    message: String,
+    modifier: Modifier = Modifier,
+    maxHeight: androidx.compose.ui.unit.Dp = 80.dp
+) {
+    val theme = LocalThemeState.current
+    Text(message, modifier = modifier.fillMaxWidth().heightIn(max = maxHeight)
+        .verticalScroll(rememberScrollState())
+        .padding(horizontal = DsSpacing.Xl, vertical = DsSpacing.Xs)
+        .semantics { liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite },
+        fontSize = DsFont.Body, fontWeight = FontWeight.SemiBold,
+        color = androidx.compose.ui.graphics.Color(com.mrm.pgmanager.ui.designsystem.WcagContrast.forTextOn(
+            DsSemantic.Danger.toArgb(), theme.dialogBgColor.toArgb())))
 }

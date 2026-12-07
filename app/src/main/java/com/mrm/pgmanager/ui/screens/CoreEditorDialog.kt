@@ -88,7 +88,8 @@ internal fun CoreEditorDialog(
     onDismiss: () -> Unit,
     onSave: () -> Unit,
     initialInboundTag: String? = null,
-    onOpenRealityScan: () -> Unit = {}
+    onOpenRealityScan: () -> Unit = {},
+    blocked: Boolean = false
 ) {
     val theme = LocalThemeState.current
     val creating = initial.id == 0
@@ -149,10 +150,8 @@ internal fun CoreEditorDialog(
     // تمام‌صفحه روی گوشیِ کاربر از قابِ نمایش بلندتر می‌شدند و فوتر زیرِ لبه
     // می‌افتاد (اینست و پدینگِ ثابت هم درستش نکرد)؛ صفحه‌های روییِ خودِ اپ
     // (لاگ‌ها، تنظیماتِ پنل) همین الگو را دارند و درست‌اند (بازبینیِ کاربر).
-    androidx.activity.compose.BackHandler(
-        enabled = com.mrm.pgmanager.ui.components.LocalPageActive.current
-    ) { requestDismiss() }
     val embedded = com.mrm.pgmanager.ui.components.LocalEmbeddedInShell.current
+    com.mrm.pgmanager.ui.components.AppEditorPage(onBack = ::requestDismiss) {
     Box(
         Modifier.fillMaxSize().background(theme.dialogBgColor)
             .then(if (embedded) Modifier else Modifier.statusBarsPadding().navigationBarsPadding())
@@ -161,19 +160,9 @@ internal fun CoreEditorDialog(
                 var footerHeightPx by remember { mutableIntStateOf(0) }
                 val footerHeight = with(LocalDensity.current) { footerHeightPx.toDp() }
                 Column(Modifier.fillMaxSize()) {
-                    Row(
-                        Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 16.dp, vertical = 4.dp)
-                            .testTag("core_editor_header"),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Text(title, Modifier.weight(1f).semantics { heading() }, fontSize = DsFont.Title,
-                            fontWeight = FontWeight.Bold, color = theme.inkColor)
-                        HostEditorSmallIconButton(
-                            icon = AppIcon.Close, label = stringResource(R.string.cd_close), enabled = !saving,
-                            tag = "core_editor_close", onClick = ::requestDismiss
-                        )
-                    }
+                    InfraEditorHeader(icon = AppIcon.Server, title = title, subtitle = "",
+                            page = true, onClose = ::requestDismiss, closeEnabled = !saving,
+                            closeTag = "core_editor_close", modifier = Modifier.testTag("core_editor_header"))
                     Column(
                         Modifier.fillMaxWidth().padding(horizontal = 16.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -182,12 +171,12 @@ internal fun CoreEditorDialog(
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             HostEditorTextField(
                                 label = stringResource(R.string.core_name), value = name,
-                                onChange = { onDraftChange(draft.copy(name = it)) }, enabled = !saving,
+                                onChange = { onDraftChange(draft.copy(name = it)) }, enabled = !saving && !blocked,
                                 hint = stringResource(R.string.core_name_hint), tag = "core_editor_name",
                                 modifier = Modifier.weight(1f)
                             )
                             HostEditorPickerField(
-                                label = stringResource(R.string.core_type), value = coreTypeLabel(type), enabled = !saving,
+                                label = stringResource(R.string.core_type), value = coreTypeLabel(type), enabled = !saving && !blocked,
                                 tag = "core_editor_type", expanded = picker == "type",
                                 modifier = Modifier.weight(1f), onClick = { picker = "type" }
                             )
@@ -225,12 +214,12 @@ internal fun CoreEditorDialog(
                         if (wireGuard) {
                             Text(stringResource(R.string.core_visual_wg_hint), fontSize = DsFont.Body, color = theme.mutedColor)
                             CoreBindingsContent(
-                                draft = draft, saving = saving, tagsLoading = tagsLoading,
+                                draft = draft, saving = saving || blocked, tagsLoading = tagsLoading,
                                 availableTags = availableTags, picker = picker,
                                 onPickerChange = { picker = it }, wireGuard = true
                             )
                             CoreAdvancedContent(
-                                draft = draft, creating = creating, saving = saving,
+                                draft = draft, creating = creating, saving = saving || blocked,
                                 logLevel = currentLogLevel,
                                 onLogLevelClick = { logPicker = true },
                                 onDraftChange = onDraftChange,
@@ -239,42 +228,42 @@ internal fun CoreEditorDialog(
                         } else {
                             when (section) {
                                 0 -> CoreInboundsTab(
-                                    configJson = draft.config, enabled = !saving,
+                                    configJson = draft.config, enabled = !saving && !blocked,
                                     onChange = { onDraftChange(draft.copy(config = it)) },
                                     onEditItem = { editingItem = CoreEditingItem(0, it) },
                                     onOpenScan = onOpenRealityScan
                                 )
                                 1 -> CoreOutboundsTab(
-                                    configJson = draft.config, enabled = !saving,
+                                    configJson = draft.config, enabled = !saving && !blocked,
                                     onChange = { onDraftChange(draft.copy(config = it)) },
                                     onEditItem = { editingItem = CoreEditingItem(1, it) }
                                 )
                                 2 -> CoreRoutingTab(
-                                    configJson = draft.config, enabled = !saving,
+                                    configJson = draft.config, enabled = !saving && !blocked,
                                     onChange = { onDraftChange(draft.copy(config = it)) },
                                     onEditItem = { editingItem = CoreEditingItem(2, it) }
                                 )
                                 3 -> CoreBalancersTab(
-                                    configJson = draft.config, enabled = !saving,
+                                    configJson = draft.config, enabled = !saving && !blocked,
                                     onChange = { onDraftChange(draft.copy(config = it)) },
                                     onEditItem = { editingItem = CoreEditingItem(3, it) }
                                 )
                                 4 -> CoreDnsTab(
-                                    configJson = draft.config, enabled = !saving,
+                                    configJson = draft.config, enabled = !saving && !blocked,
                                     onChange = { onDraftChange(draft.copy(config = it)) },
                                     onEditObject = { editingItem = CoreEditingItem(4, it) }
                                 )
                                 5 -> CoreBindingsContent(
-                                    draft = draft, saving = saving, tagsLoading = tagsLoading,
+                                    draft = draft, saving = saving || blocked, tagsLoading = tagsLoading,
                                     availableTags = availableTags, picker = picker,
                                     onPickerChange = { picker = it }
                                 )
                                 6 -> CoreApiTab(
-                                    configJson = draft.config, enabled = !saving,
+                                    configJson = draft.config, enabled = !saving && !blocked,
                                     onChange = { onDraftChange(draft.copy(config = it)) }
                                 )
                                 else -> CoreAdvancedContent(
-                                    draft = draft, creating = creating, saving = saving,
+                                    draft = draft, creating = creating, saving = saving || blocked,
                                     logLevel = currentLogLevel,
                                     onLogLevelClick = { logPicker = true },
                                     onDraftChange = onDraftChange,
@@ -289,35 +278,17 @@ internal fun CoreEditorDialog(
                     Modifier.align(Alignment.BottomCenter).fillMaxWidth().background(theme.dialogBgColor)
                         .onSizeChanged { footerHeightPx = it.height }.testTag("core_editor_footer")
                 ) {
-                    displayedError?.let {
-                        Text(
-                            it, modifier = Modifier.fillMaxWidth().heightIn(max = 80.dp)
-                                .verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 4.dp)
-                                .semantics { liveRegion = LiveRegionMode.Polite }.testTag("core_editor_error"),
-                            fontSize = DsFont.Body, fontWeight = FontWeight.SemiBold,
-                            color = Color(WcagContrast.forTextOn(DsSemantic.Danger.toArgb(), theme.dialogBgColor.toArgb()))
+                        displayedError?.let {
+                            InfraEditorError(it, modifier = Modifier.testTag("core_editor_error"))
+                        }
+                        InfraEditorFooter(
+                            cancelLabel = stringResource(R.string.cancel), saveLabel = stringResource(if (creating) R.string.core_create_title else R.string.save_changes),
+                            onCancel = ::requestDismiss, onSave = { attempted = true
+                if (draft.nameError() == null && (!configEdited || draft.configError() == null) &&
+                    !draft.tagsTooLong() && !draft.hasUnstorableTags() && !draft.wireGuardHasTags()) onSave() },
+                            saveEnabled = !blocked && dirty, saving = saving,
+                            cancelTag = "core_editor_cancel", saveTag = "core_editor_save"
                         )
-                    }
-                    Row(
-                        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        com.mrm.pgmanager.ui.components.PGTextButton(
-                            stringResource(R.string.cancel), onClick = ::requestDismiss,
-                            modifier = Modifier.weight(1f).testTag("core_editor_cancel"), enabled = !saving
-                        )
-                        PGPrimaryButton(
-                            stringResource(if (creating) R.string.core_create_title else R.string.save_changes),
-                            onClick = {
-                                attempted = true
-                                if (draft.nameError() == null && (!configEdited || draft.configError() == null) &&
-                                    !draft.tagsTooLong() &&
-                                    !draft.hasUnstorableTags() && !draft.wireGuardHasTags()) onSave()
-                            },
-                            modifier = Modifier.weight(1f).testTag("core_editor_save"), icon = null,
-                            enabled = !saving && dirty, loading = saving
-                        )
-                    }
                 }
             }
 
@@ -404,7 +375,7 @@ internal fun CoreEditorDialog(
         CoreConfigJsonPage(
             coreName = name,
             configJson = draft.config,
-            enabled = !saving,
+            enabled = !saving && !blocked,
             onApply = { onDraftChange(draft.copy(config = it)) },
             onClose = { jsonOpen = false }
         )
@@ -436,6 +407,8 @@ internal fun CoreEditorDialog(
             onConfirm = { discardConfirmation = false; onDismiss() }
         )
     }
+    }
+
     if (picker == "type") {
         PGSingleChoiceDialog(
             title = stringResource(R.string.core_type), searchLabel = stringResource(R.string.core_search_type),

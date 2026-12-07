@@ -109,12 +109,20 @@ fun PanelScreen(
         initialPage = entries.indexOfFirst { it.id == selectedEntryId }.coerceAtLeast(0)
     ) { maxOf(1, entries.size) }
 
+    var infraModal by remember(session) { mutableStateOf(false) }
+    var adminsModal by remember(session) { mutableStateOf(false) }
+    var settingsLock by remember(session) { mutableStateOf(false) }
+    val panelMemory: SessionMemory = androidx.lifecycle.viewmodel.compose.viewModel()
+    val apiCreating by panelMemory.bucket("panel-api-keys").retain("creating") { mutableStateOf(false) }
+    val navigationLocked = infraModal || adminsModal || settingsLock ||
+        (apiCreating && AdminAccess.can("api_keys", "create"))
+
     // Restore only when the available entry IDs change, never on each settled
     // page. A single coroutine then records idle selections; it cannot race a
     // second effect trying to scroll back to the previously selected entry.
     val entryIds = entries.map { it.id }
-    LaunchedEffect(entryIds, accessResolved, entryRequestNonce) {
-        if (entries.isEmpty() || !accessResolved) return@LaunchedEffect
+    LaunchedEffect(entryIds, accessResolved, entryRequestNonce, navigationLocked) {
+        if (entries.isEmpty() || !accessResolved || navigationLocked) return@LaunchedEffect
         val request = entryRequest?.takeIf { entryRequestNonce != 0 }
         val requestedIndex = entries.indexOfFirst { it.id == request }
         val restoredIndex = entries.indexOfFirst { it.id == selectedEntryId }
@@ -141,10 +149,6 @@ fun PanelScreen(
         }
     }
 
-    var infraModal by remember(session) { mutableStateOf(false) }
-    var adminsModal by remember(session) { mutableStateOf(false) }
-    var settingsLock by remember(session) { mutableStateOf(false) }
-    val navigationLocked = infraModal || adminsModal || settingsLock
     val navigateToEntry = rememberTabPagerNavigation(pagerState, !navigationLocked)
     LaunchedEffect(navigationLocked) { onNavigationLockChange(navigationLocked) }
     DisposableEffect(Unit) { onDispose { onNavigationLockChange(false) } }
@@ -157,7 +161,9 @@ fun PanelScreen(
         Box(Modifier.fillMaxWidth().padding(horizontal = DsSpacing.Screen)) {
             PGScreenHeader(
                 title = stringResource(R.string.acct_open_panel),
-                subtitle = stringResource(R.string.panel_subtitle),
+                subtitle = "",
+                compact = true,
+                modifier = Modifier.testTag("manage_panel_header"),
                 refreshing = false, onRefresh = {}, showRefresh = false,
                 onOpenSettings = onOpenSettings,
                 settingsLabel = stringResource(R.string.app_settings),
@@ -191,7 +197,7 @@ fun PanelScreen(
                             navigateToEntry(index)
                         }
                     },
-                    singleRow = true,
+                    compact = true, singleRow = true,
                     modifier = Modifier.testTag("panel_entry_tabs")
                 )
             }

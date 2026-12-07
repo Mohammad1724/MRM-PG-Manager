@@ -151,13 +151,16 @@ fun PGScreenHeader(
     settingsLabel: String,
     refreshLabel: String,
     badge: @Composable (() -> Unit)? = null,
-    showRefresh: Boolean = true
+    showRefresh: Boolean = true,
+    compact: Boolean = false
 ) {
     val t = LocalThemeState.current
     Row(
-        modifier.fillMaxWidth().clip(DsRadius.Lg).background(t.cardSurfaceColor)
-            .border(BorderStroke(DsBorder.Hairline, t.borderColor), DsRadius.Lg)
-            .padding(horizontal = DsSpacing.Card, vertical = DsSpacing.Mid),
+        modifier.fillMaxWidth()
+            .then(if (compact) Modifier else Modifier.clip(DsRadius.Lg).background(t.cardSurfaceColor)
+                .border(BorderStroke(DsBorder.Hairline, t.borderColor), DsRadius.Lg))
+            .padding(horizontal = if (compact) 0.dp else DsSpacing.Card,
+                vertical = if (compact) 0.dp else DsSpacing.Mid),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md)
     ) {
@@ -173,14 +176,14 @@ fun PGScreenHeader(
                 )
                 if (badge != null) badge()
             }
-            Text(
+            if (subtitle.isNotBlank()) Text(
                 subtitle, fontSize = DsFont.Body, color = t.mutedColor,
                 maxLines = 2, overflow = TextOverflow.Ellipsis
             )
         }
         Row {
             if (showRefresh) PGHeaderAction(AppIcon.Refresh, refreshLabel, onRefresh, spinning = refreshing, compact = true)
-            PGHeaderAction(AppIcon.Settings, settingsLabel, onOpenSettings, compact = true)
+            PGHeaderAction(AppIcon.Settings, settingsLabel, onOpenSettings, compact = true, subtle = compact)
         }
     }
 }
@@ -215,7 +218,7 @@ fun PGPageHeader(
                 maxLines = 2, overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.semantics { heading() }
             )
-            Text(subtitle, fontSize = DsFont.Body, color = theme.mutedColor, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            if (subtitle.isNotBlank()) Text(subtitle, fontSize = DsFont.Body, color = theme.mutedColor, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
         actions()
     }
@@ -376,7 +379,8 @@ private fun PGHeaderAction(
     label: String,
     onClick: () -> Unit,
     spinning: Boolean = false,
-    compact: Boolean = false
+    compact: Boolean = false,
+    subtle: Boolean = false
 ) {
     val theme = LocalThemeState.current
     if (compact) {
@@ -390,8 +394,9 @@ private fun PGHeaderAction(
         ) {
             Box(
                 Modifier.size(36.dp).testTag("header_action_visual_${icon.name}")
-                    .clip(DsRadius.Md).background(theme.searchBgColor)
-                    .border(BorderStroke(DsBorder.Hairline, theme.controlBorderColor), DsRadius.Md)
+                    .clip(DsRadius.Md)
+                    .then(if (subtle) Modifier else Modifier.background(theme.searchBgColor)
+                        .border(BorderStroke(DsBorder.Hairline, theme.controlBorderColor), DsRadius.Md))
                     .indication(interaction, LocalIndication.current),
                 contentAlignment = Alignment.Center
             ) {
@@ -483,7 +488,7 @@ fun PGSegmentedControl(
             val selected = index == selectedIndex
             val interaction = remember { MutableInteractionSource() }
             Box(
-                Modifier.weight(1f).heightIn(min = 40.dp)
+                Modifier.heightIn(min = 48.dp)
                     .clip(segmentShape).primarySurface(theme, selected, segmentShape, idle = Color.Transparent)
                     .selectable(selected = selected, enabled = active, interactionSource = interaction, indication = null, role = Role.Tab, onClick = { onSelect(index) }),
                 contentAlignment = Alignment.Center
@@ -513,7 +518,7 @@ fun PGFilterChip(
 ) {
     val theme = LocalThemeState.current
     Box(
-        modifier.heightIn(min = 36.dp).clip(DsRadius.Full)
+        modifier.heightIn(min = 48.dp).clip(DsRadius.Full)
             .background(if (selected) theme.accentPrimary else theme.searchBgColor)
             .border(
                 BorderStroke(
@@ -526,7 +531,7 @@ fun PGFilterChip(
                 ),
                 DsRadius.Full
             )
-            .clickable(onClick = onClick)
+            .selectable(selected = selected, role = Role.Checkbox, onClick = onClick)
             .padding(horizontal = DsSpacing.Lg, vertical = DsSpacing.Sm),
         contentAlignment = Alignment.Center
     ) {
@@ -567,6 +572,33 @@ fun PGCloseButton(onClick: () -> Unit, modifier: Modifier = Modifier, enabled: B
         ) {
             RoundedAppIcon(
                 AppIcon.Close,
+                tint = if (enabled) theme.mutedColor else theme.mutedColor.copy(alpha = 0.5f),
+                size = 16.dp
+            )
+        }
+    }
+}
+
+@Composable
+internal fun PGBackButton(onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
+    val theme = LocalThemeState.current
+    val interaction = remember { MutableInteractionSource() }
+    val label = stringResource(R.string.cd_back)
+    Box(
+        modifier.size(DsComponent.MinTouchTarget)
+            .semantics { contentDescription = label }
+            .clickable(interactionSource = interaction, indication = null, enabled = enabled, onClick = onClick)
+            .pressScale(0.92f),
+        contentAlignment = Alignment.Center
+    ) {
+        Box(
+            Modifier.size(36.dp).clip(DsRadius.Md).background(theme.searchBgColor)
+                .border(BorderStroke(DsBorder.Hairline, theme.controlBorderColor), DsRadius.Md)
+                .indication(interaction, LocalIndication.current),
+            contentAlignment = Alignment.Center
+        ) {
+            RoundedAppIcon(
+                AppIcon.Prev,
                 tint = if (enabled) theme.mutedColor else theme.mutedColor.copy(alpha = 0.5f),
                 size = 16.dp
             )

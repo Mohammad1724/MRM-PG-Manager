@@ -139,14 +139,21 @@ fun SettingsScreen(
 
     Column(
         Modifier.fillMaxSize().background(theme.backgroundColor).statusBarsPadding().navigationBarsPadding()
-            .padding(start = DsSpacing.Screen, end = DsSpacing.Screen, top = DsSpacing.Screen, bottom = DsSpacing.Mid),
+            .padding(start = DsSpacing.Screen, end = DsSpacing.Screen, top = DsSpacing.Mid, bottom = DsSpacing.Mid),
         verticalArrangement = Arrangement.spacedBy(DsSpacing.Mid)
     ) {
         // ── سربرگ: دکمهٔ بازگشت + عنوان (هم‌سبکِ سربرگِ گروه‌ها و تمپلت‌ها)
         PGPageHeader(
             title = stringResource(R.string.settings_title),
-            subtitle = stringResource(R.string.appearance_desc),
-            onBack = onBack
+            subtitle = stringResource(when (section) {
+                SettingsSection.CONNECTION -> R.string.settings_connection_hint
+                SettingsSection.APPEARANCE -> R.string.appearance_desc
+                SettingsSection.MONITORING -> R.string.settings_monitoring_hint
+                SettingsSection.USERS -> R.string.settings_users_hint
+                SettingsSection.DATA -> R.string.settings_data_hint
+                SettingsSection.SECURITY -> R.string.settings_security_hint
+            }),
+            onBack = onBack, compact = true
         )
 
         // ── نوار بخش‌ها
@@ -168,7 +175,7 @@ fun SettingsScreen(
             // تک‌ردیفهٔ اسکرول‌خور، مثلِ تب‌های تنظیماتِ پنل و زیرساخت؛ در حالتِ
             // wrap شش بخشِ تنظیمات به دو ردیفِ ناهموار می‌شکستند و تبِ انتخابی
             // از بقیه بلندتر دیده می‌شد.
-            singleRow = true
+            compact = true, singleRow = true
         )
 
         // ── محتوای بخشِ انتخاب‌شده
@@ -357,7 +364,7 @@ private fun ExpandableSettingsGroup(
         verticalArrangement = Arrangement.spacedBy(DsSpacing.Sm)
     ) {
         Row(
-            Modifier.heightIn(min = 40.dp).fillMaxWidth().clip(DsRadius.Xl).clickable { onToggle() }
+            Modifier.heightIn(min = 48.dp).fillMaxWidth().clip(DsRadius.Xl).clickable { onToggle() }
                 .background(if (expanded) accent.copy(.10f) else Color.Transparent)
                 .semantics { contentDescription = toggleLabel }
                 .pressScale(0.985f)
@@ -415,7 +422,7 @@ private fun AboutFooter(appVersion: String) {
             color = theme.mutedColor, modifier = Modifier.weight(1f)
         )
         Row(
-            Modifier.heightIn(min = 40.dp).clip(DsRadius.Sm).clickable {
+            Modifier.heightIn(min = 48.dp).clip(DsRadius.Sm).clickable {
                     runCatching {
                         context.startActivity(
                             android.content.Intent(
@@ -602,7 +609,7 @@ private fun LampSwatch(
 ) {
     val theme = LocalThemeState.current
     Row(
-        modifier.height(44.dp).clip(DsRadius.Md)
+        modifier.heightIn(min = 48.dp).clip(DsRadius.Md)
             .background(if (selected) lamp.primary.copy(.14f) else theme.searchBgColor)
             .border(
                 BorderStroke(
@@ -701,7 +708,7 @@ private fun CustomColorCard(themeState: ThemeState, onThemeChange: (ThemeState) 
 
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md)) {
             Box(
-                Modifier.padding(vertical = 5.dp).weight(1f).height(30.dp).clip(DsRadius.Sm).clickable { onThemeChange(themeState.copy(customColor = preview)) }
+                Modifier.padding(vertical = 5.dp).weight(1f).heightIn(min = 48.dp).clip(DsRadius.Sm).clickable { onThemeChange(themeState.copy(customColor = preview)) }
                     .background(preview.copy(.18f))
                     .border(BorderStroke(1.dp, preview.copy(.4f)), DsRadius.Sm)
                     ,
@@ -714,7 +721,7 @@ private fun CustomColorCard(themeState: ThemeState, onThemeChange: (ThemeState) 
             }
             if (activeCustom != null) {
                 Box(
-                    Modifier.padding(vertical = 5.dp).weight(1f).height(30.dp).clip(DsRadius.Sm).clickable { onThemeChange(themeState.copy(customColor = null)) }
+                    Modifier.padding(vertical = 5.dp).weight(1f).heightIn(min = 48.dp).clip(DsRadius.Sm).clickable { onThemeChange(themeState.copy(customColor = null)) }
                         .background(GlassRed.copy(.10f))
                         .border(BorderStroke(1.dp, GlassRed.copy(.3f)), DsRadius.Sm)
                         ,

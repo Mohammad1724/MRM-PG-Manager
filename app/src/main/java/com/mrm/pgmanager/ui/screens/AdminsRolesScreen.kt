@@ -76,11 +76,13 @@ import com.mrm.pgmanager.ui.dialogs.CheckboxIcon
 import com.mrm.pgmanager.ui.dialogs.ConfirmActionDialog
 import com.mrm.pgmanager.ui.dialogs.SettingsInfoRow
 import com.mrm.pgmanager.ui.theme.LocalThemeState
+import com.mrm.pgmanager.utils.ApiErrorKind
 import com.mrm.pgmanager.utils.ApiErrorMapper
 import com.mrm.pgmanager.utils.Haptics
 import com.mrm.pgmanager.utils.formatBytes
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 
 /**
@@ -113,45 +115,46 @@ fun AdminsRolesScreen(
 ) {
     val context = LocalContext.current
     val theme = LocalThemeState.current
-    val scope = rememberCoroutineScope()
+    val memory: SessionMemory = androidx.lifecycle.viewmodel.compose.viewModel()
+    val sectionMemory = memory.bucket("panel-admins")
+    val scope = sectionMemory.scope
 
     val canReadRoles = AdminAccess.can("admin_roles", "read")
-    var tab by rememberSaveable { mutableStateOf(0) }
+    var tab by sectionMemory.retain("tab") { mutableStateOf(0) }
 
     val adminsCacheKey = PanelCache.adminsKey(session)
     val rolesCacheKey = PanelCache.adminRolesKey(session)
 
-    var admins by remember(session) { mutableStateOf(PanelCache.get<List<PanelAdmin>>(adminsCacheKey) ?: emptyList()) }
-    var roles by remember(session) { mutableStateOf(PanelCache.get<List<PanelAdminRole>>(rolesCacheKey) ?: emptyList()) }
+    var admins by sectionMemory.retain("admins") { mutableStateOf(PanelCache.get<List<PanelAdmin>>(adminsCacheKey) ?: emptyList()) }
+    var roles by sectionMemory.retain("roles") { mutableStateOf(PanelCache.get<List<PanelAdminRole>>(rolesCacheKey) ?: emptyList()) }
     // Per-tab loading/error: one list served from cache must not make the
     // other tab claim "empty" while it loads, and a failure in one tab is
     // that tab's error only (not a banner plus a full-screen error).
-    var adminsLoading by remember(session) {
+    var adminsLoading by sectionMemory.retain("adminsLoading") {
         mutableStateOf(admins.isEmpty() && !PanelCache.isFresh(adminsCacheKey))
     }
-    var rolesLoading by remember(session) {
+    var rolesLoading by sectionMemory.retain("rolesLoading") {
         mutableStateOf(canReadRoles && roles.isEmpty() && !PanelCache.isFresh(rolesCacheKey))
     }
-    var adminsError by remember(session) { mutableStateOf<String?>(null) }
-    var rolesError by remember(session) { mutableStateOf<String?>(null) }
-    var refreshing by remember(session) { mutableStateOf(false) }
-    // وضعیتِ ویرایشگرِ باز با rememberSaveable می‌ماند (مرحله ۳د): چرخشِ صفحه
-    // یا بازسازیِ activity ویرایشگر را نمی‌بندد. خودِ آبجکت ذخیره نمی‌شود؛
-    // شناسه ذخیره و از فهرستِ بارگذاری‌شده پیدا می‌شود.
-    var detailRoleId by rememberSaveable { mutableStateOf<Int?>(null) }
-    var detailAdminId by rememberSaveable { mutableStateOf<Int?>(null) }
-    var creatingAdmin by rememberSaveable { mutableStateOf(false) }
-    var editingAdminId by rememberSaveable { mutableStateOf<Int?>(null) }
-    var creatingRole by rememberSaveable { mutableStateOf(false) }
-    var editingRoleId by rememberSaveable { mutableStateOf<Int?>(null) }
-    var notice by remember { mutableStateOf<String?>(null) }
-    var adminQuery by rememberSaveable { mutableStateOf("") }
-    var roleQuery by rememberSaveable { mutableStateOf("") }
-    var selectedAdminIds by remember(session) { mutableStateOf<Set<Int>>(emptySet()) }
-    var selectedRoleIds by remember(session) { mutableStateOf<Set<Int>>(emptySet()) }
-    var bulkBusy by remember(session) { mutableStateOf(false) }
-    var bulkAdminConfirm by remember { mutableStateOf<String?>(null) }
-    var bulkRoleConfirm by remember { mutableStateOf(false) }
+    var adminsError by sectionMemory.retain("adminsError") { mutableStateOf<String?>(null) }
+    var rolesError by sectionMemory.retain("rolesError") { mutableStateOf<String?>(null) }
+    var refreshing by sectionMemory.retain("refreshing") { mutableStateOf(false) }
+    // Section state and editor ids survive recreation in session-bound RAM only.
+    // They are discarded on account change, never serialized into saved state.
+    var detailRoleId by sectionMemory.retain("detailRoleId") { mutableStateOf<Int?>(null) }
+    var detailAdminId by sectionMemory.retain("detailAdminId") { mutableStateOf<Int?>(null) }
+    var creatingAdmin by sectionMemory.retain("creatingAdmin") { mutableStateOf(false) }
+    var editingAdminId by sectionMemory.retain("editingAdminId") { mutableStateOf<Int?>(null) }
+    var creatingRole by sectionMemory.retain("creatingRole") { mutableStateOf(false) }
+    var editingRoleId by sectionMemory.retain("editingRoleId") { mutableStateOf<Int?>(null) }
+    var notice by sectionMemory.retain("notice") { mutableStateOf<String?>(null) }
+    var adminQuery by sectionMemory.retain("adminQuery") { mutableStateOf("") }
+    var roleQuery by sectionMemory.retain("roleQuery") { mutableStateOf("") }
+    var selectedAdminIds by sectionMemory.retain("selectedAdminIds") { mutableStateOf<Set<Int>>(emptySet()) }
+    var selectedRoleIds by sectionMemory.retain("selectedRoleIds") { mutableStateOf<Set<Int>>(emptySet()) }
+    var bulkBusy by sectionMemory.retain("bulkBusy") { mutableStateOf(false) }
+    var bulkAdminConfirm by sectionMemory.retain("bulkAdminConfirm") { mutableStateOf<String?>(null) }
+    var bulkRoleConfirm by sectionMemory.retain("bulkRoleConfirm") { mutableStateOf(false) }
 
     val canCreateAdmins = AdminAccess.can("admins", "create")
     val canUpdateAdmins = AdminAccess.can("admins", "update")
@@ -180,44 +183,78 @@ fun AdminsRolesScreen(
     }
 
     // انتخاب فقط روی ردیف‌های موجود و انتخاب‌پذیر می‌ماند.
-    LaunchedEffect(admins) {
+    LaunchedEffect(filteredAdmins, canUpdateAdmins, canDeleteAdmins, canResetAdmins) {
         selectedAdminIds = selectedAdminIds intersect
-            admins.filter { adminSelectable(it) }.map { it.id }.toSet()
+            filteredAdmins.filter { adminSelectable(it) }.map { it.id }.toSet()
     }
-    LaunchedEffect(roles) {
+    LaunchedEffect(filteredRoles, canDeleteRoles) {
         selectedRoleIds = selectedRoleIds intersect
-            roles.filter { roleSelectable(it) }.map { it.id }.toSet()
+            filteredRoles.filter { roleSelectable(it) }.map { it.id }.toSet()
     }
 
+    var loadRequest by sectionMemory.retain("loadRequest") { mutableStateOf(0L) }
     suspend fun load() {
+        val request = ++loadRequest
         refreshing = true
         if (admins.isEmpty()) adminsLoading = true
         if (canReadRoles && roles.isEmpty()) rolesLoading = true
         try {
             coroutineScope {
                 val adminsJob = async {
+                    if (!AdminAccess.canFor(session, "admins", "read")) {
+                        admins = emptyList(); PanelCache.invalidate(adminsCacheKey)
+                        return@async
+                    }
                     runCatching { PanelApi.admins(session) }
-                        .onSuccess { admins = it; PanelCache.put(adminsCacheKey, it); adminsError = null }
-                        .onFailure { adminsError = ApiErrorMapper.friendly(context, it) }
-                    adminsLoading = false
+                        .onSuccess {
+                            kotlinx.coroutines.currentCoroutineContext().ensureActive()
+                            if (request == loadRequest && AdminAccess.canFor(session, "admins", "read")) {
+                                admins = it; PanelCache.put(adminsCacheKey, it); adminsError = null
+                            }
+                        }.onFailure {
+                            if (it is kotlinx.coroutines.CancellationException) throw it
+                            if (request == loadRequest) {
+                                val kind = ApiErrorMapper.kindOf(it)
+                                if (kind == ApiErrorKind.FORBIDDEN || kind == ApiErrorKind.UNAUTHORIZED) {
+                                    admins = emptyList(); PanelCache.invalidate(adminsCacheKey)
+                                }
+                                adminsError = ApiErrorMapper.friendly(context, it)
+                            }
+                        }
                 }
-                val rolesJob = if (canReadRoles) async {
+                val rolesJob = async {
+                    if (!AdminAccess.canFor(session, "admin_roles", "read")) {
+                        roles = emptyList(); PanelCache.invalidate(rolesCacheKey)
+                        return@async
+                    }
                     runCatching { PanelApi.adminRoles(session) }
-                        .onSuccess { roles = it.roles; PanelCache.put(rolesCacheKey, it.roles); rolesError = null }
-                        .onFailure { rolesError = ApiErrorMapper.friendly(context, it) }
-                    rolesLoading = false
-                } else null
-                adminsJob.await()
-                rolesJob?.await()
+                        .onSuccess {
+                            kotlinx.coroutines.currentCoroutineContext().ensureActive()
+                            if (request == loadRequest && AdminAccess.canFor(session, "admin_roles", "read")) {
+                                roles = it.roles; PanelCache.put(rolesCacheKey, it.roles); rolesError = null
+                            }
+                        }.onFailure {
+                            if (it is kotlinx.coroutines.CancellationException) throw it
+                            if (request == loadRequest) {
+                                val kind = ApiErrorMapper.kindOf(it)
+                                if (kind == ApiErrorKind.FORBIDDEN || kind == ApiErrorKind.UNAUTHORIZED) {
+                                    roles = emptyList(); PanelCache.invalidate(rolesCacheKey)
+                                }
+                                rolesError = ApiErrorMapper.friendly(context, it)
+                            }
+                        }
+                }
+                adminsJob.await(); rolesJob.await()
             }
         } finally {
-            adminsLoading = false
-            rolesLoading = false
-            refreshing = false
+            if (request == loadRequest) { adminsLoading = false; rolesLoading = false; refreshing = false }
         }
     }
 
-    LaunchedEffect(session, canReadRoles) { if (!PanelCache.isFresh(adminsCacheKey) || (canReadRoles && !PanelCache.isFresh(rolesCacheKey))) load() }
+    LaunchedEffect(session, canReadRoles) {
+        if (!canReadRoles) { roles = emptyList(); selectedRoleIds = emptySet(); PanelCache.invalidate(rolesCacheKey) }
+        if (!PanelCache.isFresh(adminsCacheKey) || (canReadRoles && !PanelCache.isFresh(rolesCacheKey))) load()
+    }
 
     val editingAdmin = admins.firstOrNull { it.id == editingAdminId }
     val editingRole = roles.firstOrNull { it.id == editingRoleId }
@@ -298,12 +335,13 @@ fun AdminsRolesScreen(
 
     // ویرایشگرها صفحه‌های درختیِ همین صفحه‌اند؛ تا بازند ناوبریِ شل قفل است
     // تا سوایپ صفحهٔ زیرِ ویرایشگر را جابه‌جا نکند.
-    val editorOpen = creatingAdmin || editingAdminId != null || creatingRole || editingRoleId != null
+    val editorOpen = (creatingAdmin && canCreateAdmins) || (editingAdmin != null && canUpdateAdmins) ||
+        (creatingRole && canCreateRoles) || (editingRole != null && canUpdateRoles)
     val navigateToTab = com.mrm.pgmanager.ui.components.rememberTabPagerNavigation(pagerState, !editorOpen)
     LaunchedEffect(editorOpen) { onModalOpenChange(editorOpen) }
     DisposableEffect(Unit) { onDispose { onModalOpenChange(false) } }
 
-    if (creatingAdmin || editingAdmin != null) {
+    if ((creatingAdmin && canCreateAdmins) || (editingAdmin != null && canUpdateAdmins)) {
         AdminEditorPage(
             session = session,
             initial = editingAdmin,
@@ -321,9 +359,8 @@ fun AdminsRolesScreen(
                 scope.launch { load() }
             }
         )
-        return
     }
-    if (creatingRole || editingRole != null) {
+    if ((creatingRole && canCreateRoles) || (editingRole != null && canUpdateRoles)) {
         RoleEditorPage(
             session = session,
             initial = editingRole,
@@ -337,62 +374,75 @@ fun AdminsRolesScreen(
                 scope.launch { load() }
             }
         )
-        return
     }
 
     val embedded = com.mrm.pgmanager.ui.components.LocalEmbeddedInShell.current
-    Column(
-        Modifier.fillMaxSize().background(theme.backgroundColor)
-            .then(if (embedded) Modifier else Modifier.statusBarsPadding())
-            .padding(
-                start = DsSpacing.Screen, end = DsSpacing.Screen,
-                top = if (embedded) DsSpacing.Mid else DsSpacing.Screen, bottom = DsSpacing.Mid
-            ),
-        verticalArrangement = Arrangement.spacedBy(DsSpacing.Mid)
-    ) {
-        PGPageHeader(
-            title = stringResource(R.string.ar_title),
-            subtitle = stringResource(R.string.ar_subtitle),
-            onBack = onBack
-        ) {
-            if (refreshing) MrmBusyIndicator(color = theme.accentPrimary, size = DsComponent.IconSm, strokeWidth = DsBorder.SpinnerStroke)
-            InfraIconButton(
-                icon = AppIcon.Refresh,
-                description = stringResource(R.string.refresh),
-                tint = theme.mutedColor,
-                onClick = { scope.launch { load() } },
-                enabled = !refreshing
-            )
-        }
-
-        PGTabBar(
-            labels = tabs.map { stringResource(it) },
-            selectedIndex = pagerState.currentPage.coerceIn(tabs.indices),
-            onSelect = { index ->
-                navigateToTab(index)
-            }
-        )
-
-        notice?.let { InfraBanner(text = it, success = true) { notice = null } }
-
-        androidx.compose.foundation.pager.HorizontalPager(
-            state = pagerState,
-            modifier = Modifier.fillMaxWidth().weight(1f),
-            beyondViewportPageCount = 1,
-            key = { it }
-        ) { page ->
-        when {
-            page == 0 -> Box(Modifier.fillMaxSize()) {
-            Column(
-                Modifier.fillMaxSize(),
-                verticalArrangement = Arrangement.spacedBy(DsSpacing.Md)
-            ) {
-                if (admins.isNotEmpty()) PGSearchBar(
-                    query = adminQuery,
-                    onQueryChange = { adminQuery = it },
-                    placeholder = stringResource(R.string.search_cd)
-                )
-                if (selectedAdminIds.isNotEmpty()) InfraBulkBar(
+    Column(Modifier.fillMaxSize().background(theme.backgroundColor)
+        .then(if (embedded) Modifier else Modifier.statusBarsPadding().navigationBarsPadding())) {
+        if (!embedded) PGPageHeader(
+            title = stringResource(R.string.ar_title), subtitle = stringResource(R.string.ar_subtitle), onBack = onBack,
+            compact = true, modifier = Modifier.padding(horizontal = DsSpacing.Screen))
+        PGTabBar(labels = tabs.map { stringResource(it) }, selectedIndex = pagerState.currentPage.coerceIn(tabs.indices),
+            onSelect = { navigateToTab(it) }, compact = true, singleRow = true,
+            modifier = Modifier.padding(horizontal = DsSpacing.Screen, vertical = DsSpacing.Mid))
+        androidx.compose.foundation.pager.HorizontalPager(state = pagerState,
+            modifier = Modifier.fillMaxWidth().weight(1f), beyondViewportPageCount = 1,
+            userScrollEnabled = !editorOpen, key = { it }) { page ->
+            Box(Modifier.fillMaxSize()) {
+                if (page == 0) {
+                    val intro = rememberListIntro()
+                    InfraScrollableContent(listTag = "panel_admins_list", refreshing = refreshing,
+                        onRefresh = { scope.launch { load() } }, header = {
+                            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(DsSpacing.Mid)) {
+                                InfraSectionHeader(title = stringResource(R.string.infra_inventory_count, admins.size),
+                                    subtitle = "", count = null, alignActionsToEnd = true,
+                                    onRefresh = { scope.launch { load() } }, refreshing = refreshing,
+                                    onAdd = if (canCreateAdmins) ({ creatingAdmin = true }) else null,
+                                    addLabel = stringResource(R.string.ar_add_admin))
+                                notice?.let { InfraBanner(it, success = true) { notice = null } }
+                                if (admins.isNotEmpty()) {
+                                    PGSearchBar(adminQuery, onQueryChange = { adminQuery = it }, placeholder = stringResource(R.string.search_cd))
+                                    adminsError?.let { InfraBanner(it, success = false) { adminsError = null } }
+                                }
+                            }
+                        }) {
+                        when {
+                            adminsLoading && admins.isEmpty() -> item("loading") { InfraSkeletonRows() }
+                            adminsError != null && admins.isEmpty() -> item("error") {
+                                MrmErrorState(onRetry = { scope.launch { load() } }, message = adminsError)
+                            }
+                            admins.isEmpty() -> item("empty") {
+                                MrmEmptyState(title = stringResource(R.string.ar_admins_empty),
+                                    subtitle = stringResource(R.string.ar_admins_empty_hint), icon = AppIcon.Users)
+                            }
+                            filteredAdmins.isEmpty() -> item("no_results") {
+                                MrmEmptyState(title = stringResource(R.string.no_results),
+                                    subtitle = stringResource(R.string.no_results_hint), icon = AppIcon.Search) {
+                                    PGTextButton(stringResource(R.string.clear_search), onClick = { adminQuery = "" })
+                                }
+                            }
+                            else -> itemsIndexed(filteredAdmins, key = { _, a -> a.id }) { index, admin ->
+                        Box(Modifier.listIntro(intro, index)) {
+                            AdminRow(
+                                admin = admin,
+                                selected = if (adminSelectable(admin)) admin.id in selectedAdminIds else null,
+                                onToggleSelected = {
+                                    selectedAdminIds = if (admin.id in selectedAdminIds) {
+                                        selectedAdminIds - admin.id
+                                    } else selectedAdminIds + admin.id
+                                },
+                                // بدونِ مجوزِ ویرایش، ضربه مرده نیست: جزئیاتِ فقط‌خواندنی باز می‌شود.
+                                onClick = {
+                                    if (canUpdateAdmins) editingAdminId = admin.id
+                                    else detailAdminId = admin.id
+                                }
+                            )
+                        }
+                    }
+                        }
+                    }
+                    com.mrm.pgmanager.ui.components.SelectionBarOverlay(visible = selectedAdminIds.isNotEmpty()) {
+                InfraBulkBar(
                     count = selectedAdminIds.size,
                     busy = bulkBusy,
                     allSelected = filteredAdmins.filter { adminSelectable(it) }
@@ -431,79 +481,59 @@ fun AdminsRolesScreen(
                             ) { bulkAdminConfirm = "delete" }
                         )
                     },
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier
                 )
-                // Stale list + failed refresh: one closable banner. No list
-                // at all: the error state below is the only surface.
-                if (admins.isNotEmpty()) adminsError?.let {
-                    InfraBanner(text = it, success = false) { adminsError = null }
-                }
-                if (adminsLoading && admins.isEmpty()) Box(
-                    Modifier.fillMaxWidth().heightIn(min = DsComponent.LoadingBoxMin),
-                    contentAlignment = Alignment.Center
-                ) { MrmBusyIndicator(color = theme.accentPrimary, size = DsComponent.SpinnerLarge, strokeWidth = DsBorder.SpinnerStroke) }
-                else if (adminsError != null && admins.isEmpty()) MrmErrorState(
-                    onRetry = { scope.launch { load() } },
-                    message = adminsError
-                )
-                else if (admins.isEmpty()) MrmEmptyState(
-                    title = stringResource(R.string.ar_admins_empty),
-                    subtitle = stringResource(R.string.ar_admins_empty_hint),
-                    icon = AppIcon.Users
-                ) else if (filteredAdmins.isEmpty()) MrmEmptyState(
-                    title = stringResource(R.string.no_results),
-                    subtitle = stringResource(R.string.no_results_hint),
-                    icon = AppIcon.Search
-                ) {
-                    PGTextButton(text = stringResource(R.string.clear_search), onClick = { adminQuery = "" })
+            }
                 } else {
-                val intro = rememberListIntro()
-                LazyColumn(
-                    modifier = Modifier.fillMaxWidth().weight(1f)
-                        .then(if (embedded) Modifier else Modifier.navigationBarsPadding()),
-                    verticalArrangement = Arrangement.spacedBy(DsSpacing.Md),
-                    contentPadding = PaddingValues(bottom = DsSpacing.FabClearance)
-                ) {
-                    itemsIndexed(filteredAdmins, key = { _, a -> a.id }) { index, admin ->
-                        Box(Modifier.listIntro(intro, index)) {
-                            AdminRow(
-                                admin = admin,
-                                selected = if (adminSelectable(admin)) admin.id in selectedAdminIds else null,
-                                onToggleSelected = {
-                                    selectedAdminIds = if (admin.id in selectedAdminIds) {
-                                        selectedAdminIds - admin.id
-                                    } else selectedAdminIds + admin.id
-                                },
-                                // بدونِ مجوزِ ویرایش، ضربه مرده نیست: جزئیاتِ فقط‌خواندنی باز می‌شود.
-                                onClick = {
-                                    if (canUpdateAdmins) editingAdminId = admin.id
-                                    else detailAdminId = admin.id
+                    val intro = rememberListIntro()
+                    InfraScrollableContent(listTag = "panel_roles_list", refreshing = refreshing,
+                        onRefresh = { scope.launch { load() } }, header = {
+                            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(DsSpacing.Mid)) {
+                                InfraSectionHeader(title = stringResource(R.string.infra_inventory_count, roles.size),
+                                    subtitle = "", count = null, alignActionsToEnd = true,
+                                    onRefresh = { scope.launch { load() } }, refreshing = refreshing,
+                                    onAdd = if (canCreateRoles) ({ creatingRole = true }) else null,
+                                    addLabel = stringResource(R.string.ar_add_role))
+                                notice?.let { InfraBanner(it, success = true) { notice = null } }
+                                if (roles.isNotEmpty()) {
+                                    PGSearchBar(roleQuery, onQueryChange = { roleQuery = it }, placeholder = stringResource(R.string.search_cd))
+                                    rolesError?.let { InfraBanner(it, success = false) { rolesError = null } }
                                 }
+                            }
+                        }) {
+                        when {
+                            rolesLoading && roles.isEmpty() -> item("loading") { InfraSkeletonRows() }
+                            rolesError != null && roles.isEmpty() -> item("error") {
+                                MrmErrorState(onRetry = { scope.launch { load() } }, message = rolesError)
+                            }
+                            roles.isEmpty() -> item("empty") {
+                                MrmEmptyState(title = stringResource(R.string.ar_roles_empty),
+                                    subtitle = stringResource(R.string.ar_roles_empty_hint), icon = AppIcon.Lock)
+                            }
+                            filteredRoles.isEmpty() -> item("no_results") {
+                                MrmEmptyState(title = stringResource(R.string.no_results),
+                                    subtitle = stringResource(R.string.no_results_hint), icon = AppIcon.Search) {
+                                    PGTextButton(stringResource(R.string.clear_search), onClick = { roleQuery = "" })
+                                }
+                            }
+                            else -> itemsIndexed(filteredRoles, key = { _, r -> r.id }) { index, role ->
+                        Box(Modifier.listIntro(intro, index)) {
+                            RoleRow(
+                                role = role,
+                                selected = if (roleSelectable(role)) role.id in selectedRoleIds else null,
+                                onToggleSelected = {
+                                    selectedRoleIds = if (role.id in selectedRoleIds) {
+                                        selectedRoleIds - role.id
+                                    } else selectedRoleIds + role.id
+                                },
+                                onClick = { detailRoleId = role.id }
                             )
                         }
                     }
-                }
-                }
-            }
-            if (canCreateAdmins) PGFAB(
-                icon = AppIcon.UserAdd,
-                contentDescription = stringResource(R.string.ar_add_admin),
-                modifier = Modifier.align(Alignment.BottomEnd)
-                    .padding(bottom = DsSpacing.Mid, end = DsSpacing.Xs)
-            ) { creatingAdmin = true }
-            }
-
-            else -> Box(Modifier.fillMaxSize()) {
-            Column(
-                Modifier.fillMaxSize(),
-                verticalArrangement = Arrangement.spacedBy(DsSpacing.Md)
-            ) {
-                if (roles.isNotEmpty()) PGSearchBar(
-                    query = roleQuery,
-                    onQueryChange = { roleQuery = it },
-                    placeholder = stringResource(R.string.search_cd)
-                )
-                if (selectedRoleIds.isNotEmpty()) InfraBulkBar(
+                        }
+                    }
+                    com.mrm.pgmanager.ui.components.SelectionBarOverlay(visible = selectedRoleIds.isNotEmpty()) {
+                InfraBulkBar(
                     count = selectedRoleIds.size,
                     busy = bulkBusy,
                     allSelected = filteredRoles.filter { roleSelectable(it) }
@@ -522,62 +552,11 @@ fun AdminsRolesScreen(
                             stringResource(R.string.cc_delete), danger = true
                         ) { bulkRoleConfirm = true }
                     ),
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier
                 )
-                if (roles.isNotEmpty()) rolesError?.let {
-                    InfraBanner(text = it, success = false) { rolesError = null }
-                }
-                if (rolesLoading && roles.isEmpty()) Box(
-                    Modifier.fillMaxWidth().heightIn(min = DsComponent.LoadingBoxMin),
-                    contentAlignment = Alignment.Center
-                ) { MrmBusyIndicator(color = theme.accentPrimary, size = DsComponent.SpinnerLarge, strokeWidth = DsBorder.SpinnerStroke) }
-                else if (rolesError != null && roles.isEmpty()) MrmErrorState(
-                    onRetry = { scope.launch { load() } },
-                    message = rolesError
-                )
-                else if (roles.isEmpty()) MrmEmptyState(
-                    title = stringResource(R.string.ar_roles_empty),
-                    subtitle = stringResource(R.string.ar_roles_empty_hint),
-                    icon = AppIcon.Lock
-                ) else if (filteredRoles.isEmpty()) MrmEmptyState(
-                    title = stringResource(R.string.no_results),
-                    subtitle = stringResource(R.string.no_results_hint),
-                    icon = AppIcon.Search
-                ) {
-                    PGTextButton(text = stringResource(R.string.clear_search), onClick = { roleQuery = "" })
-                } else {
-                val intro = rememberListIntro()
-                LazyColumn(
-                    modifier = Modifier.fillMaxWidth().weight(1f)
-                        .then(if (embedded) Modifier else Modifier.navigationBarsPadding()),
-                    verticalArrangement = Arrangement.spacedBy(DsSpacing.Md),
-                    contentPadding = PaddingValues(bottom = DsSpacing.FabClearance)
-                ) {
-                    itemsIndexed(filteredRoles, key = { _, r -> r.id }) { index, role ->
-                        Box(Modifier.listIntro(intro, index)) {
-                            RoleRow(
-                                role = role,
-                                selected = if (roleSelectable(role)) role.id in selectedRoleIds else null,
-                                onToggleSelected = {
-                                    selectedRoleIds = if (role.id in selectedRoleIds) {
-                                        selectedRoleIds - role.id
-                                    } else selectedRoleIds + role.id
-                                },
-                                onClick = { detailRoleId = role.id }
-                            )
-                        }
-                    }
-                }
+            }
                 }
             }
-            if (canCreateRoles) PGFAB(
-                icon = AppIcon.Add,
-                contentDescription = stringResource(R.string.ar_add_role),
-                modifier = Modifier.align(Alignment.BottomEnd)
-                    .padding(bottom = DsSpacing.Mid, end = DsSpacing.Xs)
-            ) { creatingRole = true }
-            }
-        }
         }
     }
 
@@ -693,11 +672,11 @@ private fun AdminRow(
             }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(DsSpacing.Xxs)) {
                 Text(
-                    admin.username, fontSize = DsFont.Body, fontWeight = FontWeight.Bold,
+                    admin.username, fontSize = DsFont.Base, fontWeight = FontWeight.Bold,
                     color = theme.inkColor, maxLines = 1, overflow = TextOverflow.Ellipsis
                 )
                 if (admin.roleName.isNotBlank()) MrmText(
-                    admin.roleName, fontSize = DsFont.Small, color = theme.mutedColor,
+                    admin.roleName, fontSize = DsFont.BodyLg, color = theme.mutedColor,
                     maxLines = 1, overflow = TextOverflow.Ellipsis
                 )
             }
@@ -746,7 +725,7 @@ private fun AdminStat(value: String, label: String, modifier: Modifier = Modifie
             value, fontSize = DsFont.Headline, fontWeight = FontWeight.ExtraBold,
             color = theme.inkColor, maxLines = 1, overflow = TextOverflow.Ellipsis, isTechnical = true
         )
-        Text(label, fontSize = DsFont.Small, color = theme.mutedColor, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(label, fontSize = DsFont.Body, color = theme.mutedColor, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 
@@ -838,7 +817,7 @@ private fun RoleRow(
         ) { RoundedAppIcon(AppIcon.Lock, tint = theme.accentPrimary, size = DsComponent.IconSm) }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(DsSpacing.Xxs)) {
             Text(
-                role.name, fontSize = DsFont.Body, fontWeight = FontWeight.Bold,
+                role.name, fontSize = DsFont.Base, fontWeight = FontWeight.Bold,
                 color = theme.inkColor, maxLines = 1, overflow = TextOverflow.Ellipsis
             )
             Text(
@@ -846,7 +825,7 @@ private fun RoleRow(
                     append(stringResource(R.string.ar_role_actions, role.allowedActionCount))
                     role.maxUsers?.let { append(" · "); append(stringResource(R.string.ar_role_max_users, it)) }
                 },
-                fontSize = DsFont.Small, color = theme.mutedColor, maxLines = 1
+                fontSize = DsFont.Body, color = theme.mutedColor, maxLines = 1
             )
         }
         if (role.isOwner) PGBadge(stringResource(R.string.ar_owner), color = theme.accentPrimary)
@@ -887,7 +866,7 @@ private fun RoleDetailsDialog(
             )
             if (role.isOwner) Text(
                 stringResource(R.string.ar_owner_hint),
-                fontSize = DsFont.Small, color = theme.mutedColor
+                fontSize = DsFont.Body, color = theme.mutedColor
             )
             if (resources.isEmpty()) Text(
                 stringResource(R.string.ar_role_no_perms),

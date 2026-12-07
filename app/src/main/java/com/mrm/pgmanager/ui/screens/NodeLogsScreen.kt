@@ -477,7 +477,8 @@ internal fun NodeLogsContent(
         PGPageHeader(
             title = stringResource(R.string.nl_title),
             subtitle = stringResource(R.string.nl_subtitle),
-            onBack = onBack
+            onBack = if (embedded) null else onBack,
+            compact = true
         ) {
             // Without nodes.logs the refresh could only no-op; hide it like
             // the other permission-gated header actions.

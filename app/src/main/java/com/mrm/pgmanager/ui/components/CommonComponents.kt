@@ -459,198 +459,29 @@ fun BulkActionsBar(
     canDelete: Boolean = true,
     canToggle: Boolean = true,
     canResetUsage: Boolean = true,
-    canRevokeSubs: Boolean = true
+    canRevokeSubs: Boolean = true,
+    busy: Boolean = false
 ) {
     val theme = LocalThemeState.current
-    val isFa = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
-    var expanded by remember { mutableStateOf(false) }
-
-    Box(
-        Modifier
-            .wrapContentSize()
-            .clip(RoundedCornerShape(50.dp))
-            .background(theme.cardSurfaceColor)
-            .border(BorderStroke(1.dp, theme.borderColor), RoundedCornerShape(50.dp))
-            .padding(horizontal = DsSpacing.Screen, vertical = DsSpacing.Sm),
-        contentAlignment = Alignment.Center
-    ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            // فاصلهٔ Sm به‌جای Mid: ستون‌های برچسب‌دار ۶dp پهن‌تر از دکمه‌های
-            // قبلی‌اند و جمعِ عرضِ نوار نباید از نسخهٔ بدونِ برچسب بیشتر شود.
-            horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)
-        ) {
-            // Target count text — با هر تپِ انتخاب عوض می‌شود، پس تغییرش باید
-            // برای صفحه‌خوان اعلام شود (فاز ۷.۲)، نه اینکه بی‌صدا بماند.
-            Text(
-                text = if (isFa) stringResource(R.string.cc_n_users, selectedCount) else "$selectedCount Targets",
-                fontSize = DsFont.Caption,
-                fontWeight = FontWeight.Bold,
-                color = theme.inkColor,
-                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
-            )
-
-            // Vertical divider
-            Box(Modifier.width(1.dp).height(16.dp).background(theme.borderColor))
-
-            // اکشن‌های اصلی روی خودِ نوارند — قبلاً همه داخلِ منوی «•••» دفن بودند
-            // و «انتخاب همه» دقیقاً موقعِ انتخاب‌کردن در دسترس نبود.
-            val selectAllLabel = if (isFa) stringResource(R.string.cc_select_all) else "Select All"
-            val selectNoneLabel = if (isFa) stringResource(R.string.cc_deselect_all) else "Deselect All"
-            val enableLabel = if (isFa) stringResource(R.string.cc_enable) else "Enable"
-            val disableLabel = if (isFa) stringResource(R.string.cc_disable) else "Disable"
-            val resetLabel = if (isFa) stringResource(R.string.cc_reset_data) else "Reset Usage"
-            val deleteLabel = if (isFa) stringResource(R.string.cc_delete) else "Delete"
-            val moreLabel = if (isFa) stringResource(R.string.cc_more) else "More"
-            BulkBarAction(
-                icon = AppIcon.Users, tint = if (allSelected) theme.mutedColor else theme.inkColor,
-                caption = if (allSelected) {
-                    if (isFa) stringResource(R.string.cc_select_none) else "None"
-                } else {
-                    if (isFa) stringResource(R.string.cc_select_all) else "All"
-                },
-                description = if (allSelected) selectNoneLabel else selectAllLabel, onClick = onSelectAll
-            )
+    SelectionActionsBar(
+        count = selectedCount, busy = busy, allSelected = allSelected, onSelectAll = onSelectAll, onClear = onClear,
+        actions = buildList {
             if (canToggle) {
-                BulkBarAction(icon = AppIcon.Check, tint = GlassGreen, caption = enableLabel, description = enableLabel, onClick = onEnable)
-                BulkBarAction(icon = AppIcon.User, tint = theme.mutedColor, caption = disableLabel, description = disableLabel, onClick = onDisable)
+                add(SelectionAction(stringResource(R.string.cc_enable), AppIcon.Check, GlassGreen, onClick = onEnable))
+                add(SelectionAction(stringResource(R.string.cc_disable), AppIcon.User, theme.mutedColor, onClick = onDisable))
             }
-            if (canResetUsage) {
-                BulkBarAction(
-                    icon = AppIcon.Reset, tint = theme.accentPrimary,
-                    caption = if (isFa) stringResource(R.string.cc_reset_data) else "Reset",
-                    description = resetLabel, onClick = onResetUsage
-                )
-            }
-
-            // Trash action (Delete) — `users.delete`
-            if (canDelete) {
-                BulkBarAction(icon = AppIcon.Delete, tint = GlassRed, caption = deleteLabel, description = deleteLabel, onClick = onDelete)
-            }
-
-            // More actions (...)
-            Box(contentAlignment = Alignment.TopStart) {
-                BulkBarAction(icon = AppIcon.More, tint = theme.inkColor, caption = moreLabel, description = moreLabel, onClick = { expanded = true })
-                AppDropdownMenu(
-                    expanded = expanded,
-                    onDismissRequest = { expanded = false }
-                ) {
-                    BulkMenuItem(icon = AppIcon.Template, tint = theme.accentPrimary, label = if (isFa) stringResource(R.string.cc_apply_template) else "Apply Template", onClick = { onApplyTemplate(); expanded = false })
-                    // تمدید و افزودنِ حجم به‌صورت گروهی — پنل این‌ها را دارد
-                    // (`bulk/expire` و `bulk/data_limit`) و اپ نداشت.
-                    if (showAddDays) {
-                        BulkMenuItem(icon = AppIcon.Calendar, tint = theme.accentPrimary, label = stringResource(R.string.us_bulk_days), onClick = { onAddDays(); expanded = false })
-                    }
-                    if (showAddData) {
-                        BulkMenuItem(icon = AppIcon.Storage, tint = theme.accentPrimary, label = stringResource(R.string.us_bulk_data), onClick = { onAddData(); expanded = false })
-                    }
-                    if (canRevokeSubs) {
-                        BulkMenuDivider()
-                        BulkMenuItem(icon = AppIcon.Reset, tint = GlassAmber, label = stringResource(R.string.us_bulk_revoke), onClick = { onRevokeSubs(); expanded = false })
-                        BulkMenuDivider()
-                    }
-                    // افزودن/برداشتنِ گروه برای چند کاربر یک‌جا — قبلاً باید
-                    // تک‌تکِ کاربرها را ویرایش می‌کردی.
-                    BulkMenuItem(icon = AppIcon.Folder, tint = theme.accentPrimary, label = stringResource(R.string.us_bulk_group_add), onClick = { onGroupAdd(); expanded = false })
-                    BulkMenuItem(icon = AppIcon.Folder, tint = theme.mutedColor, label = stringResource(R.string.us_bulk_group_remove), onClick = { onGroupRemove(); expanded = false })
-                    BulkMenuDivider()
-                    BulkMenuItem(icon = AppIcon.Download, tint = GlassGreen, label = if (isFa) stringResource(R.string.cc_export) else "Export", onClick = { onExport(); expanded = false })
-                }
-            }
-
-            // Vertical divider
-            Box(Modifier.width(1.dp).height(16.dp).background(theme.borderColor))
-
-            // Close button (Clear selection)
-            IconButton(onClick = onClear, modifier = Modifier.size(40.dp)) {
-                Text("×", fontSize = DsFont.Title, fontWeight = FontWeight.Bold, color = theme.mutedColor)
-            }
-        }
-    }
-}
-
-/**
- * یک اکشنِ نوارِ انتخابِ گروهی: آیکون روی برچسبِ کوتاه. قبلاً فقط آیکون بود و
- * معلوم نبود هر دکمه چه می‌کند (گزارشِ کاربر ۲۰۲۶-۱۲-۰۶)؛ برچسبِ کوتاه زیرِ
- * آیکون می‌نشیند و شرحِ کامل برای صفحه‌خوان در [description] می‌رود.
- */
-@Composable
-private fun BulkBarAction(
-    icon: AppIcon,
-    tint: Color,
-    caption: String,
-    description: String,
-    onClick: () -> Unit
-) {
-    Column(
-        modifier = Modifier
-            .width(46.dp)
-            .heightIn(min = 48.dp)
-            .clip(DsRadius.Lg)
-            .clickable(onClick = onClick)
-            .semantics { contentDescription = description }
-            .padding(vertical = 4.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.Center
-    ) {
-        RoundedAppIcon(icon, tint = tint, size = 16.dp)
-        Spacer(Modifier.height(2.dp))
-        Text(
-            text = caption,
-            fontSize = DsFont.Micro,
-            fontWeight = FontWeight.Medium,
-            color = tint,
-            maxLines = 1,
-            softWrap = false,
-            overflow = TextOverflow.Visible,
-            textAlign = TextAlign.Center
-        )
-    }
-}
-
-/**
- * آیتمِ منوی «بیشتر» در نوارِ انتخاب: آیکون در کاشیِ رنگی و ردیفِ فشرده —
- * بازطراحیِ ۲۰۲۶-۱۲-۰۶ (منوی قبلی خلوت و کش‌دار بود).
- */
-@Composable
-private fun BulkMenuItem(
-    icon: AppIcon,
-    tint: Color,
-    label: String,
-    onClick: () -> Unit
-) {
-    val theme = LocalThemeState.current
-    DropdownMenuItem(
-        modifier = Modifier.heightIn(min = 44.dp),
-        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
-        text = {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md)
-            ) {
-                Box(
-                    Modifier
-                        .size(28.dp)
-                        .clip(DsRadius.Sm)
-                        .background(tint.copy(alpha = 0.14f)),
-                    contentAlignment = Alignment.Center
-                ) {
-                    RoundedAppIcon(icon, tint = tint, size = 14.dp)
-                }
-                Text(label, fontSize = DsFont.BodyLg, color = theme.inkColor)
-            }
+            if (canResetUsage) add(SelectionAction(stringResource(R.string.cc_reset_data), AppIcon.Reset, theme.accentPrimary, onClick = onResetUsage))
+            if (canDelete) add(SelectionAction(stringResource(R.string.cc_delete), AppIcon.Delete, GlassRed, onClick = onDelete))
         },
-        onClick = onClick
-    )
-}
-
-/** جداکنندهٔ گروه‌های منوی «بیشتر» — فقط بینِ دو گروهِ حاضر گذاشته می‌شود. */
-@Composable
-private fun BulkMenuDivider() {
-    val theme = LocalThemeState.current
-    HorizontalDivider(
-        color = theme.borderSubtle,
-        modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
+        menuActions = buildList {
+            add(SelectionAction(stringResource(R.string.cc_apply_template), AppIcon.Template, theme.accentPrimary, onClick = onApplyTemplate))
+            if (showAddDays) add(SelectionAction(stringResource(R.string.us_bulk_days), AppIcon.Calendar, theme.accentPrimary, onClick = onAddDays))
+            if (showAddData) add(SelectionAction(stringResource(R.string.us_bulk_data), AppIcon.Storage, theme.accentPrimary, onClick = onAddData))
+            if (canRevokeSubs) add(SelectionAction(stringResource(R.string.us_bulk_revoke), AppIcon.Reset, GlassAmber, onClick = onRevokeSubs))
+            add(SelectionAction(stringResource(R.string.us_bulk_group_add), AppIcon.Folder, theme.accentPrimary, onClick = onGroupAdd))
+            add(SelectionAction(stringResource(R.string.us_bulk_group_remove), AppIcon.Folder, theme.mutedColor, onClick = onGroupRemove))
+            add(SelectionAction(stringResource(R.string.cc_export), AppIcon.Download, GlassGreen, onClick = onExport))
+        }
     )
 }
 
@@ -658,7 +489,7 @@ private fun BulkMenuDivider() {
 private fun BulkActionChip(label: String, icon: AppIcon, color: Color, onClick: () -> Unit) {
     Box(
         Modifier
-            .height(32.dp)
+            .heightIn(min = 48.dp)
             .clip(DsRadius.Sm)
             .background(color.copy(alpha = 0.10f))
             .border(BorderStroke(DsBorder.Hairline, color.copy(alpha = 0.26f)), DsRadius.Sm)

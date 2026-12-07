@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
@@ -32,7 +33,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.mrm.pgmanager.ui.designsystem.AppDialog
 import com.mrm.pgmanager.R
 import com.mrm.pgmanager.data.AdminAccess
 import com.mrm.pgmanager.data.api.PanelApi
@@ -107,6 +107,7 @@ fun UserDevicesDialog(
     LaunchedEffect(user.id) { load() }
 
     fun forget(device: UserDevice) {
+        if (busyHwid != null || resetting || !canDelete) return
         busyHwid = device.hwid
         banner = null
         scope.launch {
@@ -124,6 +125,7 @@ fun UserDevicesDialog(
     }
 
     fun forgetAll() {
+        if (busyHwid != null || resetting || !canDelete) return
         resetting = true
         banner = null
         scope.launch {
@@ -138,16 +140,15 @@ fun UserDevicesDialog(
         }
     }
 
-    AppDialog(onDismissRequest = onDismiss) {
+    val requestBack: () -> Unit = { if (busyHwid == null && !resetting) onDismiss() }
+    com.mrm.pgmanager.ui.components.AppEditorPage(onBack = requestBack) {
         Column(
-            Modifier.fillMaxWidth().heightIn(max = 520.dp)
-                .clip(DsRadius.Xxl).background(theme.dialogBgColor)
-                .border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Xxl)
+            Modifier.fillMaxSize().background(theme.dialogBgColor)
                 .padding(DsSpacing.Xl),
             verticalArrangement = Arrangement.spacedBy(DsSpacing.Md)
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)) {
-                RoundedAppIcon(AppIcon.Device, tint = theme.accentPrimary, size = 18.dp)
+                com.mrm.pgmanager.ui.components.PGBackButton(onClick = requestBack, enabled = busyHwid == null && !resetting)
                 Column(Modifier.weight(1f)) {
                     Text(stringResource(R.string.ud_devices), fontSize = DsFont.BaseLg, fontWeight = FontWeight.ExtraBold, color = theme.inkColor)
                     Text(
@@ -177,6 +178,7 @@ fun UserDevicesDialog(
                 }
             }
 
+            Box(Modifier.weight(1f).fillMaxWidth()) {
             when {
                 loading -> Box(
                     Modifier.fillMaxWidth().heightIn(min = 120.dp),
@@ -204,7 +206,7 @@ fun UserDevicesDialog(
                 )
 
                 else -> LazyColumn(
-                    Modifier.fillMaxWidth().weight(1f, fill = false),
+                    Modifier.fillMaxSize(),
                     verticalArrangement = Arrangement.spacedBy(DsSpacing.Sm),
                     contentPadding = PaddingValues(vertical = 2.dp)
                 ) {
@@ -212,11 +214,13 @@ fun UserDevicesDialog(
                         DeviceRow(
                             device = device,
                             busy = busyHwid == device.hwid,
-                            canDelete = canDelete && !resetting,
+                            canDelete = canDelete && !resetting && busyHwid == null,
                             onForget = { forget(device) }
                         )
                     }
                 }
+            }
+
             }
 
             Row(
@@ -232,7 +236,7 @@ fun UserDevicesDialog(
                 )
                 PGSecondaryButton(
                     text = stringResource(R.string.cd_close),
-                    onClick = onDismiss,
+                    onClick = requestBack, enabled = busyHwid == null && !resetting,
                     modifier = Modifier.weight(1f)
                 )
             }
@@ -288,7 +292,7 @@ private fun DeviceRow(
         }
         if (busy) MrmBusyIndicator(color = theme.accentPrimary, size = 16.dp, strokeWidth = 2.dp)
         if (canDelete) Box(
-            Modifier.heightIn(min = 40.dp).clip(DsRadius.Sm).clickable { onForget() }
+            Modifier.heightIn(min = 48.dp).clip(DsRadius.Sm).clickable { onForget() }
                 .background(theme.cardSurfaceColor)
                 .border(BorderStroke(DsBorder.Hairline, DsSemantic.Danger.copy(0.2f)), DsRadius.Sm)
                 .pressScale(0.9f)

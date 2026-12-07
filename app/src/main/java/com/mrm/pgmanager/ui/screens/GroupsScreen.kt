@@ -53,6 +53,7 @@ import com.mrm.pgmanager.ui.dialogs.CompactGlassField
 import com.mrm.pgmanager.ui.dialogs.ConfirmActionDialog
 import com.mrm.pgmanager.ui.theme.LocalThemeState
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.ensureActive
 
 /**
  * صفحهٔ مدیریت گروه‌ها — فهرست، ساخت، ویرایش و حذف.
@@ -68,23 +69,26 @@ fun GroupsScreen(session: Session, onOpenSettings: () -> Unit = {}) {
     val refreshLabel = stringResource(R.string.refresh)
     val addGroupLabel = stringResource(R.string.add_group)
     val theme = LocalThemeState.current
-    val scope = rememberCoroutineScope()
+    val memory: SessionMemory = androidx.lifecycle.viewmodel.compose.viewModel()
+    val sectionMemory = memory.bucket("inventory-groups")
+    val scope = sectionMemory.scope
+    val canRead = com.mrm.pgmanager.data.AdminAccess.canFor(session, "groups", "read")
 
     val groupsKey = PanelCache.groupsKey(session)
     val inboundsKey = PanelCache.inboundsKey(session)
-    var groups by remember(session) {
+    var groups by sectionMemory.retain("groups") {
         mutableStateOf(PanelCache.get<List<GroupDetail>>(groupsKey) ?: emptyList())
     }
-    var availableInbounds by remember(session) {
+    var availableInbounds by sectionMemory.retain("availableInbounds") {
         mutableStateOf(PanelCache.get<List<String>>(inboundsKey) ?: emptyList())
     }
-    var loading by remember(session) { mutableStateOf(PanelCache.get<List<GroupDetail>>(groupsKey) == null) }
-    var refreshing by remember { mutableStateOf(false) }
-    var loadError by remember { mutableStateOf<String?>(null) }
-    var query by remember { mutableStateOf("") }
-    var toast by remember { mutableStateOf<String?>(null) }
+    var loading by sectionMemory.retain("loading") { mutableStateOf(PanelCache.get<List<GroupDetail>>(groupsKey) == null) }
+    var refreshing by sectionMemory.retain("refreshing") { mutableStateOf(false) }
+    var loadError by sectionMemory.retain("loadError") { mutableStateOf<String?>(null) }
+    var query by sectionMemory.retain("query") { mutableStateOf("") }
+    var toast by sectionMemory.retain("toast") { mutableStateOf<String?>(null) }
     // نوار خطای غیرمسدودکننده وقتی فهرست روی صفحه است (مثلاً حذفِ ناموفق).
-    var banner by remember { mutableStateOf<String?>(null) }
+    var banner by sectionMemory.retain("banner") { mutableStateOf<String?>(null) }
     // پیام‌ها از قبل ترجمه می‌شوند (stringResource فقط داخل @Composable مجاز است).
     val msgCreated = stringResource(R.string.group_created)
     val msgUpdated = stringResource(R.string.group_updated)
@@ -92,23 +96,57 @@ fun GroupsScreen(session: Session, onOpenSettings: () -> Unit = {}) {
     val msgLoadFailed = stringResource(R.string.load_failed)
 
     // ویرایشگر: null یعنی بسته. GroupDetail با id=0 یعنی «ساخت جدید».
-    var editing by remember { mutableStateOf<GroupDetail?>(null) }
-    var deleting by remember { mutableStateOf<GroupDetail?>(null) }
+    var editing by sectionMemory.retain("editing") { mutableStateOf<GroupDetail?>(null) }
+    var deleting by sectionMemory.retain("deleting") { mutableStateOf<GroupDetail?>(null) }
 
+    var loadRequest by sectionMemory.retain("loadRequest") { mutableStateOf(0L) }
     suspend fun load(silent: Boolean = false) {
-        if (!silent) loading = true
-        runCatching { PanelApi.groupsDetailed(session) }
-            .onSuccess { groups = it; loadError = null; PanelCache.put(groupsKey, it) }
-            .onFailure { loadError = com.mrm.pgmanager.utils.ApiErrorMapper.friendly(context, it) }
-        // تگ‌ها اختیاری‌اند؛ نبودشان صفحه را از کار نمی‌اندازد.
-        runCatching { PanelApi.inboundTags(session) }
-            .onSuccess { availableInbounds = it; PanelCache.put(inboundsKey, it) }
-        loading = false
+        val request = ++loadRequest
+        if (!com.mrm.pgmanager.data.AdminAccess.canFor(session, "groups", "read")) {
+            groups = emptyList(); availableInbounds = emptyList()
+            loading = false; refreshing = false; loadError = null
+            PanelCache.invalidate(groupsKey)
+            return
+        }
+        if (!silent && groups.isEmpty()) loading = true
+        refreshing = true
+        try {
+            val result = PanelApi.groupsDetailed(session)
+            kotlinx.coroutines.currentCoroutineContext().ensureActive()
+            if (request == loadRequest && com.mrm.pgmanager.data.AdminAccess.canFor(session, "groups", "read")) {
+                groups = result; loadError = null; PanelCache.put(groupsKey, result)
+            }
+            if (com.mrm.pgmanager.data.AdminAccess.canFor(session, "groups", "read")) {
+                try {
+                    val choices = PanelApi.inboundTagsStrict(session)
+                    kotlinx.coroutines.currentCoroutineContext().ensureActive()
+                    if (request == loadRequest && com.mrm.pgmanager.data.AdminAccess.canFor(session, "groups", "read")) {
+                        availableInbounds = choices; PanelCache.put(inboundsKey, choices)
+                    }
+                } catch (error: kotlinx.coroutines.CancellationException) {
+                    throw error
+                } catch (error: Exception) {
+                    if (request == loadRequest) banner = com.mrm.pgmanager.utils.ApiErrorMapper.friendly(context, error)
+                }
+            } else availableInbounds = emptyList()
+        } catch (error: kotlinx.coroutines.CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            kotlinx.coroutines.currentCoroutineContext().ensureActive()
+            if (request == loadRequest && com.mrm.pgmanager.data.AdminAccess.canFor(session, "groups", "read")) {
+                val kind = com.mrm.pgmanager.utils.ApiErrorMapper.kindOf(error)
+                if (kind == com.mrm.pgmanager.utils.ApiErrorKind.FORBIDDEN || kind == com.mrm.pgmanager.utils.ApiErrorKind.UNAUTHORIZED) {
+                    groups = emptyList(); PanelCache.invalidate(groupsKey)
+                }
+                loadError = com.mrm.pgmanager.utils.ApiErrorMapper.friendly(context, error)
+            }
+        } finally {
+            if (request == loadRequest) { loading = false; refreshing = false }
+        }
     }
 
-    LaunchedEffect(session) {
-        // دادهٔ تازه = بدون درخواست؛ سوایپ روان می‌ماند.
-        if (!PanelCache.isFresh(groupsKey)) load(silent = groups.isNotEmpty())
+    LaunchedEffect(session, canRead) {
+        if (!canRead || !PanelCache.isFresh(groupsKey)) load(silent = groups.isNotEmpty())
     }
 
     // پیام موفقیت پس از ۲ ثانیه محو می‌شود.
@@ -128,183 +166,80 @@ fun GroupsScreen(session: Session, onOpenSettings: () -> Unit = {}) {
         }
     }
 
-    val canCreate = com.mrm.pgmanager.data.AdminAccess.can("groups", "create")
-    val canUpdate = com.mrm.pgmanager.data.AdminAccess.can("groups", "update")
-    val canDelete = com.mrm.pgmanager.data.AdminAccess.can("groups", "delete")
-    Scaffold(
-        containerColor = Color.Transparent,
-        floatingActionButton = {
-            if (canCreate) PGFAB(
-                icon = AppIcon.Add,
-                contentDescription = addGroupLabel,
-                modifier = Modifier.padding(bottom = DsSpacing.FabClearance, end = DsSpacing.Xs)
-            ) { editing = GroupDetail(id = 0, name = "") }
-        }
-    ) { padding ->
-        val pullState = rememberPullToRefreshState()
-        PullToRefreshBox(
-            isRefreshing = refreshing,
-            onRefresh = { scope.launch { refreshing = true; load(true); refreshing = false } },
-            state = pullState,
-            modifier = Modifier.padding(top = padding.calculateTopPadding()),
-            indicator = {
-                PullToRefreshDefaults.Indicator(
-                    isRefreshing = refreshing, state = pullState,
-                    modifier = Modifier.align(Alignment.TopCenter),
-                    containerColor = theme.cardSurfaceColor, color = theme.accentTextColor
-                )
-            }
-        ) {
-            Column(
-                Modifier.fillMaxSize().background(theme.backgroundColor).statusBarsPadding()
-                    // دکمهٔ همبرگری حذف شده (ناوبری به کپسولِ پایین رفت)، پس دیگر
-                    // لازم نیست ۵۶dp بالای صفحه خالی بماند.
-                    .padding(start = DsSpacing.Screen, end = DsSpacing.Screen, top = DsSpacing.Mid, bottom = DsSpacing.Mid),
-                verticalArrangement = Arrangement.spacedBy(DsSpacing.Mid)
-            ) {
-                PGScreenHeader(
-                    title = stringResource(R.string.groups_title),
-                    subtitle = stringResource(R.string.groups_subtitle),
-                    refreshing = refreshing,
-                    onRefresh = { scope.launch { refreshing = true; load(true); refreshing = false } },
-                    onOpenSettings = onOpenSettings,
-                    settingsLabel = settingsLabel,
-                    refreshLabel = refreshLabel,
-                    badge = if (groups.isNotEmpty()) ({ PGBadge("${groups.size}") }) else null
-                )
-
-                // ── پیام موفقیت
-                androidx.compose.animation.AnimatedVisibility(
-                    visible = toast != null,
-                    enter = DsTransition.bannerEnter,
-                    exit = DsTransition.bannerExit
-                ) {
-                    val msg = toast.orEmpty()
-                    Row(
-                        Modifier.fillMaxWidth().clip(DsRadius.Md)
-                            .background(DsSemantic.Success.copy(0.12f))
-                            .border(BorderStroke(DsBorder.Hairline, DsSemantic.Success.copy(0.24f)), DsRadius.Md)
-                            .padding(horizontal = DsSpacing.Mid, vertical = DsSpacing.Md),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)
-                    ) {
-                        RoundedAppIcon(AppIcon.CheckCircle, tint = DsSemantic.Success, size = 14.dp)
-                        Text(msg, fontSize = DsFont.Caption, fontWeight = FontWeight.SemiBold, color = theme.successTextColor)
+    val canCreate = com.mrm.pgmanager.data.AdminAccess.canFor(session, "groups", "create")
+    val canUpdate = com.mrm.pgmanager.data.AdminAccess.canFor(session, "groups", "update")
+    val canDelete = com.mrm.pgmanager.data.AdminAccess.canFor(session, "groups", "delete")
+    Column(Modifier.fillMaxSize().background(theme.backgroundColor).statusBarsPadding()) {
+        PGScreenHeader(title = stringResource(R.string.groups_title), subtitle = "", compact = true,
+            refreshing = refreshing, onRefresh = { scope.launch { load(true) } }, showRefresh = false,
+            onOpenSettings = onOpenSettings, settingsLabel = settingsLabel, refreshLabel = refreshLabel,
+            modifier = Modifier.padding(horizontal = DsSpacing.Screen, vertical = DsSpacing.Mid))
+        InfraScrollableContent(listTag = "groups_inventory_list", refreshing = refreshing,
+            onRefresh = if (canRead) ({ scope.launch { load(true) } }) else null,
+            header = {
+                Column(verticalArrangement = Arrangement.spacedBy(DsSpacing.Mid)) {
+                    InfraSectionHeader(title = stringResource(R.string.infra_inventory_count, groups.size),
+                        subtitle = "", count = null, alignActionsToEnd = true, refreshing = refreshing,
+                        onRefresh = if (canRead) ({ scope.launch { load(true) } }) else null,
+                        onAdd = if (canRead && canCreate) ({ editing = GroupDetail(id = 0, name = "") }) else null,
+                        addLabel = addGroupLabel)
+                    toast?.let { InfraBanner(it, success = true) }
+                    banner?.let { InfraBanner(it, success = false) { banner = null } }
+                    if (canRead && groups.isNotEmpty()) {
+                        loadError?.let { InfraBanner(it, success = false) { loadError = null } }
+                        PGSearchBar(query, onQueryChange = { query = it }, placeholder = stringResource(R.string.search_groups))
                     }
                 }
-
-                // ── نوار خطای غیرمسدودکننده (قابل بستن)
-                banner?.let { msg ->
-                    Row(
-                        Modifier.fillMaxWidth().clip(DsRadius.Md)
-                            .background(DsSemantic.Danger.copy(0.12f))
-                            .border(BorderStroke(DsBorder.Hairline, DsSemantic.Danger.copy(0.24f)), DsRadius.Md)
-                            .padding(horizontal = DsSpacing.Mid),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)
-                    ) {
-                        RoundedAppIcon(AppIcon.Warning, tint = DsSemantic.Danger, size = 14.dp)
-                        Text(
-                            msg, fontSize = DsFont.Caption, fontWeight = FontWeight.SemiBold,
-                            color = DsSemantic.Danger, maxLines = 2,
-                            overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f)
-                        )
-                        Box(
-                            Modifier.padding(10.dp).size(20.dp).clip(DsRadius.Xs).clickable { banner = null },
-                            contentAlignment = Alignment.Center
-                        ) { Text("×", fontSize = DsFont.BodyLg, color = DsSemantic.Danger) }
-                    }
+            }) {
+            when {
+                !canRead -> item("permission") { MrmEmptyState(title = stringResource(R.string.err_forbidden_panel),
+                    subtitle = stringResource(R.string.common_forbidden_hint), icon = AppIcon.Lock) }
+                loading && groups.isEmpty() -> item("loading") { InfraSkeletonRows() }
+                loadError != null && groups.isEmpty() -> item("error") {
+                    MrmErrorState(onRetry = { scope.launch { load() } }, message = loadError)
                 }
-
-                if (groups.isNotEmpty()) loadError?.let { message ->
-                    InfraBanner(message, success = false) { loadError = null }
-                }
-
-                // ── جست‌وجو (فقط وقتی چیزی برای جست‌وجو هست)
-                if (groups.isNotEmpty()) {
-                    PGSearchBar(query = query, onQueryChange = { query = it }, placeholder = stringResource(R.string.search_groups))
-                }
-
-                when {
-                    loading && groups.isEmpty() -> {
-                        Box(Modifier.fillMaxWidth().height(200.dp), contentAlignment = Alignment.Center) {
-                            MrmBusyIndicator(color = theme.accentPrimary, size = 40.dp, strokeWidth = 2.5.dp)
-                        }
-                    }
-
-                    loadError != null && groups.isEmpty() -> {
-                        MrmErrorState(
-                            onRetry = { scope.launch { load() } },
-                            message = loadError
-                        )
-                    }
-
-                    groups.isEmpty() -> MrmEmptyState(
-                        title = stringResource(R.string.no_groups),
-                        subtitle = stringResource(R.string.no_groups_hint),
-                        icon = AppIcon.Folder
-                    ) {
-                        if (canCreate) PGPrimaryButton(
-                            stringResource(R.string.create_group),
-                            onClick = { editing = GroupDetail(id = 0, name = "") },
-                            icon = AppIcon.Add
-                        )
-                    }
-
-                    filtered.isEmpty() -> {
-                        // گروه هست ولی جست‌وجو چیزی پیدا نکرد.
-                        MrmEmptyState(
-                            title = stringResource(R.string.no_results),
-                            subtitle = stringResource(R.string.no_results_hint),
-                            icon = AppIcon.Search
-                        ) {
-                            PGSecondaryButton(stringResource(R.string.clear_filter), onClick = { query = "" })
-                        }
-                    }
-
-                    else -> {
-                        val listIntro = rememberListIntro()
-                        LazyColumn(
-                            verticalArrangement = Arrangement.spacedBy(DsSpacing.Md),
-                            contentPadding = PaddingValues(bottom = 140.dp)
-                        ) {
-                            itemsIndexed(filtered, key = { _, g -> g.id }) { index, group ->
-                                Box(Modifier.animateItem().listIntro(listIntro, index)) {
-                                    GroupRow(
-                                        group = group,
-                                        onEdit = { editing = group },
-                                        canEdit = canUpdate,
-                                        onDelete = if (canDelete) ({ deleting = group }) else null
-                                    )
-                                }
-                            }
-                        }
-                    }
+                groups.isEmpty() -> item("empty") { MrmEmptyState(title = stringResource(R.string.no_groups),
+                    subtitle = stringResource(R.string.no_groups_hint), icon = AppIcon.Folder) }
+                filtered.isEmpty() -> item("no_results") { MrmEmptyState(title = stringResource(R.string.no_results),
+                    subtitle = stringResource(R.string.no_results_hint), icon = AppIcon.Search) {
+                    PGSecondaryButton(stringResource(R.string.clear_filter), onClick = { query = "" })
+                } }
+                else -> itemsIndexed(filtered, key = { _, item -> item.id }) { _, item ->
+                    GroupRow(group = item, onEdit = { editing = item }, canEdit = canUpdate, onDelete = if (canDelete) ({ deleting = item }) else null)
                 }
             }
         }
     }
 
     // ── ویرایشگر (ساخت/ویرایش)
-    editing?.takeIf { if (it.id == 0) canCreate else canUpdate }?.let { target ->
-        GroupEditorDialog(
-            initial = target,
+    editing?.takeIf { canRead && if (it.id == 0) canCreate else canUpdate }?.let { target ->
+        GroupEditorPage(
+            initialSeed = target,
             availableInbounds = availableInbounds,
             existingNames = groups.filter { it.id != target.id }.map { it.name },
-            onDismiss = { editing = null },
+            onDismiss = { memory.forget("group-editor:${target.id}"); editing = null },
             onSave = { name, tags, disabled, onResult ->
                 scope.launch {
                     val isCreate = target.id == 0
+                    if (!com.mrm.pgmanager.data.AdminAccess.canFor(session, "groups", "read") ||
+                        !com.mrm.pgmanager.data.AdminAccess.canFor(session, "groups", if (isCreate) "create" else "update")) {
+                        onResult(context.getString(R.string.err_forbidden_panel), false)
+                        return@launch
+                    }
                     runCatching {
                         if (isCreate) PanelApi.createGroup(session, name, tags, disabled)
                         else PanelApi.modifyGroup(session, target.id, name, tags, disabled)
                     }.onSuccess {
+                        kotlinx.coroutines.currentCoroutineContext().ensureActive()
+                        memory.forget("group-editor:${target.id}")
                         editing = null
                         toast = if (isCreate) msgCreated else msgUpdated
                         load(silent = true)
                     }.onFailure { e ->
-                        // دیالوگ باز می‌ماند و خطا داخل خودش نمایش داده می‌شود.
-                        onResult(com.mrm.pgmanager.utils.ApiErrorMapper.friendly(context, e))
+                        if (e is kotlinx.coroutines.CancellationException) throw e
+                        // Keep the page and its draft visible for repair.
+                        onResult(com.mrm.pgmanager.utils.ApiErrorMapper.friendly(context, e),
+                            com.mrm.pgmanager.utils.ApiErrorMapper.kindOf(e) == com.mrm.pgmanager.utils.ApiErrorKind.WRITE_UNCONFIRMED)
                     }
                 }
             }
@@ -312,7 +247,7 @@ fun GroupsScreen(session: Session, onOpenSettings: () -> Unit = {}) {
     }
 
     // ── تأیید حذف
-    deleting?.let { target ->
+    deleting?.takeIf { canRead && canDelete }?.let { target ->
         val warning = if (target.totalUsers > 0)
             stringResource(R.string.delete_group_warning, target.totalUsers) else ""
         ConfirmActionDialog(
@@ -327,7 +262,7 @@ fun GroupsScreen(session: Session, onOpenSettings: () -> Unit = {}) {
                     runCatching { PanelApi.deleteGroup(session, target.id) }
                         .onSuccess { toast = msgDeleted; load(silent = true) }
                         // فهرست روی صفحه است، پس نوار خطای بالای فهرست را نشان می‌دهیم.
-                        .onFailure { banner = com.mrm.pgmanager.utils.ApiErrorMapper.friendly(context, it) }
+                        .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it; banner = com.mrm.pgmanager.utils.ApiErrorMapper.friendly(context, it) }
                     deleting = null
                 }
             }
@@ -344,7 +279,7 @@ private fun GroupRow(group: GroupDetail, onEdit: () -> Unit, canEdit: Boolean, o
         Modifier.fillMaxWidth().clip(DsRadius.Lg).background(theme.cardSurfaceColor)
             .border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Lg)
             .clickable(enabled = canEdit) { onEdit() }
-            .heightIn(min = 40.dp)
+            .heightIn(min = 48.dp)
             .padding(horizontal = DsSpacing.Card, vertical = DsSpacing.Mid),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(DsSpacing.Mid)
@@ -389,7 +324,7 @@ private fun GroupRow(group: GroupDetail, onEdit: () -> Unit, canEdit: Boolean, o
         }
 
         if (onDelete != null) Box(
-            Modifier.padding(4.dp).size(32.dp).clip(DsRadius.Sm).clickable { onDelete() }.background(theme.searchBgColor)
+            Modifier.size(48.dp).clip(DsRadius.Sm).clickable { onDelete() }.background(theme.searchBgColor)
                 .semantics { contentDescription = deleteGroupLabel }
                 ,
             contentAlignment = Alignment.Center
@@ -398,27 +333,30 @@ private fun GroupRow(group: GroupDetail, onEdit: () -> Unit, canEdit: Boolean, o
 }
 
 /**
- * دیالوگِ ساخت/ویرایش گروه.
+ * صفحهٔ ساخت/ویرایش گروه.
  * `initial.id == 0` یعنی حالتِ ساخت — در این حالت پنل حداقل یک inbound می‌خواهد.
  */
 @Composable
-private fun GroupEditorDialog(
-    initial: GroupDetail,
+internal fun GroupEditorPage(
+    initialSeed: GroupDetail,
     availableInbounds: List<String>,
     existingNames: List<String>,
     onDismiss: () -> Unit,
-    onSave: (String, List<String>, Boolean, (String) -> Unit) -> Unit
+    onSave: (String, List<String>, Boolean, (String, Boolean) -> Unit) -> Unit
 ) {
+    val memory: SessionMemory = androidx.lifecycle.viewmodel.compose.viewModel()
+    val editorMemory = memory.bucket("group-editor:${initialSeed.id}")
+    val initial = editorMemory.retain("initial") { initialSeed }
     val theme = LocalThemeState.current
     val isCreate = initial.id == 0
 
-    var name by remember(initial.id) { mutableStateOf(initial.name) }
-    var disabled by remember(initial.id) { mutableStateOf(initial.isDisabled) }
-    var selectedTags by remember(initial.id) { mutableStateOf(initial.inboundTags.toSet()) }
-    var saving by remember { mutableStateOf(false) }
-    var touched by remember { mutableStateOf(false) }
+    var name by editorMemory.retain("name") { mutableStateOf(initial.name) }
+    var disabled by editorMemory.retain("disabled") { mutableStateOf(initial.isDisabled) }
+    var selectedTags by editorMemory.retain("selectedTags") { mutableStateOf(initial.inboundTags.toSet()) }
+    var saving by editorMemory.retain("saving") { mutableStateOf(false) }
+    var touched by editorMemory.retain("touched") { mutableStateOf(false) }
     // خطای برگشتی از سرور (مثلاً نام تکراری که پنل رد می‌کند)
-    var serverError by remember(initial.id) { mutableStateOf<String?>(null) }
+    var serverError by editorMemory.retain("serverError") { mutableStateOf<String?>(null) }
 
     // اگر گروه تگی دارد که دیگر روی پنل نیست، باز هم نشانش می‌دهیم تا سهواً حذف نشود.
     val allTags = remember(availableInbounds, initial.inboundTags) {
@@ -443,22 +381,37 @@ private fun GroupEditorDialog(
     }
     val canSave = errorKey == null && !duplicate && !saving
 
-    AppDialog(onDismissRequest = { if (!saving) onDismiss() }) {
-        androidx.compose.runtime.CompositionLocalProvider(com.mrm.pgmanager.ui.components.LocalFormEnabled provides !saving) {
-        Column(
-            Modifier.fillMaxWidth().imePadding().verticalScroll(rememberScrollState()).clip(DsRadius.Lg).background(theme.cardSurfaceColor)
-                .border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Lg)
-                .padding(DsSpacing.Xl),
-            verticalArrangement = Arrangement.spacedBy(DsSpacing.Lg)
-        ) {
-            Text(
-                stringResource(if (isCreate) R.string.create_group else R.string.edit_group),
-                fontSize = DsFont.BaseLg, fontWeight = FontWeight.Bold, color = theme.inkColor
-            )
+    var writeBlocked by editorMemory.retain("writeBlocked") { mutableStateOf(false) }
+    val snapshot = listOf(name, disabled, selectedTags)
+    val baseline = editorMemory.retain("baseline") { snapshot }
+    var confirmDiscard by editorMemory.retain("confirmDiscard") { mutableStateOf(false) }
+    fun requestDismiss() {
+        if (saving) return
+        if (snapshot != baseline) confirmDiscard = true else onDismiss()
+    }
+    EditorPageScaffold(
+        title = stringResource(if (isCreate) R.string.create_group else R.string.edit_group),
+        subtitle = "", icon = AppIcon.Folder, onBack = ::requestDismiss,
+        saving = saving, blocked = writeBlocked,
+        saveLabel = stringResource(if (isCreate) R.string.create_group else R.string.save_changes),
+        onSave = { if (!saving && !writeBlocked) {
+                        touched = true
+                        if (canSave) {
+                            saving = true
+                            serverError = null
+                            onSave(name.trim(), selectedTags.toList(), disabled) { err, blocked ->
+                                writeBlocked = blocked
+                                saving = false
+                                serverError = err
+                            }
+                        }
 
+        } },
+        error = errorText, onDismissError = { serverError = null }
+    ) {
             // نام گروه
             Column(verticalArrangement = Arrangement.spacedBy(DsSpacing.Sm)) {
-                Text(stringResource(R.string.group_name), fontSize = DsFont.Caption, fontWeight = FontWeight.SemiBold, color = theme.mutedColor)
+                InfraFieldLabel(stringResource(R.string.group_name))
                 CompactGlassField(
                     value = name,
                     onValueChange = { name = it; touched = true; serverError = null },
@@ -471,7 +424,7 @@ private fun GroupEditorDialog(
             // انتخاب inbound tags
             Column(verticalArrangement = Arrangement.spacedBy(DsSpacing.Sm)) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Text(stringResource(R.string.inbound_tags), fontSize = DsFont.Caption, fontWeight = FontWeight.SemiBold, color = theme.mutedColor)
+                    InfraFieldLabel(stringResource(R.string.inbound_tags))
                     if (selectedTags.isNotEmpty()) PGBadge(stringResource(R.string.selected_count, selectedTags.size))
                 }
                 if (allTags.isEmpty()) {
@@ -487,7 +440,7 @@ private fun GroupEditorDialog(
                             val checked = tag in selectedTags
                             Row(
                                 Modifier.fillMaxWidth()
-                                    .clickable(enabled = !saving) {
+                                    .clickable(enabled = !saving && !writeBlocked) {
                                         selectedTags = if (checked) selectedTags - tag else selectedTags + tag
                                         touched = true
                                     }
@@ -517,7 +470,7 @@ private fun GroupEditorDialog(
             // غیرفعال‌سازی گروه
             Row(
                 Modifier.fillMaxWidth().clip(DsRadius.Md)
-                    .clickable(enabled = !saving) { disabled = !disabled }
+                    .clickable(enabled = !saving && !writeBlocked) { disabled = !disabled }
                     .padding(vertical = DsSpacing.Xxs),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(DsSpacing.Mid)
@@ -526,30 +479,13 @@ private fun GroupEditorDialog(
                 Text(stringResource(R.string.group_is_disabled_label), fontSize = DsFont.Body, color = theme.inkColor)
             }
 
-            errorText?.let {
-                Text(it, fontSize = DsFont.Caption, color = DsSemantic.Danger, fontWeight = FontWeight.SemiBold)
-            }
 
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md)) {
-                PGSecondaryButton(stringResource(R.string.cancel), onClick = { if (!saving) onDismiss() }, modifier = Modifier.weight(1f), enabled = !saving)
-                PGPrimaryButton(
-                    stringResource(R.string.save_changes),
-                    onClick = {
-                        touched = true
-                        if (canSave) {
-                            saving = true
-                            serverError = null
-                            onSave(name.trim(), selectedTags.toList(), disabled) { err ->
-                                saving = false
-                                serverError = err
-                            }
-                        }
-                    },
-                    modifier = Modifier.weight(1f),
-                    enabled = canSave, loading = saving, icon = null, adorned = false
-                )
-            }
-        }
     }
-    }
+    if (confirmDiscard) ConfirmActionDialog(
+        title = stringResource(R.string.host_editor_discard_title),
+        message = stringResource(R.string.ui_discard_changes_message),
+        confirmLabel = stringResource(R.string.host_editor_discard), danger = true,
+        onDismiss = { confirmDiscard = false },
+        onConfirm = { if (!saving) { confirmDiscard = false; onDismiss() } }
+    )
 }

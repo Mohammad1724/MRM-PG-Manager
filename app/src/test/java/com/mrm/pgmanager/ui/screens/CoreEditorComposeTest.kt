@@ -36,6 +36,7 @@ import androidx.compose.ui.unit.dp
 import com.mrm.pgmanager.R
 import com.mrm.pgmanager.data.model.PanelCore
 import com.mrm.pgmanager.data.storage.SessionStore
+import com.mrm.pgmanager.ui.components.EditorPageHost
 import com.mrm.pgmanager.ui.components.LocalChoiceWindow
 import com.mrm.pgmanager.ui.components.TestChoiceWindow
 import com.mrm.pgmanager.ui.designsystem.MotionPrefs
@@ -98,12 +99,14 @@ class CoreEditorComposeTest {
                 LocalChoiceWindow provides choiceWindow
             ) {
                 Box(Modifier.fillMaxSize()) {
-                    CoreEditorDialog(
-                        initial = editedCore, draft = draft, saving = saving.value, error = serverError.value,
-                        availableTags = availableTags, tagsLoading = tagsLoading,
-                        onDraftChange = { draft = it; current = it },
-                        onDismiss = { dismissed = true }, onSave = { saved = draft }
-                    )
+                    EditorPageHost {
+                        CoreEditorDialog(
+                            initial = editedCore, draft = draft, saving = saving.value, error = serverError.value,
+                            availableTags = availableTags, tagsLoading = tagsLoading,
+                            onDraftChange = { draft = it; current = it },
+                            onDismiss = { dismissed = true }, onSave = { saved = draft }
+                        )
+                    }
                     choiceWindow.Overlay()
                 }
             }

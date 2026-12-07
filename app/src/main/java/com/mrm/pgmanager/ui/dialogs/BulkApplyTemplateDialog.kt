@@ -84,7 +84,7 @@ fun BulkApplyTemplateDialog(
             ) {
             Column(verticalArrangement = Arrangement.spacedBy(DsSpacing.Screen)) {
                 Text(stringResource(R.string.bt_title, selectedCount), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.ExtraBold, color = theme.inkColor)
-                Text(stringResource(R.string.bt_subtitle, selectedCount), color = theme.mutedColor, fontSize = 11.5.sp)
+                Text(stringResource(R.string.bt_subtitle, selectedCount), color = theme.mutedColor, fontSize = DsFont.BodyLg)
 
                 if (isLoading) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md)) {
@@ -99,7 +99,7 @@ fun BulkApplyTemplateDialog(
                             val sel = selectedTemplateId == t.id
                             // ردیف انتخاب تمپلت: انتخاب‌شده = پرکنندهٔ اصلیِ تم + متنِ روی آن، بقیه = کاشی خاکستری.
                             Box(
-                                Modifier.padding(vertical = 2.dp).fillMaxWidth().height(36.dp).clip(DsRadius.Md).clickable { if (!saving) selectedTemplateId = t.id }
+                                Modifier.padding(vertical = 2.dp).fillMaxWidth().heightIn(min = 48.dp).clip(DsRadius.Md).clickable { if (!saving) selectedTemplateId = t.id }
                                     .primarySurface(theme, sel, DsRadius.Md, idle = theme.searchBgColor, idleBorder = theme.borderColor, idleBorderWidth = 1.dp)
                                     .padding(horizontal = DsSpacing.Lg),
                                 contentAlignment = Alignment.CenterStart

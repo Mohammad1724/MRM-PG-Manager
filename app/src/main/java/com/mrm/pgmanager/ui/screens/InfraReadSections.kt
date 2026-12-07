@@ -18,6 +18,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -95,17 +96,22 @@ private fun <T> InfraReadSection(
     var error by remember(session) { mutableStateOf<String?>(null) }
     var query by remember(session) { mutableStateOf("") }
     var request by remember(session) { mutableStateOf(0L) }
+    var refreshing by remember(session) { mutableStateOf(false) }
 
+    val liveAllowed by rememberUpdatedState(allowed)
     suspend fun load() {
         val id = ++request
-        if (!allowed) {
-            items = emptyList(); error = null; loading = false
+        if (!liveAllowed) {
+            items = emptyList(); error = null; loading = false; refreshing = false
             return
         }
+        refreshing = true
         try {
             val result = fetch()
             kotlinx.coroutines.currentCoroutineContext().ensureActive()
-            if (id == request) { items = result; error = null }
+            if (id == request && liveAllowed && com.mrm.pgmanager.data.AdminAccess.canFor(session, permission.substringBefore("."), "read")) {
+                items = result; error = null
+            }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -116,23 +122,25 @@ private fun <T> InfraReadSection(
                 error = ApiErrorMapper.friendly(context, e)
             }
         } finally {
-            if (id == request) loading = false
+            if (id == request) { loading = false; refreshing = false }
         }
     }
     // این فهرست کش ندارد؛ صفحهٔ همسایهٔ پیجر نباید برایش درخواست بزند.
     // بارگذاری وقتی شروع می‌شود که صفحه واقعاً صفحهٔ جاری شده باشد.
     val pageActive = com.mrm.pgmanager.ui.components.LocalPageActive.current
     LaunchedEffect(session, allowed, pageActive) {
-        if (pageActive) { loading = allowed; load() }
+        if (!allowed || pageActive) { loading = allowed; load() }
     }
     val filtered = remember(items, query) {
         val q = query.trim()
         if (q.isEmpty()) items else items.filter { matches(it, q) }
     }
-    InfraScrollableContent(listTag = listTag, header = {
+    InfraScrollableContent(listTag = listTag, refreshing = refreshing,
+        onRefresh = if (allowed) ({ scope.launch { load() } }) else null, header = {
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(DsSpacing.Sm)) {
-            InfraSectionHeader(title, subtitle, if (allowed) items.size else null,
-                onRefresh = { if (allowed) scope.launch { loading = items.isEmpty(); load() } },
+            InfraSectionHeader(title = if (allowed) stringResource(R.string.infra_inventory_count, items.size) else title,
+                subtitle = "", count = null, alignActionsToEnd = true, refreshing = refreshing,
+                onRefresh = if (allowed) ({ scope.launch { loading = items.isEmpty(); load() } }) else null,
                 onAdd = null, addLabel = "")
             if (items.isNotEmpty()) error?.let { InfraBanner(it, success = false) { error = null } }
             if (items.isNotEmpty()) PGSearchBar(query, onQueryChange = { query = it }, placeholder = searchLabel)

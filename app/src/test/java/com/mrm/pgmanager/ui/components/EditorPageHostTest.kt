@@ -1,0 +1,164 @@
+package com.mrm.pgmanager.ui.components
+
+import androidx.activity.OnBackPressedDispatcher
+import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertHeightIsEqualTo
+import androidx.compose.ui.test.assertWidthIsEqualTo
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34], qualifiers = "w360dp-h640dp")
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
+class EditorPageHostTest {
+    @get:Rule val rule = createComposeRule()
+    private lateinit var back: OnBackPressedDispatcher
+    private val hidden = SemanticsMatcher.keyIsDefined(SemanticsProperties.InvisibleToUser)
+
+    private fun render(content: @Composable () -> Unit) {
+        rule.setContent {
+            back = LocalOnBackPressedDispatcherOwner.current!!.onBackPressedDispatcher
+            Box(Modifier.fillMaxSize().testTag("activity")) { content() }
+        }
+    }
+
+    @Test fun `page replaces visible shell and back restores same composed list`() {
+        var editing by mutableStateOf(false)
+        var baseCompositions = 0
+        render {
+            EditorPageHost {
+                remember { baseCompositions++; Any() }
+                Text("Manage Panel - tabs - list", Modifier.testTag("shell"))
+                if (editing) AppEditorPage(onBack = { editing = false }) {
+                    Text("Edit Admin", Modifier.testTag("editor"))
+                }
+            }
+        }
+        rule.runOnIdle { editing = true }
+        rule.onNodeWithTag("shell").assert(hasAnyAncestor(hidden))
+        rule.onNodeWithTag("editor").assertIsDisplayed()
+        val activity = rule.onNodeWithTag("activity").fetchSemanticsNode().boundsInRoot
+        val page = rule.onNodeWithTag("editor_page_surface").fetchSemanticsNode().boundsInRoot
+        assertEquals(activity, page)
+        rule.runOnIdle { back.onBackPressed() }
+        rule.onNodeWithTag("editor").assertDoesNotExist()
+        rule.onNodeWithTag("shell").assertIsDisplayed()
+        rule.runOnIdle { assertEquals(1, baseCompositions) }
+    }
+
+    @Test fun `nested page back preserves parent draft and restores parent first`() {
+        var parent by mutableStateOf(true)
+        var child by mutableStateOf(false)
+        var draft by mutableStateOf("before")
+        render {
+            EditorPageHost {
+                if (parent) AppEditorPage(onBack = { parent = false }) {
+                    val initialDraft = remember { draft }
+                    Text("Parent $initialDraft", Modifier.testTag("parent"))
+                    if (child) AppEditorPage(onBack = { child = false }) {
+                        Text("Child", Modifier.testTag("child"))
+                    }
+                }
+            }
+        }
+        rule.onNodeWithTag("parent").assertIsDisplayed()
+        rule.runOnIdle { child = true; draft = "changed externally" }
+        rule.onNodeWithTag("parent").assert(hasAnyAncestor(hidden))
+        rule.onNodeWithTag("child").assertIsDisplayed()
+        rule.runOnIdle { back.onBackPressed() }
+        rule.onNodeWithText("Parent before").assertIsDisplayed()
+        rule.runOnIdle { assertTrue(parent); assertFalse(child); back.onBackPressed() }
+        rule.onNodeWithTag("parent").assertDoesNotExist()
+    }
+
+    @Test fun `back uses latest busy and dirty guards without losing page`() {
+        var open by mutableStateOf(true)
+        var busy by mutableStateOf(false)
+        var dirty by mutableStateOf(false)
+        var discard by mutableStateOf(false)
+        render {
+            EditorPageHost {
+                if (open) AppEditorPage(onBack = {
+                    if (!busy) { if (dirty) discard = true else open = false }
+                }) { Text("Draft", Modifier.testTag("draft")) }
+            }
+        }
+        rule.runOnIdle { busy = true; dirty = true }
+        rule.runOnIdle { back.onBackPressed(); assertFalse(discard); assertTrue(open) }
+        rule.runOnIdle { busy = false }
+        rule.runOnIdle { back.onBackPressed(); assertTrue(discard); assertTrue(open) }
+        rule.onNodeWithTag("draft").assertIsDisplayed()
+        rule.runOnIdle { dirty = false }
+        rule.runOnIdle { back.onBackPressed() }
+        rule.onNodeWithTag("draft").assertDoesNotExist()
+    }
+
+    @Test fun `session replacement disposes pages and does not expose old content`() {
+        var session by mutableStateOf(1)
+        var editing by mutableStateOf(true)
+        render {
+            key(session) {
+                EditorPageHost {
+                    Text("Account $session", Modifier.testTag("account"))
+                    if (editing) AppEditorPage(onBack = { editing = false }) { Text("Sensitive draft") }
+                }
+            }
+        }
+        rule.onNodeWithText("Sensitive draft").assertIsDisplayed()
+        rule.runOnIdle { session = 2; editing = false }
+        rule.onNodeWithText("Sensitive draft").assertDoesNotExist()
+        rule.onNodeWithText("Account 2").assertIsDisplayed()
+        rule.onNodeWithTag("editor_page_surface").assertDoesNotExist()
+    }
+
+    @Test fun `page retains caller direction and back has a 48dp target`() {
+        var open by mutableStateOf(true)
+        var pageDirection: LayoutDirection? = null
+        render {
+            EditorPageHost {
+                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                    if (open) AppEditorPage(onBack = { open = false }) {
+                        pageDirection = LocalLayoutDirection.current
+                        PGBackButton(onClick = { open = false }, modifier = Modifier.testTag("back"))
+                    }
+                }
+            }
+        }
+        rule.onNodeWithTag("back").assertIsDisplayed().assertHeightIsEqualTo(48.dp)
+            .assertWidthIsEqualTo(48.dp).performClick()
+        rule.runOnIdle { assertEquals(LayoutDirection.Rtl, pageDirection); assertFalse(open) }
+        rule.onNodeWithTag("editor_page_surface").assertDoesNotExist()
+    }
+}

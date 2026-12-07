@@ -405,7 +405,7 @@ fun CheckboxGlyph(selected: Boolean, modifier: Modifier = Modifier) {
 }
 
 @Composable
-fun CheckboxIcon(selected: Boolean, onToggle: () -> Unit, modifier: Modifier = Modifier) {
+fun CheckboxIcon(selected: Boolean, onToggle: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val selectLabel = stringResource(R.string.cd_select)
     val unselectLabel = stringResource(R.string.cd_unselect)
@@ -419,7 +419,7 @@ fun CheckboxIcon(selected: Boolean, onToggle: () -> Unit, modifier: Modifier = M
             .padding(6.dp)
             // گیتِ LocalFormEnabled از خطِ اصلی: وقتی فرم در حالِ ذخیره است،
             // چک‌باکس هم مثلِ بقیهٔ کنترل‌های فرم غیرفعال می‌شود.
-            .toggleable(value = selected, enabled = com.mrm.pgmanager.ui.components.LocalFormEnabled.current, role = Role.Checkbox, onValueChange = {
+            .toggleable(value = selected, enabled = enabled && com.mrm.pgmanager.ui.components.LocalFormEnabled.current, role = Role.Checkbox, onValueChange = {
                 com.mrm.pgmanager.utils.Haptics.tick(context)
                 onToggle()
             })

@@ -25,8 +25,6 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.mrm.pgmanager.ui.designsystem.DsRadius
-import com.mrm.pgmanager.ui.designsystem.AppModalBottomSheet
-import com.mrm.pgmanager.ui.designsystem.rememberAppSheetState
 import com.mrm.pgmanager.ui.designsystem.DsSpacing
 import androidx.compose.ui.unit.sp
 import com.mrm.pgmanager.R
@@ -169,8 +167,7 @@ fun UserEditorDialog(
     val unsupportedHoldActivation = editorStatus == "active" &&
         (initial?.status == "on_hold" || (initial?.status == "disabled" && initial.onHoldExpireDuration != null))
 
-    val sheetState = rememberAppSheetState { target -> target != androidx.compose.material3.SheetValue.Hidden || !saving }
-    // محافظِ تغییراتِ ذخیره‌نشده — مثلِ ویرایشگرِ کور: فرمِ کثیف با سوایپ یا × یا لغو
+    // محافظِ تغییراتِ ذخیره‌نشده — مثلِ ویرایشگرِ کور: فرمِ کثیف با برگشت یا لغو
     // بی‌هشدار دور ریخته نمی‌شود. کثیفی از همان پرچم‌های dirty فیلدها + مقایسه با
     // مقادیرِ اولیه حساب می‌شود.
     val scope = rememberCoroutineScope()
@@ -181,16 +178,11 @@ fun UserEditorDialog(
         selectedTemplate != null || editorStatus != initialEditorStatus ||
         resetStrategy != initialResetStrategy || autoDeleteDays != (initial?.autoDeleteDays?.toString() ?: "")
     val requestDismiss: () -> Unit = { if (!saving) { if (isDirty) discardConfirm = true else dismissDraft() } }
-    AppModalBottomSheet(
-        onDismissRequest = requestDismiss, sheetState = sheetState,
-        containerColor = theme.dialogBgColor, contentColor = theme.inkColor, tonalElevation = 0.dp,
-        shape = DsRadius.SheetTop,
-        dragHandle = { Box(Modifier.fillMaxWidth().padding(top = DsSpacing.Mid, bottom = DsSpacing.Sm), contentAlignment = Alignment.Center) { Box(Modifier.width(36.dp).height(4.dp).clip(DsRadius.Full).background(theme.borderColor)) } }
-    ) {
+    com.mrm.pgmanager.ui.components.AppEditorPage(onBack = requestDismiss) {
         CompositionLocalProvider(com.mrm.pgmanager.ui.components.LocalFormEnabled provides !saving) {
         LiquidGlassTheme(themeState = theme, drawBackground = false) {
             Column(
-                Modifier.fillMaxWidth().heightIn(max = 720.dp)
+                Modifier.fillMaxSize()
                     .navigationBarsPadding().imePadding().padding(bottom = DsSpacing.Md)
             ) {
                 // هدر جدید 28dp
@@ -209,7 +201,7 @@ fun UserEditorDialog(
                         Text(stringResource(if (isCreating) R.string.ue_create_title else R.string.ue_edit_title), fontSize = DsFont.Base, fontWeight = FontWeight.Bold, color = theme.inkColor, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text(stringResource(if (isCreating) R.string.ue_create_sub else R.string.ue_edit_sub), fontSize = DsFont.Caption, color = theme.mutedColor, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
-                    PGCloseButton(onClick = requestDismiss)
+                    PGBackButton(onClick = requestDismiss, enabled = !saving)
                 }
                 Box(Modifier.fillMaxWidth().height(DsBorder.Hairline).background(theme.borderColor))
 
@@ -336,7 +328,7 @@ fun UserEditorDialog(
                             PGWrapRow(modifier = Modifier.fillMaxWidth(), horizontalGap = DsSpacing.Xs, verticalGap = DsSpacing.Xs) {
                                 listOf(7, 30, 60, 90, 180, 365).forEach { value ->
                                     Box(
-                                        Modifier.heightIn(min = 36.dp).clip(DsRadius.Md).clickable(enabled = !saving) { val cur = normalizePersianDigits(days).toIntOrNull() ?: 0; days = (cur + value).toString(); daysDirty = true; durationEdited = true; templateDurationSeconds = null }.background(theme.searchBgColor)
+                                        Modifier.heightIn(min = 48.dp).clip(DsRadius.Md).clickable(enabled = !saving) { val cur = normalizePersianDigits(days).toIntOrNull() ?: 0; days = (cur + value).toString(); daysDirty = true; durationEdited = true; templateDurationSeconds = null }.background(theme.searchBgColor)
                                             .border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Md).pressScale(0.93f)
                                             
                                             .padding(horizontal = DsSpacing.Mid), contentAlignment = Alignment.Center
@@ -381,7 +373,7 @@ fun UserEditorDialog(
                             verticalArrangement = Arrangement.spacedBy(DsSpacing.Sm)
                         ) {
                             Row(
-                                Modifier.fillMaxWidth().height(44.dp).clip(DsRadius.Full).background(theme.searchBgColor)
+                                Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(DsRadius.Full).background(theme.searchBgColor)
                                     .border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Full).padding(DsSpacing.Xxs),
                                 horizontalArrangement = Arrangement.spacedBy(DsSpacing.Xxs)
                             ) {
@@ -620,7 +612,7 @@ fun UserEditorDialog(
             message = stringResource(R.string.ue_discard_msg),
             confirmLabel = stringResource(R.string.ue_discard_confirm),
             danger = true,
-            onDismiss = { discardConfirm = false; scope.launch { sheetState.show() } },
+            onDismiss = { discardConfirm = false },
             onConfirm = { discardConfirm = false; dismissDraft() }
         )
     }
@@ -679,7 +671,7 @@ fun UserEditorDialog(
 
 @Composable
 private fun EditorSectionLabel(text: String) {
-    Text(text, fontSize = DsFont.Caption, fontWeight = FontWeight.Bold, color = LocalThemeState.current.mutedColor.copy(0.7f), letterSpacing = 0.3.sp, modifier = Modifier.padding(start = DsSpacing.Xxs))
+    Text(text, fontSize = DsFont.BodyLg, fontWeight = FontWeight.SemiBold, color = LocalThemeState.current.inkColor, modifier = Modifier.padding(start = DsSpacing.Xxs))
 }
 
 @Composable
@@ -693,7 +685,7 @@ private fun EditorSection(title: String, content: @Composable ColumnScope.() -> 
 
 @Composable
 private fun FieldLabel(text: String) {
-    Text(text, fontSize = DsFont.Caption, fontWeight = FontWeight.Bold, color = LocalThemeState.current.mutedColor.copy(0.8f))
+    com.mrm.pgmanager.ui.screens.InfraFieldLabel(text)
 }
 
 @Composable

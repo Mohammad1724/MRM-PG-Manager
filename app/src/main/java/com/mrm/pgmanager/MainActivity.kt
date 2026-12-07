@@ -257,6 +257,7 @@ fun MRMApp() {
     var panelEntryRequestNonce by remember { mutableStateOf(0) }
     // قفلِ ناوبریِ شل: ویرایشگرِ درختیِ باز یا پیش‌نویسِ کثیفِ تنظیماتِ پنل.
     var panelNavigationLocked by remember { mutableStateOf(false) }
+    var editorPageOpen by remember { mutableStateOf(false) }
     // نودِ انتخابی وقتی از کارتِ «آمار» باز می‌شود؛ null = هر نودِ متصل.
     var nodeLogsId by remember { mutableStateOf<Int?>(null) }
     var nodeLogsRequestNonce by remember { mutableStateOf(0) }
@@ -338,9 +339,9 @@ fun MRMApp() {
     // کلیدِ effect شامل «بودن نشست» است تا اگر اعلان قبل از ورود رسیده باشد، بعد از ورود پردازش شود.
     val mainActivity = context as? MainActivity
     val pending = mainActivity?.pendingDeepLink
-    LaunchedEffect(pending, session != null) {
+    LaunchedEffect(pending, session != null, editorPageOpen, panelNavigationLocked) {
         // pending غیرنال بودن یعنی mainActivity هم غیرنال است (کامپایلر smart-cast می‌کند).
-        if (pending != null && session != null) {
+        if (pending != null && session != null && !editorPageOpen && !panelNavigationLocked) {
             mainActivity.pendingDeepLink = null
             if (pending.destination == NotificationHelper.DEST_USERS && !pending.belongsTo(session!!)) {
                 if (pending.accountKey == null || pending.userId == null) {
@@ -572,6 +573,10 @@ fun MRMApp() {
             // پنهان شده بود، در صفحهٔ جدید هم غایب می‌ماند.
             LaunchedEffect(selectedTab) { navVisible = true }
 
+            // Editors replace the shell in the activity tree, but keep the
+            // underlying pager/list composed. Never keep pages across accounts.
+            androidx.compose.runtime.key(session) {
+            com.mrm.pgmanager.ui.components.EditorPageHost(onOpenChange = { editorPageOpen = it }) {
             Box(Modifier.fillMaxSize()) {
                 Box(Modifier.fillMaxSize().nestedScroll(navScrollConnection)) {
                     androidx.compose.foundation.pager.HorizontalPager(
@@ -664,7 +669,7 @@ fun MRMApp() {
                     onSelect = {
                         // قفلِ شلِ مدیریتِ پنل: از تبِ پنل با ویرایشگرِ باز
                         // یا پیش‌نویسِ کثیف نمی‌شود با نوارِ پایین رفت.
-                        if (!(selectedTab == TAB_PANEL && panelNavigationLocked)) selectedTab = it
+                        if (!editorPageOpen && !(selectedTab == TAB_PANEL && panelNavigationLocked)) selectedTab = it
                     },
                     modifier = Modifier.align(Alignment.BottomCenter)
                 )
@@ -732,6 +737,8 @@ fun MRMApp() {
                     }
                 }
             }
+            } // EditorPageHost
+            } // session key
         }
         // توضیحِ «چرا اعلان؟» پیش از دیالوگِ سیستم — فقط یک‌بار در عمرِ نصب.
         if (notifPromptOpen) {

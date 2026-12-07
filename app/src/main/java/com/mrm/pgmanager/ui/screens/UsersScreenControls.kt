@@ -210,6 +210,7 @@ internal fun TopBarHeader(
     // ساختِ کاربر از دکمهٔ شناورِ پایین انجام می‌شود؛ کال‌بکش اینجا گرفته می‌شد
     // ولی هیچ دکمه‌ای در سربرگ صدایش نمی‌زد.
     PGScreenHeader(
+        compact = true,
         title = stringResource(R.string.users),
         subtitle = stringResource(R.string.control_users_desc),
         refreshing = loading,
@@ -307,7 +308,7 @@ internal fun FilterAndControlBar(
                     contentAlignment = Alignment.Center
                 ) {
                     Row(
-                        Modifier.heightIn(min = 36.dp).testTag("users_group_visual")
+                        Modifier.heightIn(min = 48.dp).testTag("users_group_visual")
                             .clip(DsRadius.Sm)
                             .background(if (groupFilterId != null) theme.accentPrimary.copy(0.16f) else theme.searchBgColor)
                             .border(BorderStroke(DsBorder.Hairline, if (groupFilterId != null) theme.accentPrimary.copy(0.34f) else theme.borderColor), DsRadius.Sm)
@@ -421,7 +422,7 @@ internal fun FilterAndControlBar(
 internal fun FilterChipItem(label: String, selected: Boolean, onClick: () -> Unit) {
     val theme = LocalThemeState.current
     val shape = DsRadius.Sm
-    Box(modifier = Modifier.heightIn(min = 40.dp)
+    Box(modifier = Modifier.heightIn(min = 48.dp)
         .clip(shape)
         .primarySurface(theme, selected, shape, idle = theme.searchBgColor, idleBorder = theme.borderColor)
         .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
@@ -436,7 +437,7 @@ internal fun FilterChipItem(label: String, selected: Boolean, onClick: () -> Uni
 internal fun ActiveFilterChip(label: String, onClear: () -> Unit) {
     val theme = LocalThemeState.current
     Row(
-        Modifier.heightIn(min = 36.dp).clip(DsRadius.Full)
+        Modifier.heightIn(min = 48.dp).clip(DsRadius.Full)
             .background(theme.accentPrimary.copy(0.16f))
             .border(BorderStroke(DsBorder.Hairline, theme.accentPrimary.copy(0.34f)), DsRadius.Full)
             .clickable(onClick = onClear)

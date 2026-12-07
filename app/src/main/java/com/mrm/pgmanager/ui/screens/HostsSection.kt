@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -23,7 +24,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewModelScope
@@ -38,10 +38,8 @@ import com.mrm.pgmanager.ui.components.AppIcon
 import com.mrm.pgmanager.ui.components.MrmEmptyState
 import com.mrm.pgmanager.ui.components.MrmErrorState
 import com.mrm.pgmanager.ui.components.PGPrimaryButton
-import com.mrm.pgmanager.ui.components.PGFilterChip
 import com.mrm.pgmanager.ui.components.PGSearchBar
 import com.mrm.pgmanager.ui.components.PGSecondaryButton
-import com.mrm.pgmanager.ui.components.PGWrapRow
 import com.mrm.pgmanager.ui.designsystem.DsFont
 import com.mrm.pgmanager.ui.designsystem.DsSemantic
 import com.mrm.pgmanager.ui.designsystem.DsSpacing
@@ -49,6 +47,7 @@ import com.mrm.pgmanager.ui.designsystem.listIntro
 import com.mrm.pgmanager.ui.designsystem.rememberListIntro
 import com.mrm.pgmanager.ui.dialogs.ConfirmActionDialog
 import com.mrm.pgmanager.ui.theme.LocalThemeState
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 
 /**
@@ -101,36 +100,38 @@ internal fun HostsSection(session: Session) {
     val msgEnabledFmt = stringResource(R.string.host_enabled_fmt)
     val msgDisabledFmt = stringResource(R.string.host_disabled_fmt)
 
+    var loadRequest by remember(session) { mutableStateOf(0L) }
     suspend fun load() {
-        if (hosts.isNotEmpty()) refreshing = true
-        if (!canRead) {
-            hosts = emptyList()
-            loading = false
-            loadError = null
+        val request = ++loadRequest
+        if (!com.mrm.pgmanager.data.AdminAccess.canFor(session, "hosts", "read")) {
+            hosts = emptyList(); loading = false; refreshing = false; loadError = null
+            PanelCache.invalidate(hostsKey)
             return
         }
+        refreshing = true
         try {
-            try {
-                hosts = PanelApi.hosts(session)
-                loadError = null
-                PanelCache.put(hostsKey, hosts)
-            } catch (e: kotlinx.coroutines.CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                loadError = com.mrm.pgmanager.utils.ApiErrorMapper.friendly(context, e)
+            val result = PanelApi.hosts(session)
+            kotlinx.coroutines.currentCoroutineContext().ensureActive()
+            if (request == loadRequest && com.mrm.pgmanager.data.AdminAccess.canFor(session, "hosts", "read")) {
+                hosts = result; loadError = null; PanelCache.put(hostsKey, result)
             }
-            // Keep the shared inbound cache warm for the other infrastructure
-            // sections. Cache-warming only: its failure must not escape load().
-            try {
-                PanelCache.put(PanelCache.inboundsKey(session), PanelApi.inboundTags(session))
-            } catch (e: kotlinx.coroutines.CancellationException) {
-                throw e
-            } catch (_: Exception) {
-                // The hosts result above already stands.
+            // Cache warming never replaces the result of the inventory request.
+            if (request == loadRequest) runCatching { PanelApi.inboundTags(session) }
+                .onSuccess { if (request == loadRequest && com.mrm.pgmanager.data.AdminAccess.canFor(session, "hosts", "read")) PanelCache.put(PanelCache.inboundsKey(session), it) }
+                .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }
+        } catch (error: kotlinx.coroutines.CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            kotlinx.coroutines.currentCoroutineContext().ensureActive()
+            if (request == loadRequest) {
+                val kind = com.mrm.pgmanager.utils.ApiErrorMapper.kindOf(error)
+                if (kind == com.mrm.pgmanager.utils.ApiErrorKind.FORBIDDEN || kind == com.mrm.pgmanager.utils.ApiErrorKind.UNAUTHORIZED) {
+                    hosts = emptyList(); PanelCache.invalidate(hostsKey)
+                }
+                loadError = com.mrm.pgmanager.utils.ApiErrorMapper.friendly(context, error)
             }
         } finally {
-            loading = false
-            refreshing = false
+            if (request == loadRequest) { loading = false; refreshing = false }
         }
     }
 
@@ -262,10 +263,9 @@ internal fun HostsSection(session: Session) {
             header = {
                 Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(DsSpacing.Mid)) {
                     InfraSectionHeader(
-                        title = stringResource(R.string.hosts_title),
-                        subtitle = stringResource(R.string.hosts_subtitle),
-                        count = if (canRead) hosts.size else null,
-                        onRefresh = { if (canRead) scope.launch { loading = hosts.isEmpty(); load() } },
+                        title = if (canRead) stringResource(R.string.infra_inventory_count, hosts.size) else stringResource(R.string.hosts_title),
+                        subtitle = "", count = null, alignActionsToEnd = true,
+                        onRefresh = if (canRead) ({ scope.launch { loading = hosts.isEmpty(); load() } }) else null,
                         refreshing = refreshing,
                         onAdd = if (canCreate) ({ editor.open(session, PanelHost(id = 0, remark = "")) }) else null,
                         addLabel = stringResource(R.string.add_host)
@@ -282,21 +282,16 @@ internal fun HostsSection(session: Session) {
                         )
                     }
                     if (canRead && hosts.isNotEmpty()) {
-                        HostFilterRow(
-                            statusFilters = statusFilters,
-                            onStatusToggle = { value ->
-                                statusFilters = if (value in statusFilters) statusFilters - value else statusFilters + value
-                            },
-                            tagFilters = tagFilters,
-                            allTags = allTags,
-                            onTagToggle = { value ->
-                                tagFilters = if (value in tagFilters) tagFilters - value else tagFilters + value
-                            },
-                            securityFilter = securityFilter,
-                            onSecuritySelect = { securityFilter = if (securityFilter == it) null else it },
-                            disabledFilter = disabledFilter,
-                            onDisabledSelect = { disabledFilter = if (disabledFilter == it) null else it }
-                        )
+                        key(session) {
+                            HostFilterRow(
+                                filters = HostListFilters(statusFilters, tagFilters, securityFilter, disabledFilter),
+                                allTags = allTags,
+                                onChange = { next ->
+                                    statusFilters = next.statuses; tagFilters = next.inbounds
+                                    securityFilter = next.security; disabledFilter = next.disabled
+                                }
+                            )
+                        }
                     }
                     if (canRead && hosts.isNotEmpty() && filtered.isNotEmpty() && !readableRows) {
                         InfraTableHeader(HOST_COLUMNS, hostSlots)
@@ -306,21 +301,13 @@ internal fun HostsSection(session: Session) {
                     if (canRead && hosts.any { h -> h.addresses.any { it.contains('{') } }) {
                         Text(
                             stringResource(R.string.hosts_vars_hint),
-                            fontSize = DsFont.Small, color = theme.mutedColor
+                            fontSize = DsFont.Body, color = theme.mutedColor
                         )
                     }
                 }
             },
             overlay = {
-                androidx.compose.animation.AnimatedVisibility(
-                    visible = canRead && selectedIds.isNotEmpty(),
-                    modifier = Modifier.align(Alignment.TopCenter)
-                        .padding(horizontal = DsSpacing.Screen, vertical = 64.dp),
-                    enter = androidx.compose.animation.fadeIn() +
-                        androidx.compose.animation.slideInVertically { -it / 2 },
-                    exit = androidx.compose.animation.fadeOut() +
-                        androidx.compose.animation.slideOutVertically { -it / 2 }
-                ) {
+                com.mrm.pgmanager.ui.components.SelectionBarOverlay(visible = canRead && selectedIds.isNotEmpty()) {
                     InfraBulkBar(
                         count = selectedIds.size,
                         busy = bulkBusy,
@@ -449,12 +436,14 @@ internal fun HostsSection(session: Session) {
         }
     }
 
-    activeEditor?.let { current ->
+    activeEditor?.takeIf {
+        canRead && com.mrm.pgmanager.data.AdminAccess.can("hosts", if (it.initial.id == 0) "create" else "update")
+    }?.let { current ->
         HostEditorDialog(
             initial = current.initial,
             session = current.session,
             draft = current.draft,
-            saving = current.saving,
+            saving = current.saving, blocked = current.blocked,
             error = current.error,
             onDraftChange = { editor.update(current.requestId, it) },
             onDismiss = { editor.dismiss(current.requestId) },
@@ -492,7 +481,8 @@ internal fun HostsSection(session: Session) {
                         } else {
                             com.mrm.pgmanager.utils.ApiErrorMapper.friendly(appContext, e)
                         }
-                        editor.failSave(operation.requestId, message)
+                        editor.failSave(operation.requestId, message,
+                            blocked = com.mrm.pgmanager.utils.ApiErrorMapper.kindOf(e) == com.mrm.pgmanager.utils.ApiErrorKind.WRITE_UNCONFIRMED)
                     }
                 }
             }
@@ -533,69 +523,6 @@ internal fun HostsSection(session: Session) {
             onDismiss = { bulkConfirm = null },
             onConfirm = { bulkConfirm = null; runBulk(actionName) }
         )
-    }
-}
-
-/** فیلترهای پیشرفتهٔ پنل برای هاست‌ها: چهار گروهِ برچسب‌دار با چیپ‌های
- * جریان‌دار — قبلاً یک ردیفِ اسکرولِ افقی بود و بیشترِ چیپ‌ها پنهان بودند.
- * «Disabled» (وضعیتِ کاربر) و «Disable host» (وضعیتِ خودِ هاست) تکراری
- * نیستند؛ برچسبِ گروه همین تفاوت را روشن می‌کند. */
-@Composable
-private fun HostFilterRow(
-    statusFilters: Set<String>,
-    onStatusToggle: (String) -> Unit,
-    tagFilters: Set<String>,
-    allTags: List<String>,
-    onTagToggle: (String) -> Unit,
-    securityFilter: String?,
-    onSecuritySelect: (String) -> Unit,
-    disabledFilter: Boolean?,
-    onDisabledSelect: (Boolean) -> Unit
-) {
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(DsSpacing.Sm)) {
-        HostFilterGroup(stringResource(R.string.host_editor_user_status)) {
-            listOf(
-                "active" to stringResource(R.string.active),
-                "disabled" to stringResource(R.string.disabled),
-                "limited" to stringResource(R.string.limited),
-                "expired" to stringResource(R.string.expired),
-                "on_hold" to stringResource(R.string.on_hold)
-            ).forEach { (value, label) ->
-                PGFilterChip(label, value in statusFilters) { onStatusToggle(value) }
-            }
-        }
-        HostFilterGroup(stringResource(R.string.host_security)) {
-            HostSecurity.ALL.forEach { value ->
-                PGFilterChip(securityLabel(value), securityFilter == value) { onSecuritySelect(value) }
-            }
-        }
-        HostFilterGroup(stringResource(R.string.infra_filter_host_state)) {
-            PGFilterChip(stringResource(R.string.host_toggle_enable), disabledFilter == false) { onDisabledSelect(false) }
-            PGFilterChip(stringResource(R.string.host_toggle_disable), disabledFilter == true) { onDisabledSelect(true) }
-        }
-        if (allTags.isNotEmpty()) {
-            HostFilterGroup(stringResource(R.string.col_inbound)) {
-                allTags.forEach { tag ->
-                    PGFilterChip(tag, tag in tagFilters) { onTagToggle(tag) }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun HostFilterGroup(label: String, content: @Composable () -> Unit) {
-    val theme = LocalThemeState.current
-    Column(verticalArrangement = Arrangement.spacedBy(DsSpacing.Xxs)) {
-        Text(
-            label, fontSize = DsFont.Small, fontWeight = FontWeight.SemiBold,
-            color = theme.mutedColor
-        )
-        PGWrapRow(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalGap = DsSpacing.Sm,
-            verticalGap = DsSpacing.Xxs
-        ) { content() }
     }
 }
 
@@ -662,7 +589,8 @@ internal fun HostRow(
             ),
             muted = host.isDisabled, busy = busy, actions = actions, onEdit = onEdit,
             selected = selected, onToggleSelect = onToggleSelect, dragHandle = dragHandle,
-            slots = slots, nameTag = "host_readable_name", rowTag = "host_readable_row"
+            slots = slots, nameTag = "host_readable_name", rowTag = "host_readable_row",
+            fullWidthDetails = true
         )
     } else {
         InfraTableRow(

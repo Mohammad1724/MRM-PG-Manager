@@ -18,7 +18,8 @@ internal data class ActiveHostEditor(
     val initial: PanelHost,
     val draft: HostDraft,
     val saving: Boolean = false,
-    val error: String? = null
+    val error: String? = null,
+    val blocked: Boolean = false
 )
 
 internal data class HostSaveNotice(val requestId: Long, val session: Session, val created: Boolean)
@@ -49,23 +50,23 @@ internal class HostEditorState {
 
     fun update(requestId: Long, draft: HostDraft) {
         val current = active ?: return
-        if (current.requestId == requestId && !current.saving) {
+        if (current.requestId == requestId && !current.saving && !current.blocked) {
             mutableSnapshot.value = snapshot.value.copy(active = current.copy(draft = draft, error = null))
         }
     }
 
     fun beginSave(requestId: Long): ActiveHostEditor? {
         val current = active ?: return null
-        if (current.requestId != requestId || current.saving) return null
+        if (current.requestId != requestId || current.saving || current.blocked) return null
         val saving = current.copy(saving = true, error = null)
         mutableSnapshot.value = snapshot.value.copy(active = saving)
         return saving
     }
 
-    fun failSave(requestId: Long, message: String) {
+    fun failSave(requestId: Long, message: String, blocked: Boolean = false) {
         val current = active ?: return
         if (current.requestId == requestId && current.saving) {
-            mutableSnapshot.value = snapshot.value.copy(active = current.copy(saving = false, error = message))
+            mutableSnapshot.value = snapshot.value.copy(active = current.copy(saving = false, error = message, blocked = blocked))
         }
     }
 

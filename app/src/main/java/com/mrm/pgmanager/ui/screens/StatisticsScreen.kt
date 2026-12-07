@@ -222,6 +222,7 @@ fun StatisticsScreen(
         Column(Modifier.fillMaxSize().background(theme.backgroundColor).statusBarsPadding().verticalScroll(rememberScrollState()).padding(start = DsSpacing.Screen, end = DsSpacing.Screen, top = DsSpacing.Mid, bottom = DsSpacing.Mid), verticalArrangement = Arrangement.spacedBy(DsSpacing.Mid)) {
 
             PGScreenHeader(
+        compact = true,
                 title = stringResource(R.string.statistics),
                 subtitle = stringResource(R.string.statistics_subtitle),
                 refreshing = refreshing,
@@ -453,7 +454,7 @@ fun StatisticsScreen(
                                 val canReconnect = AdminAccess.can("nodes", "reconnect")
                                 if ((n.status == "error" || n.status == "connecting") && canReconnect) {
                                     Box(
-                                        Modifier.heightIn(min = 40.dp).clip(DsRadius.Sm).clickable {
+                                        Modifier.heightIn(min = 48.dp).clip(DsRadius.Sm).clickable {
                                                 reconnecting = n.id
                                                 scope.launch {
                                                     // خطا خاموش نمی‌ماند: پیام انسانی + reload فقط در موفقیت.
@@ -486,7 +487,7 @@ fun StatisticsScreen(
                                 // انتخاب‌گرِ لاگش بقیه را نمی‌گذارد).
                                 if (n.isConnected && AdminAccess.can("nodes", "logs")) {
                                     Box(
-                                        Modifier.heightIn(min = 40.dp).clip(DsRadius.Sm)
+                                        Modifier.heightIn(min = 48.dp).clip(DsRadius.Sm)
                                             .clickable { onOpenNodeLogs(n.id) }
                                             .background(theme.cardSurfaceColor)
                                             .border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Sm)
@@ -679,7 +680,7 @@ private fun StatsRangeChip(label: String, selected: Boolean, onClick: () -> Unit
     // چیپِ بازه ۴۰dp است؛ با ۴۸dp + پدینگ، برچسبِ کوچکِ «24h» مثلِ سنگ‌قبر
     // دیده می‌شد.
     Box(
-        Modifier.heightIn(min = 40.dp).clip(shape)
+        Modifier.heightIn(min = 48.dp).clip(shape)
             .primarySurface(theme, selected, shape, idle = theme.searchBgColor, idleBorder = theme.borderColor)
             .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
             .padding(horizontal = DsSpacing.Mid, vertical = DsSpacing.Xs),
@@ -692,7 +693,7 @@ private fun StatsRangeChip(label: String, selected: Boolean, onClick: () -> Unit
 
 @Composable private fun PGDropdown(value: String, onClick: () -> Unit) {
     val theme = LocalThemeState.current
-    Row(Modifier.heightIn(min = 40.dp).clip(DsRadius.Sm).background(theme.searchBgColor).border(BorderStroke(1.dp, theme.borderColor), DsRadius.Sm).clickable(onClick = onClick).padding(horizontal = DsSpacing.Mid, vertical = DsSpacing.Xs),
+    Row(Modifier.heightIn(min = 48.dp).clip(DsRadius.Sm).background(theme.searchBgColor).border(BorderStroke(1.dp, theme.borderColor), DsRadius.Sm).clickable(onClick = onClick).padding(horizontal = DsSpacing.Mid, vertical = DsSpacing.Xs),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)) {
         Text(value, fontSize = DsFont.Caption, color = theme.inkColor, fontWeight = FontWeight.Medium)
         Text("▾", fontSize = DsFont.Caption, color = theme.mutedColor)

@@ -9,6 +9,10 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.material3.Text
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.runtime.Composable
@@ -47,7 +51,6 @@ import com.mrm.pgmanager.ui.components.PGPrimaryButton
 import com.mrm.pgmanager.ui.components.PGSecondaryButton
 import com.mrm.pgmanager.ui.components.PGWrapRow
 import com.mrm.pgmanager.ui.components.PickerOptionRow
-import com.mrm.pgmanager.ui.components.RoundedAppIcon
 import com.mrm.pgmanager.ui.designsystem.DsFont
 import com.mrm.pgmanager.ui.designsystem.DsRadius
 import com.mrm.pgmanager.ui.designsystem.DsSemantic
@@ -378,19 +381,21 @@ private fun NodesSectionContent(session: Session) {
         header = {
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(DsSpacing.Mid)) {
             InfraSectionHeader(
-                title = stringResource(R.string.nodes), subtitle = stringResource(R.string.node_management_hint),
-                count = if (canRead) nodes.size else null,
-                onRefresh = { if (canRead) scope.launch { loading = nodes.isEmpty(); load() } },
+                title = if (canRead) stringResource(R.string.infra_inventory_count, nodes.size) else stringResource(R.string.nodes),
+                subtitle = "", count = null, alignActionsToEnd = true,
+                onRefresh = if (canRead) ({ scope.launch { loading = nodes.isEmpty(); load() } }) else null,
                 refreshing = refreshing,
                 onAdd = if (canCreate && action == null) ({ state.open(session, null) }) else null,
                 addLabel = stringResource(R.string.node_create_title)
             )
             if (canRead && canReconnect && nodes.isNotEmpty()) {
-                InfraUtilityButton(
-                    label = stringResource(R.string.nodes_reconnect_all),
+                PGSecondaryButton(
+                    text = stringResource(R.string.nodes_reconnect_all),
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                     icon = AppIcon.Refresh,
                     onClick = { reconnectAllConfirm = true },
-                    enabled = !reconnectAllBusy && action == null
+                    enabled = !reconnectAllBusy && action == null,
+                    loading = reconnectAllBusy
                 )
             }
             toast?.let { InfraBanner(it, success = true) }
@@ -405,21 +410,15 @@ private fun NodesSectionContent(session: Session) {
                     },
                     cores = cores,
                     coreFilter = coreFilter,
-                    onCoreFilter = { coreFilter = it }
+                    onCoreFilter = { coreFilter = it },
+                    onClearStatus = { statusFilters = emptySet() },
+                    onClear = { statusFilters = emptySet(); coreFilter = null }
                 )
             }
             if (canRead && filtered.isNotEmpty() && !readableRows) InfraTableHeader(NODE_COLUMNS, nodeSlots)
         }
     }, overlay = {
-            androidx.compose.animation.AnimatedVisibility(
-                visible = canRead && selectedIds.isNotEmpty(),
-                modifier = Modifier.align(Alignment.TopCenter)
-                    .padding(horizontal = DsSpacing.Screen, vertical = 64.dp),
-                enter = androidx.compose.animation.fadeIn() +
-                    androidx.compose.animation.slideInVertically { -it / 2 },
-                exit = androidx.compose.animation.fadeOut() +
-                    androidx.compose.animation.slideOutVertically { -it / 2 }
-            ) {
+            com.mrm.pgmanager.ui.components.SelectionBarOverlay(visible = canRead && selectedIds.isNotEmpty()) {
                 InfraBulkBar(
                     count = selectedIds.size,
                     busy = bulkBusy,
@@ -527,7 +526,7 @@ private fun NodesSectionContent(session: Session) {
                         InfraReadableRow(
                             name = node.name,
                             lines = listOf(
-                                InfraInfoLine(stringResource(R.string.node_address), node.address.ifBlank { "—" }),
+                                InfraInfoLine(stringResource(R.string.node_address), node.address.ifBlank { "—" }, tag = "node_address_${node.id}"),
                                 InfraInfoLine(stringResource(R.string.node_status), status, technical = false)
                             ),
                             dot = dotColor, dotDescription = if (dotColor != null) status else null,
@@ -535,7 +534,10 @@ private fun NodesSectionContent(session: Session) {
                             busy = action?.nodeId == node.id || togglingId == node.id,
                             actions = rowActions, onEdit = onEdit,
                             selected = node.id in selectedIds, onToggleSelect = toggleSelect,
-                            dragHandle = grip, slots = nodeSlots,
+                            // Do not reserve an empty 48dp reorder column on a
+                            // single/filtered node card. Details use the full card.
+                            dragHandle = grip, slots = nodeSlots.copy(grip = grip != null),
+                            rowTag = "node_card_${node.id}", fullWidthDetails = true,
                             footer = { NodeVersionUsageFooter(node) }
                         )
                     } else {
@@ -710,24 +712,18 @@ private fun NodesSectionContent(session: Session) {
 
 /** نسخهٔ کور/نود + مصرفِ نود، هم‌محتوای ستون‌های «نسخه» و «مصرف» پنل — در فوترِ کارتِ ردیف. */
 @Composable
-private fun NodeVersionUsageFooter(node: PanelNode) {
+internal fun NodeVersionUsageFooter(node: PanelNode) {
     val theme = LocalThemeState.current
     val used = node.uplink + node.downlink
     val lifetime = node.lifetimeUplink + node.lifetimeDownlink
-    val hasVersion = !node.xrayVersion.isNullOrBlank() || !node.nodeVersion.isNullOrBlank()
     val hasUsage = used > 0 || node.dataLimit > 0 || lifetime > 0
-    if (!hasVersion && !hasUsage) return
-    Column(verticalArrangement = Arrangement.spacedBy(DsSpacing.Xs)) {
-        if (hasVersion) {
-            val parts = buildList {
-                node.xrayVersion?.takeIf { it.isNotBlank() }?.let { add(stringResource(R.string.node_ver_core) + " " + it) }
-                node.nodeVersion?.takeIf { it.isNotBlank() }?.let { add(stringResource(R.string.node_ver_node) + " " + it) }
-            }
-            androidx.compose.material3.Text(
-                parts.joinToString("  ·  "),
-                fontSize = DsFont.Small, color = theme.mutedColor,
-                style = androidx.compose.ui.text.TextStyle(textDirection = androidx.compose.ui.text.style.TextDirection.Ltr)
-            )
+    if (node.xrayVersion.isNullOrBlank() && node.nodeVersion.isNullOrBlank() && !hasUsage) return
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(DsSpacing.Xs)) {
+        node.xrayVersion?.takeIf { it.isNotBlank() }?.let {
+            InfraInfoLineRow(InfraInfoLine(stringResource(R.string.node_ver_core), it), readable = true)
+        }
+        node.nodeVersion?.takeIf { it.isNotBlank() }?.let {
+            InfraInfoLineRow(InfraInfoLine(stringResource(R.string.node_ver_node), it), readable = true)
         }
         if (hasUsage) {
             if (node.dataLimit > 0) {
@@ -737,60 +733,38 @@ private fun NodeVersionUsageFooter(node: PanelNode) {
                     fraction >= 0.7f -> DsSemantic.Warning
                     else -> DsSemantic.Success
                 }
-                Box(
-                    Modifier.fillMaxWidth().height(4.dp).clip(DsRadius.Full)
-                        .background(theme.mutedColor.copy(alpha = 0.18f))
-                ) {
+                Box(Modifier.fillMaxWidth().height(4.dp).clip(DsRadius.Full)
+                    .background(theme.mutedColor.copy(alpha = 0.18f))) {
                     Box(Modifier.fillMaxWidth(fraction).height(4.dp).clip(DsRadius.Full).background(barColor))
                 }
             }
-            val usageText = buildString {
-                append(com.mrm.pgmanager.utils.formatBytes(used))
-                if (node.dataLimit > 0) append(" / ").append(com.mrm.pgmanager.utils.formatBytes(node.dataLimit))
-                if (lifetime > 0) append("  ·  ").append(stringResource(R.string.node_lifetime)).append(" ")
-                    .append(com.mrm.pgmanager.utils.formatBytes(lifetime))
-            }
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)
-            ) {
-                androidx.compose.material3.Text(
-                    usageText, fontSize = DsFont.Small, color = theme.mutedColor,
-                    style = androidx.compose.ui.text.TextStyle(
-                        textDirection = androidx.compose.ui.text.style.TextDirection.Ltr
-                    )
-                )
-                if (node.uplink > 0 || node.downlink > 0) {
-                    RoundedAppIcon(AppIcon.Upload, tint = theme.mutedColor, size = 12.dp)
-                    androidx.compose.material3.Text(
-                        com.mrm.pgmanager.utils.formatBytes(node.uplink),
-                        fontSize = DsFont.Small, color = theme.mutedColor,
-                        style = androidx.compose.ui.text.TextStyle(
-                            textDirection = androidx.compose.ui.text.style.TextDirection.Ltr
-                        )
-                    )
-                    RoundedAppIcon(AppIcon.Download, tint = theme.mutedColor, size = 12.dp)
-                    androidx.compose.material3.Text(
-                        com.mrm.pgmanager.utils.formatBytes(node.downlink),
-                        fontSize = DsFont.Small, color = theme.mutedColor,
-                        style = androidx.compose.ui.text.TextStyle(
-                            textDirection = androidx.compose.ui.text.style.TextDirection.Ltr
-                        )
-                    )
-                }
-            }
+            val usedText = com.mrm.pgmanager.utils.formatBytes(used) +
+                if (node.dataLimit > 0) " / " + com.mrm.pgmanager.utils.formatBytes(node.dataLimit) else ""
+            InfraInfoLineRow(InfraInfoLine(stringResource(R.string.node_traffic_used), usedText), readable = true)
+            if (lifetime > 0) InfraInfoLineRow(InfraInfoLine(
+                stringResource(R.string.node_lifetime), com.mrm.pgmanager.utils.formatBytes(lifetime)
+            ), readable = true)
+            // Named, wrapping rows replace the compressed icon-only traffic line.
+            InfraInfoLineRow(InfraInfoLine(
+                stringResource(R.string.upload), com.mrm.pgmanager.utils.formatBytes(node.uplink)
+            ), readable = true)
+            InfraInfoLineRow(InfraInfoLine(
+                stringResource(R.string.download), com.mrm.pgmanager.utils.formatBytes(node.downlink)
+            ), readable = true)
         }
     }
 }
 
 /** فیلترهای پنل: چیپ‌های وضعیت (چندانتخابی) + انتخابِ کور. */
 @Composable
-private fun NodeFilterRow(
+internal fun NodeFilterRow(
     statusFilters: Set<String>,
     onToggleStatus: (String) -> Unit,
     cores: List<com.mrm.pgmanager.data.model.PanelCore>,
     coreFilter: Int?,
-    onCoreFilter: (Int?) -> Unit
+    onCoreFilter: (Int?) -> Unit,
+    onClearStatus: () -> Unit,
+    onClear: () -> Unit
 ) {
     val statuses = listOf(
         "connected" to R.string.node_status_connected,
@@ -799,35 +773,47 @@ private fun NodeFilterRow(
         "disabled" to R.string.disabled,
         "limited" to R.string.limited
     )
-    PGWrapRow(
-        modifier = Modifier.fillMaxWidth(),
-        horizontalGap = DsSpacing.Sm,
-        verticalGap = DsSpacing.Xxs
-    ) {
-        statuses.forEach { (value, labelRes) ->
+    val theme = LocalThemeState.current
+    InventoryFilterPanel(activeCount = statusFilters.size + if (coreFilter == null) 0 else 1,
+        onClear = onClear, tag = "node_filters") {
+    Column(Modifier.fillMaxWidth().testTag("node_filters"), verticalArrangement = Arrangement.spacedBy(DsSpacing.Md)) {
+        Text(stringResource(R.string.node_status), fontSize = DsFont.Body,
+            fontWeight = FontWeight.SemiBold, color = theme.inkColor)
+        PGWrapRow(
+            modifier = Modifier.fillMaxWidth().testTag("node_status_filters"),
+            horizontalGap = DsSpacing.Sm, verticalGap = DsSpacing.Xs
+        ) {
             PGFilterChip(
-                label = stringResource(labelRes),
-                selected = value in statusFilters,
-                onClick = { onToggleStatus(value) }
+                label = stringResource(R.string.node_filter_all_statuses),
+                selected = statusFilters.isEmpty(), onClick = onClearStatus,
+                modifier = Modifier.heightIn(min = 48.dp)
             )
+            statuses.forEach { (value, labelRes) ->
+                PGFilterChip(
+                    label = stringResource(labelRes), selected = value in statusFilters,
+                    onClick = { onToggleStatus(value) },
+                    modifier = Modifier.heightIn(min = 48.dp)
+                )
+            }
         }
-        if (cores.isNotEmpty()) {
+        if (cores.isNotEmpty() || coreFilter != null) {
             var pickerOpen by remember { mutableStateOf(false) }
-            PGFilterChip(
-                label = coreFilter?.let { id -> cores.firstOrNull { it.id == id }?.name }
-                    ?: stringResource(R.string.node_filter_all_cores),
-                selected = coreFilter != null,
-                onClick = { pickerOpen = true }
+            val coreName = if (coreFilter == null) stringResource(R.string.node_filter_all_cores)
+                else cores.firstOrNull { it.id == coreFilter }?.name
+                    ?: stringResource(R.string.node_filter_core_unknown, coreFilter)
+            PGSecondaryButton(
+                text = stringResource(R.string.node_filter_core_label, coreName),
+                icon = AppIcon.Tune, onClick = { pickerOpen = true },
+                modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("node_core_filter")
             )
             if (pickerOpen) {
                 OptionPickerDialog(
                     title = stringResource(R.string.node_filter_all_cores),
                     onDismiss = { pickerOpen = false }
                 ) {
-                    PickerOptionRow(
-                        label = stringResource(R.string.node_filter_all_cores),
-                        selected = coreFilter == null
-                    ) { pickerOpen = false; onCoreFilter(null) }
+                    PickerOptionRow(label = stringResource(R.string.node_filter_all_cores), selected = coreFilter == null) {
+                        pickerOpen = false; onCoreFilter(null)
+                    }
                     cores.forEach { core ->
                         PickerOptionRow(label = core.name, selected = coreFilter == core.id) {
                             pickerOpen = false; onCoreFilter(core.id)
@@ -838,5 +824,4 @@ private fun NodeFilterRow(
         }
     }
 }
-
-
+}

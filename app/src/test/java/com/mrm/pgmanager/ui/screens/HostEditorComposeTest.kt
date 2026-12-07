@@ -4,6 +4,8 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.view.View
+import androidx.activity.OnBackPressedDispatcher
+import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.CompositionLocalProvider
@@ -36,8 +38,6 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
-import androidx.compose.ui.test.performTouchInput
-import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
@@ -46,6 +46,7 @@ import com.mrm.pgmanager.data.api.HostCustomVariable
 import com.mrm.pgmanager.data.api.HostXrayTemplate
 import com.mrm.pgmanager.data.model.PanelHost
 import com.mrm.pgmanager.data.storage.SessionStore
+import com.mrm.pgmanager.ui.components.EditorPageHost
 import com.mrm.pgmanager.ui.components.LocalChoiceWindow
 import com.mrm.pgmanager.ui.components.TestChoiceWindow
 import com.mrm.pgmanager.ui.designsystem.MotionPrefs
@@ -81,6 +82,7 @@ class HostEditorComposeTest {
     private var current: HostDraft? = null
     private var saved: HostDraft? = null
     private var dismissed = false
+    private lateinit var backDispatcher: OnBackPressedDispatcher
     private val saving = mutableStateOf(false)
     private val serverError = mutableStateOf<String?>(null)
 
@@ -105,6 +107,7 @@ class HostEditorComposeTest {
         customVariables: HostCustomVariablesAccess? = null
     ) {
         rule.setContent {
+            backDispatcher = LocalOnBackPressedDispatcherOwner.current!!.onBackPressedDispatcher
             testRoot = LocalView.current
             val density = LocalDensity.current
             var draft by remember { mutableStateOf(HostDraft.from(initial)) }
@@ -115,20 +118,22 @@ class HostEditorComposeTest {
                 LocalChoiceWindow provides choiceWindow
             ) {
                 Box(Modifier.fillMaxSize()) {
-                    HostEditorContent(
-                        initial = initial,
-                        draft = draft,
-                        saving = saving.value,
-                        error = serverError.value,
-                        onDraftChange = { draft = it; current = it },
-                        inbounds = inbounds,
-                        templates = HostOptions.Ready<HostXrayTemplate>(emptyList()),
-                        onRetryInbounds = {},
-                        onRetryTemplates = {},
-                        customVariables = customVariables,
-                        onDismiss = { dismissed = true },
-                        onSave = { saved = draft }
-                    )
+                    EditorPageHost {
+                        HostEditorContent(
+                            initial = initial,
+                            draft = draft,
+                            saving = saving.value,
+                            error = serverError.value,
+                            onDraftChange = { draft = it; current = it },
+                            inbounds = inbounds,
+                            templates = HostOptions.Ready<HostXrayTemplate>(emptyList()),
+                            onRetryInbounds = {},
+                            onRetryTemplates = {},
+                            customVariables = customVariables,
+                            onDismiss = { dismissed = true },
+                            onSave = { saved = draft }
+                        )
+                    }
                     choiceWindow.Overlay()
                 }
             }
@@ -330,9 +335,9 @@ class HostEditorComposeTest {
         }
     }
 
-    @Test fun `sheet keeps compact close touch target and fixed actions while content scrolls`() {
+    @Test fun `page has no drag handle and keeps fixed actions while content scrolls`() {
         render()
-        rule.onNodeWithTag("host_editor_drag_handle", useUnmergedTree = true).assertIsDisplayed()
+        rule.onNodeWithTag("host_editor_drag_handle", useUnmergedTree = true).assertDoesNotExist()
         // دکمهٔ بستن حالا PGCloseButton مشترک است: هدفِ لمسیِ ۴۸dp با همان تگ.
         rule.onNodeWithTag("host_editor_close").assertWidthIsEqualTo(48.dp).assertHeightIsEqualTo(48.dp)
         assertActionsWithinEditor()
@@ -389,13 +394,11 @@ class HostEditorComposeTest {
         rule.runOnIdle { assertEquals(null, current) }
     }
 
-    @Test fun `dragging a dirty sheet requests confirmation without discarding the draft`() {
+    @Test fun `system Back requests confirmation without discarding the draft`() {
         render()
         rule.onNodeWithTag("host_editor_remark").performTextClearance()
         rule.onNodeWithTag("host_editor_remark").performTextInput("Edited")
-        rule.onNodeWithTag("host_editor_drag_handle", useUnmergedTree = true).performTouchInput {
-            swipeDown(startY = 8.dp.toPx(), endY = 400.dp.toPx(), durationMillis = 250)
-        }
+        rule.runOnIdle { backDispatcher.onBackPressed() }
         rule.onNodeWithText(str(R.string.host_editor_discard_title)).assertIsDisplayed()
         rule.runOnIdle {
             assertFalse(dismissed)
@@ -423,15 +426,14 @@ class HostEditorComposeTest {
         }
     }
 
-    @Test fun `saving prevents all dismissal actions and sheet gestures`() {
+    @Test fun `saving prevents page dismissal actions`() {
         render()
         rule.runOnIdle { saving.value = true }
         rule.onNodeWithTag("host_editor_close").assertIsNotEnabled()
         rule.onNodeWithTag("host_editor_cancel").assertIsNotEnabled()
         rule.onNodeWithTag("host_editor_save").assertIsNotEnabled()
-        rule.onNodeWithTag("host_editor_drag_handle", useUnmergedTree = true).performTouchInput {
-            swipeDown(startY = 8.dp.toPx(), endY = 400.dp.toPx(), durationMillis = 250)
-        }
+        rule.onNodeWithTag("host_editor_drag_handle", useUnmergedTree = true).assertDoesNotExist()
+        rule.runOnIdle { backDispatcher.onBackPressed() }
         rule.onNodeWithTag("host_editor_window").assertIsDisplayed()
         rule.onNodeWithText(str(R.string.host_editor_discard_title)).assertDoesNotExist()
         rule.runOnIdle { assertFalse(dismissed) }
@@ -443,7 +445,7 @@ class HostEditorComposeTest {
         render(direction = LayoutDirection.Rtl, fontScale = 1.8f, dark = true)
         rule.onNodeWithTag("host_editor_remark").performTextClearance()
         rule.onNodeWithTag("host_editor_remark").performTextInput("Changed")
-        rule.onNodeWithContentDescription(str(R.string.cd_close)).performClick()
+        rule.onNodeWithContentDescription(str(R.string.cd_back)).performClick()
         rule.onNodeWithText(str(R.string.host_editor_discard_title)).assertIsDisplayed()
         rule.runOnIdle { assertFalse(dismissed) }
         rule.onNodeWithText(str(R.string.host_editor_discard)).performClick()
