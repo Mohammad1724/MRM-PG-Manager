@@ -273,13 +273,13 @@ fun AdminsRolesScreen(
             "reset" -> canResetAdmins
             else -> canUpdateAdmins
         }
-        if (!allowed || selectedAdminIds.isEmpty()) return
+        if (bulkBusy || !allowed || selectedAdminIds.isEmpty()) return
         val ids = selectedAdminIds.toList()
         bulkBusy = true
         scope.launch {
             runCatching { PanelApi.bulkAdmins(session, action, ids) }
                 .onSuccess { count ->
-                    selectedAdminIds = emptySet()
+                    selectedAdminIds = selectedAdminIds - ids.toSet()
                     notice = context.getString(
                         when (action) {
                             "delete" -> R.string.ar_bulk_admins_deleted
@@ -300,13 +300,13 @@ fun AdminsRolesScreen(
     }
 
     fun runRoleBulkDelete() {
-        if (!canDeleteRoles || selectedRoleIds.isEmpty()) return
+        if (bulkBusy || !canDeleteRoles || selectedRoleIds.isEmpty()) return
         val ids = selectedRoleIds.toList()
         bulkBusy = true
         scope.launch {
             runCatching { PanelApi.bulkDeleteAdminRoles(session, ids) }
                 .onSuccess { count ->
-                    selectedRoleIds = emptySet()
+                    selectedRoleIds = selectedRoleIds - ids.toSet()
                     notice = context.getString(R.string.ar_bulk_roles_deleted, count)
                     load()
                 }
@@ -432,9 +432,10 @@ fun AdminsRolesScreen(
                                         selectedAdminIds - admin.id
                                     } else selectedAdminIds + admin.id
                                 },
+                                selectionEnabled = !bulkBusy,
                                 // بدونِ مجوزِ ویرایش، ضربه مرده نیست: جزئیاتِ فقط‌خواندنی باز می‌شود.
                                 onClick = {
-                                    if (canUpdateAdmins) editingAdminId = admin.id
+                                    if (canUpdateAdmins && !bulkBusy) editingAdminId = admin.id
                                     else detailAdminId = admin.id
                                 }
                             )
@@ -527,6 +528,7 @@ fun AdminsRolesScreen(
                                         selectedRoleIds - role.id
                                     } else selectedRoleIds + role.id
                                 },
+                                selectionEnabled = !bulkBusy,
                                 onClick = { detailRoleId = role.id }
                             )
                         }
@@ -636,6 +638,7 @@ private fun AdminRow(
     admin: PanelAdmin,
     selected: Boolean? = null,
     onToggleSelected: () -> Unit = {},
+    selectionEnabled: Boolean = true,
     onClick: () -> Unit
 ) {
     val theme = LocalThemeState.current
@@ -659,7 +662,7 @@ private fun AdminRow(
         verticalArrangement = Arrangement.spacedBy(DsSpacing.Sm)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)) {
-            if (selected != null) CheckboxIcon(selected = selected, onToggle = onToggleSelected)
+            if (selected != null) CheckboxIcon(selected = selected, onToggle = onToggleSelected, enabled = selectionEnabled)
             Box(
                 Modifier.size(DsComponent.TileMd).clip(DsRadius.Md)
                     .background(theme.accentPrimary.copy(0.14f)),
@@ -797,6 +800,7 @@ private fun RoleRow(
     role: PanelAdminRole,
     selected: Boolean? = null,
     onToggleSelected: () -> Unit = {},
+    selectionEnabled: Boolean = true,
     onClick: () -> Unit
 ) {
     val theme = LocalThemeState.current
@@ -811,7 +815,7 @@ private fun RoleRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)
     ) {
-        if (selected != null) CheckboxIcon(selected = selected, onToggle = onToggleSelected)
+        if (selected != null) CheckboxIcon(selected = selected, onToggle = onToggleSelected, enabled = selectionEnabled)
         Box(
             Modifier.size(DsComponent.TileMd).clip(DsRadius.Md).background(theme.accentPrimary.copy(0.14f)),
             contentAlignment = Alignment.Center

@@ -34,6 +34,43 @@ class SelectionActionsBarTest {
     @get:Rule val rule = createComposeRule()
     private fun str(id: Int) = RuntimeEnvironment.getApplication().getString(id)
 
+    private fun fourActions(delete: () -> Unit = {}) = listOf(
+        SelectionAction("Enable records", AppIcon.Check, Color.Green, caption = "Enable") {},
+        SelectionAction("Disable records", AppIcon.User, Color.Gray, caption = "Disable") {},
+        SelectionAction("Reset records", AppIcon.Reset, Color.Blue, caption = "Reset") {},
+        SelectionAction("Delete records", AppIcon.Delete, Color.Red, caption = "Delete", onClick = delete)
+    )
+
+    @Test fun `360dp phone keeps four actions inline`() {
+        rule.setContent {
+            // 360dp screen minus the overlay's 8dp side padding.
+            Box(Modifier.width(344.dp)) {
+                SelectionActionsBar(count = 3, allSelected = false,
+                    onSelectAll = {}, onClear = {}, actions = fourActions(),
+                    menuActions = listOf(SelectionAction("Export records", AppIcon.Download, Color.Blue) {}))
+            }
+        }
+        listOf("Enable", "Disable", "Reset", "Delete").forEach {
+            rule.onNodeWithText(it).assertIsDisplayed()
+        }
+        rule.onNodeWithContentDescription(str(R.string.cc_more)).assertIsDisplayed()
+    }
+
+    @Test fun `large font on a wide window keeps four actions inline`() {
+        rule.setContent {
+            val density = LocalDensity.current
+            CompositionLocalProvider(LocalDensity provides Density(density.density, 1.5f)) {
+                Box(Modifier.width(464.dp)) {
+                    SelectionActionsBar(count = 3, allSelected = false,
+                        onSelectAll = {}, onClear = {}, actions = fourActions(),
+                        menuActions = listOf(SelectionAction("Export records", AppIcon.Download, Color.Blue) {}))
+                }
+            }
+        }
+        rule.onNodeWithText("Delete").assertIsDisplayed()
+        rule.onNodeWithContentDescription(str(R.string.cc_more)).assertIsDisplayed()
+    }
+
     @Test fun `narrow RTL large text keeps selection controls and overflows actions`() {
         var all = 0
         var clear = 0
@@ -47,7 +84,7 @@ class SelectionActionsBarTest {
                 Box(Modifier.width(288.dp)) {
                     SelectionActionsBar(count = 3, allSelected = false,
                         onSelectAll = { all++ }, onClear = { clear++ },
-                        actions = listOf(SelectionAction("Delete records", AppIcon.Delete, Color.Red) { delete++ }))
+                        actions = fourActions { delete++ })
                 }
             }
         }
@@ -66,7 +103,7 @@ class SelectionActionsBarTest {
                 SelectionActionsBar(count = 2, allSelected = true, busy = true,
                     onSelectAll = { error("Must not change busy selection") },
                     onClear = { error("Must not clear busy selection") },
-                    actions = listOf(SelectionAction("Delete records", AppIcon.Delete, Color.Red) { error("Must not mutate") }))
+                    actions = fourActions { error("Must not mutate") })
             }
         }
         rule.onNodeWithContentDescription(str(R.string.cc_deselect_all)).assertIsNotEnabled()

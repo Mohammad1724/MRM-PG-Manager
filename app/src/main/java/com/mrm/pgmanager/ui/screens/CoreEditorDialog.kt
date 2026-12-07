@@ -11,10 +11,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -150,12 +147,10 @@ internal fun CoreEditorDialog(
     // تمام‌صفحه روی گوشیِ کاربر از قابِ نمایش بلندتر می‌شدند و فوتر زیرِ لبه
     // می‌افتاد (اینست و پدینگِ ثابت هم درستش نکرد)؛ صفحه‌های روییِ خودِ اپ
     // (لاگ‌ها، تنظیماتِ پنل) همین الگو را دارند و درست‌اند (بازبینیِ کاربر).
-    val embedded = com.mrm.pgmanager.ui.components.LocalEmbeddedInShell.current
     com.mrm.pgmanager.ui.components.AppEditorPage(onBack = ::requestDismiss) {
     Box(
         Modifier.fillMaxSize().background(theme.dialogBgColor)
-            .then(if (embedded) Modifier else Modifier.statusBarsPadding().navigationBarsPadding())
-            .imePadding().paneTitle(title).testTag("core_editor_window")
+            .paneTitle(title).testTag("core_editor_window")
     ) {
                 var footerHeightPx by remember { mutableIntStateOf(0) }
                 val footerHeight = with(LocalDensity.current) { footerHeightPx.toDp() }

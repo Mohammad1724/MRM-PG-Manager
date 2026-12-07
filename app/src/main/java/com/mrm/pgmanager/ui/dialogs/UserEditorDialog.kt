@@ -183,7 +183,7 @@ fun UserEditorDialog(
         LiquidGlassTheme(themeState = theme, drawBackground = false) {
             Column(
                 Modifier.fillMaxSize()
-                    .navigationBarsPadding().imePadding().padding(bottom = DsSpacing.Md)
+                    .padding(bottom = DsSpacing.Md)
             ) {
                 // هدر جدید 28dp
                 Row(

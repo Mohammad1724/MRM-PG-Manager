@@ -231,7 +231,7 @@ private fun NodesSectionContent(session: Session) {
                 PanelApi.bulkNodes(session, actionName, ids)
                 kotlinx.coroutines.currentCoroutineContext().ensureActive()
                 toast = bulkSuccessMessage
-                selectedIds = emptySet()
+                selectedIds = selectedIds - ids.toSet()
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
@@ -487,26 +487,26 @@ private fun NodesSectionContent(session: Session) {
                     "error" -> stringResource(R.string.node_status_error)
                     else -> node.status.ifBlank { "—" }
                 }
-                val onEdit: (() -> Unit)? = if (canUpdate && action == null) ({ state.open(session, node.id)?.let(::loadEditor) }) else null
+                val onEdit: (() -> Unit)? = if (canUpdate && action == null && !bulkBusy) ({ state.open(session, node.id)?.let(::loadEditor) }) else null
                 val rowActions = buildList {
                         if (onEdit != null) add(InfraRowAction(R.string.qa_edit) { onEdit() })
-                        if (canUpdate && action == null) {
+                        if (canUpdate && action == null && !bulkBusy) {
                             add(InfraRowAction(if (node.isDisabled) R.string.node_enable else R.string.node_disable) { toggleNode(node) })
                         }
                         if (canStats && action == null) add(InfraRowAction(R.string.node_stats) { statsNode = node })
-                        if (canUpdate && node.isConnected && action == null) add(InfraRowAction(R.string.node_sync_users) { syncing = node })
-                        if (canReconnect && action == null) {
+                        if (canUpdate && node.isConnected && action == null && !bulkBusy) add(InfraRowAction(R.string.node_sync_users) { syncing = node })
+                        if (canReconnect && action == null && !bulkBusy) {
                             add(InfraRowAction(R.string.node_reconnect) { startAction(node, NodeAction.RECONNECT) })
                         }
-                        if (canUpdate && action == null) {
+                        if (canUpdate && action == null && !bulkBusy) {
                             add(InfraRowAction(R.string.node_reset_usage, danger = true) { resetting = node })
                         }
-                        if (canUpdateCore && node.isConnected && action == null) {
+                        if (canUpdateCore && node.isConnected && action == null && !bulkBusy) {
                             add(InfraRowAction(R.string.node_update_software) { updating = node })
                             add(InfraRowAction(R.string.node_update_core) { maintenance = node to NodeAction.UPDATE_CORE })
                             add(InfraRowAction(R.string.node_update_geofiles) { maintenance = node to NodeAction.UPDATE_GEOFILES })
                         }
-                        if (canDelete && action == null) add(InfraRowAction(R.string.node_delete, danger = true) { deleting = node })
+                        if (canDelete && action == null && !bulkBusy) add(InfraRowAction(R.string.node_delete, danger = true) { deleting = node })
                     }
                 val grip: (@Composable () -> Unit)? = if (reorderActive) {
                     {
@@ -534,7 +534,7 @@ private fun NodesSectionContent(session: Session) {
                             muted = node.isDisabled,
                             busy = action?.nodeId == node.id || togglingId == node.id,
                             actions = rowActions, onEdit = onEdit,
-                            selected = node.id in selectedIds, onToggleSelect = toggleSelect,
+                            selected = node.id in selectedIds, onToggleSelect = toggleSelect, selectionEnabled = !bulkBusy,
                             // Do not reserve an empty 48dp reorder column on a
                             // single/filtered node card. Details use the full card.
                             dragHandle = grip, slots = nodeSlots.copy(grip = grip != null),
@@ -553,6 +553,7 @@ private fun NodesSectionContent(session: Session) {
                             footer = { NodeVersionUsageFooter(node) },
                             selected = node.id in selectedIds,
                             onToggleSelect = toggleSelect,
+                            selectionEnabled = !bulkBusy,
                             actions = rowActions, onEdit = onEdit, slots = nodeSlots
                         )
                     }

@@ -11,8 +11,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -235,7 +233,7 @@ internal fun HostEditorContent(
             LiquidGlassTheme(themeState = theme, drawBackground = false) {
                 BoxWithConstraints(
                     Modifier.fillMaxSize()
-                        .navigationBarsPadding().imePadding().paneTitle(title).testTag("host_editor_window")
+                        .paneTitle(title).testTag("host_editor_window")
                 ) {
                     // Measure actions separately so a short IME viewport cannot push them below the page viewport.
                     var footerHeightPx by remember { mutableIntStateOf(0) }

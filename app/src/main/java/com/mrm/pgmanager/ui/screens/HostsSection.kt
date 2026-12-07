@@ -111,26 +111,30 @@ internal fun HostsSection(session: Session) {
         }
         refreshing = true
         try {
-            val result = PanelApi.hosts(session)
-            kotlinx.coroutines.currentCoroutineContext().ensureActive()
-            if (request == loadRequest && com.mrm.pgmanager.data.AdminAccess.canFor(session, "hosts", "read")) {
-                hosts = result; loadError = null; PanelCache.put(hostsKey, result)
+            try {
+                val result = PanelApi.hosts(session)
+                kotlinx.coroutines.currentCoroutineContext().ensureActive()
+                if (request == loadRequest && com.mrm.pgmanager.data.AdminAccess.canFor(session, "hosts", "read")) {
+                    hosts = result; loadError = null; PanelCache.put(hostsKey, result)
+                }
+            } catch (error: kotlinx.coroutines.CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                kotlinx.coroutines.currentCoroutineContext().ensureActive()
+                if (request == loadRequest) {
+                    val kind = com.mrm.pgmanager.utils.ApiErrorMapper.kindOf(error)
+                    if (kind == com.mrm.pgmanager.utils.ApiErrorKind.FORBIDDEN || kind == com.mrm.pgmanager.utils.ApiErrorKind.UNAUTHORIZED) {
+                        hosts = emptyList(); PanelCache.invalidate(hostsKey)
+                    }
+                    loadError = com.mrm.pgmanager.utils.ApiErrorMapper.friendly(context, error)
+                }
             }
-            // Cache warming never replaces the result of the inventory request.
+            // Keep the shared inbound cache warm for the other infrastructure
+            // sections even when the hosts request itself failed; warming never
+            // replaces the inventory result or its error above.
             if (request == loadRequest) runCatching { PanelApi.inboundTags(session) }
                 .onSuccess { if (request == loadRequest && com.mrm.pgmanager.data.AdminAccess.canFor(session, "hosts", "read")) PanelCache.put(PanelCache.inboundsKey(session), it) }
                 .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }
-        } catch (error: kotlinx.coroutines.CancellationException) {
-            throw error
-        } catch (error: Exception) {
-            kotlinx.coroutines.currentCoroutineContext().ensureActive()
-            if (request == loadRequest) {
-                val kind = com.mrm.pgmanager.utils.ApiErrorMapper.kindOf(error)
-                if (kind == com.mrm.pgmanager.utils.ApiErrorKind.FORBIDDEN || kind == com.mrm.pgmanager.utils.ApiErrorKind.UNAUTHORIZED) {
-                    hosts = emptyList(); PanelCache.invalidate(hostsKey)
-                }
-                loadError = com.mrm.pgmanager.utils.ApiErrorMapper.friendly(context, error)
-            }
         } finally {
             if (request == loadRequest) { loading = false; refreshing = false }
         }
@@ -242,7 +246,7 @@ internal fun HostsSection(session: Session) {
                         toast = context.getString(R.string.host_bulk_deleted_fmt, count)
                     }
                 }
-                selectedIds = emptySet()
+                selectedIds = selectedIds - ids
                 load()
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
@@ -383,8 +387,9 @@ internal fun HostsSection(session: Session) {
                             onToggleSelect = if (canUpdate || canDeleteHosts) ({
                                 selectedIds = if (host.id in selectedIds) selectedIds - host.id else selectedIds + host.id
                             }) else null,
-                            onEdit = if (canUpdate) ({ editor.open(session, host) }) else null,
-                            onToggle = if (canUpdate) ({
+                            selectionEnabled = !bulkBusy,
+                            onEdit = if (canUpdate && !bulkBusy) ({ editor.open(session, host) }) else null,
+                            onToggle = if (canUpdate && !bulkBusy && busyId == null) ({
                                 busyId = host.id
                                 scope.launch {
                                     runCatching {
@@ -399,7 +404,7 @@ internal fun HostsSection(session: Session) {
                                     busyId = null
                                 }
                             }) else null,
-                            onDuplicate = if (canCreate && busyId == null) ({
+                            onDuplicate = if (canCreate && busyId == null && !bulkBusy) ({
                                 busyId = host.id
                                 scope.launch {
                                     runCatching {
@@ -419,7 +424,7 @@ internal fun HostsSection(session: Session) {
                                     busyId = null
                                 }
                             }) else null,
-                            onDelete = if (canDeleteHosts) ({ deleting = host }) else null,
+                            onDelete = if (canDeleteHosts && !bulkBusy) ({ deleting = host }) else null,
                             dragHandle = if (reorderActive) {
                                 {
                                     ReorderGripHandle(
@@ -539,6 +544,7 @@ internal fun HostRow(
     onDuplicate: (() -> Unit)? = null,
     selected: Boolean? = null,
     onToggleSelect: (() -> Unit)? = null,
+    selectionEnabled: Boolean = true,
     dragHandle: (@Composable () -> Unit)? = null,
     slots: InfraSlots? = null
 ) {
@@ -589,7 +595,7 @@ internal fun HostRow(
                 if (host.isDisabled) R.string.host_disabled_badge else R.string.active
             ),
             muted = host.isDisabled, busy = busy, actions = actions, onEdit = onEdit,
-            selected = selected, onToggleSelect = onToggleSelect, dragHandle = dragHandle,
+            selected = selected, onToggleSelect = onToggleSelect, selectionEnabled = selectionEnabled, dragHandle = dragHandle,
             slots = slots, nameTag = "host_readable_name", rowTag = "host_readable_row",
             fullWidthDetails = true
         )
@@ -608,6 +614,7 @@ internal fun HostRow(
             onEdit = onEdit,
             selected = selected,
             onToggleSelect = onToggleSelect,
+            selectionEnabled = selectionEnabled,
             dragHandle = dragHandle,
             slots = slots
         )

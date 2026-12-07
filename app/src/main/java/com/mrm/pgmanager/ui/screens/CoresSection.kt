@@ -352,14 +352,15 @@ private fun CoresSectionContent(
                         onToggleSelect = if (canDelete && core.id > 1) ({
                             selectedIds = if (core.id in selectedIds) selectedIds - core.id else selectedIds + core.id
                         }) else null,
-                        onEdit = if (canUpdate && busyId == null) ({ editor.open(session, core) }) else null,
-                        onDuplicate = if (canCreate && busyId == null) ({
+                        selectionEnabled = !bulkBusy,
+                        onEdit = if (canUpdate && busyId == null && !bulkBusy) ({ editor.open(session, core) }) else null,
+                        onDuplicate = if (canCreate && busyId == null && !bulkBusy) ({
                             editor.openCreate(session, core.copy(
                                 id = 0, name = context.getString(R.string.core_duplicate_name, core.name), sortOrder = 0
                             ))
                         }) else null,
-                        onRestart = if (canUpdate && busyId == null) ({ restarting = core }) else null,
-                        onDelete = if (canDelete && core.id > 1 && busyId == null) ({ deleting = core }) else null,
+                        onRestart = if (canUpdate && busyId == null && !bulkBusy) ({ restarting = core }) else null,
+                        onDelete = if (canDelete && core.id > 1 && busyId == null && !bulkBusy) ({ deleting = core }) else null,
                         dragHandle = if (reorderActive) {
                             {
                                 ReorderGripHandle(
@@ -443,6 +444,7 @@ private fun CoresSectionContent(
             onDismiss = { bulkConfirm = false },
             onConfirm = {
                 bulkConfirm = false
+                if (bulkBusy) return@ConfirmActionDialog
                 bulkBusy = true
                 val ids = selectedIds.filter { it > 1 }
                 scope.launch {
@@ -450,7 +452,7 @@ private fun CoresSectionContent(
                         val count = PanelApi.bulkDeleteCores(session, ids)
                         kotlinx.coroutines.currentCoroutineContext().ensureActive()
                         toast = context.getString(R.string.core_bulk_deleted_fmt, count)
-                        selectedIds = emptySet()
+                        selectedIds = selectedIds - ids.toSet()
                         load()
                     } catch (e: kotlinx.coroutines.CancellationException) {
                         throw e
@@ -481,6 +483,7 @@ internal fun CoreRow(
     onDelete: (() -> Unit)?,
     selected: Boolean? = null,
     onToggleSelect: (() -> Unit)? = null,
+    selectionEnabled: Boolean = true,
     dragHandle: (@Composable () -> Unit)? = null,
     readable: Boolean = false,
     slots: InfraSlots? = null
@@ -508,7 +511,7 @@ internal fun CoreRow(
                 )
             ),
             busy = busy, actions = rowActions, onEdit = onEdit,
-            selected = selected, onToggleSelect = onToggleSelect,
+            selected = selected, onToggleSelect = onToggleSelect, selectionEnabled = selectionEnabled,
             dragHandle = dragHandle, slots = slots,
             fullWidthDetails = true, rowTag = "core_readable_row", nameTag = "core_readable_name",
             // Core configs have no live connection status. Never imply one.
@@ -531,6 +534,7 @@ internal fun CoreRow(
         busy = busy,
         selected = selected,
         onToggleSelect = onToggleSelect,
+        selectionEnabled = selectionEnabled,
         actions = rowActions,
         onEdit = onEdit,
         slots = slots

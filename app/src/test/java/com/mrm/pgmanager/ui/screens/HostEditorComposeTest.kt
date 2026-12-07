@@ -64,7 +64,6 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
-import org.robolectric.shadows.ShadowDialog
 import java.io.File
 
 @RunWith(RobolectricTestRunner::class)
@@ -237,7 +236,7 @@ class HostEditorComposeTest {
         render()
         rule.onNodeWithTag("host_editor_section_network").performScrollTo().performClick()
         rule.onNodeWithTag("host_editor_field_host").performScrollTo().assertIsDisplayed()
-        saveSheetScreenshot("host_editor_network_en")
+        saveEditorScreenshot("host_editor_network_en")
         rule.onNodeWithTag("host_editor_http_header_add").performScrollTo().performClick()
         rule.onNodeWithTag("host_editor_http_header_name_0").performScrollTo().performTextInput("X-Client")
         rule.onNodeWithTag("host_editor_http_header_value_0").performScrollTo().performTextInput("my-client")
@@ -276,29 +275,9 @@ class HostEditorComposeTest {
         }
     }
 
-    private fun saveSheetScreenshot(name: String) {
-        rule.runOnIdle {
-            val window = requireNotNull(ShadowDialog.getLatestDialog()?.window)
-            val view = window.decorView
-            require(view.width > 0 && view.height > 0) { "The sheet window has no layout" }
-            val image = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
-            view.draw(Canvas(image))
-            val pixels = IntArray(image.width * image.height)
-            image.getPixels(pixels, 0, image.width, 0, 0, image.width, image.height)
-            val visibleColors = mutableSetOf<Int>()
-            for (pixel in pixels) {
-                if (pixel ushr 24 != 0) visibleColors.add(pixel)
-                if (visibleColors.size >= 4) break
-            }
-            check(visibleColors.size >= 4) { "The sheet screenshot is blank" }
-            val directory = File("build/test-screens").apply { mkdirs() }
-            File(directory, "$name.png").outputStream().use {
-                check(image.compress(Bitmap.CompressFormat.PNG, 100, it))
-            }
-        }
-    }
-
-    private fun saveChoiceScreenshot(name: String) {
+    // EditorPageHost presents the editor in the activity tree, not in a Dialog
+    // window, so screenshots draw the test root (as the choice-window shots did).
+    private fun saveEditorScreenshot(name: String) {
         rule.runOnIdle {
             require(testRoot.width > 0 && testRoot.height > 0) { "The test root has no layout" }
             val image = Bitmap.createBitmap(testRoot.width, testRoot.height, Bitmap.Config.ARGB_8888)
@@ -310,7 +289,7 @@ class HostEditorComposeTest {
                 if (pixel ushr 24 != 0) visibleColors.add(pixel)
                 if (visibleColors.size >= 4) break
             }
-            check(visibleColors.size >= 4) { "The choice screenshot is blank" }
+            check(visibleColors.size >= 4) { "The editor screenshot is blank" }
             val directory = File("build/test-screens").apply { mkdirs() }
             File(directory, "$name.png").outputStream().use { check(image.compress(Bitmap.CompressFormat.PNG, 100, it)) }
         }
@@ -341,7 +320,7 @@ class HostEditorComposeTest {
         // دکمهٔ بستن حالا PGCloseButton مشترک است: هدفِ لمسیِ ۴۸dp با همان تگ.
         rule.onNodeWithTag("host_editor_close").assertWidthIsEqualTo(48.dp).assertHeightIsEqualTo(48.dp)
         assertActionsWithinEditor()
-        saveSheetScreenshot("host_editor_sheet_en")
+        saveEditorScreenshot("host_editor_sheet_en")
         val before = rule.onNodeWithTag("host_editor_actions").fetchSemanticsNode().boundsInRoot
         rule.onNodeWithTag("host_editor_section_wireguard").performScrollTo()
         assertActionsWithinEditor()
@@ -361,7 +340,7 @@ class HostEditorComposeTest {
             .assertWidthIsEqualTo(48.dp).assertHeightIsEqualTo(48.dp)
         rule.onNodeWithTag("host_editor_error").assertIsDisplayed()
         assertActionsWithinEditor()
-        saveSheetScreenshot("host_editor_sheet_rtl_short")
+        saveEditorScreenshot("host_editor_sheet_rtl_short")
         rule.onNodeWithTag("host_editor_section_wireguard").performScrollTo()
         assertActionsWithinEditor()
     }
@@ -495,7 +474,7 @@ class HostEditorComposeTest {
         val other = rule.onNodeWithTag("host_editor_remark_variable_JALALI_EXPIRE_DATE").assertIsDisplayed()
             .assertWidthIsAtLeast(48.dp).assertHeightIsAtLeast(48.dp).fetchSemanticsNode().boundsInRoot
         assertTrue(first.right <= other.left)
-        saveChoiceScreenshot("host_variables_en_test_window")
+        saveEditorScreenshot("host_variables_en_test_window")
         rule.onNodeWithTag("host_editor_remark_variables_close").assertIsDisplayed()
             .assertHeightIsAtLeast(48.dp).performClick()
         rule.onNodeWithTag("host_editor_remark_help_content").assertDoesNotExist()
@@ -530,7 +509,7 @@ class HostEditorComposeTest {
         val close = rule.onNodeWithTag("host_editor_addresses_variables_close").assertIsDisplayed()
             .assertHeightIsAtLeast(48.dp).fetchSemanticsNode().boundsInRoot
         assertTrue(close.top >= frame.top && close.bottom <= frame.bottom)
-        saveChoiceScreenshot("host_variables_rtl_short_test_window")
+        saveEditorScreenshot("host_variables_rtl_short_test_window")
         val first = rule.onNodeWithTag("host_editor_addresses_variable_USERNAME").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
         val next = rule.onNodeWithTag("host_editor_addresses_variable_DATA_USAGE").performScrollTo()
             .assertIsDisplayed().fetchSemanticsNode().boundsInRoot

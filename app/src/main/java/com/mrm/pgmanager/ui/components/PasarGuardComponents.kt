@@ -488,9 +488,10 @@ fun PGSegmentedControl(
             val selected = index == selectedIndex
             val interaction = remember { MutableInteractionSource() }
             Box(
-                Modifier.heightIn(min = 48.dp)
+                Modifier.weight(1f).heightIn(min = 48.dp)
                     .clip(segmentShape).primarySurface(theme, selected, segmentShape, idle = Color.Transparent)
-                    .selectable(selected = selected, enabled = active, interactionSource = interaction, indication = null, role = Role.Tab, onClick = { onSelect(index) }),
+                    .selectable(selected = selected, enabled = active, interactionSource = interaction, indication = null, role = Role.Tab, onClick = { onSelect(index) })
+                    .padding(horizontal = DsSpacing.Lg, vertical = DsSpacing.Sm),
                 contentAlignment = Alignment.Center
             ) {
                 Text(

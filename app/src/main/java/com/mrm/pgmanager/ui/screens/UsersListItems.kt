@@ -441,7 +441,9 @@ internal fun IconRowAction(icon: AppIcon, modifier: Modifier = Modifier, content
 @Composable
 internal fun IconGridAction(icon: AppIcon, contentDesc: String, onClick: () -> Unit) {
     val theme = LocalThemeState.current
-    Box(Modifier.size(48.dp).clip(DsRadius.Sm).background(theme.searchBgColor).border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Sm).clickable(role = Role.Button, onClick = onClick), contentAlignment = Alignment.Center) {
+    // Compact 40dp visual (as in the compact/micro rows); the clickable's
+    // hit area expands beyond the visual to the minimum touch target.
+    Box(Modifier.size(40.dp).clip(DsRadius.Sm).background(theme.searchBgColor).border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Sm).clickable(role = Role.Button, onClick = onClick), contentAlignment = Alignment.Center) {
         RoundedAppIcon(icon, contentDescription = contentDesc, tint = theme.inkColor, size = 16.dp)
     }
 }

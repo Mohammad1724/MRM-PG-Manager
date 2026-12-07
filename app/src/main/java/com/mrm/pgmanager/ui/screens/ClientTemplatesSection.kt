@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -336,9 +335,10 @@ internal fun ClientTemplatesSection(session: Session) {
                         onToggleSelect = if (canDelete && !template.isSystem) ({
                             selectedIds = if (template.id in selectedIds) selectedIds - template.id else selectedIds + template.id
                         }) else null,
-                        onEdit = if (canUpdate) ({ editing = template }) else null,
+                        selectionEnabled = !bulkBusy,
+                        onEdit = if (canUpdate && !bulkBusy) ({ editing = template }) else null,
                         // پنل تکثیر را فقط برای قالب غیرسیستمی نشان می‌دهد.
-                        onDuplicate = if (canCreate && !template.isSystem && busyId == null) ({
+                        onDuplicate = if (canCreate && !template.isSystem && busyId == null && !bulkBusy) ({
                             busyId = template.id
                             scope.launch {
                                 runCatching {
@@ -355,7 +355,7 @@ internal fun ClientTemplatesSection(session: Session) {
                                 busyId = null
                             }
                         }) else null,
-                        onDelete = if (canDelete && !template.isSystem) ({ deleting = template }) else null,
+                        onDelete = if (canDelete && !template.isSystem && !bulkBusy) ({ deleting = template }) else null,
                         readable = readableRows,
                         slots = templateSlots
                     )
@@ -426,7 +426,7 @@ internal fun ClientTemplatesSection(session: Session) {
                         runCatching { PanelApi.bulkDeleteClientTemplates(session, ids) }
                             .onSuccess { count ->
                                 toast = context.getString(R.string.ct_bulk_deleted_fmt, count)
-                                selectedIds = emptySet()
+                                selectedIds = selectedIds - ids
                                 load()
                             }
                             .onFailure { banner = com.mrm.pgmanager.utils.ApiErrorMapper.friendly(context, it) }
@@ -449,6 +449,7 @@ internal fun ClientTemplateRow(
     busy: Boolean = false,
     selected: Boolean = false,
     onToggleSelect: (() -> Unit)? = null,
+    selectionEnabled: Boolean = true,
     readable: Boolean = false,
     slots: InfraSlots? = null
 ) {
@@ -481,7 +482,7 @@ internal fun ClientTemplateRow(
                 )
             ),
             busy = busy, actions = rowActions, onEdit = onEdit,
-            selected = selected, onToggleSelect = onToggleSelect, slots = slots,
+            selected = selected, onToggleSelect = onToggleSelect, selectionEnabled = selectionEnabled, slots = slots,
             fullWidthDetails = true, rowTag = "template_readable_row", nameTag = "template_readable_name"
         )
         return
@@ -499,6 +500,7 @@ internal fun ClientTemplateRow(
         onEdit = onEdit,
         selected = selected,
         onToggleSelect = onToggleSelect,
+        selectionEnabled = selectionEnabled,
         slots = slots
     )
 }
@@ -599,7 +601,6 @@ private fun ClientTemplateEditorDialog(
         ) {
         Column(
             Modifier.fillMaxSize()
-                .imePadding()
                 .padding(bottom = DsSpacing.Md)
         ) {
             InfraEditorHeader(

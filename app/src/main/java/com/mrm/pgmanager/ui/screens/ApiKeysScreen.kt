@@ -20,7 +20,6 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.Text
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -281,10 +280,14 @@ fun ApiKeysScreen(session: Session, onBack: (() -> Unit)?) {
                                     selectedIds = if (key.id in selectedIds)
                                         selectedIds - key.id else selectedIds + key.id
                                 },
-                                onToggle = if (canUpdate) ({ toggle(key) }) else null,
-                                onRotate = if (canDelete) ({ rotating = key }) else null,
-                                onDelete = if (canDelete) ({ deleting = key }) else null,
-                                onEditQuota = if (canUpdate && key.supportsRequestLimits) ({ editingQuota = key }) else null
+                                selectionEnabled = !bulkBusy,
+                                canUpdate = canUpdate,
+                                canDelete = canDelete,
+                                bulkBusy = bulkBusy,
+                                onToggle = { toggle(key) },
+                                onRotate = { rotating = key },
+                                onDelete = { deleting = key },
+                                onEditQuota = { editingQuota = key }
                             )
                         }
                     }
@@ -313,7 +316,7 @@ fun ApiKeysScreen(session: Session, onBack: (() -> Unit)?) {
     }
 
     // ── ساخت
-    if (creating && canCreate) CreateApiKeyDialog(
+    if (creating) CreateApiKeyDialog(
         quotaSupported = keys.any { it.supportsRequestLimits },
         onDismiss = { memory.forget("panel-api-key-create"); creating = false },
         // نامِ پارامتر `onCreate` نبود: با `override fun onCreate(savedInstanceState)`
@@ -330,10 +333,10 @@ fun ApiKeysScreen(session: Session, onBack: (() -> Unit)?) {
                         currentCoroutineContext().ensureActive()
                         memory.forget("panel-api-key-create")
                         creating = false
-                        if (AdminAccess.canFor(session, "api_keys", "read")) {
-                            revealed = it
-                            load()
-                        }
+                        // The secret exists only in this response; reveal it
+                        // even if read permission was revoked mid-create.
+                        revealed = it
+                        if (AdminAccess.canFor(session, "api_keys", "read")) load()
                     }
                     .onFailure { e ->
                         if (e is CancellationException) throw e
@@ -343,7 +346,7 @@ fun ApiKeysScreen(session: Session, onBack: (() -> Unit)?) {
         }
     )
 
-    editingQuota?.takeIf { canUpdate }?.let { target ->
+    editingQuota?.let { target ->
         ApiKeyQuotaDialog(
             key = target,
             onDismiss = { editingQuota = null },
@@ -357,10 +360,8 @@ fun ApiKeysScreen(session: Session, onBack: (() -> Unit)?) {
                         .onSuccess {
                             currentCoroutineContext().ensureActive()
                             editingQuota = null
-                            if (AdminAccess.canFor(session, "api_keys", "read")) {
-                                toast = msgQuotaSaved
-                                load()
-                            }
+                            toast = msgQuotaSaved
+                            if (AdminAccess.canFor(session, "api_keys", "read")) load()
                         }
                         .onFailure {
                             if (it is CancellationException) throw it
@@ -403,11 +404,10 @@ fun ApiKeysScreen(session: Session, onBack: (() -> Unit)?) {
                     runCatching { PanelApi.rotateApiKey(session, target.id) }
                         .onSuccess {
                             currentCoroutineContext().ensureActive()
-                            if (AdminAccess.canFor(session, "api_keys", "read")) {
-                                toast = msgRotated
-                                revealed = it
-                                load()
-                            }
+                            // Same one-time secret rule as create: always reveal.
+                            toast = msgRotated
+                            revealed = it
+                            if (AdminAccess.canFor(session, "api_keys", "read")) load()
                         }
                         .onFailure {
                             if (it is CancellationException) throw it
@@ -461,6 +461,7 @@ fun ApiKeysScreen(session: Session, onBack: (() -> Unit)?) {
             onDismiss = { bulkDeleting = false },
             onConfirm = {
                 bulkDeleting = false
+                if (bulkBusy) return@ConfirmActionDialog
                 bulkBusy = true
                 val ids = selectedIds.toList()
                 scope.launch {
@@ -471,11 +472,9 @@ fun ApiKeysScreen(session: Session, onBack: (() -> Unit)?) {
                     runCatching { PanelApi.bulkDeleteApiKeys(session, ids) }
                         .onSuccess { count ->
                             currentCoroutineContext().ensureActive()
-                            if (AdminAccess.canFor(session, "api_keys", "read")) {
-                                selectedIds = emptySet()
-                                toast = context.getString(R.string.ak_bulk_deleted, count)
-                                load()
-                            }
+                            selectedIds = selectedIds - ids.toSet()
+                            toast = context.getString(R.string.ak_bulk_deleted, count)
+                            if (AdminAccess.canFor(session, "api_keys", "read")) load()
                         }
                         .onFailure {
                             if (it is CancellationException) throw it
@@ -528,18 +527,44 @@ internal fun ApiKeyRevealContent(fresh: CreatedApiKey, onDismiss: () -> Unit) {
     }
 }
 
+/**
+ * اکشن‌های منوی ⋮ ردیفِ کلید — جدا از کامپوزبل، مثلِ `hostRowActions`، تا
+ * گیت‌های مجوز/سهمیه بدونِ بازکردنِ منوی پاپ‌آپ در تست سنجیده شوند. ترتیب و
+ * برچسب‌ها همان منوی قبلی‌اند؛ ویرایشِ سهمیه فقط وقتی پاسخِ سرور کامل است
+ * (`supportsRequestLimits`) و در حینِ حذفِ گروهی هیچ اکشنی پیشنهاد نمی‌شود.
+ */
+internal fun apiKeyRowActions(
+    key: PanelApiKey,
+    canUpdate: Boolean,
+    canDelete: Boolean,
+    bulkBusy: Boolean,
+    onEditQuota: () -> Unit,
+    onRotate: () -> Unit,
+    onToggle: () -> Unit,
+    onDelete: () -> Unit
+): List<InfraRowAction> = if (bulkBusy) emptyList() else buildList {
+    if (canUpdate && key.supportsRequestLimits) add(InfraRowAction(R.string.ak_edit_quota) { onEditQuota() })
+    if (canDelete) add(InfraRowAction(R.string.ak_rotate) { onRotate() })
+    if (canUpdate) add(InfraRowAction(if (key.isEnabled) R.string.ak_disable else R.string.ak_enable) { onToggle() })
+    if (canDelete) add(InfraRowAction(R.string.ak_delete, danger = true) { onDelete() })
+}
+
 /** یک ردیفِ کلید: چک‌باکسِ انتخاب (همیشه دیده می‌شود، مثل پنل)، نام، متنِ
- *  ماسک‌شده، وضعیت، انقضا و اکشن‌های کپشن‌دار. */
+ *  ماسک‌شده، وضعیت، انقضا و منوی اکشنِ ⋮ مشترکِ زیرساخت. */
 @Composable
 private fun ApiKeyRow(
     key: PanelApiKey,
     busy: Boolean,
     selected: Boolean?,
     onToggleSelected: () -> Unit,
-    onToggle: (() -> Unit)?,
-    onRotate: (() -> Unit)?,
-    onDelete: (() -> Unit)?,
-    onEditQuota: (() -> Unit)?
+    selectionEnabled: Boolean = true,
+    canUpdate: Boolean,
+    canDelete: Boolean,
+    bulkBusy: Boolean,
+    onToggle: () -> Unit,
+    onRotate: () -> Unit,
+    onDelete: () -> Unit,
+    onEditQuota: () -> Unit
 ) {
     val theme = LocalThemeState.current
     val daysLeft = DateLogic.remainingDays(key.expireDate)
@@ -571,7 +596,7 @@ private fun ApiKeyRow(
         verticalArrangement = Arrangement.spacedBy(DsSpacing.Sm)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)) {
-            if (selected != null) CheckboxIcon(selected = selected, onToggle = onToggleSelected)
+            if (selected != null) CheckboxIcon(selected = selected, onToggle = onToggleSelected, enabled = selectionEnabled)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(DsSpacing.Xxs)) {
                 Text(
                     key.name, fontSize = DsFont.Base, fontWeight = FontWeight.Bold,
@@ -583,12 +608,10 @@ private fun ApiKeyRow(
                 )
             }
             PGBadge(statusText, color = statusColor)
-            InfraRowActions(busy = busy, actions = buildList {
-                if (onEditQuota != null) add(InfraRowAction(R.string.ak_edit_quota) { onEditQuota() })
-                if (onRotate != null) add(InfraRowAction(R.string.ak_rotate) { onRotate() })
-                if (onToggle != null) add(InfraRowAction(if (key.isEnabled) R.string.ak_disable else R.string.ak_enable) { onToggle() })
-                if (onDelete != null) add(InfraRowAction(R.string.ak_delete, danger = true) { onDelete() })
-            })
+            InfraRowActions(busy = busy, actions = apiKeyRowActions(
+                key = key, canUpdate = canUpdate, canDelete = canDelete, bulkBusy = bulkBusy,
+                onEditQuota = onEditQuota, onRotate = onRotate, onToggle = onToggle, onDelete = onDelete
+            ))
         }
         if (!key.note.isNullOrBlank()) Text(
             key.note.orEmpty(), fontSize = DsFont.BodyLg, color = theme.mutedColor, maxLines = 2
@@ -657,7 +680,7 @@ private fun CreateApiKeyDialog(
             com.mrm.pgmanager.ui.components.LocalFormEnabled provides (!busy && !writeBlocked)
         ) {
             Column(
-                Modifier.fillMaxSize().imePadding()
+                Modifier.fillMaxSize()
                     .padding(bottom = DsSpacing.Md)
             ) {
                 InfraEditorHeader(

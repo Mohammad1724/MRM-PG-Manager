@@ -543,7 +543,8 @@ private fun InfraLeadingCells(
     dotDescription: String?,
     selected: Boolean?,
     onToggleSelect: (() -> Unit)?,
-    dragHandle: (@Composable () -> Unit)?
+    dragHandle: (@Composable () -> Unit)?,
+    selectionEnabled: Boolean = true
 ) {
     if (slots.grip) {
         Box(Modifier.width(InfraGripSlot), contentAlignment = Alignment.Center) {
@@ -559,7 +560,8 @@ private fun InfraLeadingCells(
             if (onToggleSelect != null) {
                 com.mrm.pgmanager.ui.dialogs.CheckboxIcon(
                     selected = selected == true,
-                    onToggle = onToggleSelect
+                    onToggle = onToggleSelect,
+                    enabled = selectionEnabled
                 )
             } else {
                 Box(Modifier.width(30.dp))
@@ -653,6 +655,7 @@ internal fun InfraTableRow(
     // فقط خودش انتخاب را عوض می‌کند؛ کلیکِ ردیف همچنان ویرایش را باز می‌کند.
     selected: Boolean? = null,
     onToggleSelect: (() -> Unit)? = null,
+    selectionEnabled: Boolean = true,
     modifier: Modifier = Modifier,
     // دستگیرهٔ درگ برای جابه‌جاییِ ردیف در فهرست (جایگزینِ دیالوگِ ترتیب).
     dragHandle: (@Composable () -> Unit)? = null,
@@ -674,7 +677,7 @@ internal fun InfraTableRow(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)
         ) {
-            InfraLeadingCells(effectiveSlots, dot, dotDescription, selected, onToggleSelect, dragHandle)
+            InfraLeadingCells(effectiveSlots, dot, dotDescription, selected, onToggleSelect, dragHandle, selectionEnabled)
             Text(
                 name,
                 fontSize = DsFont.BodyLg,
@@ -736,6 +739,7 @@ internal fun InfraReadableRow(
     onEdit: (() -> Unit)? = null,
     selected: Boolean? = null,
     onToggleSelect: (() -> Unit)? = null,
+    selectionEnabled: Boolean = true,
     dragHandle: (@Composable () -> Unit)? = null,
     slots: InfraSlots? = null,
     nameTag: String? = null,
@@ -765,7 +769,7 @@ internal fun InfraReadableRow(
             if (fullWidthDetails) {
                 dragHandle?.invoke()
                 if (onToggleSelect != null) com.mrm.pgmanager.ui.dialogs.CheckboxIcon(
-                    selected = selected == true, onToggle = onToggleSelect
+                    selected = selected == true, onToggle = onToggleSelect, enabled = selectionEnabled
                 )
                 if (dot != null) Box(
                     Modifier.size(InfraDotSlot).then(
@@ -775,7 +779,7 @@ internal fun InfraReadableRow(
                     Box(Modifier.size(7.dp).clip(DsRadius.Full).background(dot))
                 }
             } else {
-                InfraLeadingCells(effectiveSlots, dot, dotDescription, selected, onToggleSelect, dragHandle)
+                InfraLeadingCells(effectiveSlots, dot, dotDescription, selected, onToggleSelect, dragHandle, selectionEnabled)
             }
             Text(
                 name,

@@ -307,8 +307,11 @@ internal fun FilterAndControlBar(
                         .pressScale(0.97f),
                     contentAlignment = Alignment.Center
                 ) {
+                    // Visual stays compact (36dp, like BarIconButton/ViewModeIcon);
+                    // the outer Box already provides the 48dp touch target and
+                    // the indication is clipped to this visual surface.
                     Row(
-                        Modifier.heightIn(min = 48.dp).testTag("users_group_visual")
+                        Modifier.heightIn(min = 36.dp).testTag("users_group_visual")
                             .clip(DsRadius.Sm)
                             .background(if (groupFilterId != null) theme.accentPrimary.copy(0.16f) else theme.searchBgColor)
                             .border(BorderStroke(DsBorder.Hairline, if (groupFilterId != null) theme.accentPrimary.copy(0.34f) else theme.borderColor), DsRadius.Sm)

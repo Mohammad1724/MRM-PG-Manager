@@ -43,7 +43,7 @@ internal fun BoxScope.SelectionBarOverlay(visible: Boolean, content: @Composable
     AnimatedVisibility(
         visible = visible,
         modifier = Modifier.align(Alignment.TopCenter)
-            .padding(horizontal = DsSpacing.Screen, vertical = 64.dp),
+            .padding(horizontal = DsSpacing.Md, vertical = 64.dp),
         enter = DsTransition.bannerEnter, exit = DsTransition.bannerExit
     ) { content() }
 }
@@ -67,10 +67,27 @@ internal fun SelectionActionsBar(
     LaunchedEffect(busy) { if (busy) expanded = false }
     BoxWithConstraints(modifier.testTag("selection_bar")) {
         val fontScale = LocalDensity.current.fontScale.coerceAtLeast(1f)
-        val targetWidth = (48.dp * fontScale).coerceAtMost(72.dp)
-        // Reserve count, padding, dividers, Select All, More and Clear before actions.
-        val capacity = ((maxWidth - 112.dp * fontScale - targetWidth * 3) / (targetWidth + 6.dp))
-            .toInt().coerceIn(0, actions.size)
+        // Columns shrink toward a 40dp floor (height stays >=48dp) before any
+        // action overflows, so a 360dp phone keeps four actions inline; the
+        // floor rises with font scale so large text overflows instead of
+        // crushing captions. Fixed chrome: capsule padding, count badge,
+        // two dividers and 2dp gaps; Select All and Clear are columns too.
+        val minColumn = 40.dp + 8.dp * (fontScale - 1f)
+        val countReserve = (28.dp * fontScale).coerceAtMost(40.dp)
+        var capacity = 0
+        var targetWidth = 48.dp
+        for (n in actions.size downTo 0) {
+            val more = n < actions.size || menuActions.isNotEmpty()
+            val columns = n + 2 + if (more) 1 else 0
+            val gaps = (n + if (more) 5 else 4) * 2.dp
+            val fixed = DsSpacing.Md * 2 + countReserve + 2.dp + gaps
+            val available = (maxWidth - fixed) / columns
+            if (available >= minColumn || n == 0) {
+                capacity = n
+                targetWidth = available.coerceIn(40.dp, 48.dp)
+                break
+            }
+        }
         val inline = actions.take(capacity)
         val overflow = actions.drop(capacity) + menuActions
         Row(
@@ -79,12 +96,20 @@ internal fun SelectionActionsBar(
                 .border(BorderStroke(1.dp, theme.borderColor), DsRadius.Full)
                 .padding(horizontal = DsSpacing.Md, vertical = DsSpacing.Sm),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)
+            horizontalArrangement = Arrangement.spacedBy(DsSpacing.Xxs)
         ) {
-            Text(stringResource(R.string.selected_count, count),
-                modifier = Modifier.weight(1f, fill = false).semantics { liveRegion = LiveRegionMode.Polite },
-                fontSize = DsFont.Caption, fontWeight = FontWeight.Bold, color = theme.inkColor,
-                maxLines = 1, overflow = TextOverflow.Ellipsis)
+            val countDescription = stringResource(R.string.selected_count, count)
+            Box(
+                Modifier.width(countReserve).clearAndSetSemantics {
+                    contentDescription = countDescription
+                    liveRegion = LiveRegionMode.Polite
+                },
+                contentAlignment = Alignment.Center
+            ) {
+                Text(count.toString(),
+                    fontSize = DsFont.Caption, fontWeight = FontWeight.Bold, color = theme.inkColor,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis)
+            }
             Box(Modifier.width(1.dp).height(16.dp).background(theme.borderColor))
             SelectionBarAction(AppIcon.Users, theme.inkColor,
                 stringResource(if (allSelected) R.string.cc_select_none else R.string.cc_select_all),
@@ -110,7 +135,7 @@ internal fun SelectionActionsBar(
             }
             Box(Modifier.width(1.dp).height(16.dp).background(theme.borderColor))
             SelectionBarAction(AppIcon.Close, theme.inkColor, "", stringResource(R.string.cd_clear_selection),
-                !busy, 48.dp, onClear)
+                !busy, targetWidth, onClear)
         }
     }
 }

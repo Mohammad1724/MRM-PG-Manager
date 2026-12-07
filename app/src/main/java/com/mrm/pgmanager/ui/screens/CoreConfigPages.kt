@@ -8,10 +8,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
@@ -67,8 +64,7 @@ internal fun CoreConfigPageFrame(
     com.mrm.pgmanager.ui.components.AppEditorPage(onBack = onClose) {
         Box(
             Modifier.fillMaxSize().background(theme.dialogBgColor)
-                .statusBarsPadding().navigationBarsPadding()
-                .imePadding().testTag(windowTag)
+                .testTag(windowTag)
         ) {
                 Column(Modifier.fillMaxSize()) {
                     // سربرگِ تخت عینِ دیالوگِ پنل: عنوان + زیرعنوان + بستن، بدونِ

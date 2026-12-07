@@ -136,6 +136,21 @@ class ApiKeysScreenTest {
     private fun count(text: String) = rule.onAllNodesWithText(text).fetchSemanticsNodes().size
     private fun countDesc(desc: String) = rule.onAllNodesWithContentDescription(desc).fetchSemanticsNodes().size
 
+    /**
+     * اکشن‌های ردیف از Audit-11 در منوی ⋮ مشترک‌اند (`InfraRowActions`) و تا
+     * منو باز نشود هیچ گره‌ای ندارند؛ برچسب و گیتشان از همان تابعی سنجیده
+     * می‌شود که ردیف صدا می‌زند (`apiKeyRowActions`، الگوی `hostRowActions`) و
+     * خودِ صفحه فقط حضورِ دکمهٔ ⋮ را ثابت می‌کند.
+     */
+    private fun menuLabels(
+        key: PanelApiKey,
+        canUpdate: Boolean = true,
+        canDelete: Boolean = true
+    ): List<Int> = apiKeyRowActions(
+        key = key, canUpdate = canUpdate, canDelete = canDelete, bulkBusy = false,
+        onEditQuota = {}, onRotate = {}, onToggle = {}, onDelete = {}
+    ).map { it.labelRes }
+
     @Test fun verified_session_change_recomposes_even_when_admin_data_is_equal() {
         val second = session.copy(token = "another-token")
         val sameAdmin = AdminSelf(id = 1, username = session.username, isOwner = true)
@@ -171,14 +186,15 @@ class ApiKeysScreenTest {
     }
 
     @Test fun exhausted_key_shows_limit_and_offers_disable_not_enable() {
-        seedFresh(listOf(PanelApiKey(
+        val key = PanelApiKey(
             id = 5,
             name = "limited",
             trimmed = "pg_key_…321",
             maxRequests = 9,
             requestCount = 9,
             deleteOnLimit = true
-        )))
+        )
+        seedFresh(listOf(key))
         installResponses()
         render()
 
@@ -186,28 +202,34 @@ class ApiKeysScreenTest {
         assertEquals(1, count(str(R.string.ak_request_usage_limited, "9", "9")))
         assertEquals(1, count(str(R.string.ak_delete_on_limit)))
         assertEquals(0, count(str(R.string.ak_status_active)))
-        assertEquals(1, countDesc(str(R.string.ak_disable)))
-        assertEquals(0, countDesc(str(R.string.ak_enable)))
+        assertEquals(1, countDesc(str(R.string.act_more)))
+        assertEquals(1, menuLabels(key).count { it == R.string.ak_disable })
+        assertEquals(0, menuLabels(key).count { it == R.string.ak_enable })
     }
 
     @Test fun limited_key_without_count_is_not_reported_active() {
-        seedFresh(listOf(PanelApiKey(id = 6, name = "unknown", maxRequests = 10)))
+        val key = PanelApiKey(id = 6, name = "unknown", maxRequests = 10)
+        seedFresh(listOf(key))
         installResponses()
         render()
 
         assertEquals(1, count(str(R.string.ak_status_count_unknown)))
         assertEquals(0, count(str(R.string.ak_status_active)))
-        assertEquals(1, countDesc(str(R.string.ak_disable)))
+        assertEquals(1, countDesc(str(R.string.act_more)))
+        assertEquals(1, menuLabels(key).count { it == R.string.ak_disable })
+        assertEquals(0, menuLabels(key).count { it == R.string.ak_enable })
     }
 
     @Test fun invalid_limit_is_not_presented_as_an_unlimited_active_key() {
-        seedFresh(listOf(PanelApiKey(id = 8, name = "invalid", requestLimitReported = true, requestLimitUnknown = true)))
+        val key = PanelApiKey(id = 8, name = "invalid", requestLimitReported = true, requestLimitUnknown = true)
+        seedFresh(listOf(key))
         installResponses()
         render()
 
         assertEquals(1, count(str(R.string.ak_status_limit_unknown)))
         assertEquals(0, count(str(R.string.ak_status_active)))
-        assertEquals(0, countDesc(str(R.string.ak_edit_quota)))
+        assertEquals(1, countDesc(str(R.string.act_more)))
+        assertEquals(0, menuLabels(key).count { it == R.string.ak_edit_quota })
     }
 
     @Test fun failed_refresh_keeps_the_rows_instead_of_showing_the_empty_state() {
@@ -239,7 +261,7 @@ class ApiKeysScreenTest {
         }
         rule.waitUntil(15_000) { PanelCache.get<List<PanelApiKey>>(PanelCache.apiKeysKey(session)) == null }
         assertEquals(0, count("pg_key_…f7a2"))
-        assertEquals(0, countDesc(str(R.string.ak_edit_quota)))
+        assertEquals(0, countDesc(str(R.string.act_more)))
     }
 
     @Test fun forbidden_refresh_discards_cached_key_rows() {
@@ -272,9 +294,10 @@ class ApiKeysScreenTest {
 
         assertEquals("با مجوزِ خواندن هم ردیف‌ها ساخته می‌شوند", 1, count("pg_key_…f7a2"))
         assertEquals("بدونِ create دکمهٔ ساخت نباید باشد", 0, countDesc(str(R.string.ak_create)))
-        assertEquals("بدونِ update دکمهٔ چرخش نباید باشد", 0, countDesc(str(R.string.ak_rotate)))
-        assertEquals("بدونِ update دکمهٔ فعال/غیرفعال نباید باشد", 0, countDesc(str(R.string.ak_disable)))
-        assertEquals("بدونِ delete دکمهٔ حذف نباید باشد", 0, countDesc(str(R.string.ak_delete)))
+        // اکشن‌ها در منوی ⋮اند: بدونِ update/delete اصلاً منویی نیست و فهرستِ
+        // اکشنِ هر ردیف هم خالی است (چرخش/فعال‌سازی/حذف هیچ‌کدام پیشنهاد نمی‌شوند).
+        assertEquals("بدونِ update/delete منوی اکشن نباید باشد", 0, countDesc(str(R.string.act_more)))
+        assertTrue(seedKeys.all { menuLabels(it, canUpdate = false, canDelete = false).isEmpty() })
     }
 
     @Test fun empty_list_still_offers_the_create_path() {
@@ -283,23 +306,32 @@ class ApiKeysScreenTest {
         render()
 
         assertEquals(1, count(str(R.string.ak_empty)))
-        // حالتِ خالی باید راهِ حل را هم پیشنهاد کند، نه فقط «چیزی نیست».
+        // حالتِ خالی باید راهِ حل را هم پیشنهاد کند، نه فقط «چیزی نیست»: از
+        // Audit-11 ساخت فقط دکمهٔ + سربرگِ مشترک است (مثلِ گروه‌ها/قالب‌ها) و
+        // دکمهٔ جدا درونِ حالتِ خالی نیست.
         assertTrue(count(str(R.string.ak_empty_hint)) > 0)
-        assertEquals("دکمهٔ ساختِ درونِ حالتِ خالی", 1, count(str(R.string.ak_create)))
-        // لمسی: دکمهٔ آیکونیِ سربرگ هم باید کفِ ۴۰dp را داشته باشد (لمسش نمی‌کنیم؛
+        assertEquals("دکمهٔ ساختِ سربرگ", 1, countDesc(str(R.string.ak_create)))
+        assertEquals(0, count(str(R.string.ak_create)))
+        // لمسی: دکمهٔ آیکونیِ سربرگ باید کفِ ۴۸dp را داشته باشد (لمسش نمی‌کنیم؛
         // خودِ دیالوگِ ساخت پنجرهٔ جداست و در Robolectric idle نمی‌شود).
         rule.onAllNodesWithContentDescription(str(R.string.ak_create))[0]
-            .assertHeightIsAtLeast(40.dp)
+            .assertHeightIsAtLeast(48.dp)
     }
     @Test fun quota_editor_is_exposed_only_for_a_complete_supported_response() {
-        seedFresh(listOf(
-            PanelApiKey(id = 5, name = "supported", maxRequests = 10, requestCount = 2,
-                deleteOnLimit = false, requestLimitReported = true),
-            PanelApiKey(id = 6, name = "legacy")
-        ))
+        val supported = PanelApiKey(id = 5, name = "supported", maxRequests = 10, requestCount = 2,
+            deleteOnLimit = false, requestLimitReported = true)
+        val legacy = PanelApiKey(id = 6, name = "legacy")
+        seedFresh(listOf(supported, legacy))
         installResponses()
         render()
-        assertEquals(1, countDesc(str(R.string.ak_edit_quota)))
+        // هر دو ردیف منوی ⋮ دارند، ولی ویرایشِ سهمیه فقط در منوی کلیدی است که
+        // پاسخِ سرورش کامل بوده؛ کلیدِ قدیمی آن را پیشنهاد نمی‌کند.
+        assertEquals(2, countDesc(str(R.string.act_more)))
+        assertEquals(
+            listOf(R.string.ak_edit_quota, R.string.ak_rotate, R.string.ak_disable, R.string.ak_delete),
+            menuLabels(supported)
+        )
+        assertEquals(0, menuLabels(legacy).count { it == R.string.ak_edit_quota })
     }
 
 }

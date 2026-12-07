@@ -14,8 +14,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.rememberScrollState
@@ -5448,7 +5446,6 @@ internal fun CoreInboundEditorSheet(
     com.mrm.pgmanager.ui.components.AppEditorPage(onBack = { if (enabled) { if (isDirty()) onDirtyDismiss() else onClose() } }) {
         Column(
             Modifier.fillMaxSize()
-                .navigationBarsPadding().imePadding()
                 .testTag("core_inbound_window")
                 .semantics { paneTitle = title }
         ) {
