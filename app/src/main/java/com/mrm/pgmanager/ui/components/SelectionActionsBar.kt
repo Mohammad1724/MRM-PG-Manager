@@ -204,7 +204,11 @@ internal fun SelectionActionsBar(
                         }
                     }
                     .padding(horizontal = DsSpacing.Md, vertical = DsSpacing.Xxs)
-                    .clearAndSetSemantics {
+                    // Plain semantics, not clearAndSetSemantics: clearing
+                    // the badge would erase the busy spinner's semantics
+                    // (and its testTag) along with the raw label text,
+                    // which is cleared on the Text itself below instead.
+                    .semantics {
                         contentDescription = countDescription
                         liveRegion = LiveRegionMode.Polite
                     },
@@ -217,7 +221,8 @@ internal fun SelectionActionsBar(
                 )
                 Text(countDescription,
                     fontSize = DsFont.Caption, fontWeight = FontWeight.Bold, color = theme.onAccent,
-                    maxLines = 1, softWrap = false, overflow = TextOverflow.Visible)
+                    maxLines = 1, softWrap = false, overflow = TextOverflow.Visible,
+                    modifier = Modifier.clearAndSetSemantics { })
             }
         }
     }

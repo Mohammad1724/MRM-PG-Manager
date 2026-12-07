@@ -1,5 +1,6 @@
 package com.mrm.pgmanager.ui.screens
 
+import android.os.Looper
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.CompositionLocalProvider
@@ -60,6 +61,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
@@ -355,7 +357,11 @@ class PanelInfraScrollTest {
 
     @Test fun `no read permission shows a permission empty state instead of a blank page`() {
         runBlocking {
-            AdminAccess.refreshWith(session) {
+            // setUp already verified this same session as owner, and
+            // refreshWith is a no-op for an already-verified session unless
+            // forced — without force the owner permissions would stand and
+            // every tab would (correctly) render instead of the empty state.
+            AdminAccess.refreshWith(session, force = true) {
                 AdminSelf(id = 2, username = session.username, isOwner = false)
             }
         }
@@ -417,7 +423,15 @@ class PanelInfraScrollTest {
             rule.onNodeWithText(str(R.string.load_failed)).assertExists()
             PanelCache.clock = { 2_000L }
             rule.onNodeWithText(str(R.string.retry)).performClick()
+            // Retry launches in the section's retained SessionMemory scope
+            // (Dispatchers.Main.immediate), not the composition scope the
+            // initial LaunchedEffect load used. Its post-network resumption
+            // is a Handler post on the main looper, which Robolectric's
+            // paused looper never runs on its own — compose's waitUntil only
+            // pumps the frame clock — so pump the looper while waiting or
+            // the recovered hosts/inbounds never land in the cache.
             rule.waitUntil(15_000) {
+                shadowOf(Looper.getMainLooper()).idle()
                 PanelCache.get<List<PanelHost>>(PanelCache.hostsKey(target)) != null &&
                     PanelCache.ageMs(PanelCache.inboundsKey(target)) == 0L
             }

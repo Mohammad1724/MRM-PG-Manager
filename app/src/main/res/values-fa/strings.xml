@@ -1523,6 +1523,7 @@
     <string name="host_security_inbound_default">پیش‌فرضِ inbound</string>
     <string name="host_security_none">بدون</string>
     <string name="host_security_tls">TLS</string>
+    <string name="host_enabled_badge">فعال</string>
     <string name="host_disabled_badge">غیرفعال</string>
     <string name="host_priority_fmt">اولویت %1$d</string>
     <string name="host_no_inbounds">تگِ inbound پیدا نشد — شاید هنوز کوری تعریف نشده است</string>

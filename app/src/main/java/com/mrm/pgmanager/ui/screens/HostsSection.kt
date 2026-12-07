@@ -617,7 +617,7 @@ internal fun HostRow(
             // The dot means host enabled/disabled, not the user-status
             // "active" shown in the status line below.
             dotDescription = stringResource(
-                if (host.isDisabled) R.string.host_disabled_badge else R.string.host_editor_yes
+                if (host.isDisabled) R.string.host_disabled_badge else R.string.host_enabled_badge
             ),
             muted = host.isDisabled, busy = busy, actions = actions, onEdit = onEdit,
             selected = selected, onToggleSelect = onToggleSelect, selectionEnabled = selectionEnabled, dragHandle = dragHandle,
@@ -633,7 +633,7 @@ internal fun HostRow(
             // The dot means host enabled/disabled, not the user-status
             // "active" shown in the status line below.
             dotDescription = stringResource(
-                if (host.isDisabled) R.string.host_disabled_badge else R.string.host_editor_yes
+                if (host.isDisabled) R.string.host_disabled_badge else R.string.host_enabled_badge
             ),
             muted = host.isDisabled,
             busy = busy,

@@ -306,15 +306,15 @@ class ApiKeysScreenTest {
         render()
 
         assertEquals(1, count(str(R.string.ak_empty)))
-        // حالتِ خالی باید راهِ حل را هم پیشنهاد کند، نه فقط «چیزی نیست»: از
-        // Audit-11 ساخت فقط دکمهٔ + سربرگِ مشترک است (مثلِ گروه‌ها/قالب‌ها) و
-        // دکمهٔ جدا درونِ حالتِ خالی نیست.
+        // حالتِ خالی باید راهِ حل را هم پیشنهاد کند، نه فقط «چیزی نیست»:
+        // دکمهٔ ساختِ خودِ حالتِ خالی هست و دقیقاً یکی است — دکمهٔ + سربرگ
+        // در این حالت تکراری است و نباید هم‌زمان دیده شود.
         assertTrue(count(str(R.string.ak_empty_hint)) > 0)
-        assertEquals("دکمهٔ ساختِ سربرگ", 1, countDesc(str(R.string.ak_create)))
-        assertEquals(0, count(str(R.string.ak_create)))
-        // لمسی: دکمهٔ آیکونیِ سربرگ باید کفِ ۴۸dp را داشته باشد (لمسش نمی‌کنیم؛
+        assertEquals("دکمهٔ ساختِ حالتِ خالی", 1, count(str(R.string.ak_create)))
+        assertEquals("دکمهٔ + سربرگ در حالتِ خالی نباید تکراری باشد", 0, countDesc(str(R.string.ak_create)))
+        // لمسی: دکمهٔ ساخت باید کفِ ۴۸dp را داشته باشد (لمسش نمی‌کنیم؛
         // خودِ دیالوگِ ساخت پنجرهٔ جداست و در Robolectric idle نمی‌شود).
-        rule.onAllNodesWithContentDescription(str(R.string.ak_create))[0]
+        rule.onAllNodesWithText(str(R.string.ak_create))[0]
             .assertHeightIsAtLeast(48.dp)
     }
     @Test fun quota_editor_is_exposed_only_for_a_complete_supported_response() {

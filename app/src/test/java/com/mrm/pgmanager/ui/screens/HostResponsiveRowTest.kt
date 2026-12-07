@@ -162,7 +162,10 @@ class HostResponsiveRowTest {
             .assertTextEquals("cfcliclip2.iranshop21.ir:443")
         rule.onNodeWithTag("host_readable_inbound", useUnmergedTree = true).assertTextEquals("VLESS-WS-CDN-2053")
         rule.onNodeWithTag("host_readable_priority", useUnmergedTree = true).assertTextEquals("6")
-        rule.onNodeWithContentDescription(str(R.string.active), useUnmergedTree = true).assertExists()
+        // Dot semantics are the panel's host enabled/disabled wording, not
+        // the user-status "Active" (this host has no user-status line).
+        rule.onNodeWithContentDescription(str(R.string.host_enabled_badge), useUnmergedTree = true).assertExists()
+        rule.onNodeWithContentDescription(str(R.string.active), useUnmergedTree = true).assertDoesNotExist()
         rule.onNodeWithContentDescription(str(R.string.act_more))
             .assertWidthIsEqualTo(48.dp).assertHeightIsEqualTo(48.dp)
         assertSeparated(LayoutDirection.Ltr)

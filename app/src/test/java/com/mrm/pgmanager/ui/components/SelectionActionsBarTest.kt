@@ -1,6 +1,7 @@
 package com.mrm.pgmanager.ui.components
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
@@ -119,7 +120,10 @@ class SelectionActionsBarTest {
         var all = 0
         var clear = 0
         rule.setContent {
-            Box(Modifier.width(288.dp)) {
+            // Top padding for the count badge, which floats 12dp above the
+            // capsule (the production overlay gives it 64dp); flush against
+            // the window top the busy spinner would sit mostly off-window.
+            Box(Modifier.width(288.dp).padding(top = 16.dp)) {
                 SelectionActionsBar(count = 2, allSelected = true, busy = true,
                     onSelectAll = { all++ },
                     onClear = { clear++ },

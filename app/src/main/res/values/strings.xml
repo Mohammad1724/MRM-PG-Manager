@@ -1524,6 +1524,7 @@
     <string name="host_security_inbound_default">Inbound default</string>
     <string name="host_security_none">None</string>
     <string name="host_security_tls">TLS</string>
+    <string name="host_enabled_badge">Enabled</string>
     <string name="host_disabled_badge">Disabled</string>
     <string name="host_priority_fmt">Priority %1$d</string>
     <string name="host_no_inbounds">No inbound tags found — the panel may have no cores yet</string>

@@ -237,6 +237,10 @@ fun ApiKeysScreen(session: Session, onBack: (() -> Unit)?) {
         }
     }
 
+    // در حالتِ خالی دکمهٔ ساختِ خودِ حالتِ خالی تنها مسیرِ ساخت است؛ دکمهٔ +
+    // سربرگ آن‌جا تکراری می‌شود و پنهان می‌ماند (در بارگذاری/خطا/فهرستِ
+    // غیرخالی سربرگ تنها مسیر است).
+    val emptyStateCreate = canCreate && keys.isEmpty() && !loading && loadError == null
     val embedded = com.mrm.pgmanager.ui.components.LocalEmbeddedInShell.current
     Column(Modifier.fillMaxSize().background(theme.backgroundColor)
         .then(if (embedded) Modifier else Modifier.statusBarsPadding().navigationBarsPadding())) {
@@ -256,7 +260,7 @@ fun ApiKeysScreen(session: Session, onBack: (() -> Unit)?) {
                                 else -> keys.size
                             }, alignActionsToEnd = true,
                             onRefresh = if (canRead) ({ scope.launch { load() } }) else null, refreshing = refreshing,
-                            onAdd = if (canCreate) ({ creating = true }) else null, addLabel = stringResource(R.string.ak_create))
+                            onAdd = if (canCreate && !emptyStateCreate) ({ creating = true }) else null, addLabel = stringResource(R.string.ak_create))
                         toast?.let { InfraBanner(it, success = true) }
                         banner?.let { InfraBanner(it, success = false) { banner = null } }
                         if (canRead && keys.isNotEmpty()) PGSearchBar(query, onQueryChange = { query = it },
