@@ -158,12 +158,20 @@ class PanelSettingsScreenTest {
     /**
      * تب‌ها صفحه‌های پیجرند و همه ساخته می‌مانند (حفظِ پیش‌نویس)؛ «دیده‌شدن»
      * یعنی مرکزِ گره داخلِ قابِ ریشه باشد، نه صرفاً وجود در درختِ semantics.
+     *
+     * صفحه‌های بیرونِ قابِ پیجر ساخته می‌مانند ولی **placed نمی‌شوند** و
+     * `boundsInRoot`شان `Rect.Zero` است؛ مرکزشان (0,0) داخلِ قابِ ریشه
+     * می‌افتد، پس بدونِ شرطِ اندازهٔ مثبت، صفحهٔ دیده‌نشده هم «دیده‌شده»
+     * شمرده می‌شود (همین دو تست را در CI سرخ کرد). گرهٔ placed اندازهٔ
+     * مثبت دارد؛ گرهٔ صفحهٔ جاری هم مرکزش داخلِ قاب است.
      */
     private fun countDisplayed(text: String): Int {
         val root = rule.onRoot().fetchSemanticsNode().boundsInRoot
         return rule.onAllNodesWithText(text).fetchSemanticsNodes().count { node ->
-            val center = node.boundsInRoot.center
-            center.x in root.left..root.right && center.y in root.top..root.bottom
+            val bounds = node.boundsInRoot
+            val center = bounds.center
+            bounds.width > 0 && bounds.height > 0 &&
+                center.x in root.left..root.right && center.y in root.top..root.bottom
         }
     }
 
