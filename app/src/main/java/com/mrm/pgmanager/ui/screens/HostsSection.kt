@@ -40,6 +40,7 @@ import com.mrm.pgmanager.ui.components.MrmErrorState
 import com.mrm.pgmanager.ui.components.PGPrimaryButton
 import com.mrm.pgmanager.ui.components.PGSearchBar
 import com.mrm.pgmanager.ui.components.PGSecondaryButton
+import com.mrm.pgmanager.ui.components.SelectionBarOverlay
 import com.mrm.pgmanager.ui.designsystem.DsFont
 import com.mrm.pgmanager.ui.designsystem.DsSemantic
 import com.mrm.pgmanager.ui.designsystem.DsSpacing
@@ -307,7 +308,7 @@ internal fun HostsSection(session: Session) {
                 }
             },
             overlay = {
-                com.mrm.pgmanager.ui.components.SelectionBarOverlay(visible = canRead && selectedIds.isNotEmpty()) {
+                SelectionBarOverlay(visible = canRead && selectedIds.isNotEmpty()) {
                     InfraBulkBar(
                         count = selectedIds.size,
                         busy = bulkBusy,
@@ -631,7 +632,7 @@ internal fun hostRowActions(
 
 /** برچسبِ فارسی/انگلیسیِ `security` — مقدارِ خامِ پنل نگاشت می‌شود. */
 @Composable
-private fun securityLabel(value: String): String = when (value) {
+internal fun securityLabel(value: String): String = when (value) {
     HostSecurity.NONE -> stringResource(R.string.host_security_none)
     HostSecurity.TLS -> stringResource(R.string.host_security_tls)
     else -> stringResource(R.string.host_security_inbound_default)

@@ -65,6 +65,7 @@ import com.mrm.pgmanager.ui.components.RoundedAppIcon
 import com.mrm.pgmanager.ui.designsystem.DsComponent
 import com.mrm.pgmanager.ui.dialogs.CheckboxIcon
 import com.mrm.pgmanager.ui.components.PGTextButton
+import com.mrm.pgmanager.ui.components.SelectionBarOverlay
 import com.mrm.pgmanager.ui.designsystem.DsFont
 import com.mrm.pgmanager.ui.dialogs.ChipSelector
 import com.mrm.pgmanager.ui.dialogs.CompactGlassField
@@ -289,7 +290,7 @@ fun ApiKeysScreen(session: Session, onBack: (() -> Unit)?) {
                     }
                 }
             }
-            com.mrm.pgmanager.ui.components.SelectionBarOverlay(visible = canDelete && selectedIds.isNotEmpty()) {
+            SelectionBarOverlay(visible = canDelete && selectedIds.isNotEmpty()) {
             InfraBulkBar(
             count = selectedIds.size,
             busy = bulkBusy,

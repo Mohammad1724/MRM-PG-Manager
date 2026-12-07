@@ -37,6 +37,7 @@ import com.mrm.pgmanager.ui.components.MrmErrorState
 import com.mrm.pgmanager.ui.components.PGSearchBar
 import com.mrm.pgmanager.ui.components.PGPrimaryButton
 import com.mrm.pgmanager.ui.components.PGSecondaryButton
+import com.mrm.pgmanager.ui.components.SelectionBarOverlay
 import com.mrm.pgmanager.ui.designsystem.DsSpacing
 import com.mrm.pgmanager.ui.designsystem.listIntro
 import com.mrm.pgmanager.ui.designsystem.rememberListIntro
@@ -276,7 +277,7 @@ private fun CoresSectionContent(
             }
         },
         overlay = {
-            com.mrm.pgmanager.ui.components.SelectionBarOverlay(visible = selectedIds.isNotEmpty()) {
+            SelectionBarOverlay(visible = selectedIds.isNotEmpty()) {
                 val selectable = filtered.filter { it.id > 1 }
                 InfraBulkBar(
                     count = selectedIds.size,
