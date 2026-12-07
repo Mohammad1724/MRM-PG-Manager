@@ -21,6 +21,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -97,7 +98,11 @@ import kotlinx.coroutines.launch
  *  • تبِ نقش‌ها: `admin_roles.read` — اگر نباشد تب ساخته نمی‌شود (پنل ۴۰۳ می‌داد).
  */
 @Composable
-fun AdminsRolesScreen(session: Session, onBack: () -> Unit) {
+fun AdminsRolesScreen(
+    session: Session,
+    onBack: (() -> Unit)?,
+    onModalOpenChange: (Boolean) -> Unit = {}
+) {
     val context = LocalContext.current
     val theme = LocalThemeState.current
     val scope = rememberCoroutineScope()
@@ -172,6 +177,18 @@ fun AdminsRolesScreen(session: Session, onBack: () -> Unit) {
     // به تبِ موجود برمی‌گردیم تا صفحهٔ خالی نماند.
     if (tab !in tabs.indices) tab = 0
 
+    // دو تب پیجرند: سوایپ + ضربه، مثلِ بقیهٔ بخش‌های Manage Panel.
+    val pagerState = androidx.compose.foundation.pager.rememberPagerState(
+        initialPage = tab.coerceIn(tabs.indices)
+    ) { tabs.size }
+    LaunchedEffect(pagerState.settledPage) { tab = pagerState.settledPage }
+
+    // ویرایشگرها صفحه‌های درختیِ همین صفحه‌اند؛ تا بازند ناوبریِ شل قفل است
+    // تا سوایپ صفحهٔ زیرِ ویرایشگر را جابه‌جا نکند.
+    val editorOpen = creatingAdmin || editingAdmin != null || creatingRole || editingRole != null
+    LaunchedEffect(editorOpen) { onModalOpenChange(editorOpen) }
+    DisposableEffect(Unit) { onDispose { onModalOpenChange(false) } }
+
     if (creatingAdmin || editingAdmin != null) {
         AdminEditorPage(
             session = session,
@@ -209,11 +226,13 @@ fun AdminsRolesScreen(session: Session, onBack: () -> Unit) {
         return
     }
 
+    val embedded = com.mrm.pgmanager.ui.components.LocalEmbeddedInShell.current
     Column(
-        Modifier.fillMaxSize().background(theme.backgroundColor).statusBarsPadding()
+        Modifier.fillMaxSize().background(theme.backgroundColor)
+            .then(if (embedded) Modifier else Modifier.statusBarsPadding())
             .padding(
                 start = DsSpacing.Screen, end = DsSpacing.Screen,
-                top = DsSpacing.Screen, bottom = DsSpacing.Mid
+                top = if (embedded) DsSpacing.Mid else DsSpacing.Screen, bottom = DsSpacing.Mid
             ),
         verticalArrangement = Arrangement.spacedBy(DsSpacing.Mid)
     ) {
@@ -234,15 +253,27 @@ fun AdminsRolesScreen(session: Session, onBack: () -> Unit) {
 
         PGTabBar(
             labels = tabs.map { stringResource(it) },
-            selectedIndex = tab,
-            onSelect = { tab = it }
+            selectedIndex = pagerState.currentPage.coerceIn(tabs.indices),
+            onSelect = { index ->
+                scope.launch {
+                    if (com.mrm.pgmanager.ui.designsystem.MotionPrefs.reduceMotion) {
+                        pagerState.scrollToPage(index)
+                    } else pagerState.animateScrollToPage(index)
+                }
+            }
         )
 
         notice?.let { InfraBanner(text = it, success = true) { notice = null } }
 
+        androidx.compose.foundation.pager.HorizontalPager(
+            state = pagerState,
+            modifier = Modifier.fillMaxWidth().weight(1f),
+            beyondViewportPageCount = 1,
+            key = { it }
+        ) { page ->
         when {
-            tab == 0 -> Column(
-                Modifier.fillMaxWidth().weight(1f),
+            page == 0 -> Column(
+                Modifier.fillMaxSize(),
                 verticalArrangement = Arrangement.spacedBy(DsSpacing.Md)
             ) {
                 if (canCreateAdmins) PGPrimaryButton(
@@ -274,7 +305,8 @@ fun AdminsRolesScreen(session: Session, onBack: () -> Unit) {
                     // نوارِ ناوبریِ پایین: این صفحه تمام‌صفحه است و نوارِ تبِ پایین
                     // ندارد، پس خودِ لیست باید insetِ پایین را کم کند — وگرنه آخرین
                     // ردیف زیرِ پیلِ حرکتِ انگشت می‌ماند (گزارشِ همان بریدگیِ پایین).
-                    modifier = Modifier.fillMaxWidth().weight(1f).navigationBarsPadding(),
+                    modifier = Modifier.fillMaxWidth().weight(1f)
+                        .then(if (embedded) Modifier else Modifier.navigationBarsPadding()),
                     verticalArrangement = Arrangement.spacedBy(DsSpacing.Md),
                     contentPadding = PaddingValues(bottom = DsSpacing.Xl)
                 ) {
@@ -291,7 +323,7 @@ fun AdminsRolesScreen(session: Session, onBack: () -> Unit) {
             }
 
             else -> Column(
-                Modifier.fillMaxWidth().weight(1f),
+                Modifier.fillMaxSize(),
                 verticalArrangement = Arrangement.spacedBy(DsSpacing.Md)
             ) {
                 if (canCreateRoles) PGPrimaryButton(
@@ -321,7 +353,8 @@ fun AdminsRolesScreen(session: Session, onBack: () -> Unit) {
                     // نوارِ ناوبریِ پایین: این صفحه تمام‌صفحه است و نوارِ تبِ پایین
                     // ندارد، پس خودِ لیست باید insetِ پایین را کم کند — وگرنه آخرین
                     // ردیف زیرِ پیلِ حرکتِ انگشت می‌ماند (گزارشِ همان بریدگیِ پایین).
-                    modifier = Modifier.fillMaxWidth().weight(1f).navigationBarsPadding(),
+                    modifier = Modifier.fillMaxWidth().weight(1f)
+                        .then(if (embedded) Modifier else Modifier.navigationBarsPadding()),
                     verticalArrangement = Arrangement.spacedBy(DsSpacing.Md),
                     contentPadding = PaddingValues(bottom = DsSpacing.Xl)
                 ) {
@@ -333,6 +366,7 @@ fun AdminsRolesScreen(session: Session, onBack: () -> Unit) {
                 }
                 }
             }
+        }
         }
     }
 

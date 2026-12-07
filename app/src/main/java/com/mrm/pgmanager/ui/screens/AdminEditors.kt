@@ -107,11 +107,14 @@ private fun EditorPageScaffold(
     // mechanism the other editors use) stop accepting edits that the
     // in-flight request would silently drop or race.
     val busy = saving || deleting
+    val embedded = com.mrm.pgmanager.ui.components.LocalEmbeddedInShell.current
     Column(
-        Modifier.fillMaxSize().background(theme.backgroundColor).statusBarsPadding().navigationBarsPadding().imePadding()
+        Modifier.fillMaxSize().background(theme.backgroundColor)
+            .then(if (embedded) Modifier else Modifier.statusBarsPadding().navigationBarsPadding())
+            .imePadding()
             .padding(
                 start = DsSpacing.Screen, end = DsSpacing.Screen,
-                top = DsSpacing.Screen, bottom = DsSpacing.Mid
+                top = if (embedded) DsSpacing.Mid else DsSpacing.Screen, bottom = DsSpacing.Mid
             ),
         verticalArrangement = Arrangement.spacedBy(DsSpacing.Mid)
     ) {
@@ -240,7 +243,10 @@ fun AdminEditorPage(
     val guardedBack: () -> Unit = {
         if (!saving && !deleting) { if (dirty) confirmDiscard = true else onBack() }
     }
-    androidx.activity.compose.BackHandler(onBack = guardedBack)
+    androidx.activity.compose.BackHandler(
+        enabled = com.mrm.pgmanager.ui.components.LocalPageActive.current,
+        onBack = guardedBack
+    )
 
     val canDelete = !isCreate && initial?.isOwner != true &&
         initial?.username != AdminAccess.current?.username &&
@@ -765,7 +771,10 @@ fun RoleEditorPage(
     val guardedBack: () -> Unit = {
         if (!saving && !deleting) { if (dirty) confirmDiscard = true else onBack() }
     }
-    androidx.activity.compose.BackHandler(onBack = guardedBack)
+    androidx.activity.compose.BackHandler(
+        enabled = com.mrm.pgmanager.ui.components.LocalPageActive.current,
+        onBack = guardedBack
+    )
 
     // The panel payload carries no built-in flag (AdminRoleResponse is
     // id/is_owner/...); built-ins are ids 1..3 in both the backend

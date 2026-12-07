@@ -149,10 +149,13 @@ internal fun CoreEditorDialog(
     // تمام‌صفحه روی گوشیِ کاربر از قابِ نمایش بلندتر می‌شدند و فوتر زیرِ لبه
     // می‌افتاد (اینست و پدینگِ ثابت هم درستش نکرد)؛ صفحه‌های روییِ خودِ اپ
     // (لاگ‌ها، تنظیماتِ پنل) همین الگو را دارند و درست‌اند (بازبینیِ کاربر).
-    androidx.activity.compose.BackHandler { requestDismiss() }
+    androidx.activity.compose.BackHandler(
+        enabled = com.mrm.pgmanager.ui.components.LocalPageActive.current
+    ) { requestDismiss() }
+    val embedded = com.mrm.pgmanager.ui.components.LocalEmbeddedInShell.current
     Box(
         Modifier.fillMaxSize().background(theme.dialogBgColor)
-            .statusBarsPadding().navigationBarsPadding()
+            .then(if (embedded) Modifier else Modifier.statusBarsPadding().navigationBarsPadding())
             .imePadding().paneTitle(title).testTag("core_editor_window")
     ) {
                 var footerHeightPx by remember { mutableIntStateOf(0) }

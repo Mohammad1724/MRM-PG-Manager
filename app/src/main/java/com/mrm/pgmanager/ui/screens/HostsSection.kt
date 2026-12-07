@@ -79,7 +79,7 @@ private val HOST_COLUMNS = listOf(
 
 /** Host list and actions. The editor performs a guarded full-body update. */
 @Composable
-internal fun HostsSection(session: Session, sectionTabs: @Composable () -> Unit) {
+internal fun HostsSection(session: Session) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val theme = LocalThemeState.current
     val scope = rememberCoroutineScope()
@@ -263,7 +263,6 @@ internal fun HostsSection(session: Session, sectionTabs: @Composable () -> Unit)
             listTag = "infra_hosts_list",
             header = {
                 Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(DsSpacing.Mid)) {
-                    sectionTabs()
                     InfraSectionHeader(
                         title = stringResource(R.string.hosts_title),
                         subtitle = stringResource(R.string.hosts_subtitle),

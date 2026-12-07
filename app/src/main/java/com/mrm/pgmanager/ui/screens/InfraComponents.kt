@@ -21,7 +21,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.offset
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -582,7 +582,9 @@ internal class DragReorderController {
         )
 
     fun handleModifier(key: Any): Modifier = Modifier.pointerInput(key) {
-        detectDragGestures(
+        // فقط عمودی: جابه‌جاییِ ردیف ذاتاً عمودی است و کشیدنِ افقی باید به
+        // پیجرِ تب‌ها برسد، نه اینکه دستگیره آن را ببلعد.
+        detectVerticalDragGestures(
             onDragStart = {
                 draggingKey = key
                 dragDelta = 0f
@@ -597,12 +599,12 @@ internal class DragReorderController {
                 draggingKey = null
                 dragDelta = 0f
             },
-            onDrag = { change, amount ->
+            onVerticalDrag = { change, dragAmount ->
                 change.consume()
-                val k = draggingKey ?: return@detectDragGestures
+                val k = draggingKey ?: return@detectVerticalDragGestures
                 var i = indexOfKey(k)
-                if (i < 0) return@detectDragGestures
-                dragDelta += amount.y
+                if (i < 0) return@detectVerticalDragGestures
+                dragDelta += dragAmount
                 while (i < count() - 1) {
                     val belowHeight = heights[keyAt(i + 1)] ?: break
                     if (dragDelta <= belowHeight / 2f) break

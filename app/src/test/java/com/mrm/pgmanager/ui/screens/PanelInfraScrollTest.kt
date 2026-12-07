@@ -15,6 +15,7 @@ import androidx.compose.ui.test.assertHasNoClickAction
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertHeightIsEqualTo
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.assertWidthIsEqualTo
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -133,7 +134,7 @@ class PanelInfraScrollTest {
 
     /** تب‌ها حالا با ترتیبِ پنل باز می‌شوند (اول Nodes)؛ تست‌های هاست اول تبش را باز می‌کنند. */
     private fun openHosts() =
-        rule.onNodeWithText(str(R.string.infra_tab_hosts)).performClick()
+        rule.onNodeWithTag("pg_tab_visual_3", useUnmergedTree = true).performClick()
 
     /** تبِ قالب‌ها آخرین تب است و بیرون از قابِ ردیفِ تب‌هاست؛ اول ردیف را می‌لغزانیم. */
     private fun openTemplates(rtl: Boolean = false) {
@@ -141,7 +142,7 @@ class PanelInfraScrollTest {
             if (rtl) swipeRight(startX = width * 0.15f, endX = width * 0.85f, durationMillis = 300)
             else swipeLeft(startX = width * 0.85f, endX = width * 0.15f, durationMillis = 300)
         }
-        rule.onNodeWithText(str(R.string.infra_tab_templates)).performClick()
+        rule.onNodeWithTag("pg_tab_visual_4", useUnmergedTree = true).performClick()
     }
 
     private fun titleBounds(): Rect =
@@ -158,7 +159,9 @@ class PanelInfraScrollTest {
         val after = titleBounds()
         assertEquals("The page header must stay fixed", before.top, after.top, 1f)
         assertEquals("The page header must keep its height", before.bottom, after.bottom, 1f)
-        rule.onNodeWithTag("infra_scrollable_tabs", useUnmergedTree = true).assertDoesNotExist()
+        // نوارِ تب بالای پیجر ثابت است و با لیست نمی‌رود؛ کنترل‌های خودِ بخش
+        // (جست‌وجو) همچنان با لیست اسکرول می‌شوند.
+        rule.onNodeWithTag("infra_scrollable_tabs", useUnmergedTree = true).assertIsDisplayed()
         rule.onNodeWithContentDescription(str(searchLabel)).assertDoesNotExist()
         rule.onNodeWithText(item).assertIsDisplayed()
         rule.onNodeWithTag(tag).performScrollToIndex(0)
@@ -167,14 +170,14 @@ class PanelInfraScrollTest {
         rule.onNodeWithContentDescription(str(searchLabel)).assertExists()
     }
 
-    @Test fun `all three tabs keep the page header fixed while section controls scroll away`() {
+    @Test fun `all three tabs keep the page header and tab bar fixed while section controls scroll away`() {
         render()
         rule.onNodeWithContentDescription(str(R.string.cd_back))
             .assertWidthIsEqualTo(48.dp).assertHeightIsEqualTo(48.dp)
         rule.onNodeWithText(str(R.string.infra_tab_hosts)).assertWidthIsAtLeast(48.dp).assertHeightIsAtLeast(48.dp)
         openHosts()
         checkSectionScroll("infra_hosts_list", "Host 19", R.string.search_hosts)
-        rule.onNodeWithText(str(R.string.infra_tab_cores)).performClick()
+        rule.onNodeWithTag("pg_tab_visual_1", useUnmergedTree = true).performClick()
         checkSectionScroll("infra_cores_list", "Core 19", R.string.search_cores)
         openTemplates()
         checkSectionScroll("infra_templates_list", "Template 19", R.string.search_ct)
@@ -182,19 +185,27 @@ class PanelInfraScrollTest {
         rule.runOnIdle { assertEquals(1, backs) }
     }
 
-    @Test fun `swiping on the tabs moves the list without moving the page header`() {
+    @Test fun `tab bar stays fixed and swiping the content switches tabs`() {
         render()
         openHosts()
         val headerBefore = titleBounds()
         val tabsBefore = rule.onNodeWithTag("infra_scrollable_tabs", useUnmergedTree = true)
             .fetchSemanticsNode().boundsInRoot
+        // کشیدنِ عمودی روی نوارِ تب دیگر لیست را نمی‌برد: نوار ثابت است.
         rule.onNodeWithTag("infra_scrollable_tabs", useUnmergedTree = true).performTouchInput {
             swipeUp(startY = height * 0.8f, endY = 2f, durationMillis = 500)
         }
-        val tabsAfter = rule.onAllNodesWithTag("infra_scrollable_tabs", useUnmergedTree = true).fetchSemanticsNodes()
-        assertTrue("Tabs should move with the list", tabsAfter.isEmpty() || tabsAfter[0].boundsInRoot.top < tabsBefore.top)
+        val tabsAfter = rule.onNodeWithTag("infra_scrollable_tabs", useUnmergedTree = true)
+            .fetchSemanticsNode().boundsInRoot
+        assertEquals("Tabs must stay fixed above the pager", tabsBefore.top, tabsAfter.top, 1f)
         rule.onNodeWithTag("infra_page_header", useUnmergedTree = true).assertIsDisplayed()
         assertEquals(headerBefore.top, titleBounds().top, 1f)
+        // سوایپِ افقی روی محتوا به تبِ بعدی (Client Templates) می‌رود.
+        rule.onNodeWithTag("infra_hosts_list").performTouchInput {
+            swipeLeft(startX = width * 0.85f, endX = width * 0.15f, durationMillis = 400)
+        }
+        rule.onNodeWithContentDescription(str(R.string.search_ct)).assertIsDisplayed()
+        rule.onNodeWithContentDescription(str(R.string.search_hosts)).assertIsNotDisplayed()
     }
 
     @Test fun `back remains interactive while the list is scrolled`() {
@@ -239,7 +250,7 @@ class PanelInfraScrollTest {
         rule.onNodeWithTag("infra_hosts_list").performScrollToIndex(1)
         rule.onNodeWithText(str(R.string.no_hosts)).assertExists()
         rule.onNodeWithTag("infra_hosts_list").performScrollToIndex(0)
-        rule.onNodeWithText(str(R.string.infra_tab_cores)).performClick()
+        rule.onNodeWithTag("pg_tab_visual_1", useUnmergedTree = true).performClick()
         rule.onNodeWithTag("infra_cores_list").performScrollToIndex(1)
         rule.onNodeWithText(str(R.string.no_cores)).assertExists()
         rule.onNodeWithTag("infra_cores_list").performScrollToIndex(0)
@@ -254,7 +265,7 @@ class PanelInfraScrollTest {
         render(direction = LayoutDirection.Rtl, fontScale = 2f)
         openHosts()
         checkSectionScroll("infra_hosts_list", "Host 19", R.string.search_hosts)
-        rule.onNodeWithText(str(R.string.infra_tab_cores)).performClick()
+        rule.onNodeWithTag("pg_tab_visual_1", useUnmergedTree = true).performClick()
         checkSectionScroll("infra_cores_list", "Core 19", R.string.search_cores)
         openTemplates(rtl = true)
         checkSectionScroll("infra_templates_list", "Template 19", R.string.search_ct)
@@ -296,7 +307,7 @@ class PanelInfraScrollTest {
     @Test fun `core cache stays hidden while permissions are unknown`() {
         AdminAccess.reset()
         render()
-        rule.onNodeWithText(str(R.string.infra_tab_cores)).performClick()
+        rule.onNodeWithTag("pg_tab_visual_1", useUnmergedTree = true).performClick()
         rule.onNodeWithText("Core 0").assertDoesNotExist()
         rule.onNodeWithContentDescription(str(R.string.search_cores)).assertDoesNotExist()
     }
@@ -331,7 +342,9 @@ class PanelInfraScrollTest {
             val target = Session(server.url("/").toString().trimEnd('/'), "test-token", "test-admin")
             // The Nodes tab also loads cores for its filter; a fresh cache entry
             // keeps that load from consuming the queued host responses below.
+            // Same for the Client Templates neighbour page the pager pre-composes.
             PanelCache.put(PanelCache.coresKey(target), emptyList<PanelCore>())
+            PanelCache.put(PanelCache.clientTemplatesKey(target), emptyList<ClientTemplate>())
             server.enqueue(MockResponse().setBody("[]"))
             server.enqueue(MockResponse().setResponseCode(503))
             server.enqueue(MockResponse().setBody("[]"))

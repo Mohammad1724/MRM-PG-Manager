@@ -58,12 +58,7 @@ import com.mrm.pgmanager.ui.screens.DashboardScreen
 import com.mrm.pgmanager.ui.screens.StatisticsScreen
 import com.mrm.pgmanager.ui.screens.GroupsScreen
 import com.mrm.pgmanager.ui.screens.TemplatesScreen
-import com.mrm.pgmanager.ui.screens.PanelInfraScreen
 import com.mrm.pgmanager.ui.screens.PanelScreen
-import com.mrm.pgmanager.ui.screens.PanelSettingsScreen
-import com.mrm.pgmanager.ui.screens.AdminsRolesScreen
-import com.mrm.pgmanager.ui.screens.ApiKeysScreen
-import com.mrm.pgmanager.ui.screens.NodeLogsScreen
 import com.mrm.pgmanager.ui.screens.SettingsScreen
 import com.mrm.pgmanager.ui.components.AppFeedbackHost
 import com.mrm.pgmanager.ui.components.NotificationPermissionDialog
@@ -256,20 +251,15 @@ fun MRMApp() {
     }
     var selectedTab by rememberSaveable { mutableStateOf(0) }
     var showDashboardSettings by rememberSaveable { mutableStateOf(false) }
-    // صفحهٔ «پنلِ من» — سرور/نسخه/نقش/حساب‌ها/زیرساخت، در تبِ مدیریتِ پنل
-    // و کاملاً مستقل از تنظیماتِ اپ است (نسخهٔ ۰٫۱۲: جداسازیِ این دو).
-    // صفحهٔ «زیرساختِ پنل» (فاز ۲) — روی «پنلِ من» باز می‌شود.
-    var showPanelInfra by rememberSaveable { mutableStateOf(false) }
-    // صفحهٔ «تنظیماتِ پنل» (فاز ۵) — چهار بخشِ SettingsSchema که در گوشی معنا دارند.
-    var showPanelSettings by rememberSaveable { mutableStateOf(false) }
-    // صفحهٔ «کلیدهای API» (فاز ۵.۲) — ساخت/چرخش/غیرفعال‌سازیِ کلیدهای پنل.
-    var showApiKeys by rememberSaveable { mutableStateOf(false) }
-    // صفحهٔ «اپراتورها و نقش‌ها» (فاز ۶.۲) — فقط خواندنی.
-    var showAdminsRoles by rememberSaveable { mutableStateOf(false) }
-    // صفحهٔ «لاگِ نود» (فاز ۷) — جریانِ SSE که تا بستنِ صفحه باز می‌ماند.
-    var showNodeLogs by rememberSaveable { mutableStateOf(false) }
+    // «مدیریتِ پنل» شلِ پیجریِ پنج ورودی است (PanelScreen)؛ صفحهٔ روییِ جدا
+    // ندارد. دیپ‌لینک (لاگ از آمار) با درخواست + شمارهٔ نوبت به شل می‌رسد.
+    var panelEntryRequest by remember { mutableStateOf<String?>(null) }
+    var panelEntryRequestNonce by remember { mutableStateOf(0) }
+    // قفلِ ناوبریِ شل: ویرایشگرِ درختیِ باز یا پیش‌نویسِ کثیفِ تنظیماتِ پنل.
+    var panelNavigationLocked by remember { mutableStateOf(false) }
     // نودِ انتخابی وقتی از کارتِ «آمار» باز می‌شود؛ null = هر نودِ متصل.
     var nodeLogsId by remember { mutableStateOf<Int?>(null) }
+    var nodeLogsRequestNonce by remember { mutableStateOf(0) }
     // دیپ‌لینک اعلان: نام کاربری مقصد برای بازشدن مستقیم جزئیات او در تب کاربران.
     val sessionMemory: com.mrm.pgmanager.ui.screens.SessionMemory = androidx.lifecycle.viewmodel.compose.viewModel()
     sessionMemory.bind(session)
@@ -393,7 +383,7 @@ fun MRMApp() {
             com.mrm.pgmanager.data.AdminAccess.reset()
             com.mrm.pgmanager.data.PanelSupport.reset()
             sessionMemory.bind(acc)
-            store.setActive(acc); session = acc; isUnlocked = false; addingAccount = false; showDashboardSettings = false; showPanelInfra = false; showPanelSettings = false; showApiKeys = false; showAdminsRoles = false; showNodeLogs = false
+            store.setActive(acc); session = acc; isUnlocked = false; addingAccount = false; showDashboardSettings = false; panelEntryRequest = null; panelNavigationLocked = false
         }
         notificationAccountRequest?.let { target ->
             val account = store.readAccounts().firstOrNull { target.belongsTo(it) }
@@ -421,7 +411,7 @@ fun MRMApp() {
                     com.mrm.pgmanager.data.cache.PanelCache.clear()
                     com.mrm.pgmanager.data.AdminAccess.reset()
                     com.mrm.pgmanager.data.PanelSupport.reset()
-                    session = null; isUnlocked = false; showDashboardSettings = false; showPanelInfra = false; showPanelSettings = false; showApiKeys = false; showAdminsRoles = false; showNodeLogs = false
+                    session = null; isUnlocked = false; showDashboardSettings = false; panelEntryRequest = null; panelNavigationLocked = false
                 }
             }
         }
@@ -500,11 +490,8 @@ fun MRMApp() {
                 // خروج از حساب باید صفحه‌های وابسته به نشست را هم ببندد،
                 // وگرنه با ورودِ دوباره روی صفحه می‌مانند.
                 showDashboardSettings = false
-                showPanelInfra = false
-                showPanelSettings = false
-                showApiKeys = false
-                showAdminsRoles = false
-                showNodeLogs = false
+                panelEntryRequest = null
+                panelNavigationLocked = false
                 store.clear()
                 com.mrm.pgmanager.data.cache.PanelCache.clear()
                 com.mrm.pgmanager.data.AdminAccess.reset()
@@ -524,12 +511,9 @@ fun MRMApp() {
             val exitHint = stringResource(R.string.back_exit_hint)
             androidx.activity.compose.BackHandler {
                 when {
-                    // ۰. صفحه‌های روییِ تبِ پنل بازند → اول خودشان
-                    showNodeLogs -> showNodeLogs = false
-                    showAdminsRoles -> showAdminsRoles = false
-                    showApiKeys -> showApiKeys = false
-                    showPanelSettings -> showPanelSettings = false
-                    showPanelInfra -> showPanelInfra = false
+                    // ویرایشگرها و گاردِ پیش‌نویسِ داخلِ شلِ مدیریتِ پنل
+                    // BackHandlerِ خودشان را دارند و وقتی فعال‌اند اول آن‌ها
+                    // مصرفش می‌کنند؛ اینجا فقط رفتارِ تبِ اصلی می‌ماند.
                     // ۱. تنظیماتِ اپ باز است → ببند
                     showDashboardSettings -> showDashboardSettings = false
                     // ۲. در بخشی غیر از داشبورد → برگرد به داشبورد
@@ -593,6 +577,9 @@ fun MRMApp() {
                     androidx.compose.foundation.pager.HorizontalPager(
                         state = pagerState,
                         modifier = Modifier.fillMaxSize(),
+                        // ویرایشگرِ باز/پیش‌نویسِ کثیف در شلِ مدیریتِ پنل:
+                        // سوایپِ تبِ اصلی هم صفحه را از زیرش نمی‌کشد.
+                        userScrollEnabled = !(selectedTab == TAB_PANEL && panelNavigationLocked),
                         // یک صفحه از هر طرف از قبل ساخته می‌شود تا سوایپ محتوای
                         // آماده را نشان بدهد، نه صفحه‌ای که وسطِ انیمیشن دارد
                         // ساخته می‌شود. قبلاً صفر بود چون هر صفحه با ساخته‌شدن
@@ -631,18 +618,26 @@ fun MRMApp() {
                                 pageSession,
                                 onOpenSettings = { showDashboardSettings = true },
                                 // «لاگ» روی کارتِ هر نود؛ همان نود از پیش انتخاب می‌شود.
-                                onOpenNodeLogs = { id -> nodeLogsId = id; showNodeLogs = true }
+                                onOpenNodeLogs = { id ->
+                                    nodeLogsId = id
+                                    nodeLogsRequestNonce++
+                                    panelEntryRequest = "logs"
+                                    panelEntryRequestNonce++
+                                    selectedTab = TAB_PANEL
+                                }
                             )
                             TAB_GROUPS -> GroupsScreen(pageSession, onOpenSettings = { showDashboardSettings = true })
                             TAB_TEMPLATES -> TemplatesScreen(pageSession, onOpenSettings = { showDashboardSettings = true })
                             TAB_PANEL -> PanelScreen(
                                 session = pageSession,
                                 onOpenSettings = { showDashboardSettings = true },
-                                onOpenInfra = { showPanelInfra = true },
-                                onOpenPanelSettings = { showPanelSettings = true },
-                                onOpenApiKeys = { showApiKeys = true },
-                                onOpenAdmins = { showAdminsRoles = true },
-                                onOpenNodeLogs = { nodeLogsId = null; showNodeLogs = true }
+                                entryRequest = panelEntryRequest,
+                                entryRequestNonce = panelEntryRequestNonce,
+                                onEntryRequestHandled = { panelEntryRequest = null },
+                                nodeLogsId = nodeLogsId,
+                                nodeLogsRequestNonce = nodeLogsRequestNonce,
+                                onExitToDashboard = { selectedTab = TAB_DASHBOARD },
+                                onNavigationLockChange = { panelNavigationLocked = it }
                             )
                             else -> UsersScreen(
                                 session = pageSession,
@@ -664,7 +659,11 @@ fun MRMApp() {
                 MrmFloatingNav(
                     selectedTab = selectedTab,
                     visible = navVisible,
-                    onSelect = { selectedTab = it },
+                    onSelect = {
+                        // قفلِ شلِ مدیریتِ پنل: از تبِ پنل با ویرایشگرِ باز
+                        // یا پیش‌نویسِ کثیف نمی‌شود با نوارِ پایین رفت.
+                        if (!(selectedTab == TAB_PANEL && panelNavigationLocked)) selectedTab = it
+                    },
                     modifier = Modifier.align(Alignment.BottomCenter)
                 )
                 // تنظیمات: صفحهٔ کامل روی محتوا (نه دیالوگ) تا با بقیهٔ اپ یکدست باشد.
@@ -728,91 +727,6 @@ fun MRMApp() {
                                 }
                             }
                         )
-                    }
-                }
-                // «مدیریتِ پنل» دیگر صفحهٔ رویی نیست: تبِ TAB_PANEL در پیجر است.
-                // زیرساختِ پنل: صفحهٔ کاملِ رویی (هم‌سبکِ تنظیمات). بدونِ حساب
-                // هرگز باز نمی‌شود؛ در غیرِ این صورت هر درخواستش ۴۰۱ می‌گرفت.
-                androidx.compose.animation.AnimatedVisibility(
-                    visible = showPanelInfra && session != null,
-                    enter = com.mrm.pgmanager.ui.designsystem.DsTransition.screenEnter,
-                    exit = com.mrm.pgmanager.ui.designsystem.DsTransition.screenExit
-                ) {
-                    Box(Modifier.fillMaxSize().background(effectiveTheme.backgroundColor)) {
-                        val activeSession = session
-                        if (activeSession != null) {
-                            PanelInfraScreen(
-                                session = activeSession,
-                                onBack = { showPanelInfra = false }
-                            )
-                        }
-                    }
-                }
-                // تنظیماتِ پنل: مثلِ زیرساخت، بدونِ حساب هرگز باز نمی‌شود.
-                androidx.compose.animation.AnimatedVisibility(
-                    visible = showPanelSettings && session != null,
-                    enter = com.mrm.pgmanager.ui.designsystem.DsTransition.screenEnter,
-                    exit = com.mrm.pgmanager.ui.designsystem.DsTransition.screenExit
-                ) {
-                    Box(Modifier.fillMaxSize().background(effectiveTheme.backgroundColor)) {
-                        val activeSession = session
-                        if (activeSession != null) {
-                            PanelSettingsScreen(
-                                session = activeSession,
-                                onBack = { showPanelSettings = false }
-                            )
-                        }
-                    }
-                }
-                // کلیدهای API: صفحهٔ کاملِ رویی، فقط با نشستِ فعال.
-                androidx.compose.animation.AnimatedVisibility(
-                    visible = showApiKeys && session != null,
-                    enter = com.mrm.pgmanager.ui.designsystem.DsTransition.screenEnter,
-                    exit = com.mrm.pgmanager.ui.designsystem.DsTransition.screenExit
-                ) {
-                    Box(Modifier.fillMaxSize().background(effectiveTheme.backgroundColor)) {
-                        val activeSession = session
-                        if (activeSession != null) {
-                            ApiKeysScreen(
-                                session = activeSession,
-                                onBack = { showApiKeys = false }
-                            )
-                        }
-                    }
-                }
-                // اپراتورها و نقش‌ها: صفحهٔ کاملِ رویی، فقط با نشستِ فعال.
-                androidx.compose.animation.AnimatedVisibility(
-                    visible = showAdminsRoles && session != null,
-                    enter = com.mrm.pgmanager.ui.designsystem.DsTransition.screenEnter,
-                    exit = com.mrm.pgmanager.ui.designsystem.DsTransition.screenExit
-                ) {
-                    Box(Modifier.fillMaxSize().background(effectiveTheme.backgroundColor)) {
-                        val activeSession = session
-                        if (activeSession != null) {
-                            AdminsRolesScreen(
-                                session = activeSession,
-                                onBack = { showAdminsRoles = false }
-                            )
-                        }
-                    }
-                }
-                // لاگِ نود: صفحهٔ کاملِ رویی. مثلِ بقیهٔ صفحه‌های نشست‌محور بدونِ
-                // حساب باز نمی‌شود، و با بسته‌شدنش جریانِ SSE بسته می‌شود
-                // (خودِ صفحه این را با DisposableEffect انجام می‌دهد).
-                androidx.compose.animation.AnimatedVisibility(
-                    visible = showNodeLogs && session != null,
-                    enter = com.mrm.pgmanager.ui.designsystem.DsTransition.screenEnter,
-                    exit = com.mrm.pgmanager.ui.designsystem.DsTransition.screenExit
-                ) {
-                    Box(Modifier.fillMaxSize().background(effectiveTheme.backgroundColor)) {
-                        val activeSession = session
-                        if (activeSession != null) {
-                            NodeLogsScreen(
-                                session = activeSession,
-                                nodeId = nodeLogsId,
-                                onBack = { showNodeLogs = false }
-                            )
-                        }
                     }
                 }
             }

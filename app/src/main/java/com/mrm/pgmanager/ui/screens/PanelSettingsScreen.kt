@@ -17,12 +17,12 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -67,11 +67,16 @@ import kotlinx.coroutines.launch
 
 /** Server settings are edited as separate drafts, with a fresh read before each write. */
 @Composable
-fun PanelSettingsScreen(session: Session, onBack: () -> Unit) {
+fun PanelSettingsScreen(
+    session: Session,
+    // null داخلِ شلِ Manage Panel: شورونِ برگشت نیست؛ این کال‌بک فقط پس از
+    // تأییدِ دورریختنِ پیش‌نویس‌ها صدا زده می‌شود (ترکِ صفحه).
+    onBack: (() -> Unit)?,
+    onLockChange: (Boolean) -> Unit = {}
+) {
     val context = LocalContext.current
     val theme = LocalThemeState.current
     val scope = rememberCoroutineScope()
-    var tab by rememberSaveable { mutableStateOf(0) }
 
     val cacheKey = remember(session) { PanelCache.panelSettingsKey(session) }
     val canRead = AdminAccess.canFor(session, "settings", "read")
@@ -88,20 +93,30 @@ fun PanelSettingsScreen(session: Session, onBack: () -> Unit) {
     val canEdit = canRead && AdminAccess.canFor(session, "settings", "update")
     val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
     val drafts = remember(session) { SettingsDraftRegistry() }
-    val visitedTabs = remember(session) { androidx.compose.runtime.mutableStateListOf("general") }
     var confirmDiscard by remember(session) { mutableStateOf(false) }
     val requestBack: () -> Unit = {
         if (!saving) {
-            if (drafts.isDirty) confirmDiscard = true else onBack()
+            if (drafts.isDirty) confirmDiscard = true else onBack?.invoke()
         }
     }
-    androidx.activity.compose.BackHandler(onBack = requestBack)
+    // برگشت فقط وقتی پیش‌نویسِ ذخیره‌نشده یا ذخیرهٔ در جریان هست رهگیری
+    // می‌شود و فقط وقتی همین صفحه، صفحهٔ جاریِ شل است؛ در غیر این صورت
+    // رفتارِ برگشتِ تبِ اصلی حاکم است.
+    val pageActive = com.mrm.pgmanager.ui.components.LocalPageActive.current
+    androidx.activity.compose.BackHandler(
+        enabled = pageActive && (drafts.isDirty || saving),
+        onBack = requestBack
+    )
+    // پیش‌نویسِ کثیف یا ذخیرهٔ در جریان، ناوبریِ ورودی‌ها را قفل می‌کند تا
+    // صفحه با سوایپِ دور از دسترس خارج و پیش‌نویس‌ها بی‌صدا گم نشوند.
+    LaunchedEffect(drafts.isDirty, saving) { onLockChange(drafts.isDirty || saving) }
+    DisposableEffect(Unit) { onDispose { onLockChange(false) } }
     if (confirmDiscard) com.mrm.pgmanager.ui.dialogs.ConfirmActionDialog(
         title = stringResource(R.string.host_editor_discard_title),
         message = stringResource(R.string.ui_discard_changes_message),
         confirmLabel = stringResource(R.string.host_editor_discard), danger = true,
         onDismiss = { confirmDiscard = false },
-        onConfirm = { confirmDiscard = false; if (!saving) onBack() }
+        onConfirm = { confirmDiscard = false; if (!saving) onBack?.invoke() }
     )
     val savedMessage = stringResource(R.string.ps_saved)
     // Tab ids keep the order stable while optional sections come and go.
@@ -120,10 +135,16 @@ fun PanelSettingsScreen(session: Session, onBack: () -> Unit) {
             else -> R.string.panel_settings_tab_cleanup
         }
     }
-    LaunchedEffect(tabs.size) { if (tab >= tabs.size) tab = 0 }
-    androidx.compose.runtime.SideEffect {
-        tabIds.getOrNull(tab)?.let { if (it !in visitedTabs) visitedTabs.add(it) }
-    }
+    // تب‌ها پیجرند (سوایپ + ضربه)، مثلِ تنظیماتِ اپ. همهٔ صفحه‌ها ساخته
+    // می‌مانند (beyondViewport = همه) تا پیش‌نویس/اسکرول/بازبودنِ کارت‌ها
+    // دقیقاً مثلِ مدلِ retained قبلی حفظ شود؛ سوایپ به تبِ دیگر هیچ
+    // هشداری نمی‌خواهد چون پیش‌نویس زنده می‌ماند و گاردِ برگشت سرِ جایش است.
+    // چرخش/بازسازی: خودِ PagerState صفحه را ذخیره و برمی‌گرداند.
+    val pagerState = androidx.compose.foundation.pager.rememberPagerState(
+        initialPage = 0
+    ) { tabIds.size }
+    // پاک‌کردنِ فوکوس هنگامِ تثبیتِ صفحه، مثلِ مسیرِ ضربه روی تب.
+    LaunchedEffect(pagerState.settledPage) { focusManager.clearFocus(force = true) }
 
     suspend fun load() {
         if (!AdminAccess.canFor(session, "settings", "read")) return
@@ -206,11 +227,13 @@ fun PanelSettingsScreen(session: Session, onBack: () -> Unit) {
         }
     }
 
+    val embedded = com.mrm.pgmanager.ui.components.LocalEmbeddedInShell.current
     Column(
-        Modifier.fillMaxSize().background(theme.backgroundColor).statusBarsPadding().navigationBarsPadding()
+        Modifier.fillMaxSize().background(theme.backgroundColor)
+            .then(if (embedded) Modifier else Modifier.statusBarsPadding().navigationBarsPadding())
             .padding(
                 start = DsSpacing.Screen, end = DsSpacing.Screen,
-                top = DsSpacing.Screen, bottom = DsSpacing.Mid
+                top = if (embedded) DsSpacing.Mid else DsSpacing.Screen, bottom = DsSpacing.Mid
             ),
         verticalArrangement = Arrangement.spacedBy(DsSpacing.Mid)
     ) {
@@ -232,8 +255,17 @@ fun PanelSettingsScreen(session: Session, onBack: () -> Unit) {
         // ── تب‌ها
         PGTabBar(
             labels = tabs.map { stringResource(it) },
-            selectedIndex = tab,
-            onSelect = { if (!saving) { focusManager.clearFocus(force = true); tab = it } },
+            selectedIndex = pagerState.currentPage.coerceIn(tabs.indices),
+            onSelect = { index ->
+                if (!saving) {
+                    focusManager.clearFocus(force = true)
+                    scope.launch {
+                        if (com.mrm.pgmanager.ui.designsystem.MotionPrefs.reduceMotion) {
+                            pagerState.scrollToPage(index)
+                        } else pagerState.animateScrollToPage(index)
+                    }
+                }
+            },
             singleRow = true
         )
 
@@ -264,10 +296,15 @@ fun PanelSettingsScreen(session: Session, onBack: () -> Unit) {
                     LocalSettingsDrafts provides drafts,
                     com.mrm.pgmanager.ui.components.LocalFormEnabled provides !saving
                 ) {
-                    tabIds.filter { it in visitedTabs }.forEach { id ->
-                        androidx.compose.runtime.key(session, id) {
-                            RetainedSettingsTab(active = id == tabIds.getOrNull(tab)) {
-                                when (id) {
+                    androidx.compose.foundation.pager.HorizontalPager(
+                        state = pagerState,
+                        modifier = Modifier.fillMaxSize(),
+                        beyondViewportPageCount = (tabIds.size - 1).coerceAtLeast(0),
+                        userScrollEnabled = !saving,
+                        key = { tabIds.getOrNull(it) ?: it }
+                    ) { page ->
+                        androidx.compose.runtime.key(session, tabIds[page]) {
+                                when (tabIds[page]) {
                     "general" -> GeneralSettingsTab(
                         section = current.general,
                         canEdit = canEdit && !saving,
@@ -335,7 +372,6 @@ fun PanelSettingsScreen(session: Session, onBack: () -> Unit) {
                         )
                     }
                                 }
-                            }
                         }
                     }
                 }

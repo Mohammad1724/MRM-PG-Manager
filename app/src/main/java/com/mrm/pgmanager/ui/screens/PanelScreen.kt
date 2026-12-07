@@ -1,210 +1,223 @@
 package com.mrm.pgmanager.ui.screens
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.Alignment
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.mrm.pgmanager.R
+import com.mrm.pgmanager.data.AdminAccess
+import com.mrm.pgmanager.data.AdminAccessState
 import com.mrm.pgmanager.data.model.Session
 import com.mrm.pgmanager.ui.components.AppIcon
+import com.mrm.pgmanager.ui.components.LocalEmbeddedInShell
+import com.mrm.pgmanager.ui.components.LocalPageActive
 import com.mrm.pgmanager.ui.components.PGScreenHeader
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.height
-import com.mrm.pgmanager.ui.components.RoundedAppIcon
-import com.mrm.pgmanager.ui.designsystem.DsBorder
-import com.mrm.pgmanager.ui.designsystem.DsFont
-import com.mrm.pgmanager.ui.designsystem.DsRadius
+import com.mrm.pgmanager.ui.components.PGTabBar
 import com.mrm.pgmanager.ui.designsystem.DsSpacing
+import com.mrm.pgmanager.ui.designsystem.MotionPrefs
 import com.mrm.pgmanager.ui.theme.LocalThemeState
+import kotlinx.coroutines.launch
 
 /**
- * **«پنلِ من»** — هر چیزی که به *آن پنلِ خاص* مربوط است، جدا از تنظیماتِ اپ.
+ * **«مدیریتِ پنل»** — شلِ پنج ورودیِ مدیریتِ همان پنل: زیرساخت، تنظیماتِ
+ * پنل، کلیدهای API، اپراتورها و نقش‌ها، لاگِ نودها.
  *
- * ### چرا این صفحه ساخته شد
- * تا نسخهٔ ۰٫۱۱ همه‌چیز در «تنظیمات» بود و تبِ اولش دو چیزِ بی‌ربط را کنارِ هم
- * می‌گذاشت: **هویتِ سرور** (آدرس، ادمین، نسخهٔ پنل، نقش، سوئیچِ حساب، زیرساخت)
- * و **قفلِ خودِ اپ**. نتیجه این بود که «تنظیمات» در ذهنِ کاربر یعنی «تنظیماتِ
- * اپ»، ولی نصفش دربارهٔ سرور بود؛ و برعکس، چیزی که به سرور مربوط است جای
- * طبیعیِ خودش را نداشت.
+ * ورودی‌ها دیگر کارت‌هایی نیستند که صفحهٔ رویی باز کنند: خودشان صفحه‌های یک
+ * پیجرند و با سوایپ یا ضربه روی نوارِ تب عوض می‌شوند — همان الگوی تب‌های
+ * اصلی و تنظیماتِ اپ. ترتیب، برچسب و آیکونِ تب‌ها همان کارت‌های قبلی است و
+ * فیلترِ مجوز هم همان: ورودیِ بدونِ مجوز اصلاً صفحه نمی‌شود.
  *
- * قاعدهٔ تفکیک (و معیارِ اینکه قلمِ آینده کجا برود):
+ * قفلِ ناوبری: ویرایشگرِ درختیِ باز (کور، ادمین/نقش) یا پیش‌نویسِ
+ * ذخیره‌نشدهٔ تنظیماتِ پنل، سوایپ و ضربهٔ تب را می‌بندد و به MainActivity
+ * هم گزارش می‌شود تا پیجرِ اصلی و نوارِ پایین هم صفحه را از زیرِ ویرایشگر
+ * نکشند. شیت‌ها و دیالوگ‌ها پنجرهٔ جدا هستند و خودشان مودال‌اند.
  *
- *  • **این صفحه** (حالا تبِ جدا در ناوبریِ اصلی) = ورودی‌های مدیریتِ همان پنل:
- *    زیرساخت (هاست/کور/قالبِ کلاینت)، تنظیماتِ عمومیِ پنل، کلیدهای API،
- *    اپراتورها و نقش‌ها، لاگِ نودها.
- *  • **تنظیماتِ اپ** (`SettingsScreen`) = «هر چیزی که مالِ همین گوشی است»:
- *    تم، زبان، اعلان‌ها، قفلِ برنامه، پیش‌فرض‌های فرم، پشتیبان‌گیری —
- *    و از این نسخه، به خواستِ کاربر، بخشِ «اتصال» هم آنجاست: هویتِ سرور،
- *    نسخه/سازگاری، نقش و اسکوپ، حساب‌های پنل و تستِ اتصال.
- *
- * به همین دلیل خروج از حساب هم اینجا **نیست**: جایش تنظیماتِ اپ ← امنیت است،
- * چون ورقهٔ حساب به خواستِ کاربر حذف شد.
- *
- * @param session حسابِ فعال (اگر null باشد، ورودی‌ها نشان داده نمی‌شوند).
- * @param onOpenInfra باز کردنِ «زیرساختِ پنل» (هاست/کور/قالبِ کلاینت).
- * @param onOpenPanelSettings باز کردنِ «تنظیماتِ پنل» (پیش‌فرض‌های سرور،
- *   اشتراک، محدودیتِ دستگاه و اعلان‌ها).
- * @param onOpenApiKeys باز کردنِ «کلیدهای API» (ورودِ ماندگار برای ورکر/ویجت).
- * @param onOpenAdmins باز کردنِ «اپراتورها و نقش‌ها» (چه کسی چه مجوزی دارد).
- * @param onOpenNodeLogs باز کردنِ «لاگِ نودها» (جریانِ زندهٔ لاگِ هر نود).
+ * @param entryRequest ورودیِ مقصدِ دیپ‌لینک (مثلاً «logs» از آمار)؛ با
+ *   [entryRequestNonce] هر درخواست یک‌بار مصرف می‌شود.
+ * @param onExitToDashboard پس از تأییدِ دورریختنِ پیش‌نویس‌های تنظیماتِ پنل.
  */
 @Composable
 fun PanelScreen(
     session: Session?,
     onOpenSettings: () -> Unit,
-    onOpenInfra: () -> Unit,
-    onOpenPanelSettings: () -> Unit = {},
-    onOpenApiKeys: () -> Unit = {},
-    onOpenAdmins: () -> Unit = {},
-    onOpenNodeLogs: () -> Unit = {}
+    entryRequest: String? = null,
+    entryRequestNonce: Int = 0,
+    onEntryRequestHandled: () -> Unit = {},
+    nodeLogsId: Int? = null,
+    nodeLogsRequestNonce: Int = 0,
+    onExitToDashboard: () -> Unit = {},
+    onNavigationLockChange: (Boolean) -> Unit = {}
 ) {
     val theme = LocalThemeState.current
+    val scope = rememberCoroutineScope()
+    val mainPageActive = LocalPageActive.current
+
+    // همان ترتیب و همان گیتِ مجوزِ کارت‌های قبلی. زیرساخت گیتِ ورودی ندارد
+    // (تب‌هایش خودشان گیت می‌شوند)؛ بقیه فقط با مجوزِ خواندنِ خودشان می‌آیند.
+    val entries = buildList {
+        if (session != null) {
+            add(PanelEntry("infra", AppIcon.Storage, R.string.infra_settings_entry_title))
+            if (AdminAccess.can("settings", "read")) {
+                add(PanelEntry("settings", AppIcon.Settings, R.string.panel_settings_entry_title))
+            }
+            if (AdminAccess.can("api_keys", "read")) {
+                add(PanelEntry("api_keys", AppIcon.Lock, R.string.ak_entry_title))
+            }
+            if (AdminAccess.can("admins", "read")) {
+                add(PanelEntry("admins", AppIcon.Users, R.string.ar_entry_title))
+            }
+            if (AdminAccess.can("nodes", "logs")) {
+                add(PanelEntry("logs", AppIcon.DenseList, R.string.nl_entry_title))
+            }
+        }
+    }
+    val accessResolved = AdminAccess.state == AdminAccessState.Ready ||
+        AdminAccess.state == AdminAccessState.Unavailable
+
+    var selectedEntryId by rememberSaveable { mutableStateOf("infra") }
+    val pagerState = androidx.compose.foundation.pager.rememberPagerState(
+        initialPage = entries.indexOfFirst { it.id == selectedEntryId }.coerceAtLeast(0)
+    ) { maxOf(1, entries.size) }
+
+    // صفحهٔ تثبیت‌شده انتخابِ ذخیره‌شده می‌شود؛ تثبیتِ اولیه (قبل از رسیدنِ
+    // مجوزها فقط زیرساخت هست) انتخابِ قبلی را بازنویسی نمی‌کند.
+    var lastSettledPage by remember { mutableStateOf(pagerState.settledPage) }
+    LaunchedEffect(pagerState.settledPage, accessResolved) {
+        if (accessResolved && pagerState.settledPage != lastSettledPage) {
+            entries.getOrNull(pagerState.settledPage)?.let { selectedEntryId = it.id }
+        }
+        lastSettledPage = pagerState.settledPage
+    }
+    // فهرستِ ورودی‌ها با رسیدن/رفتنِ مجوزها عوض می‌شود: روی همان ورودیِ
+    // انتخابی بمان (یا اگر رفت، داخلِ بازهٔ تازه فرود بیا) بدونِ پرشِ اشتباه.
+    LaunchedEffect(entries, pagerState.settledPage) {
+        if (entries.isEmpty() || pagerState.isScrollInProgress) return@LaunchedEffect
+        val index = entries.indexOfFirst { it.id == selectedEntryId }
+        when {
+            index >= 0 && pagerState.currentPage != index -> pagerState.scrollToPage(index)
+            index < 0 && pagerState.currentPage >= entries.size ->
+                pagerState.scrollToPage(entries.lastIndex)
+        }
+    }
+    // دیپ‌لینک: به ورودیِ خواسته‌شده بلغز؛ اگر مجوزش نیست و مجوزها معلوم‌اند،
+    // درخواست دور ریخته می‌شود تا بعداً بی‌ربط فعال نشود.
+    LaunchedEffect(entryRequestNonce, entries, accessResolved) {
+        val request = entryRequest ?: return@LaunchedEffect
+        if (entryRequestNonce == 0) return@LaunchedEffect
+        val index = entries.indexOfFirst { it.id == request }
+        when {
+            index >= 0 -> {
+                selectedEntryId = request
+                if (MotionPrefs.reduceMotion) pagerState.scrollToPage(index)
+                else pagerState.animateScrollToPage(index)
+                onEntryRequestHandled()
+            }
+            accessResolved -> onEntryRequestHandled()
+        }
+    }
+
+    var infraModal by remember(session) { mutableStateOf(false) }
+    var adminsModal by remember(session) { mutableStateOf(false) }
+    var settingsLock by remember(session) { mutableStateOf(false) }
+    val navigationLocked = infraModal || adminsModal || settingsLock
+    LaunchedEffect(navigationLocked) { onNavigationLockChange(navigationLocked) }
+    DisposableEffect(Unit) { onDispose { onNavigationLockChange(false) } }
 
     Column(
-        Modifier.fillMaxSize().background(theme.backgroundColor).statusBarsPadding().navigationBarsPadding()
-            .padding(
-                start = DsSpacing.Screen, end = DsSpacing.Screen,
-                top = DsSpacing.Mid, bottom = DsSpacing.Mid
-            ),
+        Modifier.fillMaxSize().background(theme.backgroundColor).statusBarsPadding()
+            .padding(top = DsSpacing.Mid),
         verticalArrangement = Arrangement.spacedBy(DsSpacing.Mid)
     ) {
-        // ── هدرِ تب اصلی؛ برگشت فقط برای زیرصفحه‌هاست.
-        PGScreenHeader(
-            title = stringResource(R.string.acct_open_panel),
-            subtitle = stringResource(R.string.panel_subtitle),
-            refreshing = false, onRefresh = {}, showRefresh = false,
-            onOpenSettings = onOpenSettings,
-            settingsLabel = stringResource(R.string.app_settings), refreshLabel = stringResource(R.string.refresh)
-        )
+        Box(Modifier.fillMaxWidth().padding(horizontal = DsSpacing.Screen)) {
+            PGScreenHeader(
+                title = stringResource(R.string.acct_open_panel),
+                subtitle = stringResource(R.string.panel_subtitle),
+                refreshing = false, onRefresh = {}, showRefresh = false,
+                onOpenSettings = onOpenSettings,
+                settingsLabel = stringResource(R.string.app_settings),
+                refreshLabel = stringResource(R.string.refresh)
+            )
+        }
 
-        Column(
-            Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(DsSpacing.SectionGap)
-        ) {
-            // هویتِ سرور، حساب‌ها و تستِ اتصال به خواستِ کاربر به بخشِ «اتصال»
-            // در تنظیماتِ اپ رفت؛ اینجا فقط ورودی‌های مدیریتِ پنل می‌ماند.
+        if (entries.isNotEmpty()) {
+            Box(Modifier.fillMaxWidth().padding(horizontal = DsSpacing.Screen)) {
+                PGTabBar(
+                    labels = entries.map { stringResource(it.titleRes) },
+                    icons = entries.map { it.icon },
+                    selectedIndex = pagerState.currentPage.coerceIn(entries.indices),
+                    onSelect = { index ->
+                        if (!navigationLocked) scope.launch {
+                            if (MotionPrefs.reduceMotion) pagerState.scrollToPage(index)
+                            else pagerState.animateScrollToPage(index)
+                        }
+                    },
+                    singleRow = true
+                )
+            }
 
-            // زیرساخت: هاست/کور/قالبِ کلاینت. فقط با حسابِ فعال معنا دارد.
-            if (session != null) {
-                // ورودی‌ها زیرِ یک برچسبِ گروه می‌آیند تا تهِ صفحه فهرستِ بی‌قاب
-                // به نظر نرسند.
-                Text(
-                    stringResource(R.string.panel_entries_label),
-                    fontSize = DsFont.Caption, fontWeight = FontWeight.Bold, color = theme.mutedColor
-                )
-                PanelEntryCard(
-                    icon = AppIcon.Storage,
-                    title = stringResource(R.string.infra_settings_entry_title),
-                    subtitle = stringResource(R.string.infra_settings_entry_desc),
-                    onClick = onOpenInfra
-                )
-                // تنظیماتِ پنل: فقط اگر نقش مجوزِ خواندن دارد. «نامعلوم» (هنوز
-                // مجوزها نرسیده) مجاز است؛ پنل خودش ۴۰۳ را با detail نشان می‌دهد.
-                if (com.mrm.pgmanager.data.AdminAccess.can("settings", "read")) {
-                    PanelEntryCard(
-                        icon = AppIcon.Settings,
-                        title = stringResource(R.string.panel_settings_entry_title),
-                        subtitle = stringResource(R.string.panel_settings_entry_desc),
-                        onClick = onOpenPanelSettings
-                    )
+            androidx.compose.foundation.pager.HorizontalPager(
+                state = pagerState,
+                modifier = Modifier.fillMaxWidth().weight(1f)
+                    .padding(bottom = DsSpacing.NavClearance),
+                beyondViewportPageCount = 1,
+                userScrollEnabled = !navigationLocked,
+                // کلید با نشست گره خورده تا با سوئیچِ حساب، وضعیتِ صفحهٔ حسابِ
+                // قبلی (ویرایشگرِ باز، فیلترها) به حسابِ تازه نیاید.
+                key = { page ->
+                    "${session?.baseUrl}|${session?.username}|${entries.getOrNull(page)?.id ?: page}"
                 }
-                // کلیدهای API: ورودِ ماندگار برای ورکر و ویجت. بدونِ مجوزِ خواندن
-                // فهرست هم ۴۰۳ می‌گیرد، پس کارت پنهان می‌ماند.
-                if (com.mrm.pgmanager.data.AdminAccess.can("api_keys", "read")) {
-                    PanelEntryCard(
-                        icon = AppIcon.Lock,
-                        title = stringResource(R.string.ak_entry_title),
-                        subtitle = stringResource(R.string.ak_entry_desc),
-                        onClick = onOpenApiKeys
-                    )
-                }
-                // اپراتورها و نقش‌ها: پاسخِ «چرا این دکمه برای من نیست؟»
-                if (com.mrm.pgmanager.data.AdminAccess.can("admins", "read")) {
-                    PanelEntryCard(
-                        icon = AppIcon.Users,
-                        title = stringResource(R.string.ar_entry_title),
-                        subtitle = stringResource(R.string.ar_entry_desc),
-                        onClick = onOpenAdmins
-                    )
-                }
-                // لاگِ نود: آخرین قلمِ فهرستِ «پنلِ من» (فاز ۷). با مجوزِ *خودش*
-                // گیت می‌شود، نه `nodes.read` — بیِ آن درخواستِ لاگ ۴۰۳ می‌گیرد و
-                // کاربر فقط یک صفحهٔ خالی می‌دید.
-                if (com.mrm.pgmanager.data.AdminAccess.can("nodes", "logs")) {
-                    PanelEntryCard(
-                        icon = AppIcon.DenseList,
-                        title = stringResource(R.string.nl_entry_title),
-                        subtitle = stringResource(R.string.nl_entry_desc),
-                        onClick = onOpenNodeLogs
-                    )
+            ) { page ->
+                val activeSession = session
+                if (activeSession != null) {
+                    CompositionLocalProvider(
+                        LocalPageActive provides (mainPageActive && pagerState.settledPage == page),
+                        LocalEmbeddedInShell provides true
+                    ) {
+                        when (entries.getOrNull(page)?.id) {
+                            "infra" -> PanelInfraScreen(
+                                session = activeSession,
+                                onBack = null,
+                                onModalOpenChange = { infraModal = it }
+                            )
+                            "settings" -> PanelSettingsScreen(
+                                session = activeSession,
+                                onBack = onExitToDashboard,
+                                onLockChange = { settingsLock = it }
+                            )
+                            "api_keys" -> ApiKeysScreen(session = activeSession, onBack = null)
+                            "admins" -> AdminsRolesScreen(
+                                session = activeSession,
+                                onBack = null,
+                                onModalOpenChange = { adminsModal = it }
+                            )
+                            "logs" -> NodeLogsScreen(
+                                session = activeSession,
+                                nodeId = nodeLogsId,
+                                nodeRequest = nodeLogsRequestNonce,
+                                onBack = null
+                            )
+                        }
+                    }
                 }
             }
-            Spacer(Modifier.height(DsSpacing.NavClearance))
         }
     }
 }
 
-/**
- * کارتِ ورودیِ یک صفحهٔ زیرمجموعهٔ «پنلِ من» (زیرساخت، تنظیماتِ پنل، …).
- *
- * یک ردیفِ تک‌خطیِ قابلِ‌لمس با فلشِ سمتِ مقابل — بدونِ آکاردئون، چون هرکدام یک
- * صفحهٔ کاملِ جدا با تب‌های خودشان‌اند.
- */
-@Composable
-private fun PanelEntryCard(
-    icon: AppIcon,
-    title: String,
-    subtitle: String,
-    onClick: () -> Unit
-) {
-    val theme = LocalThemeState.current
-    Row(
-        Modifier.fillMaxWidth().clip(DsRadius.Lg).background(theme.cardSurfaceColor)
-            .border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Lg)
-            .clickable { onClick() }
-            .heightIn(min = 56.dp)
-            .padding(horizontal = DsSpacing.Card, vertical = DsSpacing.Mid),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(DsSpacing.Mid)
-    ) {
-        Box(
-            Modifier.size(34.dp).clip(DsRadius.Md).background(theme.accentPrimary.copy(0.14f)),
-            contentAlignment = Alignment.Center
-        ) { RoundedAppIcon(icon, tint = theme.accentPrimary, size = 16.dp) }
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-            Text(
-                title,
-                fontSize = DsFont.Body, fontWeight = FontWeight.Bold, color = theme.inkColor
-            )
-            Text(
-                subtitle,
-                fontSize = DsFont.Small, color = theme.mutedColor, maxLines = 2
-            )
-        }
-        RoundedAppIcon(AppIcon.Next, tint = theme.mutedColor, size = 16.dp)
-    }
-}
+private data class PanelEntry(val id: String, val icon: AppIcon, val titleRes: Int)

@@ -9,6 +9,8 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.LaunchedEffect
 import com.mrm.pgmanager.data.api.PanelApi
@@ -17,6 +19,7 @@ import kotlinx.coroutines.launch
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -24,18 +27,31 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import com.mrm.pgmanager.R
 import com.mrm.pgmanager.data.model.Session
+import com.mrm.pgmanager.ui.components.LocalEmbeddedInShell
+import com.mrm.pgmanager.ui.components.LocalPageActive
 import com.mrm.pgmanager.ui.components.PGPageHeader
 import com.mrm.pgmanager.ui.components.PGTabBar
 import com.mrm.pgmanager.ui.designsystem.DsSpacing
+import com.mrm.pgmanager.ui.designsystem.MotionPrefs
 import com.mrm.pgmanager.ui.theme.LocalThemeState
 
 /** Server infrastructure, including node management and read-only network inventories.
- * The page header stays fixed while section tabs and content scroll together.
+ * The page header and the section tab bar stay fixed; the sections themselves
+ * are pager pages, so they switch by swipe as well as by tapping a tab —
+ * the same pattern as app Settings. [onBack] is null inside the Manage
+ * Panel shell (no back chevron; the shell is the context).
  */
 @Composable
-fun PanelInfraScreen(session: Session, onBack: () -> Unit) {
+fun PanelInfraScreen(
+    session: Session,
+    onBack: (() -> Unit)?,
+    onModalOpenChange: (Boolean) -> Unit = {}
+) {
     val theme = LocalThemeState.current
     val context = androidx.compose.ui.platform.LocalContext.current
+    val scope = rememberCoroutineScope()
+    val embedded = LocalEmbeddedInShell.current
+    val shellPageActive = LocalPageActive.current
     // ویرایشگرِ کور در ریشهٔ این صفحه رندر می‌شود (نه داخلِ تبِ کورها و نه
     // پنجرهٔ دیالوگ) تا تمام‌صفحه و داخلِ قابِ واقعیِ نمایش باشد؛ مدلِ
     // ویرایشگر همان نمونهٔ activity-scoped ای است که CoresSection بازش می‌کند.
@@ -47,7 +63,8 @@ fun PanelInfraScreen(session: Session, onBack: () -> Unit) {
     val canCreateCore = canReadCores && com.mrm.pgmanager.data.AdminAccess.can("cores", "create")
     val canUpdateCore = canReadCores && com.mrm.pgmanager.data.AdminAccess.can("cores", "update")
     // ایندکسِ تب با rememberSaveable نگه داشته می‌شود تا با چرخشِ صفحه یا
-    // بازسازیِ activity (تغییرِ زبان) کاربر به تبِ اول برنگردد.
+    // بازسازیِ activity (تغییرِ زبان) کاربر به تبِ اول برنگردد؛ پیجر از همان
+    // ایندکس شروع می‌کند و صفحهٔ تثبیت‌شده را در آن می‌نویسد.
     var tab by rememberSaveable { mutableStateOf(0) }
     // پرش از جزئیاتِ یک اینباند به ویرایشگرِ کورش: تبِ کورها باز می‌شود و
     // CoresSection به‌محضِ آماده‌شدنِ فهرست، ویرایشگرِ همان کور را باز می‌کند.
@@ -64,24 +81,37 @@ fun PanelInfraScreen(session: Session, onBack: () -> Unit) {
         R.string.infra_tab_hosts,
         R.string.infra_tab_templates
     )
-
-    // Tabs and section controls share the section's scroll viewport; the page header does not.
-    val sectionTabs: @Composable () -> Unit = {
-        PGTabBar(
-            labels = tabs.map { stringResource(it) },
-            selectedIndex = tab,
-            onSelect = { tab = it },
-            modifier = Modifier.testTag("infra_scrollable_tabs"),
-            compact = true,
-            scrollWithParent = true,
-            singleRow = true
-        )
+    val pagerState = androidx.compose.foundation.pager.rememberPagerState(
+        initialPage = tab.coerceIn(tabs.indices)
+    ) { tabs.size }
+    LaunchedEffect(pagerState.settledPage) { tab = pagerState.settledPage }
+    // دیپ‌لینکِ ویرایشِ کور: پیجر به صفحهٔ Core Configs می‌لغزد.
+    LaunchedEffect(pendingCoreEditId) {
+        if (pendingCoreEditId != null && pagerState.currentPage != 1) {
+            if (MotionPrefs.reduceMotion) pagerState.scrollToPage(1)
+            else pagerState.animateScrollToPage(1)
+        }
     }
+    // ویرایشگرِ درختیِ کور روی صفحه‌هاست: تا باز است، سوایپ نباید صفحهٔ زیرش
+    // را جابه‌جا کند (نه پیجرِ تب‌ها، نه پیجرِ ورودی‌های شل).
+    val editorOpen = editorSnapshot.active?.takeIf { it.session == session }
+        ?.takeIf { if (it.initial.id == 0) canCreateCore else canUpdateCore } != null
+    LaunchedEffect(editorOpen) { onModalOpenChange(editorOpen) }
+    DisposableEffect(Unit) { onDispose { onModalOpenChange(false) } }
 
     // Consume system-bar insets once around the fixed header and section viewport.
+    // Inside the shell the shell already applied them.
     Box(Modifier.fillMaxSize()) {
-    Column(Modifier.fillMaxSize().background(theme.backgroundColor).statusBarsPadding().navigationBarsPadding()) {
-        Box(Modifier.fillMaxWidth().padding(start = DsSpacing.Screen, end = DsSpacing.Screen, top = DsSpacing.Md)) {
+    Column(
+        Modifier.fillMaxSize().background(theme.backgroundColor)
+            .then(if (embedded) Modifier else Modifier.statusBarsPadding().navigationBarsPadding())
+    ) {
+        Box(
+            Modifier.fillMaxWidth().padding(
+                start = DsSpacing.Screen, end = DsSpacing.Screen,
+                top = if (embedded) DsSpacing.Mid else DsSpacing.Md
+            )
+        ) {
             PGPageHeader(
                 title = stringResource(R.string.infra_title),
                 subtitle = stringResource(R.string.infra_subtitle),
@@ -90,31 +120,47 @@ fun PanelInfraScreen(session: Session, onBack: () -> Unit) {
                 compact = true
             )
         }
-        Box(Modifier.fillMaxWidth().weight(1f)) {
-            // جابه‌جاییِ تب‌ها با حرکتِ خودِ سیستم (محو + سُرِ کوتاه در جهتِ تبِ
-            // تازه) — پیش‌تر تعویض آنی و خشک بود (مرحلهٔ ۴). در چیدمانِ راست‌به‌چپ
-            // جهت برعکس می‌شود تا حرکت با جای واقعیِ تب‌ها بخواند.
-            val isRtl = androidx.compose.ui.platform.LocalLayoutDirection.current ==
-                androidx.compose.ui.unit.LayoutDirection.Rtl
-            androidx.compose.animation.AnimatedContent(
-                targetState = tab,
-                transitionSpec = {
-                    val forward = (targetState > initialState) != isRtl
-                    com.mrm.pgmanager.ui.designsystem.DsTransition.tabSwitch<Int>(forward)(this)
+        // نوارِ تب ثابت بالای پیجر می‌نشیند (قبلاً داخلِ اسکرولِ هر بخش بود و
+        // با لیست می‌رفت) — مثلِ تنظیماتِ اپ.
+        Box(
+            Modifier.fillMaxWidth().padding(
+                start = DsSpacing.Screen, end = DsSpacing.Screen, top = DsSpacing.Mid
+            )
+        ) {
+            PGTabBar(
+                labels = tabs.map { stringResource(it) },
+                selectedIndex = pagerState.currentPage,
+                onSelect = { index ->
+                    if (!editorOpen) scope.launch {
+                        if (MotionPrefs.reduceMotion) pagerState.scrollToPage(index)
+                        else pagerState.animateScrollToPage(index)
+                    }
                 },
-                label = "infra_tabs"
-            ) { currentTab ->
-                when (currentTab) {
-                    0 -> NodesSection(session, sectionTabs)
+                modifier = Modifier.testTag("infra_scrollable_tabs"),
+                compact = true,
+                singleRow = true
+            )
+        }
+        androidx.compose.foundation.pager.HorizontalPager(
+            state = pagerState,
+            modifier = Modifier.fillMaxWidth().weight(1f),
+            beyondViewportPageCount = 1,
+            userScrollEnabled = !editorOpen,
+            key = { it }
+        ) { page ->
+            CompositionLocalProvider(
+                LocalPageActive provides (shellPageActive && pagerState.settledPage == page)
+            ) {
+                when (page) {
+                    0 -> NodesSection(session)
                     1 -> CoresSection(
-                        session, sectionTabs,
+                        session,
                         pendingEditCoreId = pendingCoreEditId,
                         onPendingEditConsumed = { pendingCoreEditId = null }
                     )
-                    2 -> WireGuardSection(session, sectionTabs)
-                    3 -> HostsSection(session, sectionTabs)
-                    4 -> ClientTemplatesSection(session, sectionTabs)
-                    else -> NodesSection(session, sectionTabs)
+                    2 -> WireGuardSection(session)
+                    3 -> HostsSection(session)
+                    else -> ClientTemplatesSection(session)
                 }
             }
         }

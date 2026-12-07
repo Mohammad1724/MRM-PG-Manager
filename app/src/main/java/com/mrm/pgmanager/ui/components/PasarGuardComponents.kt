@@ -191,7 +191,9 @@ fun PGScreenHeader(
 fun PGPageHeader(
     title: String,
     subtitle: String,
-    onBack: () -> Unit,
+    // null یعنی صفحه داخلِ شلِ Manage Panel است و شورونِ برگشت ندارد؛
+    // عنوان/توضیح/اکشن‌ها می‌مانند.
+    onBack: (() -> Unit)?,
     modifier: Modifier = Modifier,
     compact: Boolean = false,
     actions: @Composable RowScope.() -> Unit = {}
@@ -207,7 +209,7 @@ fun PGPageHeader(
         // دکمهٔ برگشت همیشه با همان چهرهٔ فشردهٔ بقیهٔ دکمه‌های هدر (کاشیِ ۳۶dp در
         // هدفِ لمسیِ ۴۸dp) — نسخهٔ تمام‌اندازه کنارِ کاشی‌های ورودی‌ها «بزرگ و
         // ناهماهنگ» دیده می‌شد (بازخوردِ کاربر).
-        PGHeaderAction(AppIcon.Prev, stringResource(R.string.cd_back), onBack, compact = true)
+        if (onBack != null) PGHeaderAction(AppIcon.Prev, stringResource(R.string.cd_back), onBack, compact = true)
         Column(Modifier.weight(1f)) {
             Text(
                 title, fontSize = DsFont.BaseLg, fontWeight = FontWeight.Bold, color = theme.inkColor,
@@ -230,7 +232,10 @@ fun PGTabBar(
     modifier: Modifier = Modifier,
     compact: Boolean = false,
     scrollWithParent: Boolean = false,
-    singleRow: Boolean = false
+    singleRow: Boolean = false,
+    // آیکونِ اختیاریِ هر تب (شلِ Manage Panel همان آیکونِ کارت‌های ورودی را
+    // نشان می‌دهد)؛ null یعنی فقط برچسب، مثلِ همهٔ مصرف‌کننده‌های قبلی.
+    icons: List<AppIcon>? = null
 ) {
     val theme = LocalThemeState.current
     // تک‌ردیفه: تب‌ها در یک ردیفِ افقیِ اسکرول‌خور می‌مانند و به ردیفِ دوم
@@ -266,11 +271,23 @@ fun PGTabBar(
                             .padding(horizontal = DsSpacing.Lg, vertical = DsSpacing.Md),
                         contentAlignment = Alignment.Center
                     ) {
-                        Text(
-                            label, fontSize = DsFont.Body, fontWeight = FontWeight.SemiBold,
-                            color = if (selected) theme.onPrimary else theme.mutedColor,
-                            maxLines = 1, overflow = TextOverflow.Ellipsis
-                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)
+                        ) {
+                            icons?.getOrNull(index)?.let { icon ->
+                                RoundedAppIcon(
+                                    icon,
+                                    tint = if (selected) theme.onPrimary else theme.mutedColor,
+                                    size = 16.dp
+                                )
+                            }
+                            Text(
+                                label, fontSize = DsFont.Body, fontWeight = FontWeight.SemiBold,
+                                color = if (selected) theme.onPrimary else theme.mutedColor,
+                                maxLines = 1, overflow = TextOverflow.Ellipsis
+                            )
+                        }
                     }
                 }
             }
@@ -304,11 +321,23 @@ fun PGTabBar(
                 if (selected && !scrollWithParent) bringIntoView.bringIntoView()
             }
             val labelContent: @Composable () -> Unit = {
-                Text(
-                    label, fontSize = DsFont.Body, fontWeight = FontWeight.SemiBold,
-                    color = if (selected) theme.onPrimary else theme.mutedColor,
-                    maxLines = 2, overflow = TextOverflow.Ellipsis
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)
+                ) {
+                    icons?.getOrNull(index)?.let { icon ->
+                        RoundedAppIcon(
+                            icon,
+                            tint = if (selected) theme.onPrimary else theme.mutedColor,
+                            size = 16.dp
+                        )
+                    }
+                    Text(
+                        label, fontSize = DsFont.Body, fontWeight = FontWeight.SemiBold,
+                        color = if (selected) theme.onPrimary else theme.mutedColor,
+                        maxLines = 2, overflow = TextOverflow.Ellipsis
+                    )
+                }
             }
             if (compact) {
                 val interaction = remember { MutableInteractionSource() }

@@ -6,25 +6,14 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.layout.Layout
-import androidx.compose.ui.layout.layout
-import androidx.compose.ui.semantics.clearAndSetSemantics
 
-/** پیش‌نویسِ تبِ بازدیدشده زنده می‌ماند، ولی تبِ غیرفعال رسم/فوکوس/خوانده نمی‌شود. */
-@Composable
-internal fun RetainedSettingsTab(active: Boolean, content: @Composable () -> Unit) {
-    Layout(content = content, modifier = if (active) Modifier else Modifier.clearAndSetSemantics { }) { children, constraints ->
-        if (!active) layout(0, 0) { }
-        else {
-            val measured = children.map { it.measure(constraints.copy(minWidth = 0, minHeight = 0)) }
-            layout(constraints.maxWidth, measured.maxOfOrNull { it.height } ?: 0) {
-                measured.forEach { it.place(0, 0) }
-            }
-        }
-    }
-}
-
+/**
+ * ثبتِ «کثیف بودن» پیش‌نویس‌های تب‌های تنظیماتِ پنل.
+ *
+ * خودِ تب‌ها حالا صفحه‌های پیجرند و همه ساخته می‌مانند تا پیش‌نویس‌ها حفظ
+ * شوند؛ این ثبت فقط می‌گوید آیا جایی تغییرِ ذخیره‌نشده هست یا نه (گاردِ
+ * برگشت و قفلِ ناوبریِ شل از آن می‌خوانند).
+ */
 internal class SettingsDraftRegistry {
     private val entries = mutableStateMapOf<Any, Boolean>()
     val isDirty: Boolean get() = entries.values.any { it }

@@ -62,7 +62,9 @@ internal fun CoreConfigPageFrame(
     val theme = LocalThemeState.current
     // مثلِ صفحهٔ اصلیِ ویرایشگر: روییِ داخلِ درختِ اکتیویتی، نه پنجرهٔ
     // دیالوگ — پنجره‌های تمام‌صفحه فوتر را زیرِ لبهٔ نمایش می‌انداختند.
-    androidx.activity.compose.BackHandler { onClose() }
+    androidx.activity.compose.BackHandler(
+        enabled = com.mrm.pgmanager.ui.components.LocalPageActive.current
+    ) { onClose() }
     Box(
         Modifier.fillMaxSize().background(theme.dialogBgColor)
             .statusBarsPadding().navigationBarsPadding()

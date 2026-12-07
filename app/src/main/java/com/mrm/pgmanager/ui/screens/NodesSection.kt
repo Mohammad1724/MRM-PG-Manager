@@ -66,12 +66,12 @@ private val NODE_COLUMNS = listOf(
 )
 
 @Composable
-internal fun NodesSection(session: Session, sectionTabs: @Composable () -> Unit) {
-    key(session) { NodesSectionContent(session, sectionTabs) }
+internal fun NodesSection(session: Session) {
+    key(session) { NodesSectionContent(session) }
 }
 
 @Composable
-private fun NodesSectionContent(session: Session, sectionTabs: @Composable () -> Unit) {
+private fun NodesSectionContent(session: Session) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val appContext = context.applicationContext.createConfigurationContext(context.resources.configuration)
     val theme = LocalThemeState.current
@@ -350,7 +350,6 @@ private fun NodesSectionContent(session: Session, sectionTabs: @Composable () ->
     )
     InfraScrollableContent(listTag = "infra_nodes_list", header = {
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(DsSpacing.Mid)) {
-            sectionTabs()
             InfraSectionHeader(
                 title = stringResource(R.string.nodes), subtitle = stringResource(R.string.node_management_hint),
                 count = if (canRead) nodes.size else null,

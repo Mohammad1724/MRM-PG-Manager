@@ -102,7 +102,7 @@ import kotlinx.coroutines.launch
  *    گیت می‌شود؛ ۴۰۳ پنل هم با `detail` خودش نشان داده می‌شود.
  */
 @Composable
-fun ApiKeysScreen(session: Session, onBack: () -> Unit) {
+fun ApiKeysScreen(session: Session, onBack: (() -> Unit)?) {
     val context = LocalContext.current
     val theme = LocalThemeState.current
     val scope = rememberCoroutineScope()
@@ -211,11 +211,13 @@ fun ApiKeysScreen(session: Session, onBack: () -> Unit) {
         }
     }
 
+    val embedded = com.mrm.pgmanager.ui.components.LocalEmbeddedInShell.current
     Column(
-        Modifier.fillMaxSize().background(theme.backgroundColor).statusBarsPadding()
+        Modifier.fillMaxSize().background(theme.backgroundColor)
+            .then(if (embedded) Modifier else Modifier.statusBarsPadding())
             .padding(
                 start = DsSpacing.Screen, end = DsSpacing.Screen,
-                top = DsSpacing.Screen, bottom = DsSpacing.Mid
+                top = if (embedded) DsSpacing.Mid else DsSpacing.Screen, bottom = DsSpacing.Mid
             ),
         verticalArrangement = Arrangement.spacedBy(DsSpacing.Mid)
     ) {
@@ -272,7 +274,8 @@ fun ApiKeysScreen(session: Session, onBack: () -> Unit) {
                     // نوارِ ناوبریِ پایین: این صفحه تمام‌صفحه است و نوارِ تبِ پایین
                     // ندارد، پس خودِ لیست باید insetِ پایین را کم کند — وگرنه آخرین
                     // ردیف زیرِ پیلِ حرکتِ انگشت می‌ماند (گزارشِ همان بریدگیِ پایین).
-                    modifier = Modifier.fillMaxWidth().weight(1f).navigationBarsPadding(),
+                    modifier = Modifier.fillMaxWidth().weight(1f)
+                        .then(if (embedded) Modifier else Modifier.navigationBarsPadding()),
                     verticalArrangement = Arrangement.spacedBy(DsSpacing.Md),
                     contentPadding = PaddingValues(bottom = DsSpacing.Xl)
                 ) {

@@ -65,19 +65,17 @@ private fun newCoreSeed() = PanelCore(id = 0, name = "", type = CoreType.XRAY, c
 @Composable
 internal fun CoresSection(
     session: Session,
-    sectionTabs: @Composable () -> Unit,
     pendingEditCoreId: Int? = null,
     onPendingEditConsumed: () -> Unit = {}
 ) {
     androidx.compose.runtime.key(session) {
-        CoresSectionContent(session, sectionTabs, pendingEditCoreId, onPendingEditConsumed)
+        CoresSectionContent(session, pendingEditCoreId, onPendingEditConsumed)
     }
 }
 
 @Composable
 private fun CoresSectionContent(
     session: Session,
-    sectionTabs: @Composable () -> Unit,
     pendingEditCoreId: Int? = null,
     onPendingEditConsumed: () -> Unit = {}
 ) {
@@ -226,7 +224,6 @@ private fun CoresSectionContent(
         listTag = "infra_cores_list",
         header = {
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(DsSpacing.Mid)) {
-                sectionTabs()
                 InfraSectionHeader(
                     title = stringResource(R.string.cores_title),
                     subtitle = stringResource(R.string.cores_subtitle),

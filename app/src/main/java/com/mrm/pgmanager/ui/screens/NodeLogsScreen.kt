@@ -96,6 +96,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 /** وضعیتِ جریانِ لاگ — حالت‌هایی که کاربر باید از هم تشخیص بدهد. */
@@ -147,10 +148,20 @@ enum class NodeLogStream {
  *   `null` یعنی «هر نودی که متصل است».
  */
 @Composable
-fun NodeLogsScreen(session: Session, nodeId: Int? = null, onBack: () -> Unit) {
+fun NodeLogsScreen(
+    session: Session,
+    nodeId: Int? = null,
+    // شمارهٔ درخواستِ دیپ‌لینک: هر بار که از آمار باز می‌شود زیاد می‌شود تا
+    // انتخابِ همان نود دوباره اعمال شود، حتی اگر صفحه از قبل ساخته شده باشد.
+    nodeRequest: Int = 0,
+    onBack: (() -> Unit)?
+) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val canLogs = AdminAccess.can("nodes", "logs")
+    // صفحهٔ همسایهٔ پیجر نباید جریانِ SSE باز کند یا فهرستِ نود بگیرد؛
+    // هر دو فقط وقتی این صفحه، صفحهٔ تثبیت‌شدهٔ جاری است شروع می‌شوند.
+    val pageActive = com.mrm.pgmanager.ui.components.LocalPageActive.current
     var pendingExport by remember(session) { mutableStateOf<String?>(null) }
     var confirmExport by remember(session) { mutableStateOf<List<NodeLogLine>?>(null) }
     val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri ->
@@ -217,14 +228,22 @@ fun NodeLogsScreen(session: Session, nodeId: Int? = null, onBack: () -> Unit) {
                 nodesError = ApiErrorMapper.friendly(context, error)
             }
         } finally {
-            if (request == nodesRequest) {
+            // لغو (سوایپ به صفحهٔ دیگر وسطِ بارگذاری) نباید فهرستِ خالی را
+            // «آماده» علامت بزند و انتخابِ دیپ‌لینک را پاک کند.
+            if (request == nodesRequest &&
+                kotlinx.coroutines.currentCoroutineContext().isActive) {
                 nodesLoading = false
                 nodesReady = true
             }
         }
     }
 
-    LaunchedEffect(session, canLogs) {
+    LaunchedEffect(nodeRequest) {
+        if (nodeRequest > 0 && nodeId != null) selected = nodeId
+    }
+
+    LaunchedEffect(session, canLogs, pageActive) {
+        if (!pageActive) return@LaunchedEffect
         if (canLogs) loadNodes() else {
             nodesRequest++
             nodes = emptyList()
@@ -255,9 +274,9 @@ fun NodeLogsScreen(session: Session, nodeId: Int? = null, onBack: () -> Unit) {
     }
 
     val selectedConnected = connected.any { it.id == selected }
-    LaunchedEffect(session, selected, restartToken, canLogs, nodesReady, selectedConnected) {
+    LaunchedEffect(session, selected, restartToken, canLogs, nodesReady, selectedConnected, pageActive) {
         val node = selected
-        if (!nodesReady || !canLogs || node == null || !selectedConnected) {
+        if (!pageActive || !nodesReady || !canLogs || node == null || !selectedConnected) {
             stream = NodeLogStream.Idle
             return@LaunchedEffect
         }
@@ -418,7 +437,7 @@ internal fun NodeLogsContent(
     buffered: Int,
     paused: Boolean,
     filter: NodeLogFilter,
-    onBack: () -> Unit,
+    onBack: (() -> Unit)?,
     onDismissError: () -> Unit,
     onDismissNodesError: () -> Unit = {},
     onRefresh: () -> Unit,
@@ -436,11 +455,13 @@ internal fun NodeLogsContent(
 ) {
     val theme = LocalThemeState.current
 
+    val embedded = com.mrm.pgmanager.ui.components.LocalEmbeddedInShell.current
     Column(
-        Modifier.fillMaxSize().background(theme.backgroundColor).statusBarsPadding()
-            .navigationBarsPadding().imePadding().padding(
+        Modifier.fillMaxSize().background(theme.backgroundColor)
+            .then(if (embedded) Modifier else Modifier.statusBarsPadding().navigationBarsPadding())
+            .imePadding().padding(
                 start = DsSpacing.Screen, end = DsSpacing.Screen,
-                top = DsSpacing.Screen, bottom = DsSpacing.Mid
+                top = if (embedded) DsSpacing.Mid else DsSpacing.Screen, bottom = DsSpacing.Mid
             ),
         verticalArrangement = Arrangement.spacedBy(DsSpacing.Mid)
     ) {
