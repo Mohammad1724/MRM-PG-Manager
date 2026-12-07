@@ -360,6 +360,7 @@ fun AdminEditorPage(
                     value = password,
                     onValueChange = { password = it; fieldErrors = fieldErrors - "password" },
                     label = stringResource(R.string.ar_admin_password),
+                    placeholder = "",
                     enabled = !busy,
                     visualTransformation = PasswordVisualTransformation(),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password)

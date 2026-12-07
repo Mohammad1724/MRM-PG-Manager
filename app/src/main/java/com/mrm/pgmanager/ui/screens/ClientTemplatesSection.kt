@@ -21,6 +21,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -482,6 +483,7 @@ private fun templateTypeLabel(type: String): String = when (type) {
  *  • نوع فقط در حالتِ ساخت قابلِ انتخاب است (قاعدهٔ پنل).
  */
 @Composable
+@OptIn(ExperimentalMaterial3Api::class)
 private fun ClientTemplateEditorDialog(
     initial: ClientTemplate,
     isCreate: Boolean,
