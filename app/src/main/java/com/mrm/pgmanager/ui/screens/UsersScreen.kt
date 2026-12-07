@@ -112,7 +112,7 @@ import com.mrm.pgmanager.ui.designsystem.DsTileRadius
  *
  *  state و منطقِ load/فیلتر/اکشن‌ها بیرون کشیده شده‌اند؛ اجزای دیگر:
  *    · UsersUiState.kt        → state-holder + بارگذاری + ساختِ کوئری + خروجی فایل
- *    · UsersScreenDialogs.kt  → دیالوگ‌ها/ورقه‌ها (جزئیات، ساخت، حذف، فاکتور، …)
+ *    · UsersScreenDialogs.kt  → دیالوگ‌ها/ورقه‌ها (جزئیات، ساخت، حذف، …)
  *    · UsersListItems.kt      → کارت/ردیف‌های فهرست
  *    · UsersScreenControls.kt → سربرگ، آمار، جست‌وجو، فیلترها
  * ────────────────────────────────────────────────────────────────────────── */
@@ -277,15 +277,19 @@ internal fun UsersScreen(
     // منطقِ فیلتر/مرتب‌سازیِ سمتِ گوشی در `UsersUiState.processUsers` است؛
     // اینجا فقط با همان کلیدها صدا زده می‌شود (بدونِ تغییرِ رفتار).
     val processedUsers = remember(ui.users, ui.query, ui.currentFilter, ui.currentSort, monitoringSettings.nearLimitPercent, ui.debtorByUsername, serverMode, ui.groupFilterId, ui.ownerFilter) {
-        UsersUiState.processUsers(
-            users = ui.users,
-            query = ui.query,
-            filter = ui.currentFilter,
-            sort = ui.currentSort,
-            nearLimitPercent = monitoringSettings.nearLimitPercent,
-            debtorByUsername = ui.debtorByUsername,
-            serverMode = serverMode,
-            groupFilterId = ui.groupFilterId, ownerFilter = ui.ownerFilter
+        // بجِ دستگاه در مسیرِ رندر دوباره چسبانده می‌شود تا هیچ مسیرِ
+        // جایگزینیِ فهرست نتواند آن را بی‌صدا پاک کند.
+        ui.withKnownHwidCounts(
+            UsersUiState.processUsers(
+                users = ui.users,
+                query = ui.query,
+                filter = ui.currentFilter,
+                sort = ui.currentSort,
+                nearLimitPercent = monitoringSettings.nearLimitPercent,
+                debtorByUsername = ui.debtorByUsername,
+                serverMode = serverMode,
+                groupFilterId = ui.groupFilterId, ownerFilter = ui.ownerFilter
+            )
         )
     }
 
@@ -668,8 +672,15 @@ internal fun UsersScreen(
                     BulkActionsBar(
                         selectedCount = ui.selectedUserIds.size,
                         onClear = { ui.selectedUserIds = emptySet() },
+                        allSelected = processedUsers.isNotEmpty() && processedUsers.all { it.id in ui.selectedUserIds },
                         onSelectAll = {
-                            ui.selectedUserIds = processedUsers.map { it.id }.toSet()
+                            val allIds = processedUsers.map { it.id }.toSet()
+                            if (allIds.isNotEmpty() && ui.selectedUserIds.containsAll(allIds)) {
+                                // توگل: وقتی همه انتخاب‌اند، همان دکمه کلِ انتخاب را برمی‌دارد.
+                                ui.selectedUserIds = emptySet()
+                                return@BulkActionsBar
+                            }
+                            ui.selectedUserIds = allIds
                             // با صفحه‌بندیِ سمتِ سرور فقط ردیف‌های بارگذاری‌شده قابلِ
                             // انتخاب‌اند؛ اگر کلِ مطابق‌ها بیشتر بود ادمین باید بداند
                             // «انتخاب همه» همه‌ی نتیجه‌ها را پوشش نداده است.

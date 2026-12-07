@@ -215,6 +215,18 @@ class ApiKeysApiTest {
         assertEquals("/api/api_key/8", request.path)
     }
 
+    @Test fun `bulk delete posts ids to the plural bulk route and returns the count`() = runBlocking {
+        server.enqueue(MockResponse().setBody("""{"api_keys":["a","b"],"count":2}"""))
+        val removed = PanelApi.bulkDeleteApiKeys(session, listOf(3, 8, 3))
+        val request = server.takeRequest()
+        val body = JSONObject(request.body.readUtf8())
+
+        assertEquals("POST", request.method)
+        assertEquals("/api/api_keys/bulk/delete", request.path)
+        assertEquals(2, body.getJSONArray("ids").length())
+        assertEquals(2, removed)
+    }
+
     private fun limitedKey(id: Int = 3, maximum: String = "10", count: Int = 2, delete: Boolean = false): String =
         """{${keyFields(id = id)},"max_requests":$maximum,"request_count":$count,"delete_on_limit":$delete}"""
 

@@ -36,7 +36,6 @@ import com.mrm.pgmanager.R
 import com.mrm.pgmanager.ui.dialogs.paneTitle
 import com.mrm.pgmanager.data.api.PanelApi
 import com.mrm.pgmanager.data.model.*
-import com.mrm.pgmanager.data.storage.SessionStore
 import com.mrm.pgmanager.ui.components.*
 import com.mrm.pgmanager.ui.designsystem.*
 import com.mrm.pgmanager.ui.theme.*
@@ -58,7 +57,6 @@ fun SubscriptionQrDialog(user: PanelUser, onDismiss: () -> Unit) {
     val context = LocalContext.current
     val isFa = androidx.compose.ui.platform.LocalLayoutDirection.current == androidx.compose.ui.unit.LayoutDirection.Rtl
     val scope = rememberCoroutineScope()
-    val store = remember { SessionStore(context) }
     var busy by remember { mutableStateOf(false) }
 
     val qrBitmap = remember(user.subUrl) { QrGenerator.encode(user.subUrl) }
@@ -127,8 +125,6 @@ fun SubscriptionQrDialog(user: PanelUser, onDismiss: () -> Unit) {
                     context = context,
                     user = user,
                     qr = qrBitmap,
-                    sellerName = store.readInvoiceSeller(),
-                    logoPath = store.readInvoiceLogoPath(),
                     isFa = isFa
                 )
             }
@@ -160,6 +156,9 @@ fun SubscriptionQrDialog(user: PanelUser, onDismiss: () -> Unit) {
             // Activity شاملِ پنجرهٔ ورقه نمی‌شود، پس محافظت اینجا و روی همین پنجره گذاشته
             // می‌شود (بازبینیِ فاز ۸؛ پیش‌تر این سطح در عمل محافظت‌نشده بود).
             com.mrm.pgmanager.ui.designsystem.SecureContent {
+                // verticalScroll روی ریشه: کشیدن از بدنهٔ شیت از پلِ
+                // اسکرولِ تودرتوی موتور می‌گذرد و شیت را می‌بندد؛ بدون
+                // آن فقط دستگیره درگ می‌شد.
                 Box(Modifier.fillMaxWidth().paneTitle("QR ${user.username}").navigationBarsPadding().verticalScroll(rememberScrollState()).padding(DsSpacing.Xxl)) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(DsSpacing.Screen)) {
                         MrmText("QR ${user.username}", fontWeight = FontWeight.Bold, color = theme.inkColor, isTechnical = true)

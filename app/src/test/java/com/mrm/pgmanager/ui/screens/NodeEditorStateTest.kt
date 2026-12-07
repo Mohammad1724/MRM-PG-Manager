@@ -16,8 +16,8 @@ class NodeEditorStateTest {
         id = 7, name = "Node", address = "node.example.test", port = 62050, apiPort = 62051,
         coefficient = 1.0, connectionType = "grpc", keepAlive = 60, coreId = 1,
         dataLimit = 0, resetStrategy = "no_reset", resetTime = -1, defaultTimeout = 10,
-        internalTimeout = 15, status = "connected", certificateHash = "hash-cert",
-        apiKeyHash = "hash-key", proxyHash = null
+        internalTimeout = 15, status = "connected", certificate = "", apiKey = null,
+        certificateHash = "hash-cert", apiKeyHash = "hash-key", proxyHash = null
     )
 
     @Test fun `old fetch cannot populate a new editor or session`() {

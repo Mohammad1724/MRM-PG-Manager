@@ -22,6 +22,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -435,6 +436,8 @@ fun BulkActionsBar(
     onEnable: () -> Unit,
     onApplyTemplate: () -> Unit,
     onSelectAll: () -> Unit = {},
+    /** وقتی همهٔ ردیف‌های بارگذاری‌شده انتخاب‌اند، دکمهٔ «همه» به «هیچ‌کدام» برمی‌گردد (توگلِ انتخاب). */
+    allSelected: Boolean = false,
     onExport: () -> Unit = {},
     onGroupAdd: () -> Unit = {},
     onGroupRemove: () -> Unit = {},
@@ -473,7 +476,9 @@ fun BulkActionsBar(
     ) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(DsSpacing.Mid)
+            // فاصلهٔ Sm به‌جای Mid: ستون‌های برچسب‌دار ۶dp پهن‌تر از دکمه‌های
+            // قبلی‌اند و جمعِ عرضِ نوار نباید از نسخهٔ بدونِ برچسب بیشتر شود.
+            horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)
         ) {
             // Target count text — با هر تپِ انتخاب عوض می‌شود، پس تغییرش باید
             // برای صفحه‌خوان اعلام شود (فاز ۷.۲)، نه اینکه بی‌صدا بماند.
@@ -491,80 +496,65 @@ fun BulkActionsBar(
             // اکشن‌های اصلی روی خودِ نوارند — قبلاً همه داخلِ منوی «•••» دفن بودند
             // و «انتخاب همه» دقیقاً موقعِ انتخاب‌کردن در دسترس نبود.
             val selectAllLabel = if (isFa) stringResource(R.string.cc_select_all) else "Select All"
+            val selectNoneLabel = if (isFa) stringResource(R.string.cc_deselect_all) else "Deselect All"
             val enableLabel = if (isFa) stringResource(R.string.cc_enable) else "Enable"
             val disableLabel = if (isFa) stringResource(R.string.cc_disable) else "Disable"
             val resetLabel = if (isFa) stringResource(R.string.cc_reset_data) else "Reset Usage"
-            IconButton(onClick = onSelectAll, modifier = Modifier.size(40.dp).semantics { contentDescription = selectAllLabel }) {
-                RoundedAppIcon(AppIcon.Users, tint = theme.inkColor, size = 15.dp)
-            }
+            val deleteLabel = if (isFa) stringResource(R.string.cc_delete) else "Delete"
+            val moreLabel = if (isFa) stringResource(R.string.cc_more) else "More"
+            BulkBarAction(
+                icon = AppIcon.Users, tint = if (allSelected) theme.mutedColor else theme.inkColor,
+                caption = if (allSelected) {
+                    if (isFa) stringResource(R.string.cc_select_none) else "None"
+                } else {
+                    if (isFa) stringResource(R.string.cc_select_all) else "All"
+                },
+                description = if (allSelected) selectNoneLabel else selectAllLabel, onClick = onSelectAll
+            )
             if (canToggle) {
-                IconButton(onClick = onEnable, modifier = Modifier.size(40.dp).semantics { contentDescription = enableLabel }) {
-                    RoundedAppIcon(AppIcon.Check, tint = GlassGreen, size = 15.dp)
-                }
-                IconButton(onClick = onDisable, modifier = Modifier.size(40.dp).semantics { contentDescription = disableLabel }) {
-                    RoundedAppIcon(AppIcon.User, tint = theme.mutedColor, size = 15.dp)
-                }
+                BulkBarAction(icon = AppIcon.Check, tint = GlassGreen, caption = enableLabel, description = enableLabel, onClick = onEnable)
+                BulkBarAction(icon = AppIcon.User, tint = theme.mutedColor, caption = disableLabel, description = disableLabel, onClick = onDisable)
             }
             if (canResetUsage) {
-                IconButton(onClick = onResetUsage, modifier = Modifier.size(40.dp).semantics { contentDescription = resetLabel }) {
-                    RoundedAppIcon(AppIcon.Reset, tint = theme.accentPrimary, size = 15.dp)
-                }
+                BulkBarAction(
+                    icon = AppIcon.Reset, tint = theme.accentPrimary,
+                    caption = if (isFa) stringResource(R.string.cc_reset_data) else "Reset",
+                    description = resetLabel, onClick = onResetUsage
+                )
             }
 
             // Trash action (Delete) — `users.delete`
             if (canDelete) {
-                IconButton(onClick = onDelete, modifier = Modifier.size(40.dp)) {
-                    RoundedAppIcon(AppIcon.Delete, tint = GlassRed, size = 15.dp)
-                }
+                BulkBarAction(icon = AppIcon.Delete, tint = GlassRed, caption = deleteLabel, description = deleteLabel, onClick = onDelete)
             }
 
             // More actions (...)
             Box(contentAlignment = Alignment.TopStart) {
-                IconButton(onClick = { expanded = true }, modifier = Modifier.size(40.dp)) {
-                    Text("•••", fontSize = DsFont.Caption, fontWeight = FontWeight.ExtraBold, color = theme.inkColor, textAlign = TextAlign.Center)
-                }
+                BulkBarAction(icon = AppIcon.More, tint = theme.inkColor, caption = moreLabel, description = moreLabel, onClick = { expanded = true })
                 AppDropdownMenu(
                     expanded = expanded,
                     onDismissRequest = { expanded = false }
                 ) {
-                    DropdownMenuItem(modifier = Modifier.heightIn(min = 40.dp),
-                        text = { Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md)) { RoundedAppIcon(AppIcon.Template, tint = theme.accentPrimary, size = 14.dp); Text(if (isFa) stringResource(R.string.cc_apply_template) else "Apply Template", color = theme.inkColor) } },
-                        onClick = { onApplyTemplate(); expanded = false }
-                    )
+                    BulkMenuItem(icon = AppIcon.Template, tint = theme.accentPrimary, label = if (isFa) stringResource(R.string.cc_apply_template) else "Apply Template", onClick = { onApplyTemplate(); expanded = false })
                     // تمدید و افزودنِ حجم به‌صورت گروهی — پنل این‌ها را دارد
                     // (`bulk/expire` و `bulk/data_limit`) و اپ نداشت.
                     if (showAddDays) {
-                        DropdownMenuItem(modifier = Modifier.heightIn(min = 40.dp),
-                            text = { Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md)) { RoundedAppIcon(AppIcon.Calendar, tint = theme.accentPrimary, size = 14.dp); Text(stringResource(R.string.us_bulk_days), color = theme.inkColor) } },
-                            onClick = { onAddDays(); expanded = false }
-                        )
+                        BulkMenuItem(icon = AppIcon.Calendar, tint = theme.accentPrimary, label = stringResource(R.string.us_bulk_days), onClick = { onAddDays(); expanded = false })
                     }
                     if (showAddData) {
-                        DropdownMenuItem(modifier = Modifier.heightIn(min = 40.dp),
-                            text = { Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md)) { RoundedAppIcon(AppIcon.Storage, tint = theme.accentPrimary, size = 14.dp); Text(stringResource(R.string.us_bulk_data), color = theme.inkColor) } },
-                            onClick = { onAddData(); expanded = false }
-                        )
+                        BulkMenuItem(icon = AppIcon.Storage, tint = theme.accentPrimary, label = stringResource(R.string.us_bulk_data), onClick = { onAddData(); expanded = false })
                     }
                     if (canRevokeSubs) {
-                        DropdownMenuItem(modifier = Modifier.heightIn(min = 40.dp),
-                            text = { Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md)) { RoundedAppIcon(AppIcon.Reset, tint = GlassAmber, size = 14.dp); Text(stringResource(R.string.us_bulk_revoke), color = theme.inkColor) } },
-                            onClick = { onRevokeSubs(); expanded = false }
-                        )
+                        BulkMenuDivider()
+                        BulkMenuItem(icon = AppIcon.Reset, tint = GlassAmber, label = stringResource(R.string.us_bulk_revoke), onClick = { onRevokeSubs(); expanded = false })
+                        BulkMenuDivider()
                     }
                     // افزودن/برداشتنِ گروه برای چند کاربر یک‌جا — قبلاً باید
                     // تک‌تکِ کاربرها را ویرایش می‌کردی.
-                    DropdownMenuItem(modifier = Modifier.heightIn(min = 40.dp),
-                        text = { Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md)) { RoundedAppIcon(AppIcon.Folder, tint = theme.accentPrimary, size = 14.dp); Text(stringResource(R.string.us_bulk_group_add), color = theme.inkColor) } },
-                        onClick = { onGroupAdd(); expanded = false }
-                    )
-                    DropdownMenuItem(modifier = Modifier.heightIn(min = 40.dp),
-                        text = { Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md)) { RoundedAppIcon(AppIcon.Folder, tint = theme.mutedColor, size = 14.dp); Text(stringResource(R.string.us_bulk_group_remove), color = theme.inkColor) } },
-                        onClick = { onGroupRemove(); expanded = false }
-                    )
-                    DropdownMenuItem(modifier = Modifier.heightIn(min = 40.dp),
-                        text = { Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md)) { RoundedAppIcon(AppIcon.Download, tint = GlassGreen, size = 14.dp); Text(if (isFa) stringResource(R.string.cc_export) else "Export", color = theme.inkColor) } },
-                        onClick = { onExport(); expanded = false }
-                    )
+                    BulkMenuItem(icon = AppIcon.Folder, tint = theme.accentPrimary, label = stringResource(R.string.us_bulk_group_add), onClick = { onGroupAdd(); expanded = false })
+                    BulkMenuItem(icon = AppIcon.Folder, tint = theme.mutedColor, label = stringResource(R.string.us_bulk_group_remove), onClick = { onGroupRemove(); expanded = false })
+                    BulkMenuDivider()
+                    BulkMenuItem(icon = AppIcon.Download, tint = GlassGreen, label = if (isFa) stringResource(R.string.cc_export) else "Export", onClick = { onExport(); expanded = false })
                 }
             }
 
@@ -577,6 +567,91 @@ fun BulkActionsBar(
             }
         }
     }
+}
+
+/**
+ * یک اکشنِ نوارِ انتخابِ گروهی: آیکون روی برچسبِ کوتاه. قبلاً فقط آیکون بود و
+ * معلوم نبود هر دکمه چه می‌کند (گزارشِ کاربر ۲۰۲۶-۱۲-۰۶)؛ برچسبِ کوتاه زیرِ
+ * آیکون می‌نشیند و شرحِ کامل برای صفحه‌خوان در [description] می‌رود.
+ */
+@Composable
+private fun BulkBarAction(
+    icon: AppIcon,
+    tint: Color,
+    caption: String,
+    description: String,
+    onClick: () -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .width(46.dp)
+            .heightIn(min = 48.dp)
+            .clip(DsRadius.Lg)
+            .clickable(onClick = onClick)
+            .semantics { contentDescription = description }
+            .padding(vertical = 4.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+        RoundedAppIcon(icon, tint = tint, size = 16.dp)
+        Spacer(Modifier.height(2.dp))
+        Text(
+            text = caption,
+            fontSize = DsFont.Micro,
+            fontWeight = FontWeight.Medium,
+            color = tint,
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Visible,
+            textAlign = TextAlign.Center
+        )
+    }
+}
+
+/**
+ * آیتمِ منوی «بیشتر» در نوارِ انتخاب: آیکون در کاشیِ رنگی و ردیفِ فشرده —
+ * بازطراحیِ ۲۰۲۶-۱۲-۰۶ (منوی قبلی خلوت و کش‌دار بود).
+ */
+@Composable
+private fun BulkMenuItem(
+    icon: AppIcon,
+    tint: Color,
+    label: String,
+    onClick: () -> Unit
+) {
+    val theme = LocalThemeState.current
+    DropdownMenuItem(
+        modifier = Modifier.heightIn(min = 44.dp),
+        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+        text = {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md)
+            ) {
+                Box(
+                    Modifier
+                        .size(28.dp)
+                        .clip(DsRadius.Sm)
+                        .background(tint.copy(alpha = 0.14f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    RoundedAppIcon(icon, tint = tint, size = 14.dp)
+                }
+                Text(label, fontSize = DsFont.BodyLg, color = theme.inkColor)
+            }
+        },
+        onClick = onClick
+    )
+}
+
+/** جداکنندهٔ گروه‌های منوی «بیشتر» — فقط بینِ دو گروهِ حاضر گذاشته می‌شود. */
+@Composable
+private fun BulkMenuDivider() {
+    val theme = LocalThemeState.current
+    HorizontalDivider(
+        color = theme.borderSubtle,
+        modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp)
+    )
 }
 
 @Composable

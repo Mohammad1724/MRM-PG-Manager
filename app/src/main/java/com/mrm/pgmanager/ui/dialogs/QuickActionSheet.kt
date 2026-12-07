@@ -68,7 +68,6 @@ fun QuickActionSheet(
     onDelete: () -> Unit,
     onDebtor: (() -> Unit)? = null,
     isDebtor: Boolean = false,
-    onInvoice: (() -> Unit)? = null,
     /**
      * RBAC — اکشن‌های مخربِ ردیف برای ادمینِ بدونِ مجوز پنهان می‌شوند. نامعلوم‌بودنِ
      * مجوز = مجاز (همان قرارِ [com.mrm.pgmanager.data.AdminAccess]).
@@ -77,6 +76,9 @@ fun QuickActionSheet(
     canToggle: Boolean = true,
     canEdit: Boolean = true,
     canDelete: Boolean = true,
+    /** «بازنشانی اشتراک» — فقط با مجوزِ `users.revoke_sub` پاس داده می‌شود. */
+    onRevoke: (() -> Unit)? = null,
+    canRevoke: Boolean = true,
     /** «مدیریتِ دستگاه‌ها» — فقط با مجوزِ `hwids.read` پاس داده می‌شود. */
     onDevices: (() -> Unit)? = null
 ) {
@@ -92,7 +94,19 @@ fun QuickActionSheet(
             Box(Modifier.fillMaxWidth().paneTitle(user.username).navigationBarsPadding().padding(DsSpacing.Xxl)) {
                 Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(DsSpacing.Xl)) {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.size(36.dp).clip(DsRadius.Xxl).background(if (user.isOnline) GlassGreen.copy(.14f) else Color.Gray.copy(.12f)), contentAlignment = Alignment.Center) { Box(Modifier.size(12.dp).clip(DsRadius.Xs).background(if (user.isOnline) GlassGreen else Color.Gray)) }
+                        // آواتارِ حرفِ اول — همان زبانِ هدرِ شیتِ جزئیات، در ۳۶dp؛
+                        // آنلاین‌بودن با ته‌رنگِ سبزِ کاشی و نقطهٔ گوشهٔ پایین دیده می‌شود.
+                        Box(Modifier.size(36.dp)) {
+                            Box(
+                                Modifier.fillMaxSize().clip(DsRadius.Md)
+                                    .background(if (user.isOnline) GlassGreen.copy(.14f) else theme.searchBgColor)
+                                    .border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Md),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(user.username.take(1).uppercase(), fontSize = DsFont.Body, fontWeight = FontWeight.Bold, color = theme.mutedColor)
+                            }
+                            if (user.isOnline) Box(Modifier.align(Alignment.BottomEnd).size(10.dp).clip(DsRadius.Full).background(GlassGreen).border(1.5.dp, theme.dialogBgColor, DsRadius.Full))
+                        }
                         Spacer(Modifier.width(DsSpacing.Lg))
                         Column(Modifier.weight(1f)) { 
                             MrmText(user.username, fontWeight = FontWeight.ExtraBold, fontSize = DsFont.Headline, maxLines = 1, overflow = TextOverflow.Ellipsis, isTechnical = true)
@@ -109,16 +123,18 @@ fun QuickActionSheet(
                             }
                             Box(Modifier.clip(DsRadius.Md).background(c.copy(.14f)).padding(horizontal = DsSpacing.Mid, vertical = DsSpacing.Sm)) { Text(label, fontSize = DsFont.Caption, fontWeight = FontWeight.Bold, color = c) }
                         }
+                        Spacer(Modifier.width(DsSpacing.Sm))
+                        PGCloseButton(onClick = onDismiss)
                     }
                     
                     Column(verticalArrangement = Arrangement.spacedBy(DsSpacing.Mid)) {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(DsSpacing.Mid)) {
-                            if (canEdit) QuickActionRow(AppIcon.Template, stringResource(R.string.qa_template), theme.accentPrimary, Modifier.weight(1f)) { onUseTemplate(); onDismiss() }
-                            if (canEdit) QuickActionRow(AppIcon.Edit, stringResource(R.string.qa_edit), theme.inkColor, Modifier.weight(1f)) { onEdit(); onDismiss() }
+                            if (canEdit) QuickActionRow(AppIcon.Template, stringResource(R.string.qa_template), theme.inkColor, Modifier.weight(1f)) { onUseTemplate(); onDismiss() }
+                            if (canEdit) QuickActionRow(AppIcon.Edit, stringResource(R.string.qa_edit), theme.accentPrimary, Modifier.weight(1f)) { onEdit(); onDismiss() }
                         }
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(DsSpacing.Mid)) {
-                            if (canResetUsage) QuickActionRow(AppIcon.Reset, stringResource(R.string.qa_reset_data), theme.accentPrimary, Modifier.weight(1f)) { onResetUsage(); onDismiss() }
-                            if (canEdit) QuickActionRow(AppIcon.Calendar, stringResource(R.string.qa_reset_time), theme.accentPrimary, Modifier.weight(1f)) { onResetExpiry(); onDismiss() }
+                            if (canResetUsage) QuickActionRow(AppIcon.Reset, stringResource(R.string.qa_reset_data), theme.inkColor, Modifier.weight(1f)) { onResetUsage(); onDismiss() }
+                            if (canEdit) QuickActionRow(AppIcon.Calendar, stringResource(R.string.qa_reset_time), theme.inkColor, Modifier.weight(1f)) { onResetExpiry(); onDismiss() }
                         }
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(DsSpacing.Mid)) {
                             QuickActionRow(AppIcon.Copy, stringResource(R.string.qa_copy_link), theme.inkColor, Modifier.weight(1f)) { onCopySub(); onDismiss() }
@@ -128,12 +144,17 @@ fun QuickActionSheet(
                         // وقتی سقف پر است همین‌جا آزاد می‌شود.
                         if (onDevices != null) {
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(DsSpacing.Mid)) {
-                                QuickActionRow(AppIcon.Device, stringResource(R.string.qa_devices), theme.accentPrimary, Modifier.fillMaxWidth()) { onDevices(); onDismiss() }
+                                QuickActionRow(AppIcon.Device, stringResource(R.string.qa_devices), theme.inkColor, Modifier.fillMaxWidth()) { onDevices(); onDismiss() }
                             }
                         }
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(DsSpacing.Mid)) {
-                            QuickActionRow(AppIcon.Note, stringResource(R.string.qa_invoice), theme.accentPrimary, Modifier.weight(1f)) {
-                                if (onInvoice != null) { onInvoice(); onDismiss() } else { onDismiss() }
+                            // جایِ کاشیِ فاکتورِ حذف‌شده حالا کاشیِ «بازنشانی اشتراک»
+                            // می‌نشیند؛ بدونِ مجوز/هندلر، فاصله‌گذار می‌ماند تا کاشیِ
+                            // بدهکار دقیقاً همان اندازه و جایِ قبلی‌اش را نگه دارد.
+                            if (canRevoke && onRevoke != null) {
+                                QuickActionRow(AppIcon.Reset, stringResource(R.string.ud_revoke), GlassAmber, Modifier.weight(1f)) { onRevoke(); onDismiss() }
+                            } else {
+                                Spacer(Modifier.weight(1f))
                             }
                             QuickActionRow(if (isDebtor) AppIcon.CheckCircle else AppIcon.Warning, stringResource(if (isDebtor) R.string.qa_settle_debt else R.string.qa_debtor), GlassRed, Modifier.weight(1f)) {
                                 if (onDebtor != null) { onDebtor(); onDismiss() } else { onDismiss() }
@@ -141,13 +162,11 @@ fun QuickActionSheet(
                         }
                         if (canToggle || canDelete) {
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(DsSpacing.Mid)) {
-                                if (canToggle) QuickActionRow(AppIcon.User, stringResource(if (user.status == "disabled") R.string.qa_enable else R.string.qa_disable), theme.inkColor, Modifier.weight(1f)) { onToggle(); onDismiss() }
+                                if (canToggle) QuickActionRow(if (user.status == "disabled") AppIcon.CheckCircle else AppIcon.StatusDisabled, stringResource(if (user.status == "disabled") R.string.qa_enable else R.string.qa_disable), if (user.status == "disabled") GlassGreen else GlassAmber, Modifier.weight(1f)) { onToggle(); onDismiss() }
                                 if (canDelete) QuickActionRow(AppIcon.Delete, stringResource(R.string.qa_delete), GlassRed, Modifier.weight(1f)) { onDelete(); onDismiss() }
                             }
                         }
                     }
-                    
-                    PGSecondaryButton(stringResource(R.string.qa_close), onClick = onDismiss, modifier = Modifier.fillMaxWidth())
                 }
             }
         }

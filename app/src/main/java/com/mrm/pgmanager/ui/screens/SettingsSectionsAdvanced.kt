@@ -1,11 +1,8 @@
 package com.mrm.pgmanager.ui.screens
 
-import android.graphics.Bitmap
-import android.graphics.BitmapFactory
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -14,11 +11,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
 import com.mrm.pgmanager.ui.designsystem.DsFont
-import com.mrm.pgmanager.ui.designsystem.DsNeutral
-import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -26,7 +19,6 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.mrm.pgmanager.ui.designsystem.DsSpacing
-import androidx.compose.ui.unit.sp
 import com.mrm.pgmanager.R
 import com.mrm.pgmanager.data.api.PanelApi
 import com.mrm.pgmanager.data.model.MonitoringSettings
@@ -55,8 +47,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.io.File
-import java.io.FileOutputStream
 
 // ─────────────────────────────────────────────────────────────
 //  بخش‌های پیشرفتهٔ تنظیمات — فاز ۲
@@ -499,144 +489,6 @@ internal fun UsersSettingsSection(
             AppIcon.Download,
             theme.accentPrimary
         ) { startExport("json") { name -> jsonLauncher.launch(name) } }
-    }
-}
-
-/** فاکتور: لوگو و نام فروشنده. */
-@Composable
-internal fun InvoiceSection(store: SessionStore, scope: CoroutineScope) {
-    val theme = LocalThemeState.current
-    val context = androidx.compose.ui.platform.LocalContext.current
-    var invoiceLogoPath by remember { mutableStateOf(store.readInvoiceLogoPath()) }
-    var invoiceLogoBitmap by remember(invoiceLogoPath) { mutableStateOf<Bitmap?>(null) }
-    var invoiceSeller by remember { mutableStateOf(store.readInvoiceSeller()) }
-
-    val logoPreview = stringResource(R.string.set_inv_logo_preview)
-    val removedMsg = stringResource(R.string.set_inv_logo_removed)
-    val savedMsg = stringResource(R.string.set_inv_logo_saved)
-    val errorTemplate = stringResource(R.string.set_inv_logo_error)
-
-    LaunchedEffect(invoiceLogoPath) {
-        invoiceLogoBitmap = if (!invoiceLogoPath.isNullOrBlank()) {
-            runCatching {
-                val opts = BitmapFactory.Options().apply { inSampleSize = 4 }
-                BitmapFactory.decodeFile(invoiceLogoPath, opts)
-            }.getOrNull()
-        } else null
-    }
-
-    val invoiceLogoLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.GetContent()
-    ) { uri: android.net.Uri? ->
-        uri?.let {
-            scope.launch(Dispatchers.IO) {
-                val logoFile = File(context.filesDir, "invoice_logo.png")
-                runCatching {
-                    val size = 400
-                    // عبورِ اول فقط ابعاد را می‌خواند (بدون بارگذاری پیکسل‌ها)؛
-                    // عکسِ دوربین می‌تواند ده‌ها مگابایت حافظه بگیرد و کرش OOM بدهد.
-                    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-                    context.contentResolver.openInputStream(it)?.use { probe ->
-                        BitmapFactory.decodeStream(probe, null, bounds)
-                    }
-                    val sample = com.mrm.pgmanager.utils.BitmapUtils.calculateInSampleSize(
-                        bounds.outWidth, bounds.outHeight, size, size
-                    )
-                    // جریانِ اول مصرف شده، پس از URI دوباره باز می‌کنیم.
-                    val original = context.contentResolver.openInputStream(it)?.use { input ->
-                        BitmapFactory.decodeStream(input, null, BitmapFactory.Options().apply { inSampleSize = sample })
-                    } ?: error("logo decode failed")
-                    val scaled = Bitmap.createScaledBitmap(original, size, size, true)
-                    FileOutputStream(logoFile).use { out ->
-                        scaled.compress(Bitmap.CompressFormat.PNG, 90, out)
-                    }
-                    if (original !== scaled) original.recycle()
-                    scaled.recycle()
-                }.onSuccess {
-                    withContext(Dispatchers.Main) {
-                        store.saveInvoiceLogoPath(logoFile.absolutePath)
-                        invoiceLogoPath = logoFile.absolutePath
-                        com.mrm.pgmanager.ui.feedback.AppFeedback.success(savedMsg)
-                    }
-                }.onFailure { e ->
-                    withContext(Dispatchers.Main) {
-                        com.mrm.pgmanager.ui.feedback.AppFeedback.error(
-                            String.format(errorTemplate, com.mrm.pgmanager.utils.ApiErrorMapper.friendly(context, e, com.mrm.pgmanager.utils.ErrorOrigin.LOCAL)),
-                            detail = com.mrm.pgmanager.utils.ApiErrorMapper.technical(e)
-                        )
-                    }
-                }
-            }
-        }
-    }
-
-    SettingsCard(stringResource(R.string.set_inv_logo), AppIcon.Image, accent = theme.accentPrimary) {
-        Text(stringResource(R.string.set_inv_logo_desc), fontSize = DsFont.Caption, color = theme.mutedColor)
-        Box(
-            Modifier.fillMaxWidth().clip(DsRadius.Xl)
-                .background(if (theme.isDark) Color.White.copy(0.06f) else DsNeutral.BackgroundLight)
-                .border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Xl)
-                .padding(DsSpacing.Xl),
-            contentAlignment = Alignment.Center
-        ) {
-            val bmp = invoiceLogoBitmap
-            if (bmp != null) {
-                Image(
-                    bitmap = bmp.asImageBitmap(),
-                    contentDescription = logoPreview,
-                    modifier = Modifier.size(96.dp).clip(DsRadius.Xl),
-                    contentScale = ContentScale.Fit
-                )
-            } else {
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(DsSpacing.Sm)
-                ) {
-                    RoundedAppIcon(AppIcon.Image, tint = theme.mutedColor, size = 32.dp)
-                    Text(stringResource(R.string.set_inv_no_logo), fontSize = DsFont.Caption, color = theme.mutedColor)
-                }
-            }
-        }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md)) {
-            PGPrimaryButton(
-                text = stringResource(
-                    if (invoiceLogoPath != null) R.string.set_inv_change_logo
-                    else R.string.set_inv_pick_logo
-                ),
-                onClick = { invoiceLogoLauncher.launch("image/*") },
-                modifier = Modifier.weight(1f),
-                icon = AppIcon.Upload,
-                compact = false
-            )
-            if (invoiceLogoPath != null) {
-                Box(
-                    Modifier.height(42.dp).width(42.dp).clip(DsRadius.Lg)
-                        .background(GlassRed.copy(0.10f))
-                        .border(BorderStroke(1.dp, GlassRed.copy(0.30f)), DsRadius.Lg)
-                        .clickable {
-                            store.clearInvoiceLogo()
-                            invoiceLogoPath = null
-                            com.mrm.pgmanager.ui.feedback.AppFeedback.success(removedMsg)
-                        },
-                    contentAlignment = Alignment.Center
-                ) { RoundedAppIcon(AppIcon.Delete, tint = GlassRed, size = 18.dp) }
-            }
-        }
-        Text(stringResource(R.string.set_inv_logo_hint), fontSize = DsFont.Caption, color = theme.mutedColor)
-    }
-
-    SettingsCard(stringResource(R.string.set_inv_seller), AppIcon.Receipt) {
-        Text(stringResource(R.string.set_inv_seller_desc), fontSize = DsFont.Caption, color = theme.mutedColor)
-        CompactGlassField(
-            value = invoiceSeller,
-            onValueChange = { v ->
-                invoiceSeller = v.take(40)
-                store.saveInvoiceSeller(v)
-            },
-            placeholder = stringResource(R.string.set_inv_seller_hint),
-            leadingAppIcon = AppIcon.Receipt,
-            keyboardType = KeyboardType.Text
-        )
     }
 }
 

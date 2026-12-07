@@ -1,11 +1,14 @@
 package com.mrm.pgmanager.ui.screens
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -31,6 +34,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -42,10 +46,12 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -61,11 +67,17 @@ import com.mrm.pgmanager.data.api.NodeProxyEdit
 import com.mrm.pgmanager.data.api.NodeStatusEdit
 import com.mrm.pgmanager.data.api.validationError
 import com.mrm.pgmanager.ui.components.AppIcon
+import com.mrm.pgmanager.ui.components.PGCloseButton
+import com.mrm.pgmanager.ui.components.PGFilterChip
 import com.mrm.pgmanager.ui.components.PGFormInput
 import com.mrm.pgmanager.ui.components.PGPrimaryButton
 import com.mrm.pgmanager.ui.components.PGSecondaryButton
+import com.mrm.pgmanager.ui.components.PGTextButton
+import com.mrm.pgmanager.ui.components.RoundedAppIcon
+import com.mrm.pgmanager.ui.designsystem.DsBorder
 import com.mrm.pgmanager.ui.designsystem.DsFont
 import com.mrm.pgmanager.ui.designsystem.DsRadius
+import com.mrm.pgmanager.ui.designsystem.DsSpacing
 import com.mrm.pgmanager.ui.designsystem.AppModalBottomSheet
 import com.mrm.pgmanager.ui.designsystem.rememberAppSheetState
 import com.mrm.pgmanager.ui.designsystem.DsSemantic
@@ -119,9 +131,9 @@ internal fun NodeEditorDialog(
     }
 
     val validation = if (attempted && draft != null) draft.validationError(editor.nodeId == null, editor.initial) else null
-    val fieldLabel = validation?.let { stringResource(nodeValidationLabel(it)) }
-    val validationMessage = fieldLabel?.let { stringResource(R.string.node_invalid_field_fmt, it) }
-    val displayedError = editor.error ?: validationMessage
+    // نوارِ پایین فقط خطای سرور/مسدودشدن را نشان می‌دهد؛ خطای اعتبارسنجی حالا
+    // زیرِ خودِ فیلد می‌نشیند (NodeEditorFields با پارامترِ error).
+    val displayedError = editor.error
 
     AppModalBottomSheet(
         onDismissRequest = ::requestDismiss, sheetState = sheet,
@@ -142,7 +154,6 @@ internal fun NodeEditorDialog(
                 ) {
                     var footerHeightPx by remember { mutableIntStateOf(0) }
                     val footerHeight = with(LocalDensity.current) { footerHeightPx.toDp() }
-                    val maxErrorHeight = (maxHeight - 96.dp).coerceIn(0.dp, 80.dp)
                     Column(Modifier.fillMaxSize()) {
                         Row(
                             Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 16.dp, vertical = 4.dp)
@@ -150,15 +161,27 @@ internal fun NodeEditorDialog(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Text(title, Modifier.weight(1f).semantics { heading() }, fontSize = DsFont.Title,
-                                fontWeight = FontWeight.Bold, color = theme.inkColor)
-                            HostEditorSmallIconButton(AppIcon.Close, stringResource(R.string.cd_close), !editor.saving,
-                                "node_editor_close", ::requestDismiss)
+                            Box(
+                                Modifier.size(40.dp).clip(DsRadius.Md)
+                                    .background(theme.accentPrimary.copy(alpha = 0.12f)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                RoundedAppIcon(AppIcon.Server, tint = theme.accentPrimary, size = 20.dp)
+                            }
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                Text(title, Modifier.semantics { heading() }, fontSize = DsFont.Title,
+                                    fontWeight = FontWeight.Bold, color = theme.inkColor)
+                                Text(
+                                    stringResource(if (editor.nodeId == null) R.string.node_create_sub else R.string.node_edit_sub),
+                                    fontSize = DsFont.Caption, color = theme.mutedColor
+                                )
+                            }
+                            PGCloseButton(onClick = ::requestDismiss, modifier = Modifier.testTag("node_editor_close"))
                         }
                         Column(
                             Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())
                                 .testTag("node_editor_scroll").padding(horizontal = 16.dp, vertical = 12.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
                             when {
                                 editor.loading -> Box(Modifier.fillMaxWidth().heightIn(min = 120.dp), contentAlignment = Alignment.Center) {
@@ -169,7 +192,8 @@ internal fun NodeEditorDialog(
                                     draft = draft, initial = editor.initial, enabled = !editor.saving && !editor.blocked,
                                     picker = picker, onPickerChange = { picker = it }, onDraftChange = onDraftChange,
                                     coreOptions = coreOptions, onCheckStatus = onCheckStatus,
-                                    statusCheckBusy = statusCheckBusy, statusCheckResult = statusCheckResult
+                                    statusCheckBusy = statusCheckBusy, statusCheckResult = statusCheckResult,
+                                    error = validation
                                 )
                             }
                         }
@@ -180,20 +204,20 @@ internal fun NodeEditorDialog(
                             .onSizeChanged { footerHeightPx = it.height }.testTag("node_editor_footer")
                     ) {
                         displayedError?.let {
-                            Text(it, modifier = Modifier.fillMaxWidth().heightIn(max = maxErrorHeight)
-                                .verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 4.dp)
+                            Text(it, modifier = Modifier.fillMaxWidth()
+                                .padding(horizontal = 16.dp, vertical = 4.dp)
                                 .semantics { liveRegion = LiveRegionMode.Polite }.testTag("node_editor_error"),
                                 fontSize = DsFont.Body, fontWeight = FontWeight.SemiBold,
                                 color = Color(WcagContrast.forTextOn(DsSemantic.Danger.toArgb(), theme.dialogBgColor.toArgb())))
                         }
                         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
                             horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            com.mrm.pgmanager.ui.components.PGTextButton(stringResource(R.string.cancel), onClick = ::requestDismiss,
-                                modifier = Modifier.weight(1f).testTag("node_editor_cancel"), enabled = !editor.saving)
+                            PGTextButton(stringResource(R.string.cancel), onClick = ::requestDismiss,
+                                modifier = Modifier.weight(0.35f).testTag("node_editor_cancel"), enabled = !editor.saving)
                             PGPrimaryButton(stringResource(R.string.save_changes), onClick = {
                                 attempted = true
                                 if (draft?.validationError(editor.nodeId == null, editor.initial) == null && draft != null) onSave()
-                            }, modifier = Modifier.weight(1f).testTag("node_editor_save"), icon = null,
+                            }, modifier = Modifier.weight(0.65f).testTag("node_editor_save"), icon = null,
                                 enabled = draft != null && !editor.loading && !editor.saving && !editor.blocked && (dirty || editor.nodeId == null),
                                 loading = editor.saving)
                         }
@@ -210,6 +234,66 @@ internal fun NodeEditorDialog(
     )
 }
 
+/**
+ * کارتِ بخشِ فرمِ نود — هم‌زبان با کارت‌های بخشِ شیتِ جزئیات و ویرایشگرِ اینباند:
+ * سطحِ کارت با بوردرِ مویی، کاشیِ آیکونِ رنگی، و باز/بسته‌شدن با ضربه روی هدر.
+ * وضعیتِ بازبودن با کلیدِ عنوان نگه داشته می‌شود تا چرخش/بازسازی آن را نریزد.
+ */
+@Composable
+private fun NodeSection(
+    icon: AppIcon,
+    title: String,
+    initiallyOpen: Boolean = true,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    val theme = LocalThemeState.current
+    var open by rememberSaveable("node_section_$title") { mutableStateOf(initiallyOpen) }
+    val expandLabel = stringResource(R.string.cd_expand)
+    val collapseLabel = stringResource(R.string.cd_collapse)
+    Column(
+        Modifier.fillMaxWidth().clip(DsRadius.Lg).background(theme.cardSurfaceColor)
+            .border(BorderStroke(DsBorder.Hairline, theme.cardBorderColor), DsRadius.Lg)
+    ) {
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                .clickable { open = !open }
+                .semantics(mergeDescendants = true) {
+                    contentDescription = "$title, " + if (open) collapseLabel else expandLabel
+                }
+                .padding(horizontal = DsSpacing.Lg, vertical = DsSpacing.Md),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md)
+        ) {
+            Box(
+                Modifier.size(30.dp).clip(DsRadius.Sm)
+                    .background(theme.accentPrimary.copy(alpha = 0.12f)),
+                contentAlignment = Alignment.Center
+            ) {
+                RoundedAppIcon(icon, tint = theme.accentPrimary, size = 16.dp)
+            }
+            Text(title, fontSize = DsFont.Base, fontWeight = FontWeight.SemiBold, color = theme.inkColor)
+            Spacer(Modifier.weight(1f))
+            RoundedAppIcon(if (open) AppIcon.ChevronUp else AppIcon.ChevronDown, tint = theme.mutedColor, size = 18.dp)
+        }
+        if (open) {
+            Box(
+                Modifier.fillMaxWidth().padding(horizontal = DsSpacing.Lg)
+                    .height(DsBorder.Hairline).background(theme.cardBorderColor)
+            )
+            Column(
+                Modifier.fillMaxWidth().padding(horizontal = DsSpacing.Lg, vertical = DsSpacing.Md),
+                verticalArrangement = Arrangement.spacedBy(10.dp),
+                content = content
+            )
+        }
+    }
+}
+
+/** متنِ خطای زیرِ فیلد: همان قالبِ پیامِ کلیِ قبلی، با برچسبِ خودِ فیلد. */
+@Composable
+private fun nodeFieldErrorText(error: NodeDraftError?, target: NodeDraftError, labelRes: Int): String? =
+    if (error == target) stringResource(R.string.node_invalid_field_fmt, stringResource(labelRes)) else null
+
 @Composable
 internal fun NodeEditorFields(
     draft: NodeDraft,
@@ -221,140 +305,187 @@ internal fun NodeEditorFields(
     coreOptions: List<Pair<String, String>> = emptyList(),
     onCheckStatus: (() -> Unit)? = null,
     statusCheckBusy: Boolean = false,
-    statusCheckResult: String? = null
+    statusCheckResult: String? = null,
+    error: NodeDraftError? = null
 ) {
     val theme = LocalThemeState.current
     val existing = initial != null
-    Text(stringResource(if (existing) R.string.node_secret_keep_hint else R.string.node_secret_create_hint),
-        fontSize = DsFont.Body, color = theme.mutedColor)
-    NodeField(R.string.node_name, draft.name, { onDraftChange(draft.copy(name = it)) }, enabled, "node_editor_name", technical = false)
-    NodeField(R.string.node_address, draft.address, { onDraftChange(draft.copy(address = it)) }, enabled, "node_editor_address", technical = true)
-    // پورت و پورتِ API کنارِ هم — دو فیلدِ عددیِ کوتاه نباید دو ردیفِ کامل بگیرند.
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        NodeField(R.string.node_port, draft.port, { onDraftChange(draft.copy(port = it)) }, enabled, "node_editor_port", KeyboardType.Number, modifier = Modifier.weight(1f))
-        NodeField(R.string.node_api_port, draft.apiPort, { onDraftChange(draft.copy(apiPort = it)) }, enabled, "node_editor_api_port", KeyboardType.Number, modifier = Modifier.weight(1f))
-    }
-    if (coreOptions.isNotEmpty()) {
-        // پنل کور را از فهرست انتخاب می‌کند، نه با تایپِ عدد — همان فهرست، از کشِ کورها.
-        val coreChoices = (listOf("" to "—") + coreOptions +
-            listOf(draft.coreId to draft.coreId).filter { it.first.isNotBlank() && coreOptions.none { o -> o.first == it.first } })
-            .distinctBy { it.first }
-        NodeEditorChoice(R.string.node_core_id, "core", draft.coreId, coreChoices, enabled, picker, onPickerChange) {
-            onDraftChange(draft.copy(coreId = it))
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        NodeSection(AppIcon.Server, stringResource(R.string.node_sec_basic)) {
+            NodeField(R.string.node_name, draft.name, { onDraftChange(draft.copy(name = it)) }, enabled, "node_editor_name", technical = false,
+                hasError = error == NodeDraftError.NAME, errorText = nodeFieldErrorText(error, NodeDraftError.NAME, R.string.node_name))
+            NodeField(R.string.node_address, draft.address, { onDraftChange(draft.copy(address = it)) }, enabled, "node_editor_address", technical = true,
+                hasError = error == NodeDraftError.ADDRESS, errorText = nodeFieldErrorText(error, NodeDraftError.ADDRESS, R.string.node_address))
+            // پورت و پورتِ API کنارِ هم — دو فیلدِ عددیِ کوتاه نباید دو ردیفِ کامل بگیرند.
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                NodeField(R.string.node_port, draft.port, { onDraftChange(draft.copy(port = it)) }, enabled, "node_editor_port", KeyboardType.Number, modifier = Modifier.weight(1f),
+                    hasError = error == NodeDraftError.PORT, errorText = nodeFieldErrorText(error, NodeDraftError.PORT, R.string.node_port))
+                NodeField(R.string.node_api_port, draft.apiPort, { onDraftChange(draft.copy(apiPort = it)) }, enabled, "node_editor_api_port", KeyboardType.Number, modifier = Modifier.weight(1f),
+                    hasError = error == NodeDraftError.API_PORT, errorText = nodeFieldErrorText(error, NodeDraftError.API_PORT, R.string.node_api_port))
+            }
         }
-    } else {
-        NodeField(R.string.node_core_id, draft.coreId, { onDraftChange(draft.copy(coreId = it)) }, enabled, "node_editor_core", KeyboardType.Number)
-        Text(stringResource(R.string.node_core_id_hint), fontSize = DsFont.Body, color = theme.mutedColor)
-    }
-    NodeField(R.string.node_coefficient, draft.coefficient, { onDraftChange(draft.copy(coefficient = it)) }, enabled, "node_editor_coefficient", KeyboardType.Decimal)
-    NodeEditorChoice(R.string.node_connection, "connection", draft.connectionType,
-        (listOf("grpc" to "gRPC", "rest" to "REST") + listOf(draft.connectionType to draft.connectionType)).distinctBy { it.first },
-        enabled, picker, onPickerChange) { onDraftChange(draft.copy(connectionType = it)) }
-    NodeField(R.string.node_certificate, draft.certificate, { onDraftChange(draft.copy(certificate = it)) }, enabled,
-        "node_editor_certificate", singleLine = false, technical = true)
-    Text(stringResource(R.string.node_certificate_hint), fontSize = DsFont.Body, color = theme.mutedColor)
-    NodeField(R.string.node_api_key, draft.apiKey, { onDraftChange(draft.copy(apiKey = it)) }, enabled,
-        "node_editor_api_key", KeyboardType.Password, secret = true)
-    // دکمهٔ «ساخت کلید» پنل: یک UUID تازه در فیلد می‌نشیند (جایگزینِ مقدارِ قبلی).
-    PGSecondaryButton(
-        stringResource(R.string.node_generate_api_key),
-        onClick = { onDraftChange(draft.copy(apiKey = java.util.UUID.randomUUID().toString())) },
-        enabled = enabled
-    )
-    NodeKeepAliveField(draft = draft, enabled = enabled, onDraftChange = onDraftChange)
-    NodeField(R.string.node_data_limit, draft.dataLimit, { onDraftChange(draft.copy(dataLimit = it)) }, enabled, "node_editor_data_limit", KeyboardType.Number)
-    Text(stringResource(R.string.node_data_limit_hint), fontSize = DsFont.Body, color = theme.mutedColor)
-    val resetChoices = listOf(
-        "no_reset" to stringResource(R.string.node_reset_none), "day" to stringResource(R.string.node_reset_day),
-        "week" to stringResource(R.string.node_reset_week), "month" to stringResource(R.string.node_reset_month),
-        "year" to stringResource(R.string.node_reset_year), draft.resetStrategy to draft.resetStrategy
-    ).distinctBy { it.first }
-    NodeEditorChoice(R.string.node_reset_strategy, "reset", draft.resetStrategy, resetChoices, enabled, picker, onPickerChange) {
-        onDraftChange(draft.copy(resetStrategy = it))
-    }
-    NodeField(R.string.node_reset_time, draft.resetTime, { onDraftChange(draft.copy(resetTime = it)) }, enabled,
-        "node_editor_reset_time", KeyboardType.Text, technical = true)
-    Text(stringResource(R.string.node_reset_time_hint), fontSize = DsFont.Body, color = theme.mutedColor)
-    NodeField(R.string.node_default_timeout, draft.defaultTimeout, { onDraftChange(draft.copy(defaultTimeout = it)) }, enabled,
-        "node_editor_default_timeout", KeyboardType.Number)
-    NodeField(R.string.node_internal_timeout, draft.internalTimeout, { onDraftChange(draft.copy(internalTimeout = it)) }, enabled,
-        "node_editor_internal_timeout", KeyboardType.Number)
-    if (existing) {
-        val proxyChoices = listOf(
-            NodeProxyEdit.KEEP.name to stringResource(R.string.node_keep_existing),
-            NodeProxyEdit.REPLACE.name to stringResource(R.string.node_replace),
-            NodeProxyEdit.CLEAR.name to stringResource(R.string.node_remove_value)
-        )
-        NodeEditorChoice(R.string.node_proxy_action, "proxy", draft.proxyEdit.name, proxyChoices, enabled, picker, onPickerChange) {
-            onDraftChange(draft.copy(proxyEdit = NodeProxyEdit.valueOf(it), proxy = ""))
+        NodeSection(AppIcon.Link, stringResource(R.string.node_sec_connection)) {
+            if (coreOptions.isNotEmpty()) {
+                // پنل کور را از فهرست انتخاب می‌کند، نه با تایپِ عدد — همان فهرست، از کشِ کورها.
+                val coreChoices = (listOf("" to "—") + coreOptions +
+                    listOf(draft.coreId to draft.coreId).filter { it.first.isNotBlank() && coreOptions.none { o -> o.first == it.first } })
+                    .distinctBy { it.first }
+                NodeEditorChoice(R.string.node_core_id, "core", draft.coreId, coreChoices, enabled, picker, onPickerChange,
+                    hasError = error == NodeDraftError.CORE, errorText = nodeFieldErrorText(error, NodeDraftError.CORE, R.string.node_core_id)) {
+                    onDraftChange(draft.copy(coreId = it))
+                }
+            } else {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    NodeField(R.string.node_core_id, draft.coreId, { onDraftChange(draft.copy(coreId = it)) }, enabled, "node_editor_core", KeyboardType.Number,
+                        hasError = error == NodeDraftError.CORE, errorText = nodeFieldErrorText(error, NodeDraftError.CORE, R.string.node_core_id))
+                    Text(stringResource(R.string.node_core_id_hint), fontSize = DsFont.Caption, color = theme.mutedColor)
+                }
+            }
+            NodeEditorChoice(R.string.node_connection, "connection", draft.connectionType,
+                (listOf("grpc" to "gRPC", "rest" to "REST") + listOf(draft.connectionType to draft.connectionType)).distinctBy { it.first },
+                enabled, picker, onPickerChange,
+                hasError = error == NodeDraftError.CONNECTION, errorText = nodeFieldErrorText(error, NodeDraftError.CONNECTION, R.string.node_connection)) { onDraftChange(draft.copy(connectionType = it)) }
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                NodeField(R.string.node_certificate, draft.certificate, { onDraftChange(draft.copy(certificate = it)) }, enabled,
+                    "node_editor_certificate", singleLine = false, technical = true,
+                    hasError = error == NodeDraftError.CERTIFICATE, errorText = nodeFieldErrorText(error, NodeDraftError.CERTIFICATE, R.string.node_certificate),
+                    mono = true)
+                Text(stringResource(R.string.node_certificate_hint), fontSize = DsFont.Caption, color = theme.mutedColor)
+            }
+            NodeField(R.string.node_api_key, draft.apiKey, { onDraftChange(draft.copy(apiKey = it)) }, enabled,
+                "node_editor_api_key", KeyboardType.Password, secret = true,
+                hasError = error == NodeDraftError.API_KEY, errorText = nodeFieldErrorText(error, NodeDraftError.API_KEY, R.string.node_api_key))
+            // دکمهٔ «ساخت کلید» پنل: یک UUID تازه در فیلد می‌نشیند (جایگزینِ مقدارِ قبلی).
+            Row(Modifier.fillMaxWidth()) {
+                Spacer(Modifier.weight(1f))
+                PGTextButton(
+                    stringResource(R.string.node_generate_api_key),
+                    onClick = { onDraftChange(draft.copy(apiKey = java.util.UUID.randomUUID().toString())) },
+                    enabled = enabled
+                )
+            }
+            Text(stringResource(if (existing) R.string.node_secret_keep_hint else R.string.node_secret_create_hint),
+                fontSize = DsFont.Caption, color = theme.mutedColor)
         }
-    }
-    if (!existing || draft.proxyEdit == NodeProxyEdit.REPLACE) {
-        NodeField(R.string.node_proxy, draft.proxy, { onDraftChange(draft.copy(proxy = it)) }, enabled,
-            "node_editor_proxy", KeyboardType.Password, secret = true)
-        Text(stringResource(R.string.node_proxy_hint), fontSize = DsFont.Body, color = theme.mutedColor)
-    }
-    if (existing) {
-        val statusChoices = listOf(
-            NodeStatusEdit.KEEP.name to stringResource(R.string.node_keep_existing),
-            NodeStatusEdit.ENABLE.name to stringResource(R.string.node_enable),
-            NodeStatusEdit.DISABLE.name to stringResource(R.string.node_disable)
-        )
-        NodeEditorChoice(R.string.node_status_action, "status", draft.statusEdit.name, statusChoices, enabled, picker, onPickerChange) {
-            onDraftChange(draft.copy(statusEdit = NodeStatusEdit.valueOf(it)))
+        NodeSection(AppIcon.Gauge, stringResource(R.string.node_sec_limits)) {
+            NodeField(R.string.node_coefficient, draft.coefficient, { onDraftChange(draft.copy(coefficient = it)) }, enabled, "node_editor_coefficient", KeyboardType.Decimal,
+                hasError = error == NodeDraftError.COEFFICIENT, errorText = nodeFieldErrorText(error, NodeDraftError.COEFFICIENT, R.string.node_coefficient))
+            NodeKeepAliveField(draft = draft, enabled = enabled, onDraftChange = onDraftChange,
+                hasError = error == NodeDraftError.KEEP_ALIVE, errorText = nodeFieldErrorText(error, NodeDraftError.KEEP_ALIVE, R.string.node_keep_alive))
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                NodeField(R.string.node_data_limit, draft.dataLimit, { onDraftChange(draft.copy(dataLimit = it)) }, enabled, "node_editor_data_limit", KeyboardType.Number,
+                    hasError = error == NodeDraftError.DATA_LIMIT, errorText = nodeFieldErrorText(error, NodeDraftError.DATA_LIMIT, R.string.node_data_limit))
+                Text(stringResource(R.string.node_data_limit_hint), fontSize = DsFont.Caption, color = theme.mutedColor)
+            }
+            val resetChoices = listOf(
+                "no_reset" to stringResource(R.string.node_reset_none), "day" to stringResource(R.string.node_reset_day),
+                "week" to stringResource(R.string.node_reset_week), "month" to stringResource(R.string.node_reset_month),
+                "year" to stringResource(R.string.node_reset_year), draft.resetStrategy to draft.resetStrategy
+            ).distinctBy { it.first }
+            NodeEditorChoice(R.string.node_reset_strategy, "reset", draft.resetStrategy, resetChoices, enabled, picker, onPickerChange,
+                hasError = error == NodeDraftError.RESET_STRATEGY, errorText = nodeFieldErrorText(error, NodeDraftError.RESET_STRATEGY, R.string.node_reset_strategy)) {
+                onDraftChange(draft.copy(resetStrategy = it))
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                NodeField(R.string.node_reset_time, draft.resetTime, { onDraftChange(draft.copy(resetTime = it)) }, enabled,
+                    "node_editor_reset_time", KeyboardType.Text, technical = true,
+                    hasError = error == NodeDraftError.RESET_TIME, errorText = nodeFieldErrorText(error, NodeDraftError.RESET_TIME, R.string.node_reset_time))
+                Text(stringResource(R.string.node_reset_time_hint), fontSize = DsFont.Caption, color = theme.mutedColor)
+            }
+            NodeField(R.string.node_default_timeout, draft.defaultTimeout, { onDraftChange(draft.copy(defaultTimeout = it)) }, enabled,
+                "node_editor_default_timeout", KeyboardType.Number,
+                hasError = error == NodeDraftError.DEFAULT_TIMEOUT, errorText = nodeFieldErrorText(error, NodeDraftError.DEFAULT_TIMEOUT, R.string.node_default_timeout))
+            NodeField(R.string.node_internal_timeout, draft.internalTimeout, { onDraftChange(draft.copy(internalTimeout = it)) }, enabled,
+                "node_editor_internal_timeout", KeyboardType.Number,
+                hasError = error == NodeDraftError.INTERNAL_TIMEOUT, errorText = nodeFieldErrorText(error, NodeDraftError.INTERNAL_TIMEOUT, R.string.node_internal_timeout))
         }
-    }
-    if (existing && onCheckStatus != null) {
-        // «بررسی وضعیت» پنل: وضعیتِ زندهٔ نود را دوباره از پنل می‌خواند و همین‌جا نشان می‌دهد.
-        PGSecondaryButton(
-            stringResource(R.string.node_check_status),
-            onClick = onCheckStatus,
-            enabled = enabled && !statusCheckBusy,
-            loading = statusCheckBusy
-        )
-        statusCheckResult?.let {
-            Text(it, fontSize = DsFont.Body, color = theme.mutedColor)
+        val showProxyField = !existing || draft.proxyEdit == NodeProxyEdit.REPLACE
+        if (existing || showProxyField) {
+            NodeSection(AppIcon.Settings, stringResource(R.string.ue_advanced), initiallyOpen = false) {
+                if (existing) {
+                    val proxyChoices = listOf(
+                        NodeProxyEdit.KEEP.name to stringResource(R.string.node_keep_existing),
+                        NodeProxyEdit.REPLACE.name to stringResource(R.string.node_replace),
+                        NodeProxyEdit.CLEAR.name to stringResource(R.string.node_remove_value)
+                    )
+                    NodeEditorChoice(R.string.node_proxy_action, "proxy", draft.proxyEdit.name, proxyChoices, enabled, picker, onPickerChange) {
+                        onDraftChange(draft.copy(proxyEdit = NodeProxyEdit.valueOf(it), proxy = ""))
+                    }
+                }
+                if (showProxyField) {
+                    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        NodeField(R.string.node_proxy, draft.proxy, { onDraftChange(draft.copy(proxy = it)) }, enabled,
+                            "node_editor_proxy", KeyboardType.Password, secret = true,
+                            hasError = error == NodeDraftError.PROXY, errorText = nodeFieldErrorText(error, NodeDraftError.PROXY, R.string.node_proxy))
+                        Text(stringResource(R.string.node_proxy_hint), fontSize = DsFont.Caption, color = theme.mutedColor)
+                    }
+                }
+                if (existing) {
+                    val statusChoices = listOf(
+                        NodeStatusEdit.KEEP.name to stringResource(R.string.node_keep_existing),
+                        NodeStatusEdit.ENABLE.name to stringResource(R.string.node_enable),
+                        NodeStatusEdit.DISABLE.name to stringResource(R.string.node_disable)
+                    )
+                    NodeEditorChoice(R.string.node_status_action, "status", draft.statusEdit.name, statusChoices, enabled, picker, onPickerChange) {
+                        onDraftChange(draft.copy(statusEdit = NodeStatusEdit.valueOf(it)))
+                    }
+                }
+                if (existing && onCheckStatus != null) {
+                    // «بررسی وضعیت» پنل: وضعیتِ زندهٔ نود را دوباره از پنل می‌خواند و همین‌جا نشان می‌دهد.
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)) {
+                        Spacer(Modifier.weight(1f))
+                        if (statusCheckBusy) {
+                            MrmBusyIndicator(color = theme.accentPrimary, size = 16.dp, strokeWidth = 2.dp)
+                        }
+                        PGTextButton(
+                            stringResource(R.string.node_check_status),
+                            onClick = onCheckStatus,
+                            enabled = enabled && !statusCheckBusy
+                        )
+                    }
+                    statusCheckResult?.let {
+                        Text(it, fontSize = DsFont.Caption, color = theme.mutedColor)
+                    }
+                }
+            }
         }
     }
 }
 
 /**
  * Keep Alive مثلِ پنل: مقدار + واحد (ثانیه/دقیقه/ساعت)؛ در درفت همیشه ثانیه
- * نگه داشته می‌شود تا اعتبارسنجی و ذخیره دست نخورد.
+ * نگه داشته می‌شود تا اعتبارسنجی و ذخیره دست نخورد. هنگامِ ویرایش با واحدِ
+ * بزرگ‌تر، باقی‌ماندهٔ ثانیه‌ها (seconds % unit) حفظ می‌شود تا سوییچِ واحد و
+ * ویرایش، ثانیه‌های خرد را بی‌صدا نیندازد.
  */
 @Composable
 private fun NodeKeepAliveField(
     draft: NodeDraft,
     enabled: Boolean,
-    onDraftChange: (NodeDraft) -> Unit
+    onDraftChange: (NodeDraft) -> Unit,
+    hasError: Boolean = false,
+    errorText: String? = null
 ) {
-    val theme = LocalThemeState.current
     var unit by remember { mutableStateOf(1L) }
     val seconds = draft.keepAlive.toLongOrNull() ?: 0L
     val display = if (unit == 1L) draft.keepAlive else (seconds / unit).toString()
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         NodeField(R.string.node_keep_alive, display, { text ->
             val parsed = text.toLongOrNull()
-            onDraftChange(draft.copy(keepAlive = if (parsed == null) text else (parsed * unit).toString()))
-        }, enabled, "node_editor_keep_alive", KeyboardType.Number)
+            onDraftChange(draft.copy(keepAlive = if (parsed == null) text else (parsed * unit + seconds % unit).toString()))
+        }, enabled, "node_editor_keep_alive", KeyboardType.Number, hasError = hasError, errorText = errorText)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf(
                 1L to R.string.node_unit_seconds,
                 60L to R.string.node_unit_minutes,
                 3600L to R.string.node_unit_hours
             ).forEach { (factor, labelRes) ->
-                val selectedUnit = unit == factor
-                Box(
-                    Modifier.clip(DsRadius.Full)
-                        .background(if (selectedUnit) theme.accentPrimary else theme.cardSurfaceColor)
-                        .then(if (enabled) Modifier.clickable { unit = factor } else Modifier)
-                        .padding(horizontal = 10.dp, vertical = 5.dp)
-                ) {
-                    Text(
-                        stringResource(labelRes), fontSize = DsFont.Caption,
-                        color = if (selectedUnit) theme.onAccent else theme.mutedColor
-                    )
-                }
+                PGFilterChip(
+                    label = stringResource(labelRes),
+                    selected = unit == factor,
+                    onClick = { if (enabled) unit = factor }
+                )
             }
         }
     }
@@ -371,18 +502,47 @@ private fun NodeField(
     singleLine: Boolean = true,
     technical: Boolean = true,
     secret: Boolean = false,
-    modifier: Modifier = Modifier.fillMaxWidth()
+    modifier: Modifier = Modifier.fillMaxWidth(),
+    hasError: Boolean = false,
+    errorText: String? = null,
+    mono: Boolean = false
 ) {
+    val theme = LocalThemeState.current
     val label = stringResource(labelRes)
+    val dangerColor = Color(WcagContrast.forTextOn(DsSemantic.Danger.toArgb(), theme.dialogBgColor.toArgb()))
+    // فیلدهای راز پیش‌فرض ماسک‌شده‌اند؛ کاربر می‌تواند موقتاً مقدار را ببیند.
+    var revealed by remember { mutableStateOf(false) }
     Column(modifier, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        HostEditorLabel(label, tag)
+        if (hasError) {
+            // همان متن و سبکِ HostEditorLabel، فقط با رنگِ خطر — لیبلِ خطادار باید
+            // از دور دیده شود؛ HostEditorLabel پارامترِ رنگ ندارد.
+            Text(label, fontSize = DsFont.Body, fontWeight = FontWeight.SemiBold, color = dangerColor)
+        } else {
+            HostEditorLabel(label, tag)
+        }
         PGFormInput(value = value, onValueChange = onChange, label = label, placeholder = "", enabled = enabled,
             singleLine = singleLine, keyboardOptions = KeyboardOptions(keyboardType = keyboardType,
                 autoCorrect = false, imeAction = if (singleLine) ImeAction.Next else ImeAction.Default),
-            textStyle = TextStyle(fontSize = DsFont.Base, lineHeight = 20.sp,
+            textStyle = if (mono) TextStyle(fontSize = DsFont.Body, lineHeight = 20.sp, fontFamily = FontFamily.Monospace,
+                textDirection = if (technical) TextDirection.Ltr else TextDirection.Content)
+            else TextStyle(fontSize = DsFont.Base, lineHeight = 20.sp,
                 textDirection = if (technical) TextDirection.Ltr else TextDirection.Content),
-            visualTransformation = if (secret) PasswordVisualTransformation() else VisualTransformation.None,
+            maxLines = if (mono) 10 else if (singleLine) 1 else 5,
+            visualTransformation = if (secret && !revealed) PasswordVisualTransformation() else VisualTransformation.None,
             modifier = Modifier.testTag(tag))
+        if (secret) {
+            Row(Modifier.fillMaxWidth()) {
+                Spacer(Modifier.weight(1f))
+                PGTextButton(
+                    stringResource(if (revealed) R.string.common_hide else R.string.common_show),
+                    onClick = { revealed = !revealed },
+                    enabled = enabled
+                )
+            }
+        }
+        if (hasError && errorText != null) {
+            Text(errorText, fontSize = DsFont.Caption, color = dangerColor)
+        }
     }
 }
 
@@ -395,33 +555,24 @@ private fun NodeEditorChoice(
     enabled: Boolean,
     picker: String?,
     onPickerChange: (String?) -> Unit,
+    hasError: Boolean = false,
+    errorText: String? = null,
     onSelect: (String) -> Unit
 ) {
+    val theme = LocalThemeState.current
     val label = stringResource(labelRes)
-    HostEditorPickerField(label = label, value = options.firstOrNull { it.first == selected }?.second ?: selected,
-        enabled = enabled, tag = "node_editor_$key", expanded = picker == key) { onPickerChange(key) }
+    val dangerColor = Color(WcagContrast.forTextOn(DsSemantic.Danger.toArgb(), theme.dialogBgColor.toArgb()))
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        HostEditorPickerField(label = label, value = options.firstOrNull { it.first == selected }?.second ?: selected,
+            enabled = enabled, tag = "node_editor_$key", expanded = picker == key,
+            labelColor = if (hasError) dangerColor else null) { onPickerChange(key) }
+        if (hasError && errorText != null) {
+            Text(errorText, fontSize = DsFont.Caption, color = dangerColor)
+        }
+    }
     if (picker == key && enabled) HostEditorOptionsDialog(
         title = label, searchLabel = stringResource(R.string.search),
         choices = options.map { HostEditorChoice(it.first, it.second) }, selected = selected,
         onDismiss = { onPickerChange(null) }, onSelect = { onSelect(it); onPickerChange(null) }
     )
-}
-
-private fun nodeValidationLabel(error: NodeDraftError): Int = when (error) {
-    NodeDraftError.NAME -> R.string.node_name
-    NodeDraftError.ADDRESS -> R.string.node_address
-    NodeDraftError.PORT -> R.string.node_port
-    NodeDraftError.API_PORT -> R.string.node_api_port
-    NodeDraftError.COEFFICIENT -> R.string.node_coefficient
-    NodeDraftError.CONNECTION -> R.string.node_connection
-    NodeDraftError.CERTIFICATE -> R.string.node_certificate
-    NodeDraftError.KEEP_ALIVE -> R.string.node_keep_alive
-    NodeDraftError.CORE -> R.string.node_core_id
-    NodeDraftError.API_KEY -> R.string.node_api_key
-    NodeDraftError.DATA_LIMIT -> R.string.node_data_limit
-    NodeDraftError.RESET_STRATEGY -> R.string.node_reset_strategy
-    NodeDraftError.RESET_TIME -> R.string.node_reset_time
-    NodeDraftError.DEFAULT_TIMEOUT -> R.string.node_default_timeout
-    NodeDraftError.INTERNAL_TIMEOUT -> R.string.node_internal_timeout
-    NodeDraftError.PROXY -> R.string.node_proxy
 }

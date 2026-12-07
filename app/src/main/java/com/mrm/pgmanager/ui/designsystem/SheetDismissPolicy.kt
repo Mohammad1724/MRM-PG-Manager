@@ -33,6 +33,7 @@ internal class SheetDismissPolicy {
     }
 
     private companion object {
-        const val DismissFraction = 0.35f
+        // تصمیمِ کاربر (۲۰۲۶-۱۲-۰۶): بستن با درگ از ۲۵٪ ارتفاعِ شیت.
+        const val DismissFraction = 0.25f
     }
 }

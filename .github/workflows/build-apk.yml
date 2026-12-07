@@ -10,6 +10,11 @@ on:
       - "arena/**"
   pull_request:
   workflow_dispatch:
+    inputs:
+      full:
+        description: "Full release build (R8 + shrink). Default: quick signed build without R8."
+        type: boolean
+        default: false
 
 # با هر push تازه، اجرای قبلیِ همان شاخه لغو می‌شود تا صفِ بیلدِ ۶ دقیقه‌ای
 # پشتِ هم نیفتد (و نتیجهٔ کهنه روی شاخه نماند).
@@ -35,15 +40,24 @@ jobs:
           java-version: "17"
 
       - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v3
+        uses: gradle/actions/setup-gradle@v4
         
       - name: Make Gradle wrapper executable
         run: chmod +x gradlew
-
-      # چند ثانیه طول می‌کشد و خطاهای منابع را قبل از بیلدِ کندِ Gradle می‌گیرد
+      - name: Determine build mode
+        id: mode
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ "${{ inputs.full }}" = "true" ]; then
+              echo "full=true" >> "$GITHUB_OUTPUT"
+          elif [ "${{ github.ref }}" = "refs/heads/main" ]; then
+              echo "full=true" >> "$GITHUB_OUTPUT"
+              else
+              echo "full=false" >> "$GITHUB_OUTPUT"
+                fi
+          # چند ثانیه طول می‌کشد و خطاهای منابع را قبل از بیلدِ کندِ Gradle می‌گیرد
       - name: Validate string resources
         run: python3 tools/check-resources.py
-
+    
       # همان بررسی‌هایی که تا حالا فقط دستی اجرا می‌شدند: پرانتزِ نامتوازن،
       # importِ گم‌شده، پکیجِ اشتباه در import و فراخوانیِ تابعِ ناموجود.
       # هر چهارتا در چند ثانیه اجرا می‌شوند و خطاهایی را می‌گیرند که
@@ -105,11 +119,6 @@ jobs:
           path: app/build/reports/tests/
           if-no-files-found: ignore
 
-      - name: Build debug APK
-        run: |
-          set -o pipefail
-          ./gradlew assembleDebug --console=plain 2>&1 | tee -a build.log
-
       # بیلدِ ریلیز (R8 + کوچک‌سازیِ منابع) همین‌جا هم ساخته می‌شود: بیلدِ debug
       # ذاتاً کندتر است (debuggable، بدونِ R8، بدونِ پروفایلِ پایه) و برای حس‌کردنِ
       # سرعتِ واقعیِ اپ باید APK ریلیز را نصب کرد. اگر کلیدِ امضا در Secrets باشد
@@ -128,18 +137,24 @@ jobs:
             echo "available=false" >> "$GITHUB_OUTPUT"
           fi
 
+      - name: Build signed release APK (quick, no R8)
+        if: steps.signing.outputs.available == 'true' && steps.mode.outputs.full != 'true'
+        run: |
+          ./gradlew :app:assembleRelease -PskipR8=true -x lintVitalRelease \
+            -PRELEASE_STORE_FILE=app/mrm-release.p12 \
+            -PRELEASE_STORE_PASSWORD="${{ secrets.SIGNING_STORE_PASSWORD }}" \
+            -PRELEASE_KEY_ALIAS="${{ secrets.SIGNING_KEY_ALIAS }}"
       - name: Build signed release APK
-        if: steps.signing.outputs.available == 'true'
+        if: steps.signing.outputs.available == 'true' && steps.mode.outputs.full == 'true'
         run: |
           ./gradlew :app:assembleRelease \
             -PRELEASE_STORE_FILE=app/mrm-release.p12 \
             -PRELEASE_STORE_PASSWORD="${{ secrets.SIGNING_STORE_PASSWORD }}" \
             -PRELEASE_KEY_ALIAS="${{ secrets.SIGNING_KEY_ALIAS }}"
-
       - name: Check release R8 / resource shrinking (no signing key)
-        if: steps.signing.outputs.available != 'true'
-        run: ./gradlew :app:minifyReleaseWithR8 :app:shrinkReleaseRes
+        if: steps.signing.outputs.available != 'true' && steps.mode.outputs.full == 'true'
 
+        run: ./gradlew :app:minifyReleaseWithR8 :app:shrinkReleaseRes
       - name: Upload release APK
         if: steps.signing.outputs.available == 'true'
         uses: actions/upload-artifact@v4
@@ -148,9 +163,4 @@ jobs:
           path: app/build/outputs/apk/release/*.apk
           if-no-files-found: error
 
-      - name: Upload APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: MRM-PG-Manager-debug-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
-          if-no-files-found: error
+      

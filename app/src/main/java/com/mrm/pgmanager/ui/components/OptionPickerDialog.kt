@@ -1,0 +1,85 @@
+package com.mrm.pgmanager.ui.components
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.mrm.pgmanager.ui.designsystem.DsBorder
+import com.mrm.pgmanager.ui.designsystem.DsFont
+import com.mrm.pgmanager.ui.designsystem.DsRadius
+import com.mrm.pgmanager.ui.designsystem.DsSpacing
+import com.mrm.pgmanager.ui.theme.LocalThemeState
+import com.mrm.pgmanager.ui.theme.primarySurface
+
+/**
+ * دیالوگِ انتخابِ تک‌گزینه‌ایِ مشترک — یکدست‌سازیِ ۲۰۲۶-۱۲-۰۶: فیلتر/مرتب‌سازی/گروهٔ
+ * کاربران هر سه همین قاب و همین ردیف را گرفتند و انتخابگرِ نقشِ ادمین هم
+ * (مرحلهٔ ۳ یکدست‌سازیِ مدیریتِ پنل) روی همین کامپوننت آمد تا قابِ آینه‌ایِ
+ * خودش را نگه ندارد.
+ *
+ * [emptyState] اختیاری است: وقتی فهرست خالی است و دلیلش باید دیده شود
+ * (بدونِ مجوز/در حالِ بارگذاری/خطا/هیچ‌کدام) اینجا رندر می‌شود؛ [content]
+ * همچنان اجرا می‌شود تا اکشن‌های پایانی (مثل «لغو») در حالتِ خالی هم بمانند.
+ * پیش‌فرض `null` است و رفتارِ صدا‌کننده‌های قبلی را عوض نمی‌کند.
+ */
+@Composable
+internal fun OptionPickerDialog(
+    title: String,
+    onDismiss: () -> Unit,
+    emptyState: (@Composable ColumnScope.() -> Unit)? = null,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    val theme = LocalThemeState.current
+    LocalChoiceWindow.current.Show(onDismiss = onDismiss) {
+        Column(
+            Modifier.fillMaxWidth().clip(DsRadius.Xxl).background(theme.cardSurfaceColor)
+                .border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Xxl)
+                .padding(DsSpacing.Lg).verticalScroll(rememberScrollState()).selectableGroup(),
+            verticalArrangement = Arrangement.spacedBy(DsSpacing.Xs)
+        ) {
+            Text(title, fontSize = DsFont.Base, fontWeight = FontWeight.Bold, color = theme.inkColor, modifier = Modifier.padding(bottom = DsSpacing.Xs))
+            emptyState?.invoke(this)
+            content()
+        }
+    }
+}
+
+/** ردیفِ گزینه در [OptionPickerDialog]: هدفِ لمسیِ کاملِ ۴۸dp؛ انتخاب‌شده با سطحِ لهجه و تیکِ پایانی. */
+@Composable
+internal fun PickerOptionRow(label: String, selected: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    val theme = LocalThemeState.current
+    Box(
+        modifier.fillMaxWidth().heightIn(min = 48.dp).clip(DsRadius.Sm)
+            .primarySurface(theme, selected, DsRadius.Sm, idle = theme.searchBgColor, idleBorder = theme.borderColor)
+            .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
+            .padding(horizontal = DsSpacing.FieldHorizontal),
+        contentAlignment = Alignment.CenterStart
+    ) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(label, fontSize = DsFont.Body, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium, color = if (selected) theme.onPrimary else theme.inkColor, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            if (selected) {
+                RoundedAppIcon(AppIcon.Check, tint = theme.onPrimary, size = 14.dp, modifier = Modifier.padding(start = DsSpacing.Sm))
+            }
+        }
+    }
+}

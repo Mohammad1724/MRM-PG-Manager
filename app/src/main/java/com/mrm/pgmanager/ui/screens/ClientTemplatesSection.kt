@@ -1,6 +1,5 @@
 package com.mrm.pgmanager.ui.screens
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -8,6 +7,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -21,6 +21,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -29,6 +30,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.draw.clip
@@ -41,10 +43,10 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextDirection
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.mrm.pgmanager.ui.designsystem.AppDialog
+import com.mrm.pgmanager.ui.designsystem.AppModalBottomSheet
+import com.mrm.pgmanager.ui.designsystem.rememberAppSheetState
 import com.mrm.pgmanager.ui.designsystem.DsFont
 import com.mrm.pgmanager.ui.designsystem.pgFieldSurface
 import com.mrm.pgmanager.R
@@ -62,14 +64,12 @@ import com.mrm.pgmanager.ui.components.PGBadge
 import com.mrm.pgmanager.ui.components.PGPrimaryButton
 import com.mrm.pgmanager.ui.components.PGSearchBar
 import com.mrm.pgmanager.ui.components.PGSecondaryButton
-import com.mrm.pgmanager.ui.components.RoundedAppIcon
 import com.mrm.pgmanager.ui.designsystem.DsBorder
 import com.mrm.pgmanager.ui.designsystem.DsRadius
 import com.mrm.pgmanager.ui.designsystem.DsSemantic
 import com.mrm.pgmanager.ui.designsystem.DsSpacing
 import com.mrm.pgmanager.ui.designsystem.listIntro
 import com.mrm.pgmanager.ui.designsystem.rememberListIntro
-import com.mrm.pgmanager.ui.designsystem.MrmBusyIndicator
 import com.mrm.pgmanager.ui.dialogs.CheckboxIcon
 import com.mrm.pgmanager.ui.dialogs.ChipSelector
 import com.mrm.pgmanager.ui.dialogs.CompactGlassField
@@ -97,16 +97,17 @@ private val CT_COLUMNS = listOf(
  *  • قالبِ سیستمی (`is_system`) حذف نمی‌شود — دکمهٔ حذف برایش نشان داده نمی‌شود.
  */
 @Composable
-internal fun ClientTemplatesSection(session: Session, sectionTabs: @Composable () -> Unit) {
+internal fun ClientTemplatesSection(session: Session) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val theme = LocalThemeState.current
     val scope = rememberCoroutineScope()
 
     val key = PanelCache.clientTemplatesKey(session)
-    var templates by remember(session) {
-        mutableStateOf(PanelCache.get<List<ClientTemplate>>(key) ?: emptyList())
-    }
-    var loading by remember(session) { mutableStateOf(PanelCache.get<List<ClientTemplate>>(key) == null) }
+    val accessState = com.mrm.pgmanager.data.AdminAccess.state
+    val canRead = com.mrm.pgmanager.data.AdminAccess.can("client_templates", "read")
+    // Only restore cached data after this session's read permission is verified (cf. Cores).
+    var templates by remember(session) { mutableStateOf(emptyList<ClientTemplate>()) }
+    var loading by remember(session) { mutableStateOf(true) }
     var loadError by remember { mutableStateOf<String?>(null) }
     var query by remember { mutableStateOf("") }
     var typeFilter by remember { mutableStateOf("") }
@@ -118,22 +119,41 @@ internal fun ClientTemplatesSection(session: Session, sectionTabs: @Composable (
     var selectedIds by remember(session) { mutableStateOf<Set<Int>>(emptySet()) }
     var bulkConfirm by remember(session) { mutableStateOf(false) }
     var bulkBusy by remember(session) { mutableStateOf(false) }
+    var busyId by remember(session) { mutableStateOf<Int?>(null) }
+    var refreshing by remember(session) { mutableStateOf(false) }
 
     val msgCreated = stringResource(R.string.ct_created)
     val msgUpdated = stringResource(R.string.ct_updated)
     val msgDeleted = stringResource(R.string.ct_deleted)
 
     suspend fun load() {
-        runCatching { PanelApi.clientTemplates(session) }
-            .onSuccess { templates = it; loadError = null; PanelCache.put(key, it) }
-            .onFailure { loadError = com.mrm.pgmanager.utils.ApiErrorMapper.friendly(context, it) }
+        if (templates.isNotEmpty()) refreshing = true
+        if (!canRead) {
+            templates = emptyList()
+            loading = false
+            loadError = null
+            return
+        }
+        try {
+            val result = PanelApi.clientTemplates(session)
+            templates = result; loadError = null; PanelCache.put(key, result)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            loadError = com.mrm.pgmanager.utils.ApiErrorMapper.friendly(context, e)
+        }
         loading = false
+        refreshing = false
     }
 
-    LaunchedEffect(session) {
-        if (!PanelCache.isFresh(key)) {
-            loading = templates.isEmpty()
+    LaunchedEffect(session, canRead) {
+        if (!canRead) {
             load()
+        } else {
+            val cached = PanelCache.get<List<ClientTemplate>>(key)
+            templates = cached ?: emptyList()
+            loading = cached == null
+            if (cached == null || !PanelCache.isFresh(key)) load()
         }
     }
 
@@ -148,24 +168,34 @@ internal fun ClientTemplatesSection(session: Session, sectionTabs: @Composable (
         val q = query.trim()
         templates.filter { t ->
             (typeFilter.isEmpty() || t.templateType == typeFilter) &&
-                (q.isEmpty() || t.name.contains(q, ignoreCase = true))
+                (q.isEmpty() || t.name.contains(q, ignoreCase = true) ||
+                    t.templateType.contains(q, ignoreCase = true))
         }
     }
-    val canCreate = com.mrm.pgmanager.data.AdminAccess.can("client_templates", "create")
-    val canUpdate = com.mrm.pgmanager.data.AdminAccess.can("client_templates", "update")
-    val canDelete = com.mrm.pgmanager.data.AdminAccess.can("client_templates", "delete")
+    val canCreate = canRead && com.mrm.pgmanager.data.AdminAccess.can("client_templates", "create")
+    val canUpdate = canRead && com.mrm.pgmanager.data.AdminAccess.can("client_templates", "update")
+    val canDelete = canRead && com.mrm.pgmanager.data.AdminAccess.can("client_templates", "delete")
 
+    LaunchedEffect(filtered) {
+        val visible = filtered.filter { !it.isSystem }.map { it.id }.toSet()
+        if (!visible.containsAll(selectedIds)) selectedIds = selectedIds intersect visible
+    }
+    val templateSlots = InfraSlots(selection = canDelete)
     val intro = if (filtered.isNotEmpty()) rememberListIntro() else null
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+    val readableRows = maxWidth < 560.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)
     InfraScrollableContent(
         listTag = "infra_templates_list",
+        refreshing = refreshing,
+        onRefresh = if (canRead) ({ scope.launch { load() } }) else null,
         header = {
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(DsSpacing.Mid)) {
-                sectionTabs()
                 InfraSectionHeader(
                     title = stringResource(R.string.ct_title),
                     subtitle = stringResource(R.string.ct_subtitle),
-                    count = templates.size,
-                    onRefresh = { scope.launch { loading = templates.isEmpty(); load() } },
+                    count = if (canRead) templates.size else null,
+                    onRefresh = { if (canRead) scope.launch { loading = templates.isEmpty(); load() } },
+                    refreshing = refreshing,
                     onAdd = if (canCreate) ({
                         editing = ClientTemplate(
                             id = 0, name = "", templateType = ClientTemplateType.CLASH, content = ""
@@ -175,7 +205,10 @@ internal fun ClientTemplatesSection(session: Session, sectionTabs: @Composable (
                 )
                 if (toast != null) InfraBanner(text = toast.orEmpty(), success = true)
                 banner?.let { InfraBanner(text = it, success = false) { banner = null } }
-                if (templates.isNotEmpty()) {
+                if (canRead && templates.isNotEmpty()) loadError?.let {
+                    InfraBanner(text = it, success = false) { loadError = null }
+                }
+                if (canRead && templates.isNotEmpty()) {
                     PGSearchBar(
                         query = query, onQueryChange = { query = it },
                         placeholder = stringResource(R.string.search_ct)
@@ -200,33 +233,60 @@ internal fun ClientTemplatesSection(session: Session, sectionTabs: @Composable (
                         }
                     }
                 }
-                if (templates.isNotEmpty() && filtered.isNotEmpty()) InfraTableHeader(CT_COLUMNS)
+                if (canRead && templates.isNotEmpty() && filtered.isNotEmpty() && !readableRows) {
+                    InfraTableHeader(CT_COLUMNS, templateSlots)
+                }
             }
         },
         overlay = {
             androidx.compose.animation.AnimatedVisibility(
-                visible = selectedIds.isNotEmpty(),
+                visible = canRead && selectedIds.isNotEmpty(),
                 modifier = Modifier.align(Alignment.TopCenter)
-                    .padding(horizontal = DsSpacing.Screen, vertical = DsSpacing.Xs),
+                    .padding(horizontal = DsSpacing.Screen, vertical = 64.dp),
                 enter = androidx.compose.animation.fadeIn() +
                     androidx.compose.animation.slideInVertically { -it / 2 },
                 exit = androidx.compose.animation.fadeOut() +
                     androidx.compose.animation.slideOutVertically { -it / 2 }
             ) {
-                InfraBulkPopup(
+                val selectable = filtered.filter { !it.isSystem }
+                InfraBulkBar(
                     count = selectedIds.size,
                     busy = bulkBusy,
+                    allSelected = selectable.isNotEmpty() && selectable.all { it.id in selectedIds },
+                    onSelectAllToggle = {
+                        selectedIds = if (selectable.isNotEmpty() && selectable.all { it.id in selectedIds }) {
+                            emptySet()
+                        } else {
+                            selectable.map { it.id }.toSet()
+                        }
+                    },
                     onClose = { selectedIds = emptySet() },
-                    actions = listOf(
-                        InfraBulkAction(stringResource(R.string.delete_ct), danger = true) { bulkConfirm = true }
-                    )
+                    actions = buildList {
+                        if (canDelete) add(
+                            InfraBulkAction(
+                                stringResource(R.string.delete_ct), AppIcon.Delete,
+                                stringResource(R.string.cc_delete), danger = true
+                            ) { bulkConfirm = true }
+                        )
+                    }
                 )
             }
         }
     ) {
         when {
+            accessState == com.mrm.pgmanager.data.AdminAccessState.Unknown ||
+                accessState == com.mrm.pgmanager.data.AdminAccessState.Loading -> item(key = "templates_access_loading") {
+                InfraSkeletonRows(slots = templateSlots)
+            }
+            !canRead -> item(key = "templates_permission") {
+                MrmEmptyState(
+                    title = stringResource(if (accessState == com.mrm.pgmanager.data.AdminAccessState.Unavailable) R.string.access_unavailable_title else R.string.infra_read_permission),
+                    subtitle = if (accessState == com.mrm.pgmanager.data.AdminAccessState.Unavailable) stringResource(R.string.access_unavailable) else stringResource(R.string.infra_read_permission_hint, "client_templates.read"),
+                    icon = AppIcon.Lock
+                )
+            }
             loading && templates.isEmpty() -> item(key = "templates_loading") {
-                InfraSkeletonRows()
+                InfraSkeletonRows(slots = templateSlots)
             }
             loadError != null && templates.isEmpty() -> item(key = "templates_error") {
                 MrmErrorState(onRetry = { scope.launch { loading = true; load() } }, message = loadError)
@@ -264,16 +324,38 @@ internal fun ClientTemplatesSection(session: Session, sectionTabs: @Composable (
                 Box(Modifier.animateItem().listIntro(requireNotNull(intro), index)) {
                     ClientTemplateRow(
                         template = template,
+                        busy = busyId == template.id,
                         selected = template.id in selectedIds,
                         onToggleSelect = if (canDelete && !template.isSystem) ({
                             selectedIds = if (template.id in selectedIds) selectedIds - template.id else selectedIds + template.id
                         }) else null,
                         onEdit = if (canUpdate) ({ editing = template }) else null,
-                        onDelete = if (canDelete && !template.isSystem) ({ deleting = template }) else null
+                        // پنل تکثیر را فقط برای قالب غیرسیستمی نشان می‌دهد.
+                        onDuplicate = if (canCreate && !template.isSystem && busyId == null) ({
+                            busyId = template.id
+                            scope.launch {
+                                runCatching {
+                                    PanelApi.duplicateClientTemplate(session, template)
+                                }.onSuccess {
+                                    toast = context.getString(
+                                        R.string.ct_duplicate_success, template.name
+                                    )
+                                    load()
+                                }.onFailure {
+                                    banner = com.mrm.pgmanager.utils.ApiErrorMapper
+                                        .friendly(context, it)
+                                }
+                                busyId = null
+                            }
+                        }) else null,
+                        onDelete = if (canDelete && !template.isSystem) ({ deleting = template }) else null,
+                        readable = readableRows,
+                        slots = templateSlots
                     )
                 }
             }
         }
+    }
     }
 
     editing?.let { target ->
@@ -299,7 +381,7 @@ internal fun ClientTemplatesSection(session: Session, sectionTabs: @Composable (
         )
     }
 
-    deleting?.let { target ->
+    deleting?.takeIf { canDelete }?.let { target ->
         ConfirmActionDialog(
             title = stringResource(R.string.delete_ct),
             message = stringResource(R.string.delete_ct_confirm, target.name),
@@ -317,10 +399,11 @@ internal fun ClientTemplatesSection(session: Session, sectionTabs: @Composable (
         )
     }
 
-    if (bulkConfirm && selectedIds.isNotEmpty()) {
+    if (bulkConfirm && canDelete && selectedIds.isNotEmpty()) {
         ConfirmActionDialog(
             title = stringResource(R.string.ct_bulk_title),
-            message = stringResource(R.string.ct_bulk_confirm, selectedIds.size),
+            message = stringResource(R.string.ct_bulk_confirm, selectedIds.size) +
+                infraBulkPreview(templates.filter { it.id in selectedIds }.map { it.name }),
             confirmLabel = stringResource(R.string.delete_ct),
             danger = true,
             onDismiss = { bulkConfirm = false },
@@ -353,13 +436,40 @@ private fun ClientTemplateRow(
     template: ClientTemplate,
     onEdit: (() -> Unit)?,
     onDelete: (() -> Unit)?,
+    onDuplicate: (() -> Unit)? = null,
+    busy: Boolean = false,
     selected: Boolean = false,
-    onToggleSelect: (() -> Unit)? = null
+    onToggleSelect: (() -> Unit)? = null,
+    readable: Boolean = false,
+    slots: InfraSlots? = null
 ) {
     val flags = listOfNotNull(
         if (template.isDefault) stringResource(R.string.ct_default_badge) else null,
         if (template.isSystem) stringResource(R.string.ct_system_badge) else null
     )
+    val rowActions = buildList {
+        if (onEdit != null) add(InfraRowAction(R.string.qa_edit) { onEdit() })
+        if (onDuplicate != null) add(InfraRowAction(R.string.ct_duplicate) { onDuplicate() })
+        if (onDelete != null) add(InfraRowAction(R.string.delete_ct, danger = true) { onDelete() })
+    }
+    if (readable) {
+        InfraReadableRow(
+            name = template.name,
+            lines = listOf(
+                InfraInfoLine(
+                    stringResource(R.string.col_type), templateTypeLabel(template.templateType),
+                    technical = false
+                ),
+                InfraInfoLine(
+                    stringResource(R.string.col_flags),
+                    flags.joinToString(" · ").ifEmpty { "—" }, technical = false
+                )
+            ),
+            busy = busy, actions = rowActions, onEdit = onEdit,
+            selected = selected, onToggleSelect = onToggleSelect, slots = slots
+        )
+        return
+    }
     InfraTableRow(
         columns = CT_COLUMNS,
         name = template.name,
@@ -368,13 +478,12 @@ private fun ClientTemplateRow(
             flags.joinToString(" · ").ifEmpty { "—" }
         ),
         dot = null,
-        actions = buildList {
-            if (onEdit != null) add(InfraRowAction(R.string.qa_edit) { onEdit() })
-            if (onDelete != null) add(InfraRowAction(R.string.delete_ct, danger = true) { onDelete() })
-        },
+        busy = busy,
+        actions = rowActions,
         onEdit = onEdit,
         selected = selected,
-        onToggleSelect = onToggleSelect
+        onToggleSelect = onToggleSelect,
+        slots = slots
     )
 }
 
@@ -398,6 +507,7 @@ private fun templateTypeLabel(type: String): String = when (type) {
  *  • نوع فقط در حالتِ ساخت قابلِ انتخاب است (قاعدهٔ پنل).
  */
 @Composable
+@OptIn(ExperimentalMaterial3Api::class)
 private fun ClientTemplateEditorDialog(
     initial: ClientTemplate,
     isCreate: Boolean,
@@ -415,13 +525,10 @@ private fun ClientTemplateEditorDialog(
     var type by remember(initial.id) { mutableStateOf(initial.templateType) }
     // در حالتِ ساخت، پنل برای هر نوع یک محتوای پیش‌فرضِ آماده می‌گذارد؛ اپ هم
     // با همان متن‌ها شروع می‌کند و با عوض‌شدنِ نوع، محتوا هم عوض می‌شود.
-    var content by remember(initial.id) {
-        mutableStateOf(
-            if (isCreate && initial.content.isBlank()) {
-                com.mrm.pgmanager.data.model.ClientTemplateDefaults.contentFor(initial.templateType)
-            } else initial.content
-        )
-    }
+    val initialContent = if (isCreate && initial.content.isBlank()) {
+        com.mrm.pgmanager.data.model.ClientTemplateDefaults.contentFor(initial.templateType)
+    } else initial.content
+    var content by remember(initial.id) { mutableStateOf(initialContent) }
     var isDefault by remember(initial.id) { mutableStateOf(initial.isDefault) }
     var saving by remember { mutableStateOf(false) }
     var touched by remember { mutableStateOf(false) }
@@ -445,133 +552,221 @@ private fun ClientTemplateEditorDialog(
         errorKey == ClientTemplateValidation.ERR_CONTENT_JSON -> errContentJson
         else -> null
     }
+    val nameError = when {
+        !touched -> null
+        errorKey == ClientTemplateValidation.ERR_NAME -> errName
+        errorKey == ClientTemplateValidation.ERR_NAME_LONG -> errNameLong
+        else -> null
+    }
+    val contentError = when {
+        !touched -> null
+        errorKey == ClientTemplateValidation.ERR_CONTENT -> errContent
+        errorKey == ClientTemplateValidation.ERR_CONTENT_JSON -> errContentJson
+        else -> null
+    }
     val canSave = errorKey == null && !saving
     val charCount = stringResource(R.string.ct_chars_fmt, content.length)
+    val dirty = name != initial.name || type != initial.templateType ||
+        content != initialContent || isDefault != initial.isDefault
+    var discardConfirmation by remember(initial.id) { mutableStateOf(false) }
+    fun requestDismiss() {
+        if (saving) return
+        if (dirty) discardConfirmation = true else onDismiss()
+    }
+    val sheetState = rememberAppSheetState { target ->
+        target != androidx.compose.material3.SheetValue.Hidden || (!saving && !dirty)
+            .also { if (!it && !saving) discardConfirmation = true }
+    }
 
-    AppDialog(onDismissRequest = { if (!saving) onDismiss() }) {
-        Column(
-            Modifier.fillMaxWidth().heightIn(max = 620.dp).imePadding()
-                .clip(DsRadius.Xxl).background(theme.dialogBgColor)
-                .border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Xxl)
-                .verticalScroll(rememberScrollState())
-                .padding(DsSpacing.Xl),
-            verticalArrangement = Arrangement.spacedBy(DsSpacing.Lg)
-        ) {
-            Text(
-                stringResource(if (isCreate) R.string.ct_create else R.string.ct_edit),
-                fontSize = DsFont.BaseLg, fontWeight = FontWeight.Bold, color = theme.inkColor
-            )
-
-            InfraFieldLabel(stringResource(R.string.ct_name))
-            CompactGlassField(
-                value = name,
-                onValueChange = { name = it; touched = true; serverError = null },
-                placeholder = stringResource(R.string.ct_name_hint),
-                keyboardType = KeyboardType.Text,
-                leadingAppIcon = AppIcon.Template
-            )
-
-            if (isCreate) {
-                InfraFieldLabel(stringResource(R.string.ct_type))
-                ChipSelector(
-                    values = ClientTemplateType.ALL,
-                    labels = ClientTemplateType.ALL.map { templateTypeLabel(it) },
-                    selected = type,
-                    onSelect = {
-                        type = it
-                        content = com.mrm.pgmanager.data.model.ClientTemplateDefaults.contentFor(it)
-                        serverError = null
-                    }
-                )
-            } else {
-                // نوع پس از ساخت تغییر نمی‌کند؛ به‌جای چیپِ غیرفعال، متنِ ثابت + دلیل.
-                Row(
-                    Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)
-                ) {
-                    PGBadge(templateTypeLabel(type), theme.accentPrimary)
-                    Text(
-                        stringResource(R.string.ct_type_locked),
-                        fontSize = DsFont.Small, color = theme.mutedColor
-                    )
-                }
-            }
-
-            Row(
-                Modifier.fillMaxWidth().padding(top = DsSpacing.Xs),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                InfraFieldLabel(stringResource(R.string.ct_content))
-                Text(charCount, fontSize = DsFont.Small, color = theme.mutedColor)
-            }
+    AppModalBottomSheet(
+        onDismissRequest = { requestDismiss() },
+        sheetState = sheetState,
+        containerColor = theme.dialogBgColor,
+        contentColor = theme.inkColor,
+        tonalElevation = 0.dp,
+        shape = DsRadius.SheetTop,
+        dragHandle = {
             Box(
-                Modifier.fillMaxWidth().heightIn(min = 150.dp, max = 220.dp)
-                    .pgFieldSurface(theme, contentFocused)
-                    .padding(DsSpacing.Mid)
+                Modifier.fillMaxWidth().padding(top = DsSpacing.Mid, bottom = DsSpacing.Sm),
+                contentAlignment = Alignment.Center
             ) {
-                androidx.compose.foundation.text.BasicTextField(
-                    value = content,
-                    onValueChange = { content = it; touched = true; serverError = null },
-                    textStyle = TextStyle(
-                        color = theme.inkColor, fontSize = DsFont.Caption,
-                        fontFamily = FontFamily.Monospace, textDirection = TextDirection.Ltr
-                    ),
-                    interactionSource = contentInteraction,
-                    cursorBrush = SolidColor(theme.inkColor),
-                    modifier = Modifier.fillMaxWidth().verticalScroll(rememberScrollState())
-                        .semantics { contentDescription = contentLabel },
-                    enabled = !saving
-                )
-                if (content.isEmpty()) Text(
-                    stringResource(R.string.ct_content_hint),
-                    fontSize = DsFont.Caption, color = theme.tertiaryColor
-                )
-            }
-
-            Row(
-                Modifier.fillMaxWidth().clip(DsRadius.Md).clickable { isDefault = !isDefault },
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(DsSpacing.Mid)
-            ) {
-                CheckboxIcon(selected = isDefault, onToggle = { isDefault = !isDefault })
-                Text(
-                    stringResource(R.string.ct_default), fontSize = DsFont.Body, color = theme.inkColor
-                )
-            }
-
-            errorText?.let {
-                Text(it, fontSize = DsFont.Caption, color = DsSemantic.Danger, fontWeight = FontWeight.SemiBold)
-            }
-
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md)) {
-                PGSecondaryButton(
-                    stringResource(R.string.cancel),
-                    onClick = { if (!saving) onDismiss() },
-                    modifier = Modifier.weight(1f)
-                )
-                PGPrimaryButton(
-                    stringResource(R.string.save_changes),
-                    onClick = {
-                        touched = true
-                        if (canSave) {
-                            saving = true
-                            serverError = null
-                            // مثلِ پنل: JSON موقعِ ذخیره مرتب (pretty) می‌شود.
-                            onSave(
-                                name.trim(), type,
-                                ClientTemplateValidation.normalizeContent(type, content),
-                                isDefault
-                            ) { err ->
-                                saving = false
-                                serverError = err
-                            }
-                        }
-                    },
-                    // بی‌وزن تا متنِ دکمه بریده نشود؛ «لغو» باقیِ جا را می‌گیرد.
-                    enabled = canSave
+                Box(
+                    Modifier.size(width = 36.dp, height = 4.dp)
+                        .clip(DsRadius.Full).background(theme.borderColor)
                 )
             }
         }
+    ) {
+        Column(
+            Modifier.fillMaxWidth().heightIn(max = 800.dp)
+                .imePadding()
+                .padding(bottom = DsSpacing.Md)
+        ) {
+            InfraEditorHeader(
+                icon = AppIcon.Template,
+                title = stringResource(if (isCreate) R.string.ct_create else R.string.ct_edit),
+                subtitle = stringResource(R.string.ct_subtitle),
+                onClose = { requestDismiss() },
+                closeEnabled = !saving
+            )
+            Box(Modifier.fillMaxWidth().height(DsBorder.Hairline).background(theme.borderColor))
+            Column(
+                Modifier.weight(1f, fill = false).fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = DsSpacing.Xl, vertical = DsSpacing.Lg),
+                verticalArrangement = Arrangement.spacedBy(DsSpacing.Lg)
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(DsSpacing.Xs)) {
+                    InfraFieldLabel(
+                        stringResource(R.string.ct_name),
+                        color = if (nameError != null) DsSemantic.Danger else null
+                    )
+                    CompactGlassField(
+                        value = name,
+                        onValueChange = { name = it; touched = true; serverError = null },
+                        placeholder = stringResource(R.string.ct_name_hint),
+                        keyboardType = KeyboardType.Text,
+                        leadingAppIcon = AppIcon.Template
+                    )
+                    // نامِ خالی بی‌صدا ذخیره را قفل نمی‌کند: راهنما همیشه زیر فیلد است
+                    // و پس از تلاش برای ذخیره به خطای قرمزِ همان فیلد تبدیل می‌شود.
+                    when {
+                        nameError != null -> InfraFieldError(nameError)
+                        name.isBlank() -> Text(
+                            errName, fontSize = DsFont.Caption, color = theme.mutedColor
+                        )
+                    }
+                }
+
+                if (isCreate) {
+                    Column(verticalArrangement = Arrangement.spacedBy(DsSpacing.Xs)) {
+                        InfraFieldLabel(stringResource(R.string.ct_type))
+                        ChipSelector(
+                            values = ClientTemplateType.ALL,
+                            labels = ClientTemplateType.ALL.map { templateTypeLabel(it) },
+                            selected = type,
+                            onSelect = {
+                                // Only swap in the new type's default when the content is
+                                // still untouched/default; never overwrite typed content.
+                                val untouched = content.isBlank() ||
+                                    content == com.mrm.pgmanager.data.model.ClientTemplateDefaults.contentFor(type)
+                                type = it
+                                if (untouched) {
+                                    content = com.mrm.pgmanager.data.model.ClientTemplateDefaults.contentFor(it)
+                                }
+                                serverError = null
+                            }
+                        )
+                    }
+                } else {
+                    // نوع پس از ساخت تغییر نمی‌کند؛ به‌جای چیپِ غیرفعال، متنِ ثابت + دلیل.
+                    Row(
+                        Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)
+                    ) {
+                        PGBadge(templateTypeLabel(type), theme.accentPrimary)
+                        Text(
+                            stringResource(R.string.ct_type_locked),
+                            fontSize = DsFont.Small, color = theme.mutedColor
+                        )
+                    }
+                }
+
+                Column(verticalArrangement = Arrangement.spacedBy(DsSpacing.Xs)) {
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        InfraFieldLabel(
+                            stringResource(R.string.ct_content),
+                            color = if (contentError != null) DsSemantic.Danger else null
+                        )
+                        Text(charCount, fontSize = DsFont.Small, color = theme.mutedColor)
+                    }
+                    Box(
+                        Modifier.fillMaxWidth().heightIn(min = 150.dp, max = 220.dp)
+                            .pgFieldSurface(theme, contentFocused)
+                            .padding(DsSpacing.Mid)
+                    ) {
+                        // بدونِ verticalScrollِ دستی: فیلدِ متنی داخلِ قابِ محدود خودش
+                        // اسکرول می‌شود؛ اسکرولِ تو در تو با اسکرولِ شیت می‌جنگید.
+                        androidx.compose.foundation.text.BasicTextField(
+                            value = content,
+                            onValueChange = { content = it; touched = true; serverError = null },
+                            textStyle = TextStyle(
+                                color = theme.inkColor, fontSize = DsFont.Caption,
+                                fontFamily = FontFamily.Monospace, textDirection = TextDirection.Ltr
+                            ),
+                            interactionSource = contentInteraction,
+                            cursorBrush = SolidColor(theme.inkColor),
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 150.dp, max = 220.dp)
+                                .semantics { contentDescription = contentLabel },
+                            enabled = !saving
+                        )
+                        if (content.isEmpty()) Text(
+                            stringResource(R.string.ct_content_hint),
+                            fontSize = DsFont.Caption, color = theme.tertiaryColor
+                        )
+                    }
+                    contentError?.let { InfraFieldError(it) }
+                }
+
+                Row(
+                    Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(DsRadius.Md)
+                        .clickable(enabled = !saving) { isDefault = !isDefault },
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(DsSpacing.Mid)
+                ) {
+                    CheckboxIcon(selected = isDefault, onToggle = { if (!saving) isDefault = !isDefault })
+                    Text(
+                        stringResource(R.string.ct_default), fontSize = DsFont.Body, color = theme.inkColor
+                    )
+                }
+            }
+            // خلاصهٔ فوتر می‌ماند (خطای سرور/اعتبارسنجی)؛ جزئیات کنار خودِ فیلد است.
+            errorText?.let {
+                Text(
+                    it, fontSize = DsFont.Caption, color = DsSemantic.Danger,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.fillMaxWidth()
+                        .padding(horizontal = DsSpacing.Xl, vertical = DsSpacing.Xs)
+                )
+            }
+            InfraEditorFooter(
+                cancelLabel = stringResource(R.string.cancel),
+                saveLabel = stringResource(R.string.save_changes),
+                onCancel = { requestDismiss() },
+                onSave = {
+                    touched = true
+                    if (canSave) {
+                        saving = true
+                        serverError = null
+                        // مثلِ پنل: JSON موقعِ ذخیره مرتب (pretty) می‌شود.
+                        onSave(
+                            name.trim(), type,
+                            ClientTemplateValidation.normalizeContent(type, content),
+                            isDefault
+                        ) { err ->
+                            saving = false
+                            serverError = err
+                        }
+                    }
+                },
+                // ذخیره با نامِ خالی هم قابلِ لمس است تا خطای فیلد دیده شود.
+                saveEnabled = !saving,
+                saving = saving
+            )
+        }
+    }
+    if (discardConfirmation) {
+        ConfirmActionDialog(
+            title = stringResource(R.string.ue_discard_title),
+            message = stringResource(R.string.ue_discard_msg),
+            confirmLabel = stringResource(R.string.ue_discard_confirm),
+            danger = true,
+            onDismiss = { discardConfirmation = false },
+            onConfirm = { discardConfirmation = false; if (!saving) onDismiss() }
+        )
     }
 }

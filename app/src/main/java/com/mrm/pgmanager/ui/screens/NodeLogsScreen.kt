@@ -6,12 +6,9 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -28,7 +25,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -36,6 +32,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -51,7 +48,6 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.mrm.pgmanager.R
 import com.mrm.pgmanager.data.AdminAccess
 import com.mrm.pgmanager.data.api.NodeLogReadResult
@@ -71,12 +67,12 @@ import com.mrm.pgmanager.ui.components.MrmEmptyState
 import com.mrm.pgmanager.ui.components.MrmErrorState
 import com.mrm.pgmanager.ui.components.MrmText
 import com.mrm.pgmanager.ui.components.PGWrapRow
-import com.mrm.pgmanager.ui.components.PGBadge
 import com.mrm.pgmanager.ui.components.PGSecondaryButton
 import com.mrm.pgmanager.ui.components.PGSearchBar
 import com.mrm.pgmanager.ui.components.RoundedAppIcon
 import com.mrm.pgmanager.ui.components.TechnicalContainer
 import com.mrm.pgmanager.ui.designsystem.DsBorder
+import com.mrm.pgmanager.ui.designsystem.DsComponent
 import com.mrm.pgmanager.ui.designsystem.DsFont
 import com.mrm.pgmanager.ui.designsystem.DsRadius
 import com.mrm.pgmanager.ui.designsystem.DsSemantic
@@ -96,6 +92,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 /** وضعیتِ جریانِ لاگ — حالت‌هایی که کاربر باید از هم تشخیص بدهد. */
@@ -147,10 +144,20 @@ enum class NodeLogStream {
  *   `null` یعنی «هر نودی که متصل است».
  */
 @Composable
-fun NodeLogsScreen(session: Session, nodeId: Int? = null, onBack: () -> Unit) {
+fun NodeLogsScreen(
+    session: Session,
+    nodeId: Int? = null,
+    // شمارهٔ درخواستِ دیپ‌لینک: هر بار که از آمار باز می‌شود زیاد می‌شود تا
+    // انتخابِ همان نود دوباره اعمال شود، حتی اگر صفحه از قبل ساخته شده باشد.
+    nodeRequest: Int = 0,
+    onBack: (() -> Unit)?
+) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val canLogs = AdminAccess.can("nodes", "logs")
+    // صفحهٔ همسایهٔ پیجر نباید جریانِ SSE باز کند یا فهرستِ نود بگیرد؛
+    // هر دو فقط وقتی این صفحه، صفحهٔ تثبیت‌شدهٔ جاری است شروع می‌شوند.
+    val pageActive = com.mrm.pgmanager.ui.components.LocalPageActive.current
     var pendingExport by remember(session) { mutableStateOf<String?>(null) }
     var confirmExport by remember(session) { mutableStateOf<List<NodeLogLine>?>(null) }
     val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri ->
@@ -176,7 +183,9 @@ fun NodeLogsScreen(session: Session, nodeId: Int? = null, onBack: () -> Unit) {
     // فقط نودِ متصل لاگ می‌دهد (پنل هم در انتخاب‌گرش بقیه را نمی‌گذارد).
     val connected = remember(nodes) { nodes.filter { it.isConnected } }
 
-    var selected by remember(session) { mutableStateOf(nodeId ?: connected.firstOrNull()?.id) }
+    // انتخابِ نود و فیلترها با rememberSaveable می‌مانند (مرحله ۳د)؛
+    // دیپ‌لینک (nodeRequest) همچنان انتخابِ ذخیره‌شده را بازنویسی می‌کند.
+    var selected by rememberSaveable(session) { mutableStateOf(nodeId) }
     var stream by remember(session) { mutableStateOf(NodeLogStream.Idle) }
     var streamError by remember(session) { mutableStateOf<String?>(null) }
 
@@ -185,11 +194,14 @@ fun NodeLogsScreen(session: Session, nodeId: Int? = null, onBack: () -> Unit) {
     // شناسهٔ یکتا برای `key = { it.id }` لازم است؛ بافر از سرِ فهرست کم می‌شود،
     // پس هیچ‌وقت به صفر برنمی‌گردد تا کلیدها قاطی نشوند.
     var seq by remember(session) { mutableStateOf(0L) }
-    var paused by remember { mutableStateOf(false) }
-    var query by remember { mutableStateOf("") }
-    var levels by remember { mutableStateOf(emptySet<NodeLogLevel>()) }
-    var windowMs by remember { mutableStateOf<Long?>(null) }
-    var showTimestamps by remember { mutableStateOf(true) }
+    var paused by rememberSaveable { mutableStateOf(false) }
+    var query by rememberSaveable { mutableStateOf("") }
+    var levelNames by rememberSaveable { mutableStateOf("") }
+    val levels = levelNames.split(",")
+        .mapNotNull { name -> NodeLogLevel.entries.firstOrNull { it.name == name } }.toSet()
+    var windowKey by rememberSaveable { mutableStateOf("all") }
+    val windowMs = NodeLogFilter.msOf(windowKey)
+    var showTimestamps by rememberSaveable { mutableStateOf(true) }
     var filterNow by remember { mutableStateOf(System.currentTimeMillis()) }
     var restartToken by remember { mutableStateOf(0) }
 
@@ -217,14 +229,22 @@ fun NodeLogsScreen(session: Session, nodeId: Int? = null, onBack: () -> Unit) {
                 nodesError = ApiErrorMapper.friendly(context, error)
             }
         } finally {
-            if (request == nodesRequest) {
+            // لغو (سوایپ به صفحهٔ دیگر وسطِ بارگذاری) نباید فهرستِ خالی را
+            // «آماده» علامت بزند و انتخابِ دیپ‌لینک را پاک کند.
+            if (request == nodesRequest &&
+                kotlinx.coroutines.currentCoroutineContext().isActive) {
                 nodesLoading = false
                 nodesReady = true
             }
         }
     }
 
-    LaunchedEffect(session, canLogs) {
+    LaunchedEffect(nodeRequest) {
+        if (nodeRequest > 0 && nodeId != null) selected = nodeId
+    }
+
+    LaunchedEffect(session, canLogs, pageActive) {
+        if (!pageActive) return@LaunchedEffect
         if (canLogs) loadNodes() else {
             nodesRequest++
             nodes = emptyList()
@@ -255,9 +275,9 @@ fun NodeLogsScreen(session: Session, nodeId: Int? = null, onBack: () -> Unit) {
     }
 
     val selectedConnected = connected.any { it.id == selected }
-    LaunchedEffect(session, selected, restartToken, canLogs, nodesReady, selectedConnected) {
+    LaunchedEffect(session, selected, restartToken, canLogs, nodesReady, selectedConnected, pageActive) {
         val node = selected
-        if (!nodesReady || !canLogs || node == null || !selectedConnected) {
+        if (!pageActive || !nodesReady || !canLogs || node == null || !selectedConnected) {
             stream = NodeLogStream.Idle
             return@LaunchedEffect
         }
@@ -343,6 +363,7 @@ fun NodeLogsScreen(session: Session, nodeId: Int? = null, onBack: () -> Unit) {
         filter = filter,
         onBack = onBack,
         onDismissError = { streamError = null },
+        onDismissNodesError = { nodesError = null },
         onRefresh = {
             scope.launch {
                 if (canLogs) {
@@ -366,9 +387,10 @@ fun NodeLogsScreen(session: Session, nodeId: Int? = null, onBack: () -> Unit) {
         onReconnect = { restartToken += 1 },
         onQueryChange = { query = it },
         onToggleLevel = { level ->
-            levels = if (level in levels) levels - level else levels + level
+            val next = if (level in levels) levels - level else levels + level
+            levelNames = next.joinToString(",") { it.name }
         },
-        onWindowChange = { key -> windowMs = NodeLogFilter.msOf(key) },
+        onWindowChange = { key -> windowKey = key },
         onCopy = { rows ->
             val clipboard = context.getSystemService(android.content.Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
             clipboard.setPrimaryClip(android.content.ClipData.newPlainText(context.getString(R.string.nl_title), formatLogRows(rows)))
@@ -400,6 +422,10 @@ fun NodeLogsScreen(session: Session, nodeId: Int? = null, onBack: () -> Unit) {
  * («هیچ چیپی روشن نیست یعنی همه، نه هیچ»، «پیامِ درست وقتی خط‌ها هست ولی هیچ‌کدام
  * با فیلتر نمی‌خوانند»، «کپی همان چیزی است که نمایش داده می‌شود»). صفحهٔ واقعی
  * فقط حالت را نگه می‌دارد و همین را صدا می‌زند.
+ *
+ * نوارِ ابزار از مرحله ۳د فشرده است: انتخابِ نود با انتخاب‌گرِ استاندارد،
+ * وضعیت و شمارش در یک ردیف، اکشن‌ها قاب‌دار و هم‌وزن با سوییچِ زمان کنارشان —
+ * تا خودِ لاگ بیشترِ صفحه را بگیرد، نه پشتهٔ فیلترها.
  */
 @Composable
 internal fun NodeLogsContent(
@@ -417,8 +443,9 @@ internal fun NodeLogsContent(
     buffered: Int,
     paused: Boolean,
     filter: NodeLogFilter,
-    onBack: () -> Unit,
+    onBack: (() -> Unit)?,
     onDismissError: () -> Unit,
+    onDismissNodesError: () -> Unit = {},
     onRefresh: () -> Unit,
     onSelectNode: (Int) -> Unit,
     onTogglePause: () -> Unit,
@@ -433,12 +460,15 @@ internal fun NodeLogsContent(
     onToggleTimestamps: (Boolean) -> Unit = {}
 ) {
     val theme = LocalThemeState.current
+    var nodePickerOpen by remember { mutableStateOf(false) }
 
+    val embedded = com.mrm.pgmanager.ui.components.LocalEmbeddedInShell.current
     Column(
-        Modifier.fillMaxSize().background(theme.backgroundColor).statusBarsPadding()
-            .navigationBarsPadding().imePadding().padding(
+        Modifier.fillMaxSize().background(theme.backgroundColor)
+            .then(if (embedded) Modifier else Modifier.statusBarsPadding().navigationBarsPadding())
+            .imePadding().padding(
                 start = DsSpacing.Screen, end = DsSpacing.Screen,
-                top = DsSpacing.Screen, bottom = DsSpacing.Mid
+                top = if (embedded) DsSpacing.Mid else DsSpacing.Screen, bottom = DsSpacing.Mid
             ),
         verticalArrangement = Arrangement.spacedBy(DsSpacing.Mid)
     ) {
@@ -448,8 +478,9 @@ internal fun NodeLogsContent(
             subtitle = stringResource(R.string.nl_subtitle),
             onBack = onBack
         ) {
-            if (total > 0) PGBadge("$total")
-            InfraIconButton(
+            // Without nodes.logs the refresh could only no-op; hide it like
+            // the other permission-gated header actions.
+            if (canLogs) InfraIconButton(
                 icon = AppIcon.Refresh,
                 description = stringResource(R.string.refresh),
                 tint = theme.mutedColor,
@@ -457,8 +488,14 @@ internal fun NodeLogsContent(
             )
         }
 
-        streamError?.let { InfraBanner(text = it, success = false) { onDismissError() } }
-        if (nodes.isNotEmpty()) nodesError?.let { InfraBanner(text = it, success = false) }
+        // A failed stream reports its error once, in the status row below
+        // (next to Reconnect); the banner is for transient/retrying errors.
+        if (stream != NodeLogStream.Failed) streamError?.let {
+            InfraBanner(text = it, success = false) { onDismissError() }
+        }
+        if (nodes.isNotEmpty()) nodesError?.let {
+            InfraBanner(text = it, success = false) { onDismissNodesError() }
+        }
 
         when {
             // نقشِ بدونِ `nodes.logs`: درخواست ۴۰۳ می‌گرفت و پیامِ پنل برای
@@ -470,9 +507,9 @@ internal fun NodeLogsContent(
             )
 
             nodes.isEmpty() && nodesLoading -> Box(
-                Modifier.fillMaxWidth().heightIn(min = 160.dp),
+                Modifier.fillMaxWidth().heightIn(min = DsComponent.LoadingBoxMin),
                 contentAlignment = Alignment.Center
-            ) { MrmBusyIndicator(color = theme.accentPrimary, size = 40.dp, strokeWidth = 2.5.dp) }
+            ) { MrmBusyIndicator(color = theme.accentPrimary, size = DsComponent.SpinnerLarge, strokeWidth = DsBorder.SpinnerStroke) }
 
             nodes.isEmpty() && nodesError != null -> MrmErrorState(onRetry = onRefresh, message = nodesError)
 
@@ -488,266 +525,283 @@ internal fun NodeLogsContent(
             }
 
             else -> {
-                BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
-                    val filterMaxHeight = maxHeight * 0.58f
-                    Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(DsSpacing.Mid)) {
-                        // Keep the log viewport available when filters wrap or the keyboard is open.
-                        Column(
-                            Modifier.fillMaxWidth().heightIn(max = filterMaxHeight)
-                                .verticalScroll(rememberScrollState()),
-                            verticalArrangement = Arrangement.spacedBy(DsSpacing.Mid)
-                        ) {
-                            // ── انتخابِ نود (چیپ، نه دیالوگ: معمولاً یک تا سه نود متصل است)
-                            ChipSelector(
-                                values = nodes.map { it.id.toString() },
-                                labels = nodes.map { it.name },
-                                selected = selectedNode?.toString(),
-                                onSelect = { id -> id.toIntOrNull()?.let(onSelectNode) }
+                Column(
+                    Modifier.fillMaxWidth().weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(DsSpacing.Mid)
+                ) {
+                    // ── انتخابِ نود: فیلدِ انتخاب‌گرِ استاندارد، نه ردیفِ چیپ
+                    val selectedName = nodes.firstOrNull { it.id == selectedNode }?.name.orEmpty()
+                    val selectNodeLabel = stringResource(R.string.nl_select_node)
+                    Row(
+                        Modifier.fillMaxWidth().heightIn(min = DsComponent.Field)
+                            .clip(DsRadius.Md).background(theme.searchBgColor)
+                            .border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Md)
+                            .clickable(role = Role.Button) { nodePickerOpen = true }
+                            .semantics { contentDescription = "$selectNodeLabel: $selectedName" }
+                            .padding(horizontal = DsSpacing.Lg, vertical = DsSpacing.Md),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md)
+                    ) {
+                        RoundedAppIcon(AppIcon.Server, tint = theme.mutedColor, size = DsComponent.IconSm)
+                        Text(
+                            selectedName, fontSize = DsFont.Base, color = theme.inkColor,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                        RoundedAppIcon(AppIcon.ChevronDown, tint = theme.mutedColor, size = DsComponent.IconMd)
+                    }
+
+                    // ── وضعیتِ جریان + شمارشِ خط‌ها در یک ردیف
+                    val statusLine = when (stream) {
+                        NodeLogStream.Connecting -> stringResource(R.string.nl_connecting)
+                        NodeLogStream.Retrying -> stringResource(R.string.nl_retrying)
+                        NodeLogStream.Streaming -> stringResource(R.string.nl_streaming)
+                        NodeLogStream.Ended -> stringResource(R.string.nl_ended)
+                        NodeLogStream.Failed -> streamError ?: stringResource(R.string.nl_failed)
+                        NodeLogStream.Idle -> stringResource(R.string.nl_idle)
+                    }
+                    Row(
+                        Modifier.fillMaxWidth().clip(DsRadius.Md).background(theme.searchBgColor)
+                            .border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Md)
+                            .padding(horizontal = DsSpacing.Mid, vertical = DsSpacing.Sm),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)
+                    ) {
+                        if (stream == NodeLogStream.Connecting || stream == NodeLogStream.Retrying) {
+                            MrmBusyIndicator(color = theme.accentPrimary, size = DsComponent.IconXs, strokeWidth = DsBorder.SpinnerStroke)
+                        } else {
+                            Box(
+                                Modifier.size(DsComponent.DotStatus).clip(DsRadius.Full).background(
+                                    when (stream) {
+                                        NodeLogStream.Streaming -> DsSemantic.Success
+                                        NodeLogStream.Failed -> DsSemantic.Danger
+                                        else -> theme.mutedColor
+                                    }
+                                )
                             )
-
-                            // ── وضعیتِ جریان
-                            val statusLine = when (stream) {
-                                NodeLogStream.Connecting -> stringResource(R.string.nl_connecting)
-                                NodeLogStream.Retrying -> stringResource(R.string.nl_retrying)
-                                NodeLogStream.Streaming -> stringResource(R.string.nl_streaming)
-                                NodeLogStream.Ended -> stringResource(R.string.nl_ended)
-                                NodeLogStream.Failed -> stringResource(R.string.nl_failed)
-                                NodeLogStream.Idle -> stringResource(R.string.nl_idle)
-                            }
-                            Row(
-                                Modifier.fillMaxWidth().clip(DsRadius.Md).background(theme.searchBgColor)
-                                    .border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Md)
-                                    .padding(horizontal = DsSpacing.Mid, vertical = DsSpacing.Sm),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)
-                            ) {
-                                if (stream == NodeLogStream.Connecting || stream == NodeLogStream.Retrying) {
-                                    MrmBusyIndicator(color = theme.accentPrimary, size = 12.dp, strokeWidth = 1.6.dp)
-                                } else {
-                                    Box(
-                                        Modifier.size(7.dp).clip(DsRadius.Full).background(
-                                            when (stream) {
-                                                NodeLogStream.Streaming -> DsSemantic.Success
-                                                NodeLogStream.Failed -> DsSemantic.Danger
-                                                else -> theme.mutedColor
-                                            }
-                                        )
-                                    )
-                                }
-                                Text(
-                                    statusLine, fontSize = DsFont.Small, color = theme.mutedColor,
-                                    modifier = Modifier.weight(1f)
-                                )
-                                if (stream == NodeLogStream.Ended || stream == NodeLogStream.Failed || stream == NodeLogStream.Retrying) {
-                                    val reconnectLabel = stringResource(R.string.nl_reconnect)
-                                    Text(
-                                        reconnectLabel, fontSize = DsFont.Caption,
-                                        fontWeight = FontWeight.Bold, color = theme.accentTextColor,
-                                        modifier = Modifier.clip(DsRadius.Sm).clickable { onReconnect() }
-                                            .heightIn(min = 48.dp)
-                                            .padding(horizontal = DsSpacing.Mid, vertical = DsSpacing.Xs)
-                                            .semantics { contentDescription = reconnectLabel }
-                                    )
-                                }
-                            }
-
-                            // Keep search usable on narrow screens while preserving all actions.
-                            PGSearchBar(
-                                query = filter.query,
-                                onQueryChange = onQueryChange,
-                                placeholder = stringResource(R.string.nl_search)
+                        }
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                statusLine, fontSize = DsFont.Small, color = theme.mutedColor,
+                                maxLines = 2, overflow = TextOverflow.Ellipsis
                             )
-                            // اکشن‌ها لیبلِ متنیِ قابل‌مشاهده دارند؛ آیکونِ تنها روی
-                            // این صفحه حدس‌زدنی بود (مکث/کپی/ذخیره/پاک‌کردن).
-                            Row(
-                                Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)
-                            ) {
-                                NodeLogActionButton(
-                                    icon = if (paused) AppIcon.Play else AppIcon.Pause,
-                                    label = stringResource(if (paused) R.string.nl_resume else R.string.nl_pause),
-                                    tint = theme.accentTextColor,
-                                    onClick = onTogglePause
-                                )
-                                NodeLogActionButton(
-                                    icon = AppIcon.Copy,
-                                    label = stringResource(R.string.nl_copy_short),
-                                    description = stringResource(R.string.nl_copy),
-                                    tint = theme.mutedColor,
-                                    onClick = { onCopy(visible) },
-                                    enabled = visible.isNotEmpty()
-                                )
-                                NodeLogActionButton(
-                                    icon = AppIcon.Download,
-                                    label = stringResource(R.string.nl_export_short),
-                                    description = stringResource(R.string.nl_export),
-                                    tint = theme.mutedColor,
-                                    onClick = { onExport(visible) },
-                                    enabled = visible.isNotEmpty()
-                                )
-                                NodeLogActionButton(
-                                    icon = AppIcon.Delete,
-                                    label = stringResource(R.string.nl_clear),
-                                    tint = theme.mutedColor,
-                                    onClick = onClear,
-                                    enabled = total > 0
-                                )
-                            }
-
                             if (paused) Text(
                                 if (buffered > 0) stringResource(R.string.nl_paused_buffered, buffered.toString())
                                 else stringResource(R.string.nl_paused),
                                 fontSize = DsFont.Small, color = theme.warningTextColor
                             )
-
-                            // ── چیپ‌های شدت (چندانتخابی: «فقط خطاها» + «فقط آخرش» پرتکرارترین
-                            // استفاده است) و بازهٔ زمانی (تک‌انتخابی، مثلِ پنل)
-                            val levelLabels = listOf(
-                                NodeLogLevel.Error to stringResource(R.string.nl_level_error),
-                                NodeLogLevel.Warning to stringResource(R.string.nl_level_warning),
-                                NodeLogLevel.Info to stringResource(R.string.nl_level_info),
-                                NodeLogLevel.Debug to stringResource(R.string.nl_level_debug)
-                            )
-                            PGWrapRow(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalGap = DsSpacing.Sm,
-                                verticalGap = DsSpacing.Xxs
-                            ) {
-                                levelLabels.forEach { (level, label) ->
-                                    NodeLogFilterChip(
-                                        label = levelCounts[level]?.let { "$label ($it)" } ?: label,
-                                        selected = level in filter.levels,
-                                        accent = logColor(level),
-                                        onClick = { onToggleLevel(level) }
-                                    )
-                                }
-                            }
-                            ChipSelector(
-                                values = NodeLogFilter.windows.map { it.first },
-                                labels = listOf(
-                                    stringResource(R.string.nl_time_all),
-                                    stringResource(R.string.nl_time_1m),
-                                    stringResource(R.string.nl_time_5m),
-                                    stringResource(R.string.nl_time_15m),
-                                    stringResource(R.string.nl_time_30m),
-                                    stringResource(R.string.nl_time_1h),
-                                    stringResource(R.string.nl_time_2h)
-                                ),
-                                selected = NodeLogFilter.keyOf(filter.windowMs),
-                                onSelect = onWindowChange
-                            )
-                            // سوییچِ «زمان» عینِ پنل: ساعتِ خط‌ها دیده شود یا نه.
-                            com.mrm.pgmanager.ui.dialogs.SettingsSwitchRow(
-                                title = stringResource(R.string.nl_timestamps),
-                                checked = showTimestamps,
-                                onChange = onToggleTimestamps
-                            )
-                            // شمارشِ خط‌ها همیشه دیده می‌شود (پنل: «خطوط: N خط»).
-                            if (total > 0) Row(
-                                Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(DsSpacing.Xs)
-                            ) {
-                                Text(
-                                    stringResource(R.string.nl_lines_label),
-                                    fontSize = DsFont.Caption, color = theme.mutedColor
-                                )
-                                Text(
-                                    stringResource(R.string.nl_lines_count, visible.size),
-                                    fontSize = DsFont.Caption, fontWeight = FontWeight.SemiBold,
-                                    color = theme.inkColor
-                                )
-                                // یادداشتِ «چند خط پشتِ فیلتر مانده» فقط در حالتِ
-                                // خالیِ فیلترشده می‌آید (همان‌جا که قبلاً بود) تا
-                                // متن دوبار روی صفحه تکرار نشود.
-                            }
-
-
-
                         }
-                        // ── خط‌ها
-                        Box(Modifier.fillMaxWidth().weight(1f)) {
-                            var follow by remember { mutableStateOf(true) }
-                            val listState = rememberLazyListState()
-                            LaunchedEffect(listState) {
-                                // تصمیم فقط وقتی: «پایین است» → دنبال کن، «کاربر می‌کشد» →
-                                // ولش کن. یک فریمِ کوتاهِ وسطِ انیمیشن نباید دنبال‌کردنِ
-                                // خودکار را خاموش کند، پس شرطِ واسط لازم نیست.
-                                // `kotlinx.coroutines.flow.filter` عمداً به‌کار نرفته: همان
-                                // دو شرطِ داخلِ collect است و importِ اضافه معنای جدید به
-                                // واژۀ این فایل نمی‌دهد.
-                                snapshotFlow { listState.isScrollInProgress to logAtBottom(listState) }
-                                    .collect { (dragging, atBottom) ->
-                                        if (atBottom) follow = true else if (dragging) follow = false
-                                    }
-                            }
-                            LaunchedEffect(visible.size, visible.lastOrNull()?.id, follow) {
-                                if (follow && visible.isNotEmpty()) listState.scrollToItem(visible.lastIndex)
-                            }
-                            TechnicalContainer(modifier = Modifier.fillMaxSize()) {
-                                when {
-                                    visible.isEmpty() -> Column(
-                                        Modifier.fillMaxSize().padding(DsSpacing.Xl),
-                                        verticalArrangement = Arrangement.Center,
-                                        horizontalAlignment = Alignment.CenterHorizontally
-                                    ) {
-                                        Text(
-                                            if (total == 0) stringResource(
-                                                if (stream == NodeLogStream.Connecting || stream == NodeLogStream.Retrying) R.string.nl_waiting else R.string.nl_empty
-                                            ) else stringResource(R.string.nl_filtered_empty),
-                                            fontSize = DsFont.Caption, color = theme.mutedColor
-                                        )
-                                        if (total > 0) Text(
-                                            stringResource(R.string.nl_filtered_count, hidden.toString(), total.toString()),
-                                            fontSize = DsFont.Small, color = theme.tertiaryColor
-                                        )
-                                    }
+                        if (total > 0) Text(
+                            stringResource(R.string.nl_lines_count, visible.size),
+                            fontSize = DsFont.Caption, fontWeight = FontWeight.SemiBold,
+                            color = theme.inkColor, maxLines = 1
+                        )
+                        if (stream == NodeLogStream.Ended || stream == NodeLogStream.Failed || stream == NodeLogStream.Retrying) {
+                            val reconnectLabel = stringResource(R.string.nl_reconnect)
+                            Text(
+                                reconnectLabel, fontSize = DsFont.Caption,
+                                fontWeight = FontWeight.Bold, color = theme.accentTextColor,
+                                modifier = Modifier.clip(DsRadius.Sm).clickable { onReconnect() }
+                                    .heightIn(min = DsComponent.MinTouchTarget)
+                                    .padding(horizontal = DsSpacing.Mid, vertical = DsSpacing.Xs)
+                                    .semantics { contentDescription = reconnectLabel }
+                            )
+                        }
+                    }
 
-                                    else -> {
-                                        val intro = rememberListIntro()
-                                        var expandedId by remember { mutableStateOf<Long?>(null) }
-                                        LazyColumn(
-                                            state = listState,
-                                            modifier = Modifier.fillMaxSize(),
-                                            verticalArrangement = Arrangement.spacedBy(DsSpacing.Xs),
-                                            contentPadding = PaddingValues(bottom = DsSpacing.Xl)
-                                        ) {
-                                            itemsIndexed(visible, key = { _, line -> line.id }) { index, line ->
-                                                Box(Modifier.listIntro(intro, index)) {
-                                                    NodeLogRow(
-                                                        line = line,
-                                                        expanded = expandedId == line.id,
-                                                        showTimestamp = showTimestamps,
-                                                        onClick = {
-                                                            expandedId = if (expandedId == line.id) null else line.id
-                                                        }
-                                                    )
-                                                }
+                    PGSearchBar(
+                        query = filter.query,
+                        onQueryChange = onQueryChange,
+                        placeholder = stringResource(R.string.nl_search)
+                    )
+
+                    // ── اکشن‌ها: ردیفِ قاب‌دارِ هم‌وزن + سوییچِ زمان کنارشان.
+                    // لیبلِ متنیِ قابل‌مشاهده دارند؛ آیکونِ تنها حدس‌زدنی بود.
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)
+                    ) {
+                        NodeLogActionButton(
+                            icon = if (paused) AppIcon.Play else AppIcon.Pause,
+                            label = stringResource(if (paused) R.string.nl_resume else R.string.nl_pause),
+                            tint = theme.accentTextColor,
+                            onClick = onTogglePause,
+                            modifier = Modifier.weight(1f)
+                        )
+                        NodeLogActionButton(
+                            icon = AppIcon.Copy,
+                            label = stringResource(R.string.nl_copy_short),
+                            description = stringResource(R.string.nl_copy),
+                            tint = theme.mutedColor,
+                            onClick = { onCopy(visible) },
+                            enabled = visible.isNotEmpty(),
+                            modifier = Modifier.weight(1f)
+                        )
+                        NodeLogActionButton(
+                            icon = AppIcon.Download,
+                            label = stringResource(R.string.nl_export_short),
+                            description = stringResource(R.string.nl_export),
+                            tint = theme.mutedColor,
+                            onClick = { onExport(visible) },
+                            enabled = visible.isNotEmpty(),
+                            modifier = Modifier.weight(1f)
+                        )
+                        NodeLogActionButton(
+                            icon = AppIcon.Delete,
+                            label = stringResource(R.string.nl_clear),
+                            tint = theme.mutedColor,
+                            onClick = onClear,
+                            enabled = total + buffered > 0,
+                            modifier = Modifier.weight(1f)
+                        )
+                        // سوییچِ «زمان» عینِ پنل: ساعتِ خط‌ها دیده شود یا نه.
+                        val timestampsLabel = stringResource(R.string.nl_timestamps)
+                        val timestampsState = stringResource(
+                            if (showTimestamps) R.string.a11y_switch_on else R.string.a11y_switch_off
+                        )
+                        Row(
+                            Modifier.weight(1.3f).heightIn(min = DsComponent.MinTouchTarget)
+                                .clip(DsRadius.Md).background(theme.searchBgColor)
+                                .border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Md)
+                                .toggleable(
+                                    value = showTimestamps, role = Role.Switch,
+                                    onValueChange = onToggleTimestamps
+                                )
+                                .semantics {
+                                    contentDescription = timestampsLabel
+                                    stateDescription = timestampsState
+                                }
+                                .padding(horizontal = DsSpacing.Sm),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(DsSpacing.Xs)
+                        ) {
+                            RoundedAppIcon(AppIcon.Timer, tint = theme.mutedColor, size = DsComponent.IconSm)
+                            com.mrm.pgmanager.ui.dialogs.PGSwitch(checked = showTimestamps)
+                        }
+                    }
+
+                    // ── چیپ‌های شدت (چندانتخابی) و بازهٔ زمانی (تک‌انتخابی، مثلِ پنل)
+                    val levelLabels = listOf(
+                        NodeLogLevel.Error to stringResource(R.string.nl_level_error),
+                        NodeLogLevel.Warning to stringResource(R.string.nl_level_warning),
+                        NodeLogLevel.Info to stringResource(R.string.nl_level_info),
+                        NodeLogLevel.Debug to stringResource(R.string.nl_level_debug)
+                    )
+                    PGWrapRow(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalGap = DsSpacing.Sm,
+                        verticalGap = DsSpacing.Xxs
+                    ) {
+                        levelLabels.forEach { (level, label) ->
+                            NodeLogFilterChip(
+                                label = levelCounts[level]?.let { "$label ($it)" } ?: label,
+                                selected = level in filter.levels,
+                                accent = logColor(level),
+                                onClick = { onToggleLevel(level) }
+                            )
+                        }
+                    }
+                    ChipSelector(
+                        values = NodeLogFilter.windows.map { it.first },
+                        labels = listOf(
+                            stringResource(R.string.nl_time_all),
+                            stringResource(R.string.nl_time_1m),
+                            stringResource(R.string.nl_time_5m),
+                            stringResource(R.string.nl_time_15m),
+                            stringResource(R.string.nl_time_30m),
+                            stringResource(R.string.nl_time_1h),
+                            stringResource(R.string.nl_time_2h)
+                        ),
+                        selected = NodeLogFilter.keyOf(filter.windowMs),
+                        onSelect = onWindowChange
+                    )
+
+                    // ── خط‌ها: بیشترِ صفحه مالِ خودِ لاگ است
+                    Box(Modifier.fillMaxWidth().weight(1f)) {
+                        var follow by remember { mutableStateOf(true) }
+                        val listState = rememberLazyListState()
+                        LaunchedEffect(listState) {
+                            snapshotFlow { listState.isScrollInProgress to logAtBottom(listState) }
+                                .collect { (dragging, atBottom) ->
+                                    if (atBottom) follow = true else if (dragging) follow = false
+                                }
+                        }
+                        LaunchedEffect(visible.size, visible.lastOrNull()?.id, follow) {
+                            if (follow && visible.isNotEmpty()) listState.scrollToItem(visible.lastIndex)
+                        }
+                        TechnicalContainer(modifier = Modifier.fillMaxSize()) {
+                            when {
+                                visible.isEmpty() -> Box(
+                                    Modifier.fillMaxSize().padding(DsSpacing.Mid),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    when {
+                                        total == 0 && (stream == NodeLogStream.Connecting ||
+                                            stream == NodeLogStream.Retrying) -> MrmEmptyState(
+                                            title = stringResource(R.string.nl_waiting),
+                                            subtitle = stringResource(R.string.nl_waiting_hint),
+                                            icon = AppIcon.Terminal
+                                        )
+                                        total == 0 -> MrmEmptyState(
+                                            title = stringResource(R.string.nl_empty),
+                                            subtitle = stringResource(R.string.nl_empty_hint),
+                                            icon = AppIcon.Terminal
+                                        )
+                                        else -> MrmEmptyState(
+                                            title = stringResource(R.string.nl_filtered_empty),
+                                            subtitle = stringResource(
+                                                R.string.nl_filtered_count,
+                                                hidden.toString(), total.toString()
+                                            ),
+                                            icon = AppIcon.Search
+                                        )
+                                    }
+                                }
+
+                                else -> {
+                                    val intro = rememberListIntro()
+                                    var expandedId by remember { mutableStateOf<Long?>(null) }
+                                    LazyColumn(
+                                        state = listState,
+                                        modifier = Modifier.fillMaxSize(),
+                                        verticalArrangement = Arrangement.spacedBy(DsSpacing.Xs),
+                                        contentPadding = PaddingValues(bottom = DsSpacing.Xl)
+                                    ) {
+                                        itemsIndexed(visible, key = { _, line -> line.id }) { index, line ->
+                                            Box(Modifier.listIntro(intro, index)) {
+                                                NodeLogRow(
+                                                    line = line,
+                                                    expanded = expandedId == line.id,
+                                                    showTimestamp = showTimestamps,
+                                                    onClick = {
+                                                        expandedId = if (expandedId == line.id) null else line.id
+                                                    }
+                                                )
                                             }
                                         }
-                                        if (!follow) Box(
-                                            Modifier.align(Alignment.BottomCenter).padding(DsSpacing.Mid)
-                                                .clip(DsRadius.Full).background(theme.cardSurfaceColor)
-                                                .border(
-                                                    BorderStroke(DsBorder.Hairline, theme.borderColor),
-                                                    DsRadius.Full
-                                                )
-                                                .clickable { follow = true }
-                                                .heightIn(min = 48.dp)
-                                                .padding(horizontal = DsSpacing.Lg, vertical = DsSpacing.Md),
-                                            contentAlignment = Alignment.Center
+                                    }
+                                    if (!follow) Box(
+                                        Modifier.align(Alignment.BottomCenter).padding(DsSpacing.Mid)
+                                            .clip(DsRadius.Full).background(theme.cardSurfaceColor)
+                                            .border(
+                                                BorderStroke(DsBorder.Hairline, theme.borderColor),
+                                                DsRadius.Full
+                                            )
+                                            .clickable { follow = true }
+                                            .heightIn(min = DsComponent.MinTouchTarget)
+                                            .padding(horizontal = DsSpacing.Lg, vertical = DsSpacing.Md),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(DsSpacing.Xs)
                                         ) {
-                                            Row(
-                                                verticalAlignment = Alignment.CenterVertically,
-                                                horizontalArrangement = Arrangement.spacedBy(DsSpacing.Xs)
-                                            ) {
-                                                RoundedAppIcon(AppIcon.ChevronDown, tint = theme.accentTextColor, size = 14.dp)
-                                                Text(
-                                                    stringResource(R.string.nl_jump), fontSize = DsFont.Caption,
-                                                    fontWeight = FontWeight.Bold, color = theme.accentTextColor
-                                                )
-                                            }
+                                            RoundedAppIcon(AppIcon.ChevronDown, tint = theme.accentTextColor, size = DsComponent.IconXs)
+                                            Text(
+                                                stringResource(R.string.nl_jump), fontSize = DsFont.Caption,
+                                                fontWeight = FontWeight.Bold, color = theme.accentTextColor
+                                            )
                                         }
                                     }
                                 }
@@ -755,6 +809,21 @@ internal fun NodeLogsContent(
                         }
                     }
                 }
+            }
+        }
+    }
+
+    if (nodePickerOpen) {
+        com.mrm.pgmanager.ui.components.OptionPickerDialog(
+            title = stringResource(R.string.nl_select_node),
+            onDismiss = { nodePickerOpen = false }
+        ) {
+            nodes.forEach { node ->
+                com.mrm.pgmanager.ui.components.PickerOptionRow(
+                    label = node.name,
+                    selected = node.id == selectedNode,
+                    onClick = { onSelectNode(node.id); nodePickerOpen = false }
+                )
             }
         }
     }
@@ -777,21 +846,26 @@ private fun NodeLogRow(line: NodeLogLine, expanded: Boolean, onClick: () -> Unit
     })
     val expansionLabel = stringResource(if (expanded) R.string.nl_line_expanded else R.string.nl_line_collapsed)
     Column(
-        Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(DsRadius.Sm).background(theme.searchBgColor)
+        Modifier.fillMaxWidth().heightIn(min = DsComponent.MinTouchTarget).clip(DsRadius.Sm).background(theme.searchBgColor)
             .semantics { stateDescription = expansionLabel }
             .clickable(role = Role.Button, onClick = onClick)
             .padding(horizontal = DsSpacing.Mid, vertical = DsSpacing.Sm),
         verticalArrangement = Arrangement.spacedBy(DsSpacing.Xxs)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)) {
-            Box(Modifier.size(6.dp).clip(DsRadius.Full).background(logColor(line.level)))
+            Box(Modifier.size(DsComponent.DotStatus).clip(DsRadius.Full).background(logColor(line.level)))
             Text(levelLabel, fontSize = DsFont.Caption, color = theme.inkColor, fontWeight = FontWeight.SemiBold)
             // سوییچِ «زمان» خاموش باشد، ساعت اصلاً رندر نمی‌شود (رفتارِ پنل)؛
             // روشن باشد، خطِ بی‌مهرِ زمانی هم جایِ ساعت را خالی نمی‌گذارد تا
             // سرخطِ همهٔ ردیف‌ها یک شکل بماند و خطِ اول «یتیم» به نظر نرسد.
             if (showTimestamp) Text(
                 stamp?.takeIf { it.isNotBlank() } ?: "—", fontSize = DsFont.Caption, color = theme.mutedColor,
-                maxLines = 1, overflow = TextOverflow.Ellipsis
+                maxLines = 1, overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            ) else Box(Modifier.weight(1f))
+            RoundedAppIcon(
+                if (expanded) AppIcon.ChevronUp else AppIcon.ChevronDown,
+                tint = theme.mutedColor, size = DsComponent.IconXs
             )
         }
         MrmText(
@@ -827,7 +901,7 @@ private fun logAtBottom(state: LazyListState): Boolean {
     return last.index >= info.totalItemsCount - 1
 }
 
-/** دکمهٔ اکشنِ لاگ با لیبلِ متنیِ زیرِ آیکون — خوانا بدونِ حدس و بدونِ تول‌تیپ. */
+/** دکمهٔ اکشنِ لاگ در ردیفِ قاب‌دارِ هم‌وزن — آیکون و لیبلِ خوانا، بدونِ حدس. */
 @Composable
 private fun NodeLogActionButton(
     icon: AppIcon,
@@ -835,24 +909,26 @@ private fun NodeLogActionButton(
     tint: Color,
     enabled: Boolean = true,
     description: String = label,
+    modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
     val theme = LocalThemeState.current
     val alpha = if (enabled) 1f else 0.4f
     Column(
-        Modifier.heightIn(min = 48.dp)
-            .clip(DsRadius.Sm)
+        modifier.heightIn(min = DsComponent.MinTouchTarget)
+            .clip(DsRadius.Md).background(theme.searchBgColor)
+            .border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Md)
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
-            .padding(horizontal = DsSpacing.Mid, vertical = DsSpacing.Xs)
+            .padding(horizontal = DsSpacing.Xs, vertical = DsSpacing.Xs)
             .semantics { contentDescription = description },
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(DsSpacing.Xxs)
     ) {
-        RoundedAppIcon(icon, tint = tint.copy(alpha = alpha), size = 18.dp)
+        RoundedAppIcon(icon, tint = tint.copy(alpha = alpha), size = DsComponent.IconMd)
         Text(
-            label, fontSize = DsFont.Micro,
+            label, fontSize = DsFont.Caption,
             color = (if (tint == theme.accentTextColor) theme.accentTextColor else theme.mutedColor).copy(alpha = alpha),
-            maxLines = 1
+            maxLines = 1, overflow = TextOverflow.Ellipsis
         )
     }
 }
@@ -861,7 +937,7 @@ private fun NodeLogActionButton(
 private fun NodeLogFilterChip(label: String, selected: Boolean, accent: Color, onClick: () -> Unit) {
     val theme = LocalThemeState.current
     Box(
-        Modifier.heightIn(min = 48.dp).clip(DsRadius.Sm)
+        Modifier.heightIn(min = DsComponent.MinTouchTarget).clip(DsRadius.Sm)
             .background(if (selected) accent.copy(0.16f) else theme.searchBgColor)
             .border(
                 BorderStroke(DsBorder.Hairline, if (selected) accent.copy(0.45f) else theme.borderColor),
@@ -872,7 +948,7 @@ private fun NodeLogFilterChip(label: String, selected: Boolean, accent: Color, o
         contentAlignment = Alignment.CenterStart
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DsSpacing.Xs)) {
-            if (selected) RoundedAppIcon(AppIcon.Check, tint = theme.inkColor, size = 14.dp)
+            if (selected) RoundedAppIcon(AppIcon.Check, tint = theme.inkColor, size = DsComponent.IconXs)
             Text(
                 label, fontSize = DsFont.Body,
                 fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,

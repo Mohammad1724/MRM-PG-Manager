@@ -333,11 +333,8 @@ class HostEditorComposeTest {
     @Test fun `sheet keeps compact close touch target and fixed actions while content scrolls`() {
         render()
         rule.onNodeWithTag("host_editor_drag_handle", useUnmergedTree = true).assertIsDisplayed()
+        // دکمهٔ بستن حالا PGCloseButton مشترک است: هدفِ لمسیِ ۴۸dp با همان تگ.
         rule.onNodeWithTag("host_editor_close").assertWidthIsEqualTo(48.dp).assertHeightIsEqualTo(48.dp)
-        rule.onNodeWithTag("host_editor_close_visual", useUnmergedTree = true)
-            .assertWidthIsEqualTo(36.dp).assertHeightIsEqualTo(36.dp)
-        rule.onNodeWithTag("host_editor_close_icon", useUnmergedTree = true)
-            .assertWidthIsEqualTo(18.dp).assertHeightIsEqualTo(18.dp)
         assertActionsWithinEditor()
         saveSheetScreenshot("host_editor_sheet_en")
         val before = rule.onNodeWithTag("host_editor_actions").fetchSemanticsNode().boundsInRoot
@@ -356,8 +353,7 @@ class HostEditorComposeTest {
         serverError.value = "A long server error. ".repeat(30)
         render(direction = LayoutDirection.Rtl, fontScale = 1.8f, dark = true)
         rule.onNodeWithTag("host_editor_close").assertIsDisplayed()
-        rule.onNodeWithTag("host_editor_close_icon", useUnmergedTree = true)
-            .assertWidthIsEqualTo(18.dp).assertHeightIsEqualTo(18.dp)
+            .assertWidthIsEqualTo(48.dp).assertHeightIsEqualTo(48.dp)
         rule.onNodeWithTag("host_editor_error").assertIsDisplayed()
         assertActionsWithinEditor()
         saveSheetScreenshot("host_editor_sheet_rtl_short")

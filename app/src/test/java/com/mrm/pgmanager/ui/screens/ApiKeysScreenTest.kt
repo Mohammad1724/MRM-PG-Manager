@@ -165,6 +165,9 @@ class ApiKeysScreenTest {
         // متنِ کاملِ کلید هیچ‌جا در فهرست نیست — این همان چیزی است که پنل هم
         // برنمی‌گرداند؛ اگر روزی بیاید، این ردیف‌ها آن را لو می‌دهند.
         assertEquals(0, count("pg_key_full_secret"))
+        // جست‌وجو و چک‌باکسِ انتخابِ گروهی همیشه دیده می‌شوند (مثل پنل، مرحله ۳ج).
+        assertTrue(countDesc(str(R.string.search_cd)) > 0)
+        assertTrue(countDesc(str(R.string.cd_select)) > 0)
     }
 
     @Test fun exhausted_key_shows_limit_and_offers_disable_not_enable() {

@@ -1,6 +1,7 @@
 package com.mrm.pgmanager.ui.designsystem
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -10,14 +11,20 @@ import androidx.compose.material3.SheetValue
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -67,51 +74,93 @@ internal fun AppDropdownMenu(
     }
 }
 
-/** استیتِ متریال همراه با هندسهٔ واقعیِ همان پنجره؛ بدون کشِ سراسری. */
+/**
+ * استیتِ شیت‌های پایینیِ اپ روی ModalBottomSheet استانداردِ متریال.
+ *
+ * تاریخچه: یک موتورِ درگِ سفارشی (AnchoredDraggable با فنرِ «آهنربایی»)
+ * در ۲۰۲۶-۱۲-۰۵ ساخته شد، اما روی گوشیِ کاربر رفتارهای خرابِ پیاپی داد
+ * (بسته‌شدنِ درجا هنگامِ بازشدن، غیب‌شدنِ وسطِ درگ، پنجرهٔ نامرئیِ
+ * گیرکرده، و در آخر آویزان‌ماندنِ شیت وسطِ راه) و به تصمیمِ خودِ کاربر
+ * حذف شد. این‌جا فقط مکانیزمِ خودِ متریال است و هیچ منطقِ درگِ دستی‌ای
+ * وجود ندارد:
+ *
+ * - skipPartiallyExpanded = true: شیت فقط دو لنگر دارد (بازِ کامل و
+ *   بسته)؛ درگِ کوتاه با settleِ خودِ متریال سرِ جایش برمی‌گردد و
+ *   بستن کشیدنِ عمدی می‌خواهد — همان «سخت‌گیری»ای که کاربر از اول
+ *   خواسته بود.
+ * - گیتِ فاصله (۲۰۲۶-۱۲-۰۶): نشستن روی Hidden فقط وقتی از
+ *   confirmValueChange رد می‌شود که شیت دستِ‌کم ۲۵٪ از ارتفاعِ خودش
+ *   کشیده شده باشد؛ فلیکِ تندِ کوتاه دیگر نمی‌بنددش. بستنِ برنامه‌ای
+ *   (دکمه، اسکریم، برگشت) از confirmDismiss می‌گذرد و گیت ندارد.
+ * - گاردِ صفحه (مثلاً تغییراتِ ذخیره‌نشده) از confirmValueChange روی
+ *   مقدارِ Hidden پرسیده می‌شود؛ وتوی آن شیت را باز نگه می‌دارد.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 internal class AppSheetState(
-    val materialState: SheetState,
-    val dismissPolicy: SheetDismissPolicy
+    internal val m3State: SheetState,
+    internal val dismissPolicy: SheetDismissPolicy,
+    private val confirmValueChange: (SheetValue) -> Boolean
 ) {
-    val isVisible: Boolean get() = materialState.isVisible
+    val isVisible: Boolean get() = m3State.isVisible
 
-    suspend fun show() = materialState.show()
+    suspend fun show() {
+        m3State.show()
+    }
+
+    /** پرسیدنِ گاردِ صفحه برای یک بستنِ برنامه‌ای (لمسِ اسکریم یا دکمهٔ برگشت). */
+    internal fun confirmDismiss(): Boolean = confirmValueChange(SheetValue.Hidden)
 }
 
-/**
- * همهٔ شیت‌ها از حالتِ کاملاً باز شروع می‌شوند. برای بستن با کشیدن باید حداقل
- * ۳۵٪ مسیر تا پایین طی شود؛ سرعتِ یک flickِ کوتاه به‌تنهایی کافی نیست.
- *
- * لنگرها در AppModalBottomSheet از اندازهٔ واقعیِ پنجره به‌روز می‌شوند، پس
- * اسکرول، انیمیشنِ ورود و تغییر ارتفاع با کیبورد نقطهٔ شروع را جابه‌جا نمی‌کنند.
- * بستن در حالتِ استراحت (اسکریم/دسترسی‌پذیری) مجاز است و گاردهای خودِ صفحه
- * برای ذخیره‌سازی و تغییراتِ ذخیره‌نشده همچنان تصمیمِ نهایی را می‌گیرند.
- */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun rememberAppSheetState(
     confirmValueChange: (SheetValue) -> Boolean = { true }
 ): AppSheetState {
     val policy = remember { SheetDismissPolicy() }
-    val currentConfirm = rememberUpdatedState(confirmValueChange)
-    // Callback در ساختِ SheetState ثبت می‌شود؛ مرجع برای خواندنِ آفستِ زنده است.
+    val currentConfirm by rememberUpdatedState(confirmValueChange)
+    // ارجاعِ ساده به خودِ استیت برای خواندنِ آفستِ زنده در لحظهٔ تصمیمِ
+    // نشستن؛ در متریال ۱.۳ آفستِ شیت فقط با requireOffset() خوانده می‌شود
+    // (anchors و offset عمومی نیستند). لنگرها را SheetDismissPolicy از
+    // اندازهٔ واقعیِ پنجره می‌گیرد، نه از آفستِ متحرک.
     val ref = remember { AppSheetStateRef() }
-    val state = rememberModalBottomSheetState(
+    val m3State = rememberModalBottomSheetState(
         skipPartiallyExpanded = true,
         confirmValueChange = { target ->
-            val allowed = target != SheetValue.Hidden || policy.allowsHide(
-                ref.state?.let { runCatching { it.requireOffset() }.getOrNull() }
-            )
-            allowed && currentConfirm.value(target)
+            target != SheetValue.Hidden ||
+                (policy.allowsHide(
+                    ref.state?.let { runCatching { it.requireOffset() }.getOrNull() }
+                ) && currentConfirm(SheetValue.Hidden))
         }
     )
-    ref.state = state
-    return remember(state, policy) { AppSheetState(state, policy) }
+    ref.state = m3State
+    return remember(m3State, policy) {
+        AppSheetState(m3State, policy) { target -> currentConfirm(target) }
+    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
 private class AppSheetStateRef {
     var state: SheetState? = null
+}
+
+/**
+ * قورت‌دهندهٔ تکانهٔ اسکرول برای همهٔ شیت‌های اپ.
+ *
+ * شکایتِ کاربر (۲۰۲۶-۱۲-۰۶): شیت‌ها موقعِ اسکرولِ محتوا اشتباهی بسته
+ * می‌شوند. مکانیزمش این است: وقتی محتوای اسکرولی به ابتدای خودش می‌رسد،
+ * سرعتِ باقی‌ماندهٔ فلیک از پلِ اسکرولِ تودرتو (onPostFling) به
+ * AnchoredDraggable شیت می‌رسد و شیت روی لنگرِ بسته می‌نشیند. انتخابِ
+ * کاربر: فقط همین انتقالِ تکانه کشته شود و بقیهٔ رفتار استوک بماند.
+ *
+ * این اتصال روی ریشهٔ محتوای شیت می‌نشیند — بینِ مدیریتِ اسکرولِ تودرتوی
+ * خودِ متریال و محتوای اسکرولی — و در onPostFling همهٔ سرعتِ موجود را
+ * مصرف‌شده برمی‌گرداند تا هیچ تکانه‌ای به درگِ شیت نرسد. درگِ عمدی دست
+ * نخورده می‌ماند: درگ از دلتاهای اسکرول (onPostScroll) و settleِ خودِ
+ * درگیبل تغذیه می‌شود، نه از onPostFling؛ و درگِ دستگیره هم بیرون از
+ * محتواست. شیءِ بدونِ وضعیت و تک‌نمونه است تا بازترکیبی ساخته نشود.
+ */
+private object SheetScrollFlingSink : NestedScrollConnection {
+    override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity = available
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -127,37 +176,61 @@ internal fun AppModalBottomSheet(
     content: @Composable ColumnScope.() -> Unit
 ) {
     val parentDensity = LocalDensity.current
-    val scaledDragHandle: (@Composable () -> Unit)? = if (dragHandle == null) null else {
-        {
-            CompositionLocalProvider(LocalDensity provides parentDensity) {
-                dragHandle()
-            }
-        }
+    val context = LocalContext.current
+    val currentOnDismiss by rememberUpdatedState(onDismissRequest)
+    // شیت با ساخته‌شدنِ این کامپوزبل باز می‌شود (قراردادِ همهٔ کال‌سایت‌ها:
+    // دیالوگ فقط وقتی در کامپوزیشن است که باید دیده شود) و با رفتنش از
+    // کامپوزیشن هم از بین می‌رود.
+    LaunchedEffect(sheetState) {
+        if (!sheetState.m3State.isVisible) sheetState.m3State.show()
     }
-    ModalBottomSheet(
-        onDismissRequest = onDismissRequest,
-        sheetState = sheetState.materialState,
-        modifier = Modifier.layout { measurable, constraints ->
-            val placeable = measurable.measure(constraints)
-            // این modifier بیرون از draggableAnchors متریال است؛ همان ارتفاع
-            // قابل‌استفاده (پس از IME) و ارتفاعِ کاملِ Surface را می‌بیند.
-            sheetState.dismissPolicy.updateLayout(
-                fullHeight = if (constraints.hasBoundedHeight) constraints.maxHeight else 0,
-                sheetHeight = placeable.height
-            )
-            layout(placeable.width, placeable.height) {
-                placeable.place(0, 0)
+    if (sheetState.isVisible) {
+        ModalBottomSheet(
+            onDismissRequest = {
+                // بسته‌شدنِ کاملِ شیت یک تیکِ لمسی می‌گیرد؛ این تابع تنها
+                // مسیرِ رسیدنِ خبرِ بستن به صفحه است و متریال آن را دقیقاً
+                // یک بار، پس از نشستنِ شیت روی لنگرِ بسته صدا می‌زند.
+                com.mrm.pgmanager.utils.Haptics.tick(context)
+                currentOnDismiss()
+            },
+            sheetState = sheetState.m3State,
+            modifier = Modifier.layout { measurable, constraints ->
+                val placeable = measurable.measure(constraints)
+                // هندسهٔ گیتِ بستن از اندازهٔ واقعیِ همین پنجره خوانده
+                // می‌شود (بیرون از لنگرهای داخلیِ متریال): ارتفاعِ قابلِ
+                // استفاده و ارتفاعِ کاملِ خودِ شیت.
+                sheetState.dismissPolicy.updateLayout(
+                    fullHeight = if (constraints.hasBoundedHeight) constraints.maxHeight else 0,
+                    sheetHeight = placeable.height
+                )
+                layout(placeable.width, placeable.height) {
+                    placeable.place(0, 0)
+                }
+            },
+            containerColor = containerColor,
+            contentColor = contentColor,
+            tonalElevation = tonalElevation,
+            shape = shape,
+            dragHandle = dragHandle?.let { handle ->
+                {
+                    CompositionLocalProvider(LocalDensity provides parentDensity) {
+                        handle()
+                    }
+                }
             }
-        },
-        containerColor = containerColor,
-        contentColor = contentColor,
-        tonalElevation = tonalElevation,
-        shape = shape,
-        dragHandle = scaledDragHandle
-    ) {
-        CompositionLocalProvider(LocalDensity provides parentDensity) {
-            com.mrm.pgmanager.ui.components.WindowFeedbackSurface {
-                androidx.compose.foundation.layout.Column(content = content)
+        ) {
+            CompositionLocalProvider(LocalDensity provides parentDensity) {
+                // ستونِ واسط فقط حاملِ اتصالِ بلعندهٔ تکانه است (نگاه کنید به
+                // SheetScrollFlingSink)؛ چیدمانِ محتوا عینِ قبل می‌ماند چون
+                // همهٔ کال‌سایت‌ها یک ریشهٔ واحد در اسکوپِ ستون می‌گذارند.
+                // WindowFeedbackSurface (از خطِ اصلی) میزبانِ فیدبکِ داخلِ
+                // همان پنجره است؛ ستونِ داخلی‌اش اسکوپِ ستونیِ محتوا را مثلِ
+                // قبل نگه می‌دارد و لنگرهای شیت را دست نمی‌زند.
+                Column(Modifier.nestedScroll(SheetScrollFlingSink)) {
+                    com.mrm.pgmanager.ui.components.WindowFeedbackSurface {
+                        Column(content = content)
+                    }
+                }
             }
         }
     }

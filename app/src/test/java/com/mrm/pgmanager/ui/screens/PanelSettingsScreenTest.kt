@@ -6,7 +6,9 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
@@ -153,6 +155,26 @@ class PanelSettingsScreenTest {
 
     private fun count(text: String) = rule.onAllNodesWithText(text).fetchSemanticsNodes().size
 
+    /**
+     * تب‌ها صفحه‌های پیجرند و همه ساخته می‌مانند (حفظِ پیش‌نویس)؛ «دیده‌شدن»
+     * یعنی مرکزِ گره داخلِ قابِ ریشه باشد، نه صرفاً وجود در درختِ semantics.
+     *
+     * صفحه‌های بیرونِ قابِ پیجر ساخته می‌مانند ولی **placed نمی‌شوند** و
+     * `boundsInRoot`شان `Rect.Zero` است؛ مرکزشان (0,0) داخلِ قابِ ریشه
+     * می‌افتد، پس بدونِ شرطِ اندازهٔ مثبت، صفحهٔ دیده‌نشده هم «دیده‌شده»
+     * شمرده می‌شود (همین دو تست را در CI سرخ کرد). گرهٔ placed اندازهٔ
+     * مثبت دارد؛ گرهٔ صفحهٔ جاری هم مرکزش داخلِ قاب است.
+     */
+    private fun countDisplayed(text: String): Int {
+        val root = rule.onRoot().fetchSemanticsNode().boundsInRoot
+        return rule.onAllNodesWithText(text).fetchSemanticsNodes().count { node ->
+            val bounds = node.boundsInRoot
+            val center = bounds.center
+            bounds.width > 0 && bounds.height > 0 &&
+                center.x in root.left..root.right && center.y in root.top..root.bottom
+        }
+    }
+
     @Test fun four_tabs_render_once_with_a_min_touch_target() {
         installDispatcher()
         render()
@@ -163,26 +185,32 @@ class PanelSettingsScreenTest {
             str(R.string.panel_settings_tab_hwid),
             str(R.string.panel_settings_tab_notifications)
         )
-        labels.forEach { label ->
-            assertEquals("تبِ «$label» باید یکتا باشد", 1, count(label))
-            // متنِ تب داخلِ باکسِ کلیک‌پذیرِ merge‌شده است، پس ارتفاعِ همین
-            // گره همان محدودهٔ لمسی است (هدفِ `heightIn(min = 40.dp)`).
-            rule.onNodeWithText(label).assertHeightIsAtLeast(40.dp)
+        labels.forEachIndexed { index, label ->
+            // برچسبِ تب ممکن است با عنوانِ کارتِ همان بخش یکی باشد و صفحه‌های
+            // پیجر همه ساخته‌اند؛ یکتایی و هدفِ لمسی روی خودِ تب سنجیده می‌شود.
+            rule.onNodeWithTag("pg_tab_visual_$index", useUnmergedTree = true)
+                .assertHeightIsAtLeast(40.dp)
+            assertTrue("تبِ «$label» باید باشد", count(label) >= 1)
         }
         // با کشِ تازه نباید اصلاً درخواستی رفته باشد (قاعدهٔ «یک بار در ۲۰ ثانیه»).
         assertEquals("کشِ تازه نباید بازخوانی راه بیندازد", 0, server.requestCount)
+        // یک فوترِ ذخیره برای هر تب (مرحله ۳ج) — چهار تب، چهار «ذخیره»؛
+        // قبلاً اشتراک و اعلان‌ها هرکدام دو فوتر داشتند.
+        assertEquals(4, count(str(R.string.ps_save)))
+        assertEquals(4, count(str(R.string.ps_revert)))
     }
 
     @Test fun switching_tabs_preserves_unsaved_subscription_draft() {
         installDispatcher()
         render()
-        rule.onNodeWithText(str(R.string.panel_settings_tab_subscription)).performClick()
+        rule.onNodeWithTag("pg_tab_visual_1", useUnmergedTree = true).performClick()
         // The initial URL-prefix field contains "sub" in this fixture.
         rule.onNodeWithText("sub").performTextReplacement("draft-prefix")
-        rule.onNodeWithText(str(R.string.panel_settings_tab_hwid)).performClick()
-        assertEquals(0, count("draft-prefix"))
-        rule.onNodeWithText(str(R.string.panel_settings_tab_subscription)).performClick()
-        assertEquals(1, count("draft-prefix"))
+        rule.onNodeWithTag("pg_tab_visual_2", useUnmergedTree = true).performClick()
+        // صفحهٔ اشتراک در پیجر ساخته می‌ماند، ولی دیده نمی‌شود.
+        assertEquals(0, countDisplayed("draft-prefix"))
+        rule.onNodeWithTag("pg_tab_visual_1", useUnmergedTree = true).performClick()
+        assertEquals(1, countDisplayed("draft-prefix"))
         assertTrue(putBodies.isEmpty())
     }
 
@@ -190,19 +218,21 @@ class PanelSettingsScreenTest {
         installDispatcher()
         render()
 
-        val subscription = str(R.string.panel_settings_tab_subscription)
         assertTrue(
             "تبِ عمومی باید فیلدِ رویهٔ Shadowsocks را نشان بدهد",
-            count(str(R.string.ps_default_method)) > 0
+            countDisplayed(str(R.string.ps_default_method)) > 0
         )
-        assertEquals("تبِ اشتراک نباید از اول باز شده باشد", 0, count(str(R.string.ps_url_prefix)))
+        assertEquals(
+            "تبِ اشتراک نباید از اول دیده شود",
+            0, countDisplayed(str(R.string.ps_url_prefix))
+        )
 
-        rule.onNodeWithText(subscription).performClick()
+        rule.onNodeWithTag("pg_tab_visual_1", useUnmergedTree = true).performClick()
 
-        // بخشِ تازه آمده و بخشِ قبلی رفته است؛ ماندنِ قبلی یعنی دو فرم روی هم
-        // و ذخیرهٔ اشتباهِ یک تب دیگر.
-        assertTrue(count(str(R.string.ps_url_prefix)) > 0)
-        assertEquals(0, count(str(R.string.ps_default_method)))
+        // بخشِ تازه دیده می‌شود و بخشِ قبلی دیگر در قاب نیست؛ صفحه‌های پیجر
+        // ساخته می‌مانند تا پیش‌نویس حفظ شود، ولی روی هم دیده نمی‌شوند.
+        assertTrue(countDisplayed(str(R.string.ps_url_prefix)) > 0)
+        assertEquals(0, countDisplayed(str(R.string.ps_default_method)))
     }
 
     @Test fun save_stays_disabled_until_a_field_actually_changes() {
@@ -215,16 +245,16 @@ class PanelSettingsScreenTest {
         // قراردادِ خطِ قرمز: بدونِ تغییر، ذخیره فعال نیست — هر `PUT` روی
         // SettingsSchema سرویس‌های پنل را ری‌استارت می‌کند، پس «ذخیرهٔ بی‌دلیل»
         // یعنی قطعیِ اختراک برای همه.
-        rule.onNodeWithText(save).assertIsNotEnabled()
+        rule.onAllNodesWithText(save)[0].assertIsNotEnabled()
 
         // «کثیف‌شدنِ» فرم با *چیپ* سنجیده می‌شود نه تایپ: `performTextInput`
         // فوکوس می‌آورد و مکانکِ چشمک‌زنِ BasicTextField دیگر هیچ‌وقت idle
         // نمی‌شود (شرحش در `ApiKeysScreenTest`).
         rule.onNodeWithText("aes-128-gcm").performClick()
 
-        rule.onNodeWithText(save).assertIsEnabled()
+        rule.onAllNodesWithText(save)[0].assertIsEnabled()
         // «برگرداندن» هم همان لحظه معنا پیدا می‌کند.
-        rule.onNodeWithText(str(R.string.ps_revert)).assertIsEnabled()
+        rule.onAllNodesWithText(str(R.string.ps_revert))[0].assertIsEnabled()
     }
 
     @Test fun stale_cache_is_refetched_instead_of_shown_as_current() {
@@ -238,7 +268,7 @@ class PanelSettingsScreenTest {
 
         awaitRequests(1)
         // داده نباید وسطِ کار غیب شود: تب‌ها همان اول هم بودند و بعد هم هستند.
-        assertEquals(1, count(str(R.string.panel_settings_tab_general)))
+        rule.onNodeWithTag("pg_tab_visual_0", useUnmergedTree = true).assertExists()
     }
 
     @Test fun forbidden_refresh_discards_cached_settings() {
@@ -303,9 +333,9 @@ class PanelSettingsScreenTest {
         render()
 
         val save = str(R.string.ps_save)
-        rule.onNodeWithText(save).assertIsNotEnabled()
+        rule.onAllNodesWithText(save)[0].assertIsNotEnabled()
         rule.onNodeWithText("aes-128-gcm").performClick()
-        rule.onNodeWithText(save).performClick()
+        rule.onAllNodesWithText(save)[0].performClick()
 
         awaitRequests(2)
         rule.waitUntil(15_000) { putBodies.isNotEmpty() }
@@ -331,8 +361,8 @@ class PanelSettingsScreenTest {
 
         assertTrue("پاسخ باید به کش هم برسد (برگشتن به صفحه دادهٔ تازه می‌خواهد)", awaitCached("aes-128-gcm"))
         rule.waitForIdle()
-        rule.onNodeWithText(save).assertIsNotEnabled()
-        rule.onNodeWithText(str(R.string.ps_revert)).assertIsNotEnabled()
+        rule.onAllNodesWithText(save)[0].assertIsNotEnabled()
+        rule.onAllNodesWithText(str(R.string.ps_revert))[0].assertIsNotEnabled()
     }
 
     @Test fun read_only_role_gets_no_save_button_only_an_explanation() {
@@ -369,7 +399,7 @@ class PanelSettingsScreenTest {
 
         // Runtime (۵٫۶) تهِ تبِ عمومی است، مثلِ پنل؛ پاک‌سازی تبِ جدا دارد.
         assertTrue(count(str(R.string.ps_record_outbound)) > 0)
-        rule.onNodeWithText(str(R.string.panel_settings_tab_cleanup)).performClick()
+        rule.onNodeWithTag("pg_tab_visual_4", useUnmergedTree = true).performClick()
         assertTrue(count(str(R.string.ps_cleanup_title)) > 0)
         assertEquals(0, server.requestCount)
     }

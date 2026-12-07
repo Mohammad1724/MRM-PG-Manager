@@ -20,7 +20,6 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -39,6 +38,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import com.mrm.pgmanager.ui.designsystem.DsAnim
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -190,7 +190,9 @@ fun PGScreenHeader(
 fun PGPageHeader(
     title: String,
     subtitle: String,
-    onBack: () -> Unit,
+    // null یعنی صفحه داخلِ شلِ Manage Panel است و شورونِ برگشت ندارد؛
+    // عنوان/توضیح/اکشن‌ها می‌مانند.
+    onBack: (() -> Unit)?,
     modifier: Modifier = Modifier,
     compact: Boolean = false,
     actions: @Composable RowScope.() -> Unit = {}
@@ -206,7 +208,7 @@ fun PGPageHeader(
         // دکمهٔ برگشت همیشه با همان چهرهٔ فشردهٔ بقیهٔ دکمه‌های هدر (کاشیِ ۳۶dp در
         // هدفِ لمسیِ ۴۸dp) — نسخهٔ تمام‌اندازه کنارِ کاشی‌های ورودی‌ها «بزرگ و
         // ناهماهنگ» دیده می‌شد (بازخوردِ کاربر).
-        PGHeaderAction(AppIcon.Prev, stringResource(R.string.cd_back), onBack, compact = true)
+        if (onBack != null) PGHeaderAction(AppIcon.Prev, stringResource(R.string.cd_back), onBack, compact = true)
         Column(Modifier.weight(1f)) {
             Text(
                 title, fontSize = DsFont.BaseLg, fontWeight = FontWeight.Bold, color = theme.inkColor,
@@ -229,7 +231,10 @@ fun PGTabBar(
     modifier: Modifier = Modifier,
     compact: Boolean = false,
     scrollWithParent: Boolean = false,
-    singleRow: Boolean = false
+    singleRow: Boolean = false,
+    // آیکونِ اختیاریِ هر تب (شلِ Manage Panel همان آیکونِ کارت‌های ورودی را
+    // نشان می‌دهد)؛ null یعنی فقط برچسب، مثلِ همهٔ مصرف‌کننده‌های قبلی.
+    icons: List<AppIcon>? = null
 ) {
     val theme = LocalThemeState.current
     // تک‌ردیفه: تب‌ها در یک ردیفِ افقیِ اسکرول‌خور می‌مانند و به ردیفِ دوم
@@ -265,11 +270,23 @@ fun PGTabBar(
                             .padding(horizontal = DsSpacing.Lg, vertical = DsSpacing.Md),
                         contentAlignment = Alignment.Center
                     ) {
-                        Text(
-                            label, fontSize = DsFont.Body, fontWeight = FontWeight.SemiBold,
-                            color = if (selected) theme.onPrimary else theme.mutedColor,
-                            maxLines = 1, overflow = TextOverflow.Ellipsis
-                        )
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)
+                        ) {
+                            icons?.getOrNull(index)?.let { icon ->
+                                RoundedAppIcon(
+                                    icon,
+                                    tint = if (selected) theme.onPrimary else theme.mutedColor,
+                                    size = 16.dp
+                                )
+                            }
+                            Text(
+                                label, fontSize = DsFont.Body, fontWeight = FontWeight.SemiBold,
+                                color = if (selected) theme.onPrimary else theme.mutedColor,
+                                maxLines = 1, overflow = TextOverflow.Ellipsis
+                            )
+                        }
                     }
                 }
             }
@@ -303,11 +320,23 @@ fun PGTabBar(
                 if (selected && !scrollWithParent) bringIntoView.bringIntoView()
             }
             val labelContent: @Composable () -> Unit = {
-                Text(
-                    label, fontSize = DsFont.Body, fontWeight = FontWeight.SemiBold,
-                    color = if (selected) theme.onPrimary else theme.mutedColor,
-                    maxLines = 2, overflow = TextOverflow.Ellipsis
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)
+                ) {
+                    icons?.getOrNull(index)?.let { icon ->
+                        RoundedAppIcon(
+                            icon,
+                            tint = if (selected) theme.onPrimary else theme.mutedColor,
+                            size = 16.dp
+                        )
+                    }
+                    Text(
+                        label, fontSize = DsFont.Body, fontWeight = FontWeight.SemiBold,
+                        color = if (selected) theme.onPrimary else theme.mutedColor,
+                        maxLines = 2, overflow = TextOverflow.Ellipsis
+                    )
+                }
             }
             if (compact) {
                 val interaction = remember { MutableInteractionSource() }
@@ -433,12 +462,16 @@ fun PGSegmentedControl(
     labels: List<String>,
     selectedIndex: Int,
     onSelect: (Int) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true
 ) {
     val theme = LocalThemeState.current
+    // Same form-wide gate the other controls honour: while a form saves,
+    // segments must not accept edits that the in-flight save would lose.
+    val active = enabled && LocalFormEnabled.current
     val segmentShape = DsRadius.concentric(12.dp, DsSpacing.Xs)
     Row(
-        modifier.fillMaxWidth().clip(DsRadius.Lg).background(theme.searchBgColor)
+        modifier.fillMaxWidth().alpha(if (active) 1f else 0.55f).clip(DsRadius.Lg).background(theme.searchBgColor)
             .border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Lg)
             .padding(DsSpacing.Xs).selectableGroup(),
         horizontalArrangement = Arrangement.spacedBy(DsSpacing.Xs)
@@ -449,7 +482,7 @@ fun PGSegmentedControl(
             Box(
                 Modifier.weight(1f).heightIn(min = 40.dp)
                     .clip(segmentShape).primarySurface(theme, selected, segmentShape, idle = Color.Transparent)
-                    .selectable(selected = selected, interactionSource = interaction, indication = null, role = Role.Tab, onClick = { onSelect(index) }),
+                    .selectable(selected = selected, enabled = active, interactionSource = interaction, indication = null, role = Role.Tab, onClick = { onSelect(index) }),
                 contentAlignment = Alignment.Center
             ) {
                 Text(
@@ -512,14 +545,14 @@ fun PGFilterChip(
  * هدر در هدفِ لمسیِ ۴۸dp — جایگزینِ دایرهٔ ۴۸تاییِ جزئیاتِ کاربر و مربع‌های پراکنده.
  */
 @Composable
-fun PGCloseButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
+fun PGCloseButton(onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
     val theme = LocalThemeState.current
     val interaction = remember { MutableInteractionSource() }
     val label = stringResource(R.string.cd_close)
     Box(
         modifier.size(DsComponent.MinTouchTarget)
             .semantics { contentDescription = label }
-            .clickable(interactionSource = interaction, indication = null, onClick = onClick)
+            .clickable(interactionSource = interaction, indication = null, enabled = enabled, onClick = onClick)
             .pressScale(0.92f),
         contentAlignment = Alignment.Center
     ) {
@@ -529,7 +562,11 @@ fun PGCloseButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
                 .indication(interaction, LocalIndication.current),
             contentAlignment = Alignment.Center
         ) {
-            RoundedAppIcon(AppIcon.Close, tint = theme.mutedColor, size = 16.dp)
+            RoundedAppIcon(
+                AppIcon.Close,
+                tint = if (enabled) theme.mutedColor else theme.mutedColor.copy(alpha = 0.5f),
+                size = 16.dp
+            )
         }
     }
 }

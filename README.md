@@ -78,9 +78,9 @@ delete / disabled / reset / revoke_sub / active_next / usage), `/api/users/bulk/
 ## Build
 
 APKs are built by GitHub Actions: open **Actions → Build Android APK** and download the
-`MRM-PG-Manager-debug-apk` artifact. The workflow validates resources and Kotlin sources
+`MRM-PG-Manager-release-apk` artifact. The workflow validates resources and Kotlin sources
 (`tools/*.py`), runs the unit tests (`app/src/test`, MockWebServer contract tests against the panel API
-shapes) and then assembles the debug APK. A red run is readable without the log: every failing test
+shapes) and then assembles the signed release APK. A red run is readable without the log: every failing test
 becomes a check-run annotation with `file:line` — see `docs/CI.md` (what runs, how to read failures,
 the rules the tests must follow, and the three test seams in production code).
 

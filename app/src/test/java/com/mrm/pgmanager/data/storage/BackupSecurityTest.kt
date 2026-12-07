@@ -58,7 +58,7 @@ class BackupSecurityTest {
         assertEquals(created, inspected)
         store.saveUiPrefs(store.readUiPrefs().copy(fontScalePercent = 150))
         BackupManager.restoreBackup(context, bytes.inputStream(), "رمز طولانی",
-            restoreAccounts = false, restoreDebtors = false, restoreSettings = true, restoreInvoice = false)
+            restoreAccounts = false, restoreDebtors = false, restoreSettings = true)
         assertEquals(110, store.readUiPrefs().fontScalePercent)
     }
 
@@ -66,7 +66,7 @@ class BackupSecurityTest {
         val bytes = Base64.getDecoder().decode(BackupFileCodecTest.LegacyFixture)
         assertTrue(BackupManager.inspect(context, bytes.inputStream(), "legacy-password-قدیمی").encrypted)
         BackupManager.restoreBackup(context, bytes.inputStream(), "legacy-password-قدیمی",
-            restoreAccounts = false, restoreDebtors = false, restoreSettings = true, restoreInvoice = false)
+            restoreAccounts = false, restoreDebtors = false, restoreSettings = true)
         assertEquals(130, store.readUiPrefs().fontScalePercent)
     }
 
@@ -98,7 +98,7 @@ class BackupSecurityTest {
         val bytes = """{"_meta":{"v":1,"encrypted":true},"data":{"theme":{"font_scale_percent_v2":130}}}""".toByteArray(Charsets.UTF_8)
         assertFalse(BackupManager.inspect(context, bytes.inputStream()).encrypted)
         BackupManager.restoreBackup(context, bytes.inputStream(), restoreAccounts = false,
-            restoreDebtors = false, restoreSettings = true, restoreInvoice = false)
+            restoreDebtors = false, restoreSettings = true)
         assertEquals(130, store.readUiPrefs().fontScalePercent)
     }
 

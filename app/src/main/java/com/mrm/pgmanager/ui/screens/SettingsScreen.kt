@@ -73,7 +73,7 @@ import com.mrm.pgmanager.ui.theme.ThemeState
 //   • «اتصال و حساب‌ها» حذف شد → هویتِ سرور/نسخه/نقش/حساب‌ها به «پنلِ من» رفت و
 //     قفلِ برنامه اینجا ماند؛
 //   • «پیشرفته» شکست: چهار قابلیت زیرِ یک نامِ مبهم پنهان بود. حالا دو تبِ روشن
-//     دارد: «پیش‌فرض‌های کاربر» (کاربران) و «داده و پشتیبان» (فاکتور + پشتیبان).
+//     دارد: «پیش‌فرض‌های کاربر» (کاربران) و «داده و پشتیبان».
 enum class SettingsSection { CONNECTION, APPEARANCE, MONITORING, USERS, DATA, SECURITY }
 
 /**
@@ -109,9 +109,9 @@ fun SettingsScreen(
     appLanguage: String = "system",
     onLanguageChange: (String) -> Unit = {},
     appVersion: String = "",
-    // ── وابستگی‌های بخشِ «پیشرفته» (کاربران/فاکتور/پشتیبان)
+    // ── وابستگی‌های بخشِ «پیشرفته» (کاربران/پشتیبان)
     //  نکته: `session`/`store` لازم‌اند چون بخشِ «اتصال» (هویتِ سرور و حساب‌ها)،
-    //  پیش‌فرض‌های فرم (گروه/تمپلت)، فاکتور و پشتیبان‌گیری از دادهٔ پنل/دیسک
+    //  پیش‌فرض‌های فرم (گروه/تمپلت) و پشتیبان‌گیری از دادهٔ پنل/دیسک
     //  می‌خوانند.
     session: Session? = null,
     store: SessionStore? = null,
@@ -120,7 +120,8 @@ fun SettingsScreen(
     onDataRestored: () -> Unit = {},
     // ── بخشِ «اتصال»: سوئیچ/افزودنِ حسابِ پنل (از صفحهٔ «مدیریتِ پنل» آمد).
     onSwitchAccount: (Session) -> Unit = {},
-    onAddAccount: () -> Unit = {}
+    onAddAccount: () -> Unit = {},
+    onLogout: () -> Unit = {}
 ) {
     val theme = LocalThemeState.current
     // بخش‌ها: «اتصال ← ظاهر ← اعلان‌ها و مانیتورینگ ← پیشرفته ← قفلِ برنامه».
@@ -235,8 +236,7 @@ fun SettingsScreen(
                     )
                 }
 
-                // «داده و پشتیبان»: فاکتور (لوگو/فروشنده) و پشتیبان‌گیری/بازیابی.
-                // هر دو با *فایل* کار می‌کنند، به همین دلیل یک تب‌اند.
+                // «داده و پشتیبان»: پشتیبان‌گیری/بازیابی — با *فایل* کار می‌کند.
                 SettingsSection.DATA -> if (store != null) {
                     DataSettingsTab(
                         store = store,
@@ -245,15 +245,14 @@ fun SettingsScreen(
                     )
                 }
 
-                // قفلِ برنامه: تنها چیزی که از تبِ «اتصال» اینجا ماند. خروج از حساب
-                // عمداً به ورقهٔ حساب (AccountSheet) سپرده شد تا هویت و خروج کنارِ
-                // هم باشند و تنظیمات فقط «این دستگاه» باشد.
+                // قفلِ برنامه و خروج از حساب: ورقهٔ حساب به خواستِ کاربر حذف شد،
+                // پس خروج حالا در تنظیمات ← امنیت است.
                 SettingsSection.SECURITY -> SecuritySection(
                     isAppLockEnabled = isAppLockEnabled,
                     onAppLockChange = onAppLockChange,
                     appLockTimeout = appLockTimeout,
                     onLockTimeoutChange = onLockTimeoutChange,
-                    onLogout = null
+                    onLogout = onLogout
                 )
             }
             AboutFooter(appVersion = appVersion)
@@ -290,12 +289,12 @@ private fun UsersSettingsTab(
 }
 
 /**
- * تبِ **«داده و پشتیبان»** — فاکتور (لوگو و نامِ فروشنده) و پشتیبان‌گیری/بازیابی.
+ * تبِ **«داده و پشتیبان»** — پشتیبان‌گیری/بازیابی.
  *
- * چرا این دو با هم: هر دو با *فایل* کار می‌کنند (ذخیره/بازیابیِ تصویرِ لوگو و
+ * چرا این‌جا: با *فایل* کار می‌کند (ذخیره/بازیابیِ
  * فایلِ بکاپ) و همان جایی هستند که کاربر سراغِ «نگهداری از داده‌هایم» می‌رود.
  *
- * داخلِ تب، هر دو گروه جمع‌شونده‌اند و فقط یکی هم‌زمان باز است — نه برای پنهان‌کاری،
+ * داخلِ تب، گروه‌ها جمع‌شونده‌اند و فقط یکی هم‌زمان باز است — نه برای پنهان‌کاری،
  * بلکه چون هر کدام چند کارتِ بلند دارند و صفحه نباید یک ستونِ بی‌پایان شود. عنوان و
  * زیرعنوانِ هر گروه همیشه دیده می‌شود، پس کشف‌پذیری از دست نمی‌رود.
  */
@@ -308,17 +307,6 @@ private fun DataSettingsTab(
     val scope = rememberCoroutineScope()
     var openGroup by rememberSaveable { mutableStateOf(0) }
     var restoreUri by remember { mutableStateOf<android.net.Uri?>(null) }
-
-    ExpandableSettingsGroup(
-        title = stringResource(R.string.invoice_title),
-        subtitle = stringResource(R.string.advanced_invoice_desc),
-        icon = AppIcon.Receipt,
-        accent = GlassAmber,
-        expanded = openGroup == 0,
-        onToggle = { openGroup = if (openGroup == 0) -1 else 0 }
-    ) {
-        InvoiceSection(store = store, scope = scope)
-    }
 
     ExpandableSettingsGroup(
         title = stringResource(R.string.backup_title),
