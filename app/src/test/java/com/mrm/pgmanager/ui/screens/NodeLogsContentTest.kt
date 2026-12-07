@@ -7,6 +7,7 @@ import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -132,6 +133,12 @@ class NodeLogsContentTest {
 
     private fun count(text: String) = rule.onAllNodesWithText(text).fetchSemanticsNodes().size
 
+    // برچسبِ چیپِ شدت و برچسبِ شدتِ خودِ ردیف در پنل یکی است («Error»)؛
+    // پس چیپ با نقشِ Checkbox‌اش از ردیف جدا می‌شود، نه فقط با متن.
+    private fun levelChip(text: String) = rule.onNode(
+        hasText(text) and SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Checkbox)
+    )
+
     @Test fun `streamed lines are shown with the line count in the status row`() {
         render()
         sample.forEach { assertTrue("متنِ خط باید روی صفحه باشد", count(it.message) > 0) }
@@ -172,7 +179,7 @@ class NodeLogsContentTest {
             onToggleLevel = { levelTaps = levelTaps + it },
             onWindowChange = { windowTaps = windowTaps + it }
         )
-        rule.onNodeWithText(str(R.string.nl_level_warning)).performClick()
+        levelChip(str(R.string.nl_level_warning)).performClick()
         rule.onNodeWithText(str(R.string.nl_time_1h)).performClick()
         assertEquals(listOf(NodeLogLevel.Warning), levelTaps)
         assertEquals(listOf("1h"), windowTaps)
@@ -250,13 +257,13 @@ class NodeLogsContentTest {
     @Test fun `filter chips keep the minimum touch target`() {
         render()
         // همان قاعدهٔ تب‌های تنظیمات: چیپِ کوچکِ زیر ۴۰dp روی گوشی لمسِ از دست رفته است.
-        rule.onNodeWithText(str(R.string.nl_level_error)).assertHeightIsAtLeast(40.dp)
+        levelChip(str(R.string.nl_level_error)).assertHeightIsAtLeast(40.dp)
         rule.onNodeWithText(str(R.string.nl_time_all)).assertHeightIsAtLeast(40.dp)
     }
 
     @Test fun `selected filters have accessible state and forty eight dp targets`() {
         render(filter = NodeLogFilter(levels = setOf(NodeLogLevel.Error), windowMs = 3_600_000L))
-        rule.onNodeWithText(str(R.string.nl_level_error))
+        levelChip(str(R.string.nl_level_error))
             .assertHeightIsAtLeast(48.dp).assertIsOn()
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Checkbox))
         rule.onNodeWithText(str(R.string.nl_time_1h))
@@ -266,7 +273,8 @@ class NodeLogsContentTest {
 
     @Test fun `log rows expose severity and expanded state without relying on color`() {
         render(lines = sample.take(1))
-        rule.onNodeWithText(str(R.string.nl_row_error)).assertExists()
+        // شدت روی همان ردیفِ پیام است؛ چیپِ فیلتر هم همین متن را دارد.
+        rule.onNode(hasText(str(R.string.nl_row_error)) and hasText(sample[0].message)).assertExists()
         val row = rule.onNodeWithText(sample[0].message)
         row.assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, str(R.string.nl_line_collapsed)))
             .performClick()
