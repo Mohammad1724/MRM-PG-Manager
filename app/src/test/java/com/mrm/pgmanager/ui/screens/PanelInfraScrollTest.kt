@@ -135,17 +135,18 @@ class PanelInfraScrollTest {
         }
     }
 
-    /** تب‌ها حالا با ترتیبِ پنل باز می‌شوند (اول Nodes)؛ تست‌های هاست اول تبش را باز می‌کنند. */
-    private fun openHosts() =
-        rule.onNodeWithTag("pg_tab_visual_3", useUnmergedTree = true).performClick()
+    /** تب‌ها حالا با ترتیبِ مجوز-بسته باز می‌شوند (اول Nodes). ایندکسِ تبِ هاست
+     *  در پنلِ کامل‌امکانات ۳ است؛ با مجوزهای read-only (بدون Nodes) ۲. */
+    private fun openHosts(hostsIndex: Int = 3) =
+        rule.onNodeWithTag("pg_tab_visual_$hostsIndex", useUnmergedTree = true).performClick()
 
     /** تبِ قالب‌ها آخرین تب است و بیرون از قابِ ردیفِ تب‌هاست؛ اول ردیف را می‌لغزانیم. */
-    private fun openTemplates(rtl: Boolean = false) {
+    private fun openTemplates(rtl: Boolean = false, templatesIndex: Int = 4) {
         rule.onNodeWithTag("infra_scrollable_tabs", useUnmergedTree = true).performTouchInput {
             if (rtl) swipeRight(startX = width * 0.15f, endX = width * 0.85f, durationMillis = 300)
             else swipeLeft(startX = width * 0.85f, endX = width * 0.15f, durationMillis = 300)
         }
-        rule.onNodeWithTag("pg_tab_visual_4", useUnmergedTree = true).performClick()
+        rule.onNodeWithTag("pg_tab_visual_$templatesIndex", useUnmergedTree = true).performClick()
     }
 
     private fun titleBounds(): Rect =
@@ -339,7 +340,8 @@ class PanelInfraScrollTest {
     @Test fun `core cache stays hidden while permissions are unknown`() {
         AdminAccess.reset()
         render()
-        rule.onNodeWithTag("pg_tab_visual_1", useUnmergedTree = true).performClick()
+        // مجوزها ناشناخته هستند: نه تب‌های inventory نمایش داده می‌شوند و نه محتوای کور.
+        rule.onNodeWithTag("pg_tab_visual_1", useUnmergedTree = true).assertDoesNotExist()
         rule.onNodeWithText("Core 0").assertDoesNotExist()
         rule.onNodeWithContentDescription(str(R.string.search_cores)).assertDoesNotExist()
     }
@@ -354,11 +356,12 @@ class PanelInfraScrollTest {
             runBlocking { AdminAccess.refresh(readOnly) }
             seed(readOnly)
             render(target = readOnly)
-            openHosts()
+            // read-only (بدون Nodes): تب‌ها cores، wireguard، hosts، templates هستند.
+            openHosts(hostsIndex = 2)
             rule.onNodeWithContentDescription(str(R.string.add_host)).assertDoesNotExist()
             rule.onNodeWithContentDescription(str(R.string.act_more)).assertDoesNotExist()
             rule.onAllNodesWithTag("host_readable_row")[0].assertHasNoClickAction()
-            openTemplates()
+            openTemplates(templatesIndex = 3)
             rule.onNodeWithContentDescription(str(R.string.ct_create)).assertDoesNotExist()
             rule.onNodeWithContentDescription(str(R.string.act_more)).assertDoesNotExist()
         } finally {

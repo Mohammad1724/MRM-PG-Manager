@@ -116,10 +116,6 @@ internal fun HostsSection(session: Session) {
             if (request == loadRequest && com.mrm.pgmanager.data.AdminAccess.canFor(session, "hosts", "read")) {
                 hosts = result; loadError = null; PanelCache.put(hostsKey, result)
             }
-            // Cache warming never replaces the result of the inventory request.
-            if (request == loadRequest) runCatching { PanelApi.inboundTags(session) }
-                .onSuccess { if (request == loadRequest && com.mrm.pgmanager.data.AdminAccess.canFor(session, "hosts", "read")) PanelCache.put(PanelCache.inboundsKey(session), it) }
-                .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }
         } catch (error: kotlinx.coroutines.CancellationException) {
             throw error
         } catch (error: Exception) {
@@ -132,6 +128,11 @@ internal fun HostsSection(session: Session) {
                 loadError = com.mrm.pgmanager.utils.ApiErrorMapper.friendly(context, error)
             }
         } finally {
+            // Cache warming runs regardless of the inventory result; its failure
+            // must never escape load() or replace the hosts result.
+            if (request == loadRequest) runCatching { PanelApi.inboundTags(session) }
+                .onSuccess { if (request == loadRequest && com.mrm.pgmanager.data.AdminAccess.canFor(session, "hosts", "read")) PanelCache.put(PanelCache.inboundsKey(session), it) }
+                .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }
             if (request == loadRequest) { loading = false; refreshing = false }
         }
     }

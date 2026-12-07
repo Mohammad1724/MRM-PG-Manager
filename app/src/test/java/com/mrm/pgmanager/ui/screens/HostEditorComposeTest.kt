@@ -64,7 +64,6 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
-import org.robolectric.shadows.ShadowDialog
 import java.io.File
 
 @RunWith(RobolectricTestRunner::class)
@@ -278,9 +277,10 @@ class HostEditorComposeTest {
 
     private fun saveSheetScreenshot(name: String) {
         rule.runOnIdle {
-            val window = requireNotNull(ShadowDialog.getLatestDialog()?.window)
-            val view = window.decorView
-            require(view.width > 0 && view.height > 0) { "The sheet window has no layout" }
+            // ویرایشگرها اکنون صفحه‌های activity-tree (EditorPageHost) هستند، نه
+            // دیالوگ/شیت — بنابراین پیکسل از ریشه‌ی composition (testRoot) گرفته می‌شود.
+            val view = testRoot
+            require(view.width > 0 && view.height > 0) { "The editor page has no layout" }
             val image = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
             view.draw(Canvas(image))
             val pixels = IntArray(image.width * image.height)

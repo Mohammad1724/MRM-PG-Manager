@@ -6,6 +6,8 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.dp
 import com.mrm.pgmanager.R
 import com.mrm.pgmanager.data.AdminAccess
@@ -136,6 +138,12 @@ class ApiKeysScreenTest {
     private fun count(text: String) = rule.onAllNodesWithText(text).fetchSemanticsNodes().size
     private fun countDesc(desc: String) = rule.onAllNodesWithContentDescription(desc).fetchSemanticsNodes().size
 
+    /** اکشن‌هایِ ردیف اکنون در منوی «بیشتر» هستند؛ بازش می‌کنیم تا برچسبِ اکشن دیده شود. */
+    private fun openRowActions() {
+        rule.onNodeWithContentDescription(str(R.string.act_more)).performScrollTo().performClick()
+        rule.waitForIdle()
+    }
+
     @Test fun verified_session_change_recomposes_even_when_admin_data_is_equal() {
         val second = session.copy(token = "another-token")
         val sameAdmin = AdminSelf(id = 1, username = session.username, isOwner = true)
@@ -186,8 +194,9 @@ class ApiKeysScreenTest {
         assertEquals(1, count(str(R.string.ak_request_usage_limited, "9", "9")))
         assertEquals(1, count(str(R.string.ak_delete_on_limit)))
         assertEquals(0, count(str(R.string.ak_status_active)))
-        assertEquals(1, countDesc(str(R.string.ak_disable)))
-        assertEquals(0, countDesc(str(R.string.ak_enable)))
+        openRowActions()
+        assertEquals(1, count(str(R.string.ak_disable)))
+        assertEquals(0, count(str(R.string.ak_enable)))
     }
 
     @Test fun limited_key_without_count_is_not_reported_active() {
@@ -197,7 +206,8 @@ class ApiKeysScreenTest {
 
         assertEquals(1, count(str(R.string.ak_status_count_unknown)))
         assertEquals(0, count(str(R.string.ak_status_active)))
-        assertEquals(1, countDesc(str(R.string.ak_disable)))
+        openRowActions()
+        assertEquals(1, count(str(R.string.ak_disable)))
     }
 
     @Test fun invalid_limit_is_not_presented_as_an_unlimited_active_key() {
@@ -285,11 +295,12 @@ class ApiKeysScreenTest {
         assertEquals(1, count(str(R.string.ak_empty)))
         // حالتِ خالی باید راهِ حل را هم پیشنهاد کند، نه فقط «چیزی نیست».
         assertTrue(count(str(R.string.ak_empty_hint)) > 0)
-        assertEquals("دکمهٔ ساختِ درونِ حالتِ خالی", 1, count(str(R.string.ak_create)))
-        // لمسی: دکمهٔ آیکونیِ سربرگ هم باید کفِ ۴۰dp را داشته باشد (لمسش نمی‌کنیم؛
+        // دکمهٔ ساخت اکنون آیکونِ سربرگ است (contentDescription، نه متنِVisible).
+        assertEquals("دکمهٔ ساختِ درونِ حالتِ خالی", 1, countDesc(str(R.string.ak_create)))
+        // لمسی: دکمهٔ آیکونیِ سربرگ هم باید کفِ ۴۸dp را داشته باشد (لمسش نمی‌کنیم؛
         // خودِ دیالوگِ ساخت پنجرهٔ جداست و در Robolectric idle نمی‌شود).
         rule.onAllNodesWithContentDescription(str(R.string.ak_create))[0]
-            .assertHeightIsAtLeast(40.dp)
+            .assertHeightIsAtLeast(48.dp)
     }
     @Test fun quota_editor_is_exposed_only_for_a_complete_supported_response() {
         seedFresh(listOf(
@@ -299,7 +310,8 @@ class ApiKeysScreenTest {
         ))
         installResponses()
         render()
-        assertEquals(1, countDesc(str(R.string.ak_edit_quota)))
+        openRowActions()
+        assertEquals(1, count(str(R.string.ak_edit_quota)))
     }
 
 }

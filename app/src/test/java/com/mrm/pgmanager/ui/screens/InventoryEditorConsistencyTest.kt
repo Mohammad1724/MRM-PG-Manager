@@ -1,5 +1,6 @@
 package com.mrm.pgmanager.ui.screens
 
+import android.content.Context
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.ui.Modifier
@@ -18,9 +19,12 @@ import com.mrm.pgmanager.R
 import com.mrm.pgmanager.data.model.Group
 import com.mrm.pgmanager.data.model.GroupDetail
 import com.mrm.pgmanager.data.model.UserTemplateItem
+import com.mrm.pgmanager.data.storage.SessionStore
 import com.mrm.pgmanager.ui.components.EditorPageHost
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -36,6 +40,17 @@ import org.robolectric.annotation.GraphicsMode
 class InventoryEditorConsistencyTest {
     @get:Rule val rule = createComposeRule()
     private fun str(id: Int) = RuntimeEnvironment.getApplication().getString(id)
+
+    @Before fun setUp() {
+        // Robolectric هیچ AndroidKeyStore ندارد؛ prefsِ معمولی جانشین می‌شود تا
+        // قطعهٔ رمزنگاریِ SessionStore لكن نخورد (همان الگوی HostEditorComposeTest).
+        SessionStore.resetPrefsForTests()
+        SessionStore.prefsFactory = { it.getSharedPreferences("inventory_editor_consistency_test", Context.MODE_PRIVATE) }
+    }
+
+    @After fun tearDown() {
+        SessionStore.resetPrefsForTests()
+    }
 
     @Test fun `group dirty Back asks before closing and cancel preserves the draft`() {
         var closed = false
