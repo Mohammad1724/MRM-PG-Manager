@@ -70,7 +70,6 @@ internal fun RestoreBackupDialog(
     var restoreAccounts by remember { mutableStateOf(true) }
     var restoreDebtors by remember { mutableStateOf(true) }
     var restoreSettings by remember { mutableStateOf(true) }
-    var restoreInvoice by remember { mutableStateOf(true) }
     var restoring by remember { mutableStateOf(false) }
     var inspecting by remember(uri) { mutableStateOf(true) }
     var inspectionFailed by remember(uri) { mutableStateOf(false) }
@@ -120,6 +119,9 @@ internal fun RestoreBackupDialog(
         dragHandle = { Box(Modifier.fillMaxWidth().padding(top = DsSpacing.Mid, bottom = DsSpacing.Sm), contentAlignment = Alignment.Center) { Box(Modifier.width(36.dp).height(4.dp).clip(DsRadius.Full).background(theme.borderColor)) } }
     ) {
         Box(
+            // verticalScroll روی ریشه: کشیدن از بدنهٔ شیت از پلِ اسکرولِ
+            // تودرتوی موتور می‌گذرد و شیت را می‌بندد؛ بدون آن فقط
+            // دستگیره درگ می‌شد.
             Modifier.fillMaxWidth().paneTitle(stringResource(R.string.set_rs_title))
                 .navigationBarsPadding().imePadding().verticalScroll(rememberScrollState())
                 .padding(DsSpacing.Dialog)
@@ -159,15 +161,6 @@ internal fun RestoreBackupDialog(
                             stringResource(R.string.set_rs_debtors_n, info.debtorsCount.toString()),
                             fontSize = DsFont.Caption, color = theme.inkColor
                         )
-                        if (info.sellerName.isNotBlank()) {
-                            Text(
-                                stringResource(R.string.set_rs_seller, info.sellerName),
-                                fontSize = DsFont.Caption, color = theme.inkColor
-                            )
-                        }
-                        if (info.hasLogo) {
-                            Text(stringResource(R.string.set_rs_has_logo), fontSize = DsFont.Caption, color = theme.inkColor)
-                        }
                         if (info.encrypted) {
                             Text(
                                 stringResource(R.string.set_rs_encrypted), fontSize = DsFont.Caption,
@@ -197,7 +190,6 @@ internal fun RestoreBackupDialog(
                     RestoreCheckRow(stringResource(R.string.set_rs_accounts), restoreAccounts) { restoreAccounts = it }
                     RestoreCheckRow(stringResource(R.string.set_rs_debtors), restoreDebtors) { restoreDebtors = it }
                     RestoreCheckRow(stringResource(R.string.set_rs_settings), restoreSettings) { restoreSettings = it }
-                    RestoreCheckRow(stringResource(R.string.set_rs_invoice), restoreInvoice) { restoreInvoice = it }
                 }
 
                 result?.let {
@@ -233,7 +225,7 @@ internal fun RestoreBackupDialog(
                             loading = restoring,
                             icon = AppIcon.Restore,
                             onClick = {
-                                if (!restoreAccounts && !restoreDebtors && !restoreSettings && !restoreInvoice) {
+                                if (!restoreAccounts && !restoreDebtors && !restoreSettings) {
                                     com.mrm.pgmanager.ui.feedback.AppFeedback.info(pickOneMsg)
                                     return@PGPrimaryButton
                                 }
@@ -245,8 +237,7 @@ internal fun RestoreBackupDialog(
                                                 context, ins, passwordInput,
                                                 restoreAccounts = restoreAccounts,
                                                 restoreDebtors = restoreDebtors,
-                                                restoreSettings = restoreSettings,
-                                                restoreInvoice = restoreInvoice
+                                                restoreSettings = restoreSettings
                                             )
                                         } ?: throw Exception(cantOpen)
                                     }.onSuccess { (_, msg) ->

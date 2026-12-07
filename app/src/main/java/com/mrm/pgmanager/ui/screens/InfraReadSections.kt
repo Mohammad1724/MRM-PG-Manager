@@ -57,9 +57,9 @@ import kotlinx.coroutines.launch
 // وزن‌ها با محتوای واقعیِ ستون‌ها تنظیم شده‌اند (مرحلهٔ ۳): پروتکل‌هایی مثلِ
 // dokodemo-door بریده می‌شدند در حالی که ستونِ تگ فضای خالی داشت.
 @Composable
-internal fun WireGuardSection(session: Session, sectionTabs: @Composable () -> Unit) {
+internal fun WireGuardSection(session: Session) {
     InfraReadSection(
-        session = session, sectionTabs = sectionTabs, listTag = "infra_wireguard_list",
+        session = session, listTag = "infra_wireguard_list",
         title = stringResource(R.string.wireguard_title), subtitle = stringResource(R.string.wireguard_subtitle),
         searchLabel = stringResource(R.string.wireguard_search), emptyTitle = stringResource(R.string.wireguard_empty),
         permission = "cores.read", allowed = AdminAccess.can("cores", "read"),
@@ -75,7 +75,6 @@ internal fun WireGuardSection(session: Session, sectionTabs: @Composable () -> U
 @Composable
 private fun <T> InfraReadSection(
     session: Session,
-    sectionTabs: @Composable () -> Unit,
     listTag: String,
     title: String,
     subtitle: String,
@@ -120,14 +119,18 @@ private fun <T> InfraReadSection(
             if (id == request) loading = false
         }
     }
-    LaunchedEffect(session, allowed) { loading = allowed; load() }
+    // این فهرست کش ندارد؛ صفحهٔ همسایهٔ پیجر نباید برایش درخواست بزند.
+    // بارگذاری وقتی شروع می‌شود که صفحه واقعاً صفحهٔ جاری شده باشد.
+    val pageActive = com.mrm.pgmanager.ui.components.LocalPageActive.current
+    LaunchedEffect(session, allowed, pageActive) {
+        if (pageActive) { loading = allowed; load() }
+    }
     val filtered = remember(items, query) {
         val q = query.trim()
         if (q.isEmpty()) items else items.filter { matches(it, q) }
     }
     InfraScrollableContent(listTag = listTag, header = {
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(DsSpacing.Sm)) {
-            sectionTabs()
             InfraSectionHeader(title, subtitle, if (allowed) items.size else null,
                 onRefresh = { if (allowed) scope.launch { loading = items.isEmpty(); load() } },
                 onAdd = null, addLabel = "")

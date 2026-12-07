@@ -58,6 +58,7 @@ fun UserEditorDialog(
     onSave: (UserEditorValues, String) -> Unit,
     onSaveWithTemplate: ((username: String, templateId: Int, note: String) -> Unit)? = null,
     onApplyTemplateToUser: ((templateId: Int, note: String) -> Unit)? = null,
+    onRevoked: ((PanelUser) -> Unit)? = null,
     session: Session? = null,
     saving: Boolean = false,
     saveBlocked: Boolean = false,
@@ -126,13 +127,15 @@ fun UserEditorDialog(
     var advancedOpen by drafts.retain("advancedOpen") {
         mutableStateOf(
             initial?.hwidLimit != null || initial?.autoDeleteDays != null ||
-                initialResetStrategy != TemplateOptions.RESET_NO_RESET || initial?.note?.isNotBlank() == true
+                initialResetStrategy != TemplateOptions.RESET_NO_RESET
         )
     }
 
     val randomLabel = stringResource(R.string.ue_random)
     val pickDateLabel = stringResource(R.string.ue_pick_date)
     val closeLabel = stringResource(R.string.ud_close)
+    val revokedMsg = stringResource(R.string.ud_revoked)
+    val subFailedMsg = stringResource(R.string.ud_sub_failed)
 
     LaunchedEffect(session) {
         if (session != null) {
@@ -172,6 +175,7 @@ fun UserEditorDialog(
     // مقادیرِ اولیه حساب می‌شود.
     val scope = rememberCoroutineScope()
     var discardConfirm by drafts.retain("discardConfirm") { mutableStateOf(false) }
+    var revokeConfirm by remember { mutableStateOf(false) }
     val isDirty = limitDirty || daysDirty || durationEdited || noteDirty || hwidDirty || nextPlanDirty || onHoldTimeoutDirty ||
         username != (initial?.username ?: "") || groupIds != initialGroupIds ||
         selectedTemplate != null || editorStatus != initialEditorStatus ||
@@ -277,6 +281,12 @@ fun UserEditorDialog(
                         }
                     }
 
+                    // یادداشت — بیرون از «پیشرفته» تا موقعِ ساختِ کاربرِ تازه هم بدونِ
+                    // بازکردنِ هیچ بخشی دمِ دست باشد (شکایتِ کاربر ۲۰۲۶-۱۲-۰۶).
+                    EditorSection(stringResource(R.string.ue_note)) {
+                        UserFormTextField(value = note, onValueChange = { note = it.take(500); noteDirty = true }, placeholder = stringResource(R.string.ue_note_hint), singleLine = false, modifier = Modifier.heightIn(min = 52.dp))
+                    }
+
                     // پلن
                     EditorSection(stringResource(R.string.ue_plan)) {
                         Column(verticalArrangement = Arrangement.spacedBy(DsSpacing.Xs)) {
@@ -326,8 +336,8 @@ fun UserEditorDialog(
                             PGWrapRow(modifier = Modifier.fillMaxWidth(), horizontalGap = DsSpacing.Xs, verticalGap = DsSpacing.Xs) {
                                 listOf(7, 30, 60, 90, 180, 365).forEach { value ->
                                     Box(
-                                        Modifier.heightIn(min = 48.dp).widthIn(min = 48.dp).clip(DsRadius.Full).clickable(enabled = !saving) { val cur = normalizePersianDigits(days).toIntOrNull() ?: 0; days = (cur + value).toString(); daysDirty = true; durationEdited = true; templateDurationSeconds = null }.background(theme.searchBgColor)
-                                            .border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Full).pressScale(0.93f)
+                                        Modifier.heightIn(min = 36.dp).clip(DsRadius.Md).clickable(enabled = !saving) { val cur = normalizePersianDigits(days).toIntOrNull() ?: 0; days = (cur + value).toString(); daysDirty = true; durationEdited = true; templateDurationSeconds = null }.background(theme.searchBgColor)
+                                            .border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Md).pressScale(0.93f)
                                             
                                             .padding(horizontal = DsSpacing.Mid), contentAlignment = Alignment.Center
                                     ) { Text(stringResource(R.string.ue_add_days, value), fontSize = DsFont.Caption, fontWeight = FontWeight.Bold, color = theme.mutedColor) }
@@ -511,12 +521,22 @@ fun UserEditorDialog(
                                             Text(stringResource(R.string.ue_auto_delete_invalid), fontSize = DsFont.Caption, color = GlassRed)
                                         }
                                     }
-                                    Column(verticalArrangement = Arrangement.spacedBy(DsSpacing.Xs)) {
-                                        FieldLabel(stringResource(R.string.ue_note))
-                                        UserFormTextField(value = note, onValueChange = { note = it.take(500); noteDirty = true }, placeholder = stringResource(R.string.ue_note_hint), singleLine = false, modifier = Modifier.heightIn(min = 52.dp))
-                                    }
                                 }
                             }
+                        }
+                    }
+
+                    // بازنشانیِ اشتراک — مثلِ مودالِ ویرایشِ خودِ پنل، همین‌جا در صفحهٔ
+                    // ویرایش (نسخهٔ تکی‌اش قبلاً کدِ مرده‌ای در شیتِ جزئیات بود).
+                    if (!isCreating && session != null && com.mrm.pgmanager.data.AdminAccess.can("users", "revoke_sub")) {
+                        Row(
+                            Modifier.fillMaxWidth().clip(DsRadius.Md).clickable { revokeConfirm = true }.background(GlassRed.copy(0.06f)).border(BorderStroke(DsBorder.Hairline, GlassRed.copy(0.15f)), DsRadius.Md)
+                                .pressScale(0.98f).padding(horizontal = DsSpacing.Mid, vertical = DsSpacing.Mid),
+                            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md)
+                        ) {
+                            RoundedAppIcon(AppIcon.Reset, tint = GlassRed, size = 14.dp)
+                            Text(stringResource(R.string.ud_revoke), fontSize = DsFont.Caption, fontWeight = FontWeight.Bold, color = GlassRed, modifier = Modifier.weight(1f))
+                            Text("›", fontSize = DsFont.Base, color = theme.mutedColor)
                         }
                     }
                 }
@@ -593,6 +613,7 @@ fun UserEditorDialog(
 
     }
 
+    if (revokeConfirm && session != null && initial != null) ConfirmActionDialog(title = stringResource(R.string.ud_revoke_title), message = stringResource(R.string.ud_revoke_msg), onDismiss = { revokeConfirm = false }, onConfirm = { revokeConfirm = false; scope.launch { runCatching { PanelApi.revokeSubscription(session, initial) }.onSuccess { updated -> com.mrm.pgmanager.ui.feedback.AppFeedback.success(revokedMsg); onRevoked?.invoke(updated); dismissDraft() }.onFailure { com.mrm.pgmanager.ui.feedback.AppFeedback.error(subFailedMsg) } } })
     if (discardConfirm) {
         ConfirmActionDialog(
             title = stringResource(R.string.ue_discard_title),

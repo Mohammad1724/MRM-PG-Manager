@@ -1,14 +1,13 @@
 package com.mrm.pgmanager.ui.screens
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -24,7 +23,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -66,20 +64,20 @@ internal fun CoreConfigPageFrame(
     val theme = LocalThemeState.current
     // مثلِ صفحهٔ اصلیِ ویرایشگر: روییِ داخلِ درختِ اکتیویتی، نه پنجرهٔ
     // دیالوگ — پنجره‌های تمام‌صفحه فوتر را زیرِ لبهٔ نمایش می‌انداختند.
-    androidx.activity.compose.BackHandler { onClose() }
+    androidx.activity.compose.BackHandler(
+        enabled = com.mrm.pgmanager.ui.components.LocalPageActive.current
+    ) { onClose() }
     Box(
         Modifier.fillMaxSize().background(theme.dialogBgColor)
             .statusBarsPadding().navigationBarsPadding()
             .imePadding().testTag(windowTag)
     ) {
             Column(Modifier.fillMaxSize()) {
-                // سربرگ روی همان سطحِ کارتیِ بقیهٔ صفحه‌هاست (PGPageHeader)؛
-                // قبلاً ردیفِ تخت روی پس‌زمینه بود و صفحه حسِ ناتمام می‌داد.
+                // سربرگِ تخت عینِ دیالوگِ پنل: عنوان + زیرعنوان + بستن، بدونِ
+                // سطحِ کارتی/حاشیه — قابِ کارتی حسِ «شیتِ کشویی» می‌داد و کاربر
+                // سعی می‌کرد صفحه را با کشیدن ببندد (بازبینیِ مرحلهٔ ۱).
                 Row(
-                    Modifier.fillMaxWidth().padding(horizontal = 16.dp).padding(top = DsSpacing.Sm)
-                        .clip(DsRadius.Lg).background(theme.cardSurfaceColor)
-                        .border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Lg)
-                        .padding(horizontal = DsSpacing.Card, vertical = DsSpacing.Mid),
+                    Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = DsSpacing.Sm),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
@@ -98,9 +96,12 @@ internal fun CoreConfigPageFrame(
                     )
                 }
                 Box(Modifier.weight(1f).fillMaxWidth()) { content() }
+                Box(Modifier.fillMaxWidth().height(DsBorder.Hairline).background(theme.borderColor))
                 Row(
-                    Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    Modifier.fillMaxWidth().background(theme.dialogBgColor)
+                        .padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md),
+                    verticalAlignment = Alignment.CenterVertically
                 ) { footer() }
             }
     }
@@ -155,12 +156,12 @@ internal fun CoreConfigJsonPage(
         footer = {
             com.mrm.pgmanager.ui.components.PGTextButton(
                 stringResource(R.string.cancel), onClick = onClose,
-                modifier = Modifier.weight(1f).testTag("core_json_cancel"), enabled = enabled
+                modifier = Modifier.weight(0.35f).testTag("core_json_cancel"), enabled = enabled
             )
             PGPrimaryButton(
                 stringResource(R.string.action_done),
                 onClick = { onApply(text); onClose() },
-                modifier = Modifier.weight(1f).testTag("core_json_done"),
+                modifier = Modifier.weight(0.65f).testTag("core_json_done"),
                 icon = null, adorned = false, enabled = enabled
             )
         }

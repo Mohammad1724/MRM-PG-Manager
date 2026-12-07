@@ -10,7 +10,6 @@ import com.mrm.pgmanager.data.storage.offlineCacheOwner
 import org.json.JSONArray
 import org.json.JSONObject
 import org.json.JSONException
-import java.io.File
 import java.io.InputStream
 import java.io.OutputStream
 import java.text.SimpleDateFormat
@@ -33,8 +32,6 @@ object BackupManager {
         val appVersion: String,
         val accountsCount: Int,
         val debtorsCount: Int,
-        val hasLogo: Boolean,
-        val sellerName: String,
         val encrypted: Boolean
     )
 
@@ -136,20 +133,6 @@ object BackupManager {
             }
         })
 
-        // === فاکتور ===
-        json.put("invoice", JSONObject().apply {
-            put("seller", store.readInvoiceSeller())
-            val logoPath = store.readInvoiceLogoPath()
-            if (!logoPath.isNullOrBlank()) {
-                val f = File(logoPath)
-                if (f.exists()) {
-                    put("logo_b64", android.util.Base64.encodeToString(
-                        f.inputStream().use { BackupFileCodec.readBounded(it) }, android.util.Base64.NO_WRAP
-                    ))
-                }
-            }
-        })
-
         // Preserve the existing backup fields, using only the active account's baseline.
         val notificationStates = active?.let { session ->
             JSONObject(store.readNotificationStates(session).mapKeys { it.key.toString() }).toString()
@@ -210,8 +193,6 @@ object BackupManager {
             appVersion = meta.optString("app", ""),
             accountsCount = payload.optJSONArray("accounts")?.length() ?: 0,
             debtorsCount = payload.optJSONArray("debtors")?.length() ?: 0,
-            hasLogo = payload.optJSONObject("invoice")?.optString("logo_b64", "")?.isNotBlank() == true,
-            sellerName = payload.optJSONObject("invoice")?.optString("seller", "") ?: "",
             encrypted = password.isNotBlank()
         )
     }
@@ -247,15 +228,12 @@ object BackupManager {
         val version = meta.optInt("v", 0)
         if (version <= 0) throw BackupFileException(BackupFileError.INVALID)
         if (version > BACKUP_VERSION) throw BackupFileException(BackupFileError.UNSUPPORTED)
-        val invoice = data.optJSONObject("invoice")
         return BackupInfo(
             version = version,
             createdAt = meta.optLong("ts", 0L),
             appVersion = meta.optString("app", ""),
             accountsCount = data.optJSONArray("accounts")?.length() ?: 0,
             debtorsCount = data.optJSONArray("debtors")?.length() ?: 0,
-            hasLogo = invoice?.optString("logo_b64", "")?.isNotBlank() == true,
-            sellerName = invoice?.optString("seller", "") ?: "",
             encrypted = encrypted
         )
     }
@@ -266,8 +244,7 @@ object BackupManager {
         password: String = "",
         restoreAccounts: Boolean = true,
         restoreDebtors: Boolean = true,
-        restoreSettings: Boolean = true,
-        restoreInvoice: Boolean = true
+        restoreSettings: Boolean = true
     ): Pair<Int, String> {
         val decoded = readContainer(input, password)
         val container = decoded.container
@@ -431,22 +408,6 @@ object BackupManager {
                 }
                 store.saveDebtors(map)
                 restored += map.size
-            }
-        }
-
-        if (restoreInvoice) {
-            data.optJSONObject("invoice")?.let { inv ->
-                store.saveInvoiceSeller(inv.optString("seller", ""))
-                val b64 = inv.optString("logo_b64", "")
-                if (b64.isNotBlank()) {
-                    runCatching {
-                        val logoBytes = android.util.Base64.decode(b64, android.util.Base64.NO_WRAP)
-                        val logoFile = File(context.filesDir, "invoice_logo.png")
-                        logoFile.writeBytes(logoBytes)
-                        store.saveInvoiceLogoPath(logoFile.absolutePath)
-                        restored++
-                    }
-                }
             }
         }
 

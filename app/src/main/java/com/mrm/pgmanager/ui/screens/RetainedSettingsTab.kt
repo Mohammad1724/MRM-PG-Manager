@@ -6,38 +6,36 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.layout.Layout
-import androidx.compose.ui.layout.layout
-import androidx.compose.ui.semantics.clearAndSetSemantics
 
-/** پیش‌نویسِ تبِ بازدیدشده زنده می‌ماند، ولی تبِ غیرفعال رسم/فوکوس/خوانده نمی‌شود. */
-@Composable
-internal fun RetainedSettingsTab(active: Boolean, content: @Composable () -> Unit) {
-    Layout(content = content, modifier = if (active) Modifier else Modifier.clearAndSetSemantics { }) { children, constraints ->
-        if (!active) layout(0, 0) { }
-        else {
-            val measured = children.map { it.measure(constraints.copy(minWidth = 0, minHeight = 0)) }
-            layout(constraints.maxWidth, measured.maxOfOrNull { it.height } ?: 0) {
-                measured.forEach { it.place(0, 0) }
-            }
-        }
-    }
-}
-
+/**
+ * ثبتِ «کثیف بودن» پیش‌نویس‌های تب‌های تنظیماتِ پنل.
+ *
+ * خودِ تب‌ها حالا صفحه‌های پیجرند و همه ساخته می‌مانند تا پیش‌نویس‌ها حفظ
+ * شوند؛ این ثبت فقط می‌گوید آیا جایی تغییرِ ذخیره‌نشده هست یا نه (گاردِ
+ * برگشت و قفلِ ناوبریِ شل از آن می‌خوانند).
+ */
 internal class SettingsDraftRegistry {
     private val entries = mutableStateMapOf<Any, Boolean>()
+    private val tabEntries = mutableStateMapOf<String, Boolean>()
     val isDirty: Boolean get() = entries.values.any { it }
-    fun update(key: Any, dirty: Boolean) { entries[key] = dirty }
-    fun remove(key: Any) { entries.remove(key) }
+    /** تب‌هایی که پیش‌نویسِ ذخیره‌نشده دارند — نقطهٔ روی برچسبِ تب از این می‌خواند. */
+    val dirtyTabs: Set<String> get() = tabEntries.filterValues { it }.keys
+    fun update(key: Any, dirty: Boolean, tab: String? = null) {
+        entries[key] = dirty
+        if (tab != null) tabEntries[tab] = dirty
+    }
+    fun remove(key: Any, tab: String? = null) {
+        entries.remove(key)
+        if (tab != null) tabEntries.remove(tab)
+    }
 }
 
 internal val LocalSettingsDrafts = staticCompositionLocalOf<SettingsDraftRegistry?> { null }
 
 @Composable
-internal fun TrackSettingsDraft(dirty: Boolean) {
+internal fun TrackSettingsDraft(dirty: Boolean, tab: String? = null) {
     val registry = LocalSettingsDrafts.current ?: return
     val key = remember { Any() }
-    SideEffect { registry.update(key, dirty) }
-    DisposableEffect(registry, key) { onDispose { registry.remove(key) } }
+    SideEffect { registry.update(key, dirty, tab) }
+    DisposableEffect(registry, key, tab) { onDispose { registry.remove(key, tab) } }
 }

@@ -11,7 +11,9 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -22,6 +24,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.Text
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -39,7 +42,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.mrm.pgmanager.ui.designsystem.AppDialog
 import com.mrm.pgmanager.R
 import com.mrm.pgmanager.data.AdminAccess
@@ -59,8 +61,13 @@ import com.mrm.pgmanager.ui.components.MrmErrorState
 import com.mrm.pgmanager.ui.components.MrmText
 import com.mrm.pgmanager.ui.components.PGBadge
 import com.mrm.pgmanager.ui.components.PGPrimaryButton
-import com.mrm.pgmanager.ui.components.PGTextButton
+import com.mrm.pgmanager.ui.components.PGSearchBar
 import com.mrm.pgmanager.ui.components.RoundedAppIcon
+import com.mrm.pgmanager.ui.designsystem.AppModalBottomSheet
+import com.mrm.pgmanager.ui.designsystem.DsComponent
+import com.mrm.pgmanager.ui.designsystem.rememberAppSheetState
+import com.mrm.pgmanager.ui.dialogs.CheckboxIcon
+import com.mrm.pgmanager.ui.components.PGTextButton
 import com.mrm.pgmanager.ui.designsystem.DsFont
 import com.mrm.pgmanager.ui.dialogs.ChipSelector
 import com.mrm.pgmanager.ui.dialogs.CompactGlassField
@@ -71,6 +78,7 @@ import com.mrm.pgmanager.ui.designsystem.DsBorder
 import com.mrm.pgmanager.ui.designsystem.DsRadius
 import com.mrm.pgmanager.ui.designsystem.DsSemantic
 import com.mrm.pgmanager.ui.designsystem.DsSpacing
+import com.mrm.pgmanager.ui.designsystem.DsBorder as DsBorderTokens
 import com.mrm.pgmanager.ui.designsystem.rememberListIntro
 import com.mrm.pgmanager.ui.designsystem.listIntro
 import com.mrm.pgmanager.ui.designsystem.MrmBusyIndicator
@@ -102,7 +110,7 @@ import kotlinx.coroutines.launch
  *    گیت می‌شود؛ ۴۰۳ پنل هم با `detail` خودش نشان داده می‌شود.
  */
 @Composable
-fun ApiKeysScreen(session: Session, onBack: () -> Unit) {
+fun ApiKeysScreen(session: Session, onBack: (() -> Unit)?) {
     val context = LocalContext.current
     val theme = LocalThemeState.current
     val scope = rememberCoroutineScope()
@@ -126,6 +134,10 @@ fun ApiKeysScreen(session: Session, onBack: () -> Unit) {
     var rotating by remember(session, canRead) { mutableStateOf<PanelApiKey?>(null) }
     var deleting by remember(session, canRead) { mutableStateOf<PanelApiKey?>(null) }
     var editingQuota by remember(session, canRead) { mutableStateOf<PanelApiKey?>(null) }
+    var query by remember(session, canRead) { mutableStateOf("") }
+    var selectedIds by remember(session, canRead) { mutableStateOf<Set<Int>>(emptySet()) }
+    var bulkDeleting by remember(session, canRead) { mutableStateOf(false) }
+    var bulkBusy by remember(session, canRead) { mutableStateOf(false) }
 
     val canCreate = canRead && AdminAccess.canFor(session, "api_keys", "create")
     val canUpdate = canRead && AdminAccess.canFor(session, "api_keys", "update")
@@ -136,6 +148,13 @@ fun ApiKeysScreen(session: Session, onBack: () -> Unit) {
     val msgEnabled = stringResource(R.string.ak_enabled_msg)
     val msgDisabled = stringResource(R.string.ak_disabled_msg)
     val msgQuotaSaved = stringResource(R.string.ak_quota_saved)
+    val filtered = keys.filter { key ->
+        query.isBlank() || key.name.contains(query, ignoreCase = true) ||
+            key.trimmed.contains(query, ignoreCase = true) ||
+            key.note.orEmpty().contains(query, ignoreCase = true)
+    }
+    // انتخاب فقط روی کلیدهای موجود می‌ماند (پس از بازخوانی/حذف).
+    LaunchedEffect(keys) { selectedIds = selectedIds intersect keys.map { it.id }.toSet() }
 
     fun keyError(error: Throwable): String = when (error) {
         is ApiKeyQuotaConflictException -> context.getString(R.string.ak_quota_conflict)
@@ -211,11 +230,13 @@ fun ApiKeysScreen(session: Session, onBack: () -> Unit) {
         }
     }
 
+    val embedded = com.mrm.pgmanager.ui.components.LocalEmbeddedInShell.current
     Column(
-        Modifier.fillMaxSize().background(theme.backgroundColor).statusBarsPadding()
+        Modifier.fillMaxSize().background(theme.backgroundColor)
+            .then(if (embedded) Modifier else Modifier.statusBarsPadding())
             .padding(
                 start = DsSpacing.Screen, end = DsSpacing.Screen,
-                top = DsSpacing.Screen, bottom = DsSpacing.Mid
+                top = if (embedded) DsSpacing.Mid else DsSpacing.Screen, bottom = DsSpacing.Mid
             ),
         verticalArrangement = Arrangement.spacedBy(DsSpacing.Mid)
     ) {
@@ -242,13 +263,39 @@ fun ApiKeysScreen(session: Session, onBack: () -> Unit) {
 
         if (toast != null) InfraBanner(text = toast.orEmpty(), success = true)
         banner?.let { InfraBanner(text = it, success = false) { banner = null } }
+        if (canRead && keys.isNotEmpty()) PGSearchBar(
+            query = query,
+            onQueryChange = { query = it },
+            placeholder = stringResource(R.string.search_cd)
+        )
+        if (canDelete && selectedIds.isNotEmpty()) InfraBulkBar(
+            count = selectedIds.size,
+            busy = bulkBusy,
+            allSelected = filtered.isNotEmpty() && filtered.all { it.id in selectedIds },
+            onSelectAllToggle = {
+                selectedIds = if (filtered.isNotEmpty() && filtered.all { it.id in selectedIds })
+                    emptySet() else filtered.map { it.id }.toSet()
+            },
+            onClose = { selectedIds = emptySet() },
+            actions = listOf(
+                InfraBulkAction(
+                    stringResource(R.string.ak_delete), AppIcon.Delete,
+                    stringResource(R.string.cc_delete), danger = true
+                ) { bulkDeleting = true }
+            ),
+            modifier = Modifier.fillMaxWidth()
+        )
 
         when {
-            !canRead -> Text(stringResource(R.string.err_forbidden_panel), color = theme.mutedColor)
+            !canRead -> MrmEmptyState(
+                title = stringResource(R.string.err_forbidden_panel),
+                subtitle = stringResource(R.string.common_forbidden_hint),
+                icon = AppIcon.Lock
+            )
             loading && keys.isEmpty() -> Box(
-                Modifier.fillMaxWidth().heightIn(min = 160.dp),
+                Modifier.fillMaxWidth().heightIn(min = DsComponent.LoadingBoxMin),
                 contentAlignment = Alignment.Center
-            ) { MrmBusyIndicator(color = theme.accentPrimary, size = 40.dp, strokeWidth = 2.5.dp) }
+            ) { MrmBusyIndicator(color = theme.accentPrimary, size = DsComponent.SpinnerLarge, strokeWidth = DsBorderTokens.SpinnerStroke) }
 
             loadError != null && keys.isEmpty() -> MrmErrorState(
                 onRetry = { scope.launch { loading = true; load() } },
@@ -266,21 +313,35 @@ fun ApiKeysScreen(session: Session, onBack: () -> Unit) {
                 )
             }
 
+            filtered.isEmpty() -> MrmEmptyState(
+                title = stringResource(R.string.no_results),
+                subtitle = stringResource(R.string.no_results_hint),
+                icon = AppIcon.Search
+            ) {
+                PGTextButton(text = stringResource(R.string.clear_search), onClick = { query = "" })
+            }
+
             else -> {
                 val intro = rememberListIntro()
                 LazyColumn(
                     // نوارِ ناوبریِ پایین: این صفحه تمام‌صفحه است و نوارِ تبِ پایین
                     // ندارد، پس خودِ لیست باید insetِ پایین را کم کند — وگرنه آخرین
                     // ردیف زیرِ پیلِ حرکتِ انگشت می‌ماند (گزارشِ همان بریدگیِ پایین).
-                    modifier = Modifier.fillMaxWidth().weight(1f).navigationBarsPadding(),
+                    modifier = Modifier.fillMaxWidth().weight(1f)
+                        .then(if (embedded) Modifier else Modifier.navigationBarsPadding()),
                     verticalArrangement = Arrangement.spacedBy(DsSpacing.Md),
                     contentPadding = PaddingValues(bottom = DsSpacing.Xl)
                 ) {
-                    itemsIndexed(keys, key = { _, key -> key.id }) { index, key ->
+                    itemsIndexed(filtered, key = { _, key -> key.id }) { index, key ->
                         Box(Modifier.listIntro(intro, index)) {
                             ApiKeyRow(
                                 key = key,
-                                busy = busyId == key.id,
+                                busy = busyId == key.id || bulkBusy,
+                                selected = if (canDelete) key.id in selectedIds else null,
+                                onToggleSelected = {
+                                    selectedIds = if (key.id in selectedIds)
+                                        selectedIds - key.id else selectedIds + key.id
+                                },
                                 onToggle = if (canUpdate) ({ toggle(key) }) else null,
                                 onRotate = if (canDelete) ({ rotating = key }) else null,
                                 onDelete = if (canDelete) ({ deleting = key }) else null,
@@ -362,11 +423,12 @@ fun ApiKeysScreen(session: Session, onBack: () -> Unit) {
     // ── چرخش
     rotating?.let { target ->
         ConfirmActionDialog(
-            title = stringResource(R.string.ak_rotate),
+            title = stringResource(R.string.ak_revoke_title),
             message = stringResource(R.string.ak_rotate_confirm, target.name),
             confirmLabel = stringResource(R.string.ak_rotate),
             onDismiss = { rotating = null },
             onConfirm = {
+                rotating = null
                 busyId = target.id
                 scope.launch {
                     if (!AdminAccess.canFor(session, "api_keys", "delete")) {
@@ -387,7 +449,6 @@ fun ApiKeysScreen(session: Session, onBack: () -> Unit) {
                             if (AdminAccess.canFor(session, "api_keys", "read")) banner = ApiErrorMapper.friendly(context, it)
                         }
                     busyId = null
-                    rotating = null
                 }
             }
         )
@@ -402,6 +463,7 @@ fun ApiKeysScreen(session: Session, onBack: () -> Unit) {
             danger = true,
             onDismiss = { deleting = null },
             onConfirm = {
+                deleting = null
                 busyId = target.id
                 scope.launch {
                     if (!AdminAccess.canFor(session, "api_keys", "delete")) {
@@ -418,7 +480,43 @@ fun ApiKeysScreen(session: Session, onBack: () -> Unit) {
                             if (AdminAccess.canFor(session, "api_keys", "read")) banner = ApiErrorMapper.friendly(context, it)
                         }
                     busyId = null
-                    deleting = null
+                }
+            }
+        )
+    }
+
+    // ── حذفِ گروهی
+    if (bulkDeleting) {
+        ConfirmActionDialog(
+            title = stringResource(R.string.ak_bulk_delete_title),
+            message = stringResource(R.string.ak_bulk_delete_confirm, selectedIds.size) +
+                infraBulkPreview(keys.filter { it.id in selectedIds }.map { it.name }),
+            confirmLabel = stringResource(R.string.ak_delete),
+            danger = true,
+            onDismiss = { bulkDeleting = false },
+            onConfirm = {
+                bulkDeleting = false
+                bulkBusy = true
+                val ids = selectedIds.toList()
+                scope.launch {
+                    if (!AdminAccess.canFor(session, "api_keys", "delete")) {
+                        bulkBusy = false
+                        return@launch
+                    }
+                    runCatching { PanelApi.bulkDeleteApiKeys(session, ids) }
+                        .onSuccess { count ->
+                            currentCoroutineContext().ensureActive()
+                            if (AdminAccess.canFor(session, "api_keys", "read")) {
+                                selectedIds = emptySet()
+                                toast = context.getString(R.string.ak_bulk_deleted, count)
+                                load()
+                            }
+                        }
+                        .onFailure {
+                            if (it is CancellationException) throw it
+                            if (AdminAccess.canFor(session, "api_keys", "read")) banner = keyError(it)
+                        }
+                    bulkBusy = false
                 }
             }
         )
@@ -439,7 +537,7 @@ internal fun ApiKeyRevealContent(fresh: CreatedApiKey, onDismiss: () -> Unit) {
     Column(
         Modifier.fillMaxWidth().clip(DsRadius.Xxl).background(theme.dialogBgColor)
             .border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Xxl)
-            .padding(DsSpacing.Xl),
+            .padding(DsSpacing.Dialog),
         verticalArrangement = Arrangement.spacedBy(DsSpacing.Md)
     ) {
         Text(
@@ -465,11 +563,14 @@ internal fun ApiKeyRevealContent(fresh: CreatedApiKey, onDismiss: () -> Unit) {
     }
 }
 
-/** یک ردیفِ کلید: نام، متنِ ماسک‌شده، وضعیت، انقضا و سه اکشن. */
+/** یک ردیفِ کلید: چک‌باکسِ انتخاب (همیشه دیده می‌شود، مثل پنل)، نام، متنِ
+ *  ماسک‌شده، وضعیت، انقضا و اکشن‌های کپشن‌دار. */
 @Composable
 private fun ApiKeyRow(
     key: PanelApiKey,
     busy: Boolean,
+    selected: Boolean?,
+    onToggleSelected: () -> Unit,
     onToggle: (() -> Unit)?,
     onRotate: (() -> Unit)?,
     onDelete: (() -> Unit)?,
@@ -505,7 +606,8 @@ private fun ApiKeyRow(
         verticalArrangement = Arrangement.spacedBy(DsSpacing.Sm)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)) {
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+            if (selected != null) CheckboxIcon(selected = selected, onToggle = onToggleSelected)
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(DsSpacing.Xxs)) {
                 Text(
                     key.name, fontSize = DsFont.Body, fontWeight = FontWeight.Bold,
                     color = theme.inkColor, maxLines = 1, overflow = TextOverflow.Ellipsis
@@ -530,38 +632,56 @@ private fun ApiKeyRow(
             Text(stringResource(R.string.ak_delete_on_limit), fontSize = DsFont.Small, color = theme.mutedColor)
         }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)) {
-            Text(expiryText, fontSize = DsFont.Small, color = theme.mutedColor, modifier = Modifier.weight(1f))
-            if (busy) MrmBusyIndicator(color = theme.accentPrimary, size = 16.dp, strokeWidth = 2.dp)
-            if (onEditQuota != null) InfraIconButton(
-                icon = AppIcon.Tune,
-                description = stringResource(R.string.ak_edit_quota),
-                tint = theme.accentPrimary,
-                onClick = onEditQuota,
-                enabled = !busy
+            Text(
+                expiryText, fontSize = DsFont.Small, color = theme.mutedColor,
+                maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f)
             )
-            if (onRotate != null) InfraIconButton(
-                icon = AppIcon.Random,
-                description = stringResource(R.string.ak_rotate),
-                tint = theme.accentPrimary,
-                onClick = onRotate,
-                enabled = !busy
+            if (busy) MrmBusyIndicator(color = theme.accentPrimary, size = DsComponent.IconSm, strokeWidth = DsBorderTokens.SpinnerStroke)
+        }
+        val actions = buildList {
+            if (onEditQuota != null) add(
+                Triple(AppIcon.Tune, stringResource(R.string.ak_edit_quota), onEditQuota) to theme.accentPrimary
             )
-            if (onToggle != null) InfraIconButton(
-                icon = if (key.isEnabled) AppIcon.StatusDisabled else AppIcon.StatusActive,
-                description = stringResource(
-                    if (key.isEnabled) R.string.ak_disable else R.string.ak_enable
-                ),
-                tint = theme.mutedColor,
-                onClick = onToggle,
-                enabled = !busy
+            if (onRotate != null) add(
+                Triple(AppIcon.Reset, stringResource(R.string.ak_rotate), onRotate) to theme.accentPrimary
             )
-            if (onDelete != null) InfraIconButton(
-                icon = AppIcon.Delete,
-                description = stringResource(R.string.ak_delete),
-                tint = DsSemantic.Danger,
-                onClick = onDelete,
-                enabled = !busy
+            if (onToggle != null) add(
+                Triple(
+                    if (key.isEnabled) AppIcon.StatusDisabled else AppIcon.StatusActive,
+                    stringResource(if (key.isEnabled) R.string.ak_disable else R.string.ak_enable),
+                    onToggle
+                ) to theme.mutedColor
             )
+            if (onDelete != null) add(
+                Triple(AppIcon.Delete, stringResource(R.string.ak_delete), onDelete) to DsSemantic.Danger
+            )
+        }
+        if (actions.isNotEmpty()) Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)
+        ) {
+            actions.forEach { (action, tint) ->
+                val (icon, label, onClick) = action
+                Column(
+                    Modifier.weight(1f).heightIn(min = DsComponent.MinTouchTarget)
+                        .clip(DsRadius.Sm).background(theme.searchBgColor)
+                        .border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Sm)
+                        .clickable(enabled = !busy) { onClick() }
+                        .semantics { contentDescription = label }
+                        .padding(vertical = DsSpacing.Sm, horizontal = DsSpacing.Xs),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center
+                ) {
+                    RoundedAppIcon(icon, tint = if (busy) theme.mutedColor else tint, size = DsComponent.IconSm)
+                    Text(
+                        label, fontSize = DsFont.Micro, fontWeight = FontWeight.Medium,
+                        color = if (busy) theme.mutedColor else tint,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                        modifier = Modifier.padding(top = DsSpacing.Xxs)
+                    )
+                }
+            }
         }
     }
 }
@@ -573,6 +693,7 @@ private fun ApiKeyRow(
  * یک اسکریپت ساخته می‌شود و «۳۰/۹۰/۳۶۵ روز یا هرگز» تمامِ نیازِ واقعی است.
  */
 @Composable
+@OptIn(ExperimentalMaterial3Api::class)
 private fun CreateApiKeyDialog(
     quotaSupported: Boolean,
     onDismiss: () -> Unit,
@@ -597,86 +718,97 @@ private fun CreateApiKeyDialog(
     )
     val values = listOf("0", "30", "90", "365")
 
-    AppDialog(onDismissRequest = onDismiss) {
-        Column(
-            Modifier.fillMaxWidth().clip(DsRadius.Xxl).background(theme.dialogBgColor)
-                .border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Xxl)
-                .verticalScroll(rememberScrollState()).imePadding().padding(DsSpacing.Xl),
-            verticalArrangement = Arrangement.spacedBy(DsSpacing.Md)
-        ) {
-            Text(
-                stringResource(R.string.ak_create), fontSize = DsFont.Headline,
-                fontWeight = FontWeight.ExtraBold, color = theme.inkColor
-            )
-            Text(
-                stringResource(R.string.ak_create_hint), fontSize = DsFont.Caption, color = theme.mutedColor
-            )
-            InfraFieldLabel(stringResource(R.string.ak_name))
-            CompactGlassField(
-                value = name,
-                onValueChange = { name = it; error = null },
-                placeholder = stringResource(R.string.ak_name),
-                keyboardType = androidx.compose.ui.text.input.KeyboardType.Text
-            )
-            InfraFieldLabel(stringResource(R.string.ak_note))
-            CompactGlassField(
-                value = note,
-                onValueChange = { note = it },
-                placeholder = stringResource(R.string.ak_note),
-                keyboardType = androidx.compose.ui.text.input.KeyboardType.Text
-            )
-            InfraFieldLabel(stringResource(R.string.ak_expiry))
-            ChipSelector(values = values, labels = labels, selected = days, onSelect = { days = it })
-            if (quotaSupported) {
-                InfraFieldLabel(stringResource(R.string.ak_max_requests))
-                CompactGlassField(value = limit, onValueChange = { limit = it.trim(); error = null },
-                    placeholder = stringResource(R.string.ak_quota_unlimited),
-                    keyboardType = androidx.compose.ui.text.input.KeyboardType.Number)
-                Text(stringResource(R.string.ak_quota_hint), fontSize = DsFont.Small, color = theme.mutedColor)
-                SettingsSwitchRow(title = stringResource(R.string.ak_delete_on_limit),
-                    subtitle = stringResource(R.string.ak_delete_on_limit_hint),
-                    checked = deleteOnLimit, enabled = limit.isNotBlank(),
-                    onChange = { deleteOnLimit = it })
-            }
-            // وقتی پنل سهمیه را گزارش نکرده، بخشِ سهمیه در ساختِ کلید اصلاً
-            // رندر نمی‌شود — یادداشتِ «بعد از ساختِ کلیدِ سازگار» جایش در
-            // دیالوگِ ساخت نبود.
-            error?.let { InfraBanner(text = it, success = false) }
-            // «بستن» روح است تا «ساختن» تنها کپسولِ فوتر باشد؛ قبلاً هر دو
-            // کپسولِ خاکستری بودند و دکمهٔ اصلی (وقتی نام خالی است و غیرفعال)
-            // از فرعی قابلِ تشخیص نبود.
-            Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md),
-                verticalAlignment = Alignment.CenterVertically
+    // فرمِ چندفیلدی روی شیتِ استاندارد است، نه دیالوگ — سربرگ/فوترِ مشترکِ ویرایشگرها.
+    val sheetState = rememberAppSheetState { target ->
+        target != androidx.compose.material3.SheetValue.Hidden || !busy
+    }
+    AppModalBottomSheet(
+        onDismissRequest = { if (!busy) onDismiss() },
+        sheetState = sheetState,
+        containerColor = theme.dialogBgColor,
+        contentColor = theme.inkColor,
+        tonalElevation = 0.dp,
+        shape = DsRadius.SheetTop,
+        dragHandle = {
+            Box(
+                Modifier.fillMaxWidth().padding(top = DsSpacing.Mid, bottom = DsSpacing.Sm),
+                contentAlignment = Alignment.Center
             ) {
-                PGTextButton(
-                    text = stringResource(R.string.cd_close),
-                    onClick = onDismiss
-                )
-                PGPrimaryButton(
-                    // برچسبِ تأیید جدا از عنوانِ دیالوگ: «ساخت کلید» عنوان است،
-                    // «بساز» کاری که با لمس انجام می‌شود (و تستِ Compose هم
-                    // دیگر بینِ عنوان و دکمه اشتباه نمی‌کند).
-                    text = stringResource(R.string.ak_create_action),
-                    onClick = {
-                        val parsed = limit.toLongOrNull()
-                        val quota = if (quotaSupported && parsed != null) ApiKeyQuota(parsed, deleteOnLimit) else null
-                        if (quotaSupported && limit.isNotBlank() && (quota == null || !quota.isValid())) {
-                            error = invalidQuota
-                        } else {
-                            busy = true
-                            submit(name.trim(), note.trim(), days.toLongOrNull()?.takeIf { it > 0 }, quota) { message ->
-                                busy = false
-                                error = message
-                            }
-                        }
-                    },
-                    enabled = name.isNotBlank() && !busy,
-                    loading = busy,
-                    modifier = Modifier.weight(1f)
+                Box(
+                    Modifier.size(width = 36.dp, height = 4.dp)
+                        .clip(DsRadius.Full).background(theme.borderColor)
                 )
             }
+        }
+    ) {
+        Column(
+            Modifier.fillMaxWidth().heightIn(max = 800.dp).imePadding()
+                .padding(bottom = DsSpacing.Md)
+        ) {
+            InfraEditorHeader(
+                icon = AppIcon.Lock,
+                title = stringResource(R.string.ak_create),
+                subtitle = stringResource(R.string.ak_create_hint),
+                onClose = { if (!busy) onDismiss() },
+                closeEnabled = !busy
+            )
+            Box(Modifier.fillMaxWidth().height(DsBorder.Hairline).background(theme.borderColor))
+            Column(
+                Modifier.weight(1f, fill = false).fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = DsSpacing.Dialog, vertical = DsSpacing.Lg),
+                verticalArrangement = Arrangement.spacedBy(DsSpacing.Md)
+            ) {
+                InfraFieldLabel(stringResource(R.string.ak_name))
+                CompactGlassField(
+                    value = name,
+                    onValueChange = { name = it; error = null },
+                    placeholder = "",
+                    keyboardType = androidx.compose.ui.text.input.KeyboardType.Text
+                )
+                InfraFieldLabel(stringResource(R.string.ak_note))
+                CompactGlassField(
+                    value = note,
+                    onValueChange = { note = it },
+                    placeholder = "",
+                    keyboardType = androidx.compose.ui.text.input.KeyboardType.Text
+                )
+                InfraFieldLabel(stringResource(R.string.ak_expiry))
+                ChipSelector(values = values, labels = labels, selected = days, onSelect = { days = it })
+                if (quotaSupported) {
+                    InfraFieldLabel(stringResource(R.string.ak_max_requests))
+                    CompactGlassField(value = limit, onValueChange = { limit = it.trim(); error = null },
+                        placeholder = stringResource(R.string.ak_quota_unlimited),
+                        keyboardType = androidx.compose.ui.text.input.KeyboardType.Number)
+                    Text(stringResource(R.string.ak_quota_hint), fontSize = DsFont.Small, color = theme.mutedColor)
+                    SettingsSwitchRow(title = stringResource(R.string.ak_delete_on_limit),
+                        subtitle = stringResource(R.string.ak_delete_on_limit_hint),
+                        checked = deleteOnLimit, enabled = limit.isNotBlank(),
+                        onChange = { deleteOnLimit = it })
+                }
+                error?.let { InfraBanner(text = it, success = false) }
+            }
+            InfraEditorFooter(
+                cancelLabel = stringResource(R.string.cd_close),
+                // برچسبِ تأیید جدا از عنوان: «ساخت کلید» عنوان است، «بساز» کار.
+                saveLabel = stringResource(R.string.ak_create_action),
+                onCancel = { if (!busy) onDismiss() },
+                onSave = {
+                    val parsed = limit.toLongOrNull()
+                    val quota = if (quotaSupported && parsed != null) ApiKeyQuota(parsed, deleteOnLimit) else null
+                    if (quotaSupported && limit.isNotBlank() && (quota == null || !quota.isValid())) {
+                        error = invalidQuota
+                    } else {
+                        busy = true
+                        submit(name.trim(), note.trim(), days.toLongOrNull()?.takeIf { it > 0 }, quota) { message ->
+                            busy = false
+                            error = message
+                        }
+                    }
+                },
+                saveEnabled = name.isNotBlank(),
+                saving = busy
+            )
         }
     }
 }

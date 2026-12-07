@@ -15,6 +15,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -66,6 +67,7 @@ internal fun PGFormInput(
         cursorBrush = SolidColor(theme.inkColor),
         modifier = modifier.fillMaxWidth().heightIn(min = DsComponent.Field)
             .pgFieldSurface(theme, focused)
+            .then(if (!active) Modifier.alpha(0.55f) else Modifier)
             .semantics { contentDescription = label },
         decorationBox = { inner ->
             Row(

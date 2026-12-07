@@ -93,7 +93,7 @@ class DebtorStorageSafetyTest {
         BackupManager.createBackup(context, output)
         store.removeDebtor(debt.baseUrl, debt.username)
         BackupManager.restoreBackup(context, output.toByteArray().inputStream(), restoreAccounts = false,
-            restoreDebtors = true, restoreSettings = false, restoreInvoice = false)
+            restoreDebtors = true, restoreSettings = false)
         val restored = store.getDebtor(debt.baseUrl, debt.username)!!
         assertEquals(10L, restored.userId)
         assertTrue(restored.autoDisabled)

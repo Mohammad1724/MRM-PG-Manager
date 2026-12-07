@@ -15,13 +15,12 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.animation.core.animateFloat
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.offset
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -34,7 +33,11 @@ import com.mrm.pgmanager.ui.designsystem.DsFont
 import kotlin.math.roundToInt
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Text
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
+import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.mutableStateOf
@@ -47,7 +50,11 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -56,7 +63,10 @@ import androidx.compose.ui.unit.sp
 import com.mrm.pgmanager.ui.designsystem.AppDropdownMenu
 import com.mrm.pgmanager.R
 import com.mrm.pgmanager.ui.components.AppIcon
+import com.mrm.pgmanager.ui.components.PGCloseButton
+import com.mrm.pgmanager.ui.components.PGPrimaryButton
 import com.mrm.pgmanager.ui.components.PGStartAlign
+import com.mrm.pgmanager.ui.components.PGTextButton
 import com.mrm.pgmanager.ui.components.PGBadge
 import com.mrm.pgmanager.ui.components.RoundedAppIcon
 import com.mrm.pgmanager.ui.designsystem.DsBorder
@@ -74,27 +84,52 @@ import com.mrm.pgmanager.ui.theme.LocalThemeState
  * این‌ها `internal` هستند و بیرون از این پکیج استفاده نمی‌شوند.
  */
 
-/** A single scroll viewport for tabs, section controls and lazy rows. */
+/** A single scroll viewport for tabs, section controls and lazy rows.
+ * Pull-to-refresh mirrors Dashboard/Users; [onRefresh] null disables it
+ * (e.g. no read permission), [refreshing] drives both the pull indicator
+ * and the header refresh button's busy state. */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun InfraScrollableContent(
     listTag: String,
     header: @Composable () -> Unit,
     overlay: @Composable androidx.compose.foundation.layout.BoxScope.() -> Unit = {},
+    refreshing: Boolean = false,
+    onRefresh: (() -> Unit)? = null,
     content: LazyListScope.() -> Unit
 ) {
+    val theme = LocalThemeState.current
     Box(Modifier.fillMaxSize()) {
-        LazyColumn(
-            modifier = Modifier.fillMaxSize().testTag(listTag),
-            contentPadding = PaddingValues(
-                start = DsSpacing.Screen, end = DsSpacing.Screen,
-                top = DsSpacing.Xs, bottom = DsSpacing.Xl
-            ),
-            verticalArrangement = Arrangement.spacedBy(DsSpacing.Xs)
-        ) {
-            item(key = "infra_header") {
-                Box(Modifier.fillMaxWidth().padding(bottom = DsSpacing.Xs)) { header() }
+        val list: @Composable () -> Unit = {
+            LazyColumn(
+                modifier = Modifier.fillMaxSize().testTag(listTag),
+                contentPadding = PaddingValues(
+                    start = DsSpacing.Screen, end = DsSpacing.Screen,
+                    top = DsSpacing.Xs, bottom = DsSpacing.Xl
+                ),
+                verticalArrangement = Arrangement.spacedBy(DsSpacing.Xs)
+            ) {
+                item(key = "infra_header") {
+                    Box(Modifier.fillMaxWidth().padding(bottom = DsSpacing.Xs)) { header() }
+                }
+                content()
             }
-            content()
+        }
+        if (onRefresh != null) {
+            val pullState = rememberPullToRefreshState()
+            PullToRefreshBox(
+                isRefreshing = refreshing, onRefresh = onRefresh, state = pullState,
+                modifier = Modifier.fillMaxSize(),
+                indicator = {
+                    PullToRefreshDefaults.Indicator(
+                        isRefreshing = refreshing, state = pullState,
+                        modifier = Modifier.align(Alignment.TopCenter),
+                        containerColor = theme.cardSurfaceColor, color = theme.accentPrimary
+                    )
+                }
+            ) { list() }
+        } else {
+            list()
         }
         overlay()
     }
@@ -117,6 +152,7 @@ internal fun InfraSectionHeader(
     subtitle: String,
     count: Int?,
     onRefresh: () -> Unit,
+    refreshing: Boolean = false,
     onAdd: (() -> Unit)?,
     addLabel: String
 ) {
@@ -139,7 +175,9 @@ internal fun InfraSectionHeader(
                 icon = AppIcon.Refresh,
                 description = stringResource(R.string.refresh),
                 tint = theme.mutedColor,
-                onClick = onRefresh
+                onClick = onRefresh,
+                enabled = !refreshing,
+                busy = refreshing
             )
             if (onAdd != null) InfraIconButton(
                 icon = AppIcon.Add,
@@ -162,7 +200,8 @@ internal fun InfraIconButton(
     description: String,
     tint: Color,
     onClick: () -> Unit,
-    enabled: Boolean = true
+    enabled: Boolean = true,
+    busy: Boolean = false
 ) {
     val theme = LocalThemeState.current
     val iconTint = if (enabled) tint else theme.mutedColor.copy(0.5f)
@@ -193,80 +232,297 @@ internal fun InfraIconButton(
                 .indication(interaction, LocalIndication.current),
             contentAlignment = Alignment.Center
         ) {
-            RoundedAppIcon(
-                icon, tint = iconTint, size = 16.dp,
-                modifier = if (iconTag != null) Modifier.testTag(iconTag) else Modifier
-            )
+            if (busy) {
+                MrmBusyIndicator(color = theme.accentPrimary, size = 16.dp, strokeWidth = 2.dp)
+            } else {
+                RoundedAppIcon(
+                    icon, tint = iconTint, size = 16.dp,
+                    modifier = if (iconTag != null) Modifier.testTag(iconTag) else Modifier
+                )
+            }
         }
     }
 }
 
-/** یک اکشنِ نوارِ گروهیِ شناور. */
+/** یک اکشنِ نوارِ گروهی: برچسبِ کامل برای منو/صفحه‌خوان، کپشنِ کوتاه زیر آیکون. */
 internal data class InfraBulkAction(
     val label: String,
+    val icon: AppIcon,
+    val caption: String,
     val danger: Boolean = false,
     val onClick: () -> Unit
 )
 
+/** پیش‌نمایشِ آیتم‌های اثرپذیر در تأییدِ گروهی — هم‌الگوی bulk preview کاربران:
+ * چند نامِ اول + «… و N مورد دیگر»، تا تأیید کور نباشد. */
+@Composable
+internal fun infraBulkPreview(names: List<String>): String {
+    if (names.isEmpty()) return ""
+    val shown = names.take(5).joinToString("، ")
+    val more = if (names.size > 5) stringResource(R.string.infra_bulk_more_fmt, names.size - 5) else ""
+    return "\n\n" + stringResource(R.string.infra_bulk_affected_fmt, shown + more)
+}
+
 /**
- * نوارِ عملیاتِ گروهیِ شناور (بازبینیِ کاربر، ۲۰۲۶-۱۱-۳۰) — مثلِ صفحهٔ کاربران:
- * کپسولی بالای صفحه روی محتوا می‌نشیند، نه اینکه داخلِ چیدمانِ هدر جا باز کند و
- * روی دکمه‌ها و جست‌وجو بیفتد. شمارش + اکشن‌های چیپیِ اسکرولی + بستن.
+ * نوارِ عملیاتِ گروهی — هم‌الگوی BulkActionsBar کاربران (یکدست‌سازی ۳ب):
+ * کپسولِ شناور با شمارش، توگلِ همه/هیچ‌کدام، اکشن‌های آیکون+کپشن و سرریزِ
+ * «بیشتر» برای بقیه؛ جای قبلیِ چیپ‌های متنیِ ۳۶dpیِ اسکرولی که سربرگ را
+ * می‌پوشاند و انتخابِ همه نداشت. صدا‌کننده آن را مثل کاربران با فاصلهٔ
+ * بالای صفحه می‌نشاند، نه چسبیده به سربرگ.
  */
 @Composable
-internal fun InfraBulkPopup(
+internal fun InfraBulkBar(
     count: Int,
     actions: List<InfraBulkAction>,
     busy: Boolean,
+    allSelected: Boolean,
+    onSelectAllToggle: () -> Unit,
     onClose: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val theme = LocalThemeState.current
+    var moreOpen by remember { mutableStateOf(false) }
+    // روی نوار حداکثر سه اکشن؛ بقیه در «بیشتر» تا کپسول از عرضِ گوشی نزند.
+    val inline = if (actions.size <= 3) actions else actions.take(2)
+    val overflow = if (actions.size <= 3) emptyList() else actions.drop(2)
     Row(
         modifier
             .shadow(8.dp, DsRadius.Full)
             .clip(DsRadius.Full)
             .background(theme.cardSurfaceColor)
             .border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Full)
-            .padding(horizontal = DsSpacing.Md, vertical = DsSpacing.Xs),
+            .padding(horizontal = DsSpacing.Md, vertical = DsSpacing.Sm),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)
+        horizontalArrangement = Arrangement.spacedBy(DsSpacing.Xs)
     ) {
         Text(
             stringResource(R.string.node_selected_fmt, count),
-            fontSize = DsFont.Body, fontWeight = FontWeight.SemiBold, color = theme.inkColor,
-            maxLines = 1
+            fontSize = DsFont.Caption, fontWeight = FontWeight.Bold, color = theme.inkColor,
+            maxLines = 1,
+            modifier = Modifier.semantics {
+                liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite
+            }
         )
         Box(Modifier.width(1.dp).height(16.dp).background(theme.borderColor))
-        Row(
-            Modifier.weight(1f, fill = false)
-                .horizontalScroll(androidx.compose.foundation.rememberScrollState()),
-            horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            actions.forEach { action ->
-                com.mrm.pgmanager.ui.components.PGFilterChip(
-                    label = action.label,
-                    selected = false,
-                    danger = action.danger
-                ) { if (!busy) action.onClick() }
+        InfraBulkBarAction(
+            icon = AppIcon.CheckCircle,
+            tint = if (allSelected) theme.mutedColor else theme.inkColor,
+            caption = stringResource(if (allSelected) R.string.cc_select_none else R.string.cc_select_all),
+            description = stringResource(if (allSelected) R.string.cc_deselect_all else R.string.cc_select_all),
+            enabled = !busy,
+            onClick = onSelectAllToggle
+        )
+        inline.forEach { action ->
+            InfraBulkBarAction(
+                icon = action.icon,
+                tint = if (action.danger) DsSemantic.Danger else theme.accentPrimary,
+                caption = action.caption,
+                description = action.label,
+                enabled = !busy,
+                onClick = action.onClick
+            )
+        }
+        if (overflow.isNotEmpty()) {
+            Box {
+                InfraBulkBarAction(
+                    icon = AppIcon.More, tint = theme.inkColor,
+                    caption = stringResource(R.string.cc_more),
+                    description = stringResource(R.string.cc_more),
+                    enabled = !busy,
+                    onClick = { moreOpen = true }
+                )
+                AppDropdownMenu(expanded = moreOpen, onDismissRequest = { moreOpen = false }) {
+                    overflow.forEach { action ->
+                        DropdownMenuItem(
+                            text = {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md)
+                                ) {
+                                    RoundedAppIcon(
+                                        action.icon,
+                                        tint = if (action.danger) DsSemantic.Danger else theme.accentPrimary,
+                                        size = 16.dp
+                                    )
+                                    Text(
+                                        action.label, fontSize = DsFont.Body,
+                                        color = if (action.danger) DsSemantic.Danger else theme.inkColor
+                                    )
+                                }
+                            },
+                            onClick = { moreOpen = false; action.onClick() },
+                            modifier = Modifier.heightIn(min = 48.dp)
+                        )
+                    }
+                }
             }
         }
+        Box(Modifier.width(1.dp).height(16.dp).background(theme.borderColor))
         InfraIconButton(
             icon = AppIcon.Close,
             description = stringResource(R.string.cd_close),
             tint = theme.inkColor,
-            onClick = onClose
+            onClick = onClose,
+            enabled = !busy,
+            busy = busy
         )
     }
 }
 
-/** برچسبِ کوچکِ بالای فیلدهای فرم (هم‌سبکِ بقیهٔ دیالوگ‌های اپ). */
+/** یک اکشنِ نوارِ گروهی: آیکون روی کپشنِ کوتاه، هدفِ لمسیِ کامل. */
 @Composable
-internal fun InfraFieldLabel(text: String) {
+private fun InfraBulkBarAction(
+    icon: AppIcon,
+    tint: Color,
+    caption: String,
+    description: String,
+    enabled: Boolean,
+    onClick: () -> Unit
+) {
+    val theme = LocalThemeState.current
+    val shownTint = if (enabled) tint else theme.mutedColor.copy(alpha = 0.5f)
+    Column(
+        Modifier.width(44.dp).heightIn(min = 48.dp).clip(DsRadius.Lg)
+            .clickable(enabled = enabled, onClick = onClick)
+            .semantics { contentDescription = description }
+            .padding(vertical = DsSpacing.Xs),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+        RoundedAppIcon(icon, tint = shownTint, size = 16.dp)
+        Text(
+            caption, fontSize = DsFont.Micro, fontWeight = FontWeight.Medium, color = shownTint,
+            maxLines = 1, softWrap = false,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+            modifier = Modifier.padding(top = DsSpacing.Xxs)
+        )
+    }
+}
+
+/** دکمهٔ ابزاریِ آرامِ سربرگ (Reconnect All / Reality Scan): ردیفِ متنیِ
+ * هم‌عرضِ محتوا، نه دکمهٔ تمام‌عرضی که با اکشنِ اصلی رقابت کند. */
+@Composable
+internal fun InfraUtilityButton(
+    label: String,
+    icon: AppIcon,
+    enabled: Boolean = true,
+    onClick: () -> Unit
+) {
+    val theme = LocalThemeState.current
+    Row(
+        Modifier.heightIn(min = 48.dp).clip(DsRadius.Md)
+            .clickable(enabled = enabled, onClick = onClick)
+            .padding(horizontal = DsSpacing.Md),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)
+    ) {
+        RoundedAppIcon(
+            icon, size = 16.dp,
+            tint = if (enabled) theme.accentPrimary else theme.mutedColor.copy(alpha = 0.5f)
+        )
+        Text(
+            label, fontSize = DsFont.Body, fontWeight = FontWeight.SemiBold,
+            color = if (enabled) theme.accentPrimary else theme.mutedColor.copy(alpha = 0.5f),
+            maxLines = 1, overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
+/** سربرگِ استانداردِ ویرایشگرهای زیرساخت — هم‌قالبِ ویرایشگرِ کاربر:
+ * کاشیِ آیکون + عنوان + زیرعنوان + PGCloseButton. */
+@Composable
+internal fun InfraEditorHeader(
+    icon: AppIcon,
+    title: String,
+    subtitle: String,
+    onClose: () -> Unit,
+    closeEnabled: Boolean = true,
+    closeTag: String? = null,
+    modifier: Modifier = Modifier
+) {
+    val theme = LocalThemeState.current
+    Row(
+        modifier.fillMaxWidth().background(theme.cardSurfaceColor)
+            .padding(horizontal = DsSpacing.Card, vertical = DsSpacing.Mid),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md)
+    ) {
+        Box(
+            Modifier.size(28.dp).clip(DsRadius.Sm).background(theme.searchBgColor)
+                .border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Sm),
+            contentAlignment = Alignment.Center
+        ) {
+            RoundedAppIcon(icon, tint = theme.mutedColor, size = 14.dp)
+        }
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(DsSpacing.Xxs)) {
+            Text(
+                title, fontSize = DsFont.Base, fontWeight = FontWeight.Bold, color = theme.inkColor,
+                maxLines = 1, overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.semantics { heading() }
+            )
+            Text(
+                subtitle, fontSize = DsFont.Caption, color = theme.mutedColor,
+                maxLines = 1, overflow = TextOverflow.Ellipsis
+            )
+        }
+        PGCloseButton(
+            onClick = onClose, enabled = closeEnabled,
+            modifier = if (closeTag != null) Modifier.testTag(closeTag) else Modifier
+        )
+    }
+}
+
+/** فوترِ استانداردِ ویرایشگر: لغوِ شبحی ۰٫۳۵ / ذخیرهٔ اصلی ۰٫۶۵. */
+@Composable
+internal fun InfraEditorFooter(
+    cancelLabel: String,
+    saveLabel: String,
+    onCancel: () -> Unit,
+    onSave: () -> Unit,
+    saveEnabled: Boolean = true,
+    saving: Boolean = false,
+    cancelTag: String? = null,
+    saveTag: String? = null,
+    modifier: Modifier = Modifier
+) {
+    Row(
+        modifier.fillMaxWidth().padding(horizontal = DsSpacing.Xl, vertical = DsSpacing.Md),
+        horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md)
+    ) {
+        PGTextButton(
+            cancelLabel, onClick = onCancel, enabled = !saving,
+            modifier = Modifier.weight(0.35f)
+                .then(if (cancelTag != null) Modifier.testTag(cancelTag) else Modifier)
+        )
+        PGPrimaryButton(
+            saveLabel, onClick = onSave, icon = null,
+            enabled = saveEnabled && !saving, loading = saving,
+            modifier = Modifier.weight(0.65f)
+                .then(if (saveTag != null) Modifier.testTag(saveTag) else Modifier)
+        )
+    }
+}
+
+/**
+ * برچسبِ بالای فیلدهای فرم — همان صدای HostEditorLabel (Body/SemiBold/ink)
+ * تا همهٔ برچسب‌های فرمِ اپ یک لحن داشته باشند؛ قبلاً Caption/Medium/muted
+ * بود و کنارِ فیلدها گم می‌شد.
+ */
+@Composable
+internal fun InfraFieldLabel(text: String, color: Color? = null) {
     Text(
-        text, fontSize = DsFont.Caption, fontWeight = FontWeight.Medium,
-        color = LocalThemeState.current.mutedColor
+        text, fontSize = DsFont.Body, fontWeight = FontWeight.SemiBold,
+        color = color ?: LocalThemeState.current.inkColor
+    )
+}
+
+/** متنِ خطای زیرِ فیلد — جفتِ برچسبِ قرمز در اعتبارسنجیِ هر فیلد. */
+@Composable
+internal fun InfraFieldError(text: String) {
+    Text(
+        text, fontSize = DsFont.Caption, fontWeight = FontWeight.SemiBold,
+        color = DsSemantic.Danger,
+        modifier = Modifier.semantics { liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite }
     )
 }
 
@@ -297,10 +553,10 @@ internal fun InfraBanner(text: String, success: Boolean, onClose: (() -> Unit)? 
             maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f)
         )
         if (onClose != null) Box(
-            Modifier.size(28.dp).clip(DsRadius.Xs).clickable { onClose() }
+            Modifier.size(48.dp).clip(DsRadius.Md).clickable { onClose() }
                 .semantics { contentDescription = closeLabel },
             contentAlignment = Alignment.Center
-        ) { Text("×", fontSize = DsFont.BodyLg, color = color) }
+        ) { RoundedAppIcon(AppIcon.Close, tint = color, size = 16.dp) }
     }
 }
 
@@ -322,15 +578,26 @@ internal data class InfraColumn(val labelRes: Int, val weight: Float)
 internal class InfraRowAction(val labelRes: Int, val danger: Boolean = false, val run: () -> Unit)
 
 /**
- * دو خانهٔ ثابتِ دو سرِ ردیف: جایِ نقطهٔ وضعیت و جایِ دکمهٔ منو.
- * سرتیتر هم همین دو را رزرو می‌کند، وگرنه ستون‌ها از هم باز می‌شوند.
+ * پیکربندیِ خانه‌های ثابتِ ابتدای ردیف — سرتیتر و هر ردیف **همین** را
+ * می‌گیرند تا ستون‌ها در همهٔ حالت‌ها (انتخاب/درگ روشن و خاموش) هم‌تراز
+ * بمانند و با شروعِ انتخاب نپرند. صدا‌کننده بر اساسِ «ممکن بودن» می‌دهد،
+ * نه وضعیتِ لحظه‌ای: دستگیره وقتی جابه‌جایی اصولاً مجاز است، مربعِ تیک
+ * وقتی انتخابِ گروهی اصولاً مجاز است.
  */
+internal data class InfraSlots(val grip: Boolean = false, val selection: Boolean = false)
+
+private val InfraGripSlot = 48.dp
 private val InfraDotSlot = 12.dp
 private val InfraActionSlot = 48.dp
 
-/** Column headings share the same widths and scroll with the infrastructure controls. */
+/** عرضِ خانهٔ آغازین: مربعِ تیک (۳۰) + فاصله + نقطهٔ وضعیت (۱۲)؛ بدونِ
+ * انتخاب فقط نقطه. نقطه کنارِ مربع می‌ماند، نه زیرش پنهان شود. */
+private fun infraLeadingWidth(slots: InfraSlots) =
+    if (slots.selection) 30.dp + DsSpacing.Sm + InfraDotSlot else InfraDotSlot
+
+/** Column headings reserve exactly the row slots, so columns never shift. */
 @Composable
-internal fun InfraTableHeader(columns: List<InfraColumn>) {
+internal fun InfraTableHeader(columns: List<InfraColumn>, slots: InfraSlots = InfraSlots()) {
     val theme = LocalThemeState.current
     Row(
         Modifier.fillMaxWidth()
@@ -338,7 +605,8 @@ internal fun InfraTableHeader(columns: List<InfraColumn>) {
         horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm),
         verticalAlignment = Alignment.Bottom
     ) {
-        Box(Modifier.size(InfraDotSlot))
+        if (slots.grip) Box(Modifier.width(InfraGripSlot))
+        Box(Modifier.width(infraLeadingWidth(slots)))
         columns.forEach { c ->
             Text(
                 stringResource(c.labelRes),
@@ -355,24 +623,57 @@ internal fun InfraTableHeader(columns: List<InfraColumn>) {
     }
 }
 
+/** خانهٔ آغازینِ ردیف: دستگیره (اگر در این لحظه فعال است) در خانهٔ رزروشده،
+ * بعد مربعِ تیک و نقطهٔ وضعیت کنارِ هم. */
+@Composable
+private fun InfraLeadingCells(
+    slots: InfraSlots,
+    dot: Color?,
+    dotDescription: String?,
+    selected: Boolean?,
+    onToggleSelect: (() -> Unit)?,
+    dragHandle: (@Composable () -> Unit)?
+) {
+    if (slots.grip) {
+        Box(Modifier.width(InfraGripSlot), contentAlignment = Alignment.Center) {
+            dragHandle?.invoke()
+        }
+    }
+    Row(
+        Modifier.width(infraLeadingWidth(slots)),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)
+    ) {
+        if (slots.selection) {
+            if (onToggleSelect != null) {
+                com.mrm.pgmanager.ui.dialogs.CheckboxIcon(
+                    selected = selected == true,
+                    onToggle = onToggleSelect
+                )
+            } else {
+                Box(Modifier.width(30.dp))
+            }
+        }
+        Box(
+            Modifier.size(InfraDotSlot).then(
+                if (dot != null && dotDescription != null) {
+                    Modifier.semantics { contentDescription = dotDescription }
+                } else Modifier
+            ),
+            contentAlignment = Alignment.Center
+        ) {
+            if (dot != null) Box(Modifier.size(7.dp).clip(DsRadius.Full).background(dot))
+        }
+    }
+}
+
 /**
- * یک سطرِ تک‌خطی از جدول: [نام با نقطهٔ وضعیت] [ستون‌ها…] [⋮].
- *
- * چرا این شکلی: ردیفِ قبلی سه برچسبِ رنگی را در ستونی به عرضِ ~۱۸۰dp می‌ریخت
- * (۱۷۶dp از ۳۶۰dp را آیکونِ تزئینی و دو دکمهٔ ۴۰dpی می‌گرفت) و کارت ~۱۳۰dp
- * می‌شد؛ پنل همان اطلاعات را در یک سطرِ ~۲۸dpی می‌دهد. این‌جا هم همان اطلاعات
- * هست، فقط در ستون: اولویت و ینباند و نوع به‌جای چیپ، و عملگرها داخلِ منو.
- *
- * جایِ عملگرها **ثابت** است (`InfraActionSlot`)؛ پس `busy` بودن هم دیگر عرضِ
- * متن را عوض نمی‌کند (قبلاً اسپینر جای دو دکمه می‌نشست و ستون ~۶۲dp می‌پرید).
- */
-/**
- * اسکلتِ بارگذاریِ لیست‌های زیرساخت (مرحلهٔ ۴ پولیش) — جای اسپینرِ تنها وسطِ
- * صفحه: ردیف‌های کارت‌مانند با همان هندسهٔ InfraTableRow و سوسوی هم‌ریتم با
- * اسکلتِ صفحهٔ کاربران؛ با «کاهشِ حرکت» ساکن می‌ماند.
+ * اسکلتِ بارگذاریِ لیست‌های زیرساخت — با همان هندسهٔ InfraTableRow
+ * (پدینگِ کارت، خانهٔ نقطه، ارتفاعِ ردیف، کاشیِ اکشن) تا رسیدنِ داده
+ * چیدمان را نپراند؛ با «کاهشِ حرکت» ساکن می‌ماند.
  */
 @Composable
-internal fun InfraSkeletonRows(count: Int = 5) {
+internal fun InfraSkeletonRows(count: Int = 5, slots: InfraSlots = InfraSlots()) {
     val theme = LocalThemeState.current
     val infinite = androidx.compose.animation.core.rememberInfiniteTransition(label = "infraSkeleton")
     val shimmerAlpha = if (com.mrm.pgmanager.ui.designsystem.MotionPrefs.reduceMotion) {
@@ -393,28 +694,32 @@ internal fun InfraSkeletonRows(count: Int = 5) {
             Row(
                 Modifier.fillMaxWidth().clip(DsRadius.Lg).background(theme.cardSurfaceColor)
                     .border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Lg)
-                    .padding(horizontal = DsSpacing.Card, vertical = DsSpacing.Mid),
+                    .padding(horizontal = DsSpacing.Card, vertical = DsSpacing.Xxs)
+                    .heightIn(min = 44.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md)
+                horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)
             ) {
-                Box(
-                    Modifier.size(7.dp).clip(androidx.compose.foundation.shape.CircleShape)
-                        .drawBehind { drawRect(barColor.copy(alpha = shimmerAlpha.value)) }
-                )
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(DsSpacing.Xs)) {
+                if (slots.grip) Box(Modifier.width(InfraGripSlot))
+                Box(Modifier.width(infraLeadingWidth(slots)), contentAlignment = Alignment.Center) {
                     Box(
-                        Modifier.fillMaxWidth(0.45f).height(12.dp).clip(DsRadius.Xs)
-                            .drawBehind { drawRect(barColor.copy(alpha = shimmerAlpha.value)) }
-                    )
-                    Box(
-                        Modifier.fillMaxWidth(0.7f).height(10.dp).clip(DsRadius.Xs)
+                        Modifier.size(7.dp).clip(androidx.compose.foundation.shape.CircleShape)
                             .drawBehind { drawRect(barColor.copy(alpha = shimmerAlpha.value)) }
                     )
                 }
                 Box(
-                    Modifier.size(24.dp).clip(DsRadius.Sm)
+                    Modifier.weight(1f).fillMaxWidth(0.45f).height(12.dp).clip(DsRadius.Xs)
                         .drawBehind { drawRect(barColor.copy(alpha = shimmerAlpha.value)) }
                 )
+                Box(
+                    Modifier.weight(0.78f).height(10.dp).clip(DsRadius.Xs)
+                        .drawBehind { drawRect(barColor.copy(alpha = shimmerAlpha.value)) }
+                )
+                Box(Modifier.size(InfraActionSlot), contentAlignment = Alignment.Center) {
+                    Box(
+                        Modifier.size(36.dp).clip(DsRadius.Sm)
+                            .drawBehind { drawRect(barColor.copy(alpha = shimmerAlpha.value)) }
+                    )
+                }
             }
         }
     }
@@ -426,6 +731,7 @@ internal fun InfraTableRow(
     name: String,
     cells: List<String>,
     dot: Color? = null,
+    dotDescription: String? = null,
     muted: Boolean = false,
     busy: Boolean = false,
     actions: List<InfraRowAction> = emptyList(),
@@ -438,10 +744,13 @@ internal fun InfraTableRow(
     onToggleSelect: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
     // دستگیرهٔ درگ برای جابه‌جاییِ ردیف در فهرست (جایگزینِ دیالوگِ ترتیب).
-    dragHandle: (@Composable () -> Unit)? = null
+    dragHandle: (@Composable () -> Unit)? = null,
+    slots: InfraSlots? = null
 ) {
     val theme = LocalThemeState.current
-    val slotWidth = if (onToggleSelect != null) 30.dp else InfraDotSlot
+    val effectiveSlots = slots ?: InfraSlots(
+        grip = dragHandle != null, selection = onToggleSelect != null
+    )
     Column(
         modifier.fillMaxWidth().clip(DsRadius.Lg)
             .background(if (selected == true) theme.accentPrimary.copy(alpha = 0.12f) else theme.cardSurfaceColor)
@@ -454,19 +763,7 @@ internal fun InfraTableRow(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)
         ) {
-            if (dragHandle != null) {
-                Box(Modifier.width(28.dp), contentAlignment = Alignment.Center) { dragHandle() }
-            }
-            Box(Modifier.width(slotWidth), contentAlignment = Alignment.Center) {
-                if (onToggleSelect != null) {
-                    com.mrm.pgmanager.ui.dialogs.CheckboxIcon(
-                        selected = selected == true,
-                        onToggle = onToggleSelect
-                    )
-                } else if (dot != null) {
-                    Box(Modifier.size(7.dp).clip(DsRadius.Full).background(dot))
-                }
-            }
+            InfraLeadingCells(effectiveSlots, dot, dotDescription, selected, onToggleSelect, dragHandle)
             Text(
                 name,
                 fontSize = DsFont.BodyLg,
@@ -494,10 +791,116 @@ internal fun InfraTableRow(
             InfraRowActions(busy = busy, actions = actions)
         }
         if (footer != null) {
-            Box(Modifier.fillMaxWidth().padding(start = slotWidth + (if (dragHandle != null) 28.dp + DsSpacing.Sm else 0.dp) + DsSpacing.Sm, bottom = DsSpacing.Xs)) {
+            val indent = infraLeadingWidth(effectiveSlots) + DsSpacing.Sm +
+                if (effectiveSlots.grip) InfraGripSlot + DsSpacing.Sm else 0.dp
+            Box(Modifier.fillMaxWidth().padding(start = indent, bottom = DsSpacing.Xs)) {
                 footer()
             }
         }
+    }
+}
+
+/** یک خطِ برچسب‌دار در ردیفِ خوانای باریک. */
+internal data class InfraInfoLine(
+    val label: String,
+    val value: String,
+    val tag: String? = null,
+    val technical: Boolean = true
+)
+
+/**
+ * ردیفِ خوانای صفحهٔ باریک (<۵۶۰dp) — همان درمانی که هاست‌ها داشتند، حالا
+ * برای نود/کور/قالب هم: نام در سر، هر مقدار با برچسبِ خودش زیرش، به‌جای
+ * فشردنِ ستون‌های جدول در عرضِ گوشی.
+ */
+@Composable
+internal fun InfraReadableRow(
+    name: String,
+    lines: List<InfraInfoLine>,
+    dot: Color? = null,
+    dotDescription: String? = null,
+    muted: Boolean = false,
+    busy: Boolean = false,
+    actions: List<InfraRowAction> = emptyList(),
+    onEdit: (() -> Unit)? = null,
+    selected: Boolean? = null,
+    onToggleSelect: (() -> Unit)? = null,
+    dragHandle: (@Composable () -> Unit)? = null,
+    slots: InfraSlots? = null,
+    nameTag: String? = null,
+    rowTag: String? = null,
+    footer: (@Composable () -> Unit)? = null
+) {
+    val theme = LocalThemeState.current
+    val effectiveSlots = slots ?: InfraSlots(
+        grip = dragHandle != null, selection = onToggleSelect != null
+    )
+    Column(
+        Modifier.fillMaxWidth()
+            .then(if (rowTag != null) Modifier.testTag(rowTag) else Modifier)
+            .clip(DsRadius.Lg)
+            .background(if (selected == true) theme.accentPrimary.copy(alpha = 0.12f) else theme.cardSurfaceColor)
+            .border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Lg)
+            .then(if (onEdit != null) Modifier.clickable { onEdit() } else Modifier)
+            .padding(start = DsSpacing.Card, end = DsSpacing.Card, top = DsSpacing.Xxs, bottom = DsSpacing.Sm),
+        verticalArrangement = Arrangement.spacedBy(DsSpacing.Xxs)
+    ) {
+        Row(
+            Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)
+        ) {
+            InfraLeadingCells(effectiveSlots, dot, dotDescription, selected, onToggleSelect, dragHandle)
+            Text(
+                name,
+                modifier = Modifier.weight(1f)
+                    .then(if (nameTag != null) Modifier.testTag(nameTag) else Modifier),
+                fontSize = DsFont.BodyLg, lineHeight = 18.sp, fontWeight = FontWeight.SemiBold,
+                color = if (muted) theme.mutedColor else theme.inkColor,
+                textAlign = PGStartAlign()
+            )
+            InfraRowActions(busy = busy, actions = actions)
+        }
+        val indent = infraLeadingWidth(effectiveSlots) + DsSpacing.Sm +
+            if (effectiveSlots.grip) InfraGripSlot + DsSpacing.Sm else 0.dp
+        Column(
+            Modifier.fillMaxWidth().padding(start = indent, end = DsSpacing.Xs),
+            verticalArrangement = Arrangement.spacedBy(DsSpacing.Xxs)
+        ) {
+            lines.forEach { line -> InfraInfoLineRow(line) }
+            footer?.invoke()
+        }
+    }
+}
+
+@Composable
+private fun InfraInfoLineRow(line: InfraInfoLine) {
+    val theme = LocalThemeState.current
+    // Match the paragraph and layout widths, while preserving value space at normal text sizes.
+    val labelWidth = (54f * androidx.compose.ui.platform.LocalDensity.current.fontScale)
+        .coerceIn(54f, 96f).dp
+    Row(
+        Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)
+    ) {
+        Text(
+            "${line.label}:", fontSize = DsFont.Small, lineHeight = 16.sp, color = theme.mutedColor,
+            modifier = Modifier.width(labelWidth).alignByBaseline()
+                .then(if (line.tag != null) Modifier.testTag("${line.tag}_label") else Modifier),
+            textAlign = PGStartAlign()
+        )
+        Text(
+            line.value,
+            modifier = Modifier.weight(1f).alignByBaseline()
+                .then(if (line.tag != null) Modifier.testTag(line.tag) else Modifier),
+            fontSize = DsFont.Caption, lineHeight = 16.sp, color = theme.inkColor,
+            style = if (line.technical) {
+                androidx.compose.ui.text.TextStyle(
+                    textDirection = androidx.compose.ui.text.style.TextDirection.Ltr
+                )
+            } else {
+                androidx.compose.ui.text.TextStyle()
+            },
+            textAlign = PGStartAlign()
+        )
     }
 }
 
@@ -528,7 +931,7 @@ internal fun InfraRowActions(busy: Boolean, actions: List<InfraRowAction>) {
                                 )
                             },
                             onClick = { menuOpen.value = false; action.run() },
-                            modifier = Modifier.heightIn(min = 40.dp)
+                            modifier = Modifier.heightIn(min = 48.dp)
                         )
                     }
                 }
@@ -573,6 +976,15 @@ internal class DragReorderController {
         this.onDrop = onDrop
     }
 
+    /** جابه‌جاییِ یک‌پله‌ای برای کنش‌های دسترس‌پذیریِ دستگیره (بالا/پایین). */
+    fun moveBy(key: Any, delta: Int) {
+        val from = indexOfKey(key)
+        val to = from + delta
+        if (from < 0 || to !in 0 until count()) return
+        onMove(from, to)
+        onDrop()
+    }
+
     fun itemModifier(key: Any): Modifier = Modifier
         .onSizeChanged { heights[key] = it.height }
         .then(
@@ -582,7 +994,9 @@ internal class DragReorderController {
         )
 
     fun handleModifier(key: Any): Modifier = Modifier.pointerInput(key) {
-        detectDragGestures(
+        // فقط عمودی: جابه‌جاییِ ردیف ذاتاً عمودی است و کشیدنِ افقی باید به
+        // پیجرِ تب‌ها برسد، نه اینکه دستگیره آن را ببلعد.
+        detectVerticalDragGestures(
             onDragStart = {
                 draggingKey = key
                 dragDelta = 0f
@@ -597,12 +1011,12 @@ internal class DragReorderController {
                 draggingKey = null
                 dragDelta = 0f
             },
-            onDrag = { change, amount ->
+            onVerticalDrag = { change, dragAmount ->
                 change.consume()
-                val k = draggingKey ?: return@detectDragGestures
+                val k = draggingKey ?: return@detectVerticalDragGestures
                 var i = indexOfKey(k)
-                if (i < 0) return@detectDragGestures
-                dragDelta += amount.y
+                if (i < 0) return@detectVerticalDragGestures
+                dragDelta += dragAmount
                 while (i < count() - 1) {
                     val belowHeight = heights[keyAt(i + 1)] ?: break
                     if (dragDelta <= belowHeight / 2f) break
@@ -627,11 +1041,28 @@ internal class DragReorderController {
 @Composable
 internal fun rememberDragReorder(): DragReorderController = remember { DragReorderController() }
 
-/** دستگیرهٔ درگِ ردیف: ناحیهٔ لمسِ ۲۸×۴۸ با آیکنِ منو. */
+/** دستگیرهٔ درگِ ردیف: هدفِ لمسیِ کاملِ ۴۸dp با آیکنِ باریکِ بصری؛
+ * کنش‌های «جابه‌جایی به بالا/پایین» برای صفحه‌خوان هم دارد. */
 @Composable
-internal fun ReorderGripHandle(modifier: Modifier = Modifier) {
+internal fun ReorderGripHandle(
+    modifier: Modifier = Modifier,
+    onMoveUp: (() -> Unit)? = null,
+    onMoveDown: (() -> Unit)? = null
+) {
     val theme = LocalThemeState.current
-    Box(modifier.size(width = 28.dp, height = 40.dp), contentAlignment = Alignment.Center) {
+    val moveUpLabel = stringResource(R.string.st_node_move_up)
+    val moveDownLabel = stringResource(R.string.st_node_move_down)
+    Box(
+        modifier.size(48.dp).semantics {
+            if (onMoveUp != null || onMoveDown != null) {
+                customActions = buildList {
+                    onMoveUp?.let { add(CustomAccessibilityAction(moveUpLabel) { it(); true }) }
+                    onMoveDown?.let { add(CustomAccessibilityAction(moveDownLabel) { it(); true }) }
+                }
+            }
+        },
+        contentAlignment = Alignment.Center
+    ) {
         RoundedAppIcon(
             icon = AppIcon.Menu,
             contentDescription = stringResource(R.string.cd_drag_reorder),

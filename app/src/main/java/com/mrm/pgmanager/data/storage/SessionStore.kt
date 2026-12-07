@@ -348,8 +348,8 @@ class SessionStore(context: Context) {
      * تاریخ آخرین تمدید هر کاربر، به‌صورت ISO (yyyy-MM-dd).
      *
      * پنل فیلد «تاریخ تمدید» ندارد و created_at با تمدید عوض نمی‌شود؛ پس هنگام
-     * تمدید از داخل اپ همین‌جا ثبتش می‌کنیم تا فاکتور شروعِ دوره‌ی جدید را نشان
-     * دهد نه روز ساخت حساب را. کلید با baseUrl ترکیب می‌شود تا idهای تکراریِ
+     * تمدید از داخل اپ همین‌جا ثبتش می‌کنیم تا شروعِ دوره‌ی جدید معلوم باشد
+     * نه روز ساخت حساب. کلید با baseUrl ترکیب می‌شود تا idهای تکراریِ
      * پنل‌های مختلف با هم قاطی نشوند. داده‌ی گذراست و در پشتیبان سریالایز نمی‌شود.
      */
     fun readRenewalDate(baseUrl: String, userId: Long): String? = runCatching {
@@ -373,6 +373,9 @@ class SessionStore(context: Context) {
                 put("expire", u.expire ?: ""); put("created_at", u.createdAt ?: "")
                 put("sub_url", u.subUrl); put("online_at", u.onlineAt ?: ""); put("note", u.note ?: "")
                 if (u.hwidLimit != null) put("hwid_limit", u.hwidLimit)
+                // تعدادِ دستگاه هم باید در کش بماند؛ نبودنش بجِ دستگاهِ
+                // ردیف‌ها را بعد از هر نمایشِ کش پاک می‌کرد.
+                if (u.hwidCount != null) put("hwid_count", u.hwidCount)
                 if (u.onHoldExpireDuration != null) put("on_hold_expire_duration", u.onHoldExpireDuration)
                 if (u.onHoldTimeout != null) put("on_hold_timeout", u.onHoldTimeout)
                 if (u.dataLimitResetStrategy != null) put("data_limit_reset_strategy", u.dataLimitResetStrategy)
@@ -437,6 +440,7 @@ class SessionStore(context: Context) {
                     expire = o.optString("expire").ifBlank { null }, createdAt = o.optString("created_at").ifBlank { null },
                     subUrl = o.optString("sub_url"), onlineAt = onlineAt, isOnline = wasOnline,
                     note = o.optString("note").ifBlank { null }, hwidLimit = if (o.has("hwid_limit") && !o.isNull("hwid_limit")) o.optInt("hwid_limit").takeIf { it >= 0 } else null,
+                    hwidCount = if (o.has("hwid_count") && !o.isNull("hwid_count")) o.optInt("hwid_count").takeIf { it >= 0 } else null,
                     groupIds = o.optJSONArray("group_ids")?.let { a -> (0 until a.length()).map { a.optInt(it) } } ?: emptyList(),
                     groupNames = o.optJSONArray("group_names")?.let { a -> (0 until a.length()).map { a.optString(it) } } ?: emptyList(),
                     onHoldExpireDuration = if (o.has("on_hold_expire_duration") && !o.isNull("on_hold_expire_duration")) o.optLong("on_hold_expire_duration").takeIf { it > 0L } else null,
@@ -579,16 +583,6 @@ class SessionStore(context: Context) {
     fun readDebtorsForBase(baseUrl: String): List<com.mrm.pgmanager.data.model.DebtorInfo> {
         return readDebtors().values.filter { it.baseUrl == baseUrl }
     }
-
-    // === لوگوی فاکتور (در فایل خصوصی برنامه ذخیره می‌شود) ===
-    fun hasInvoiceLogo(): Boolean = prefs.contains("invoice_logo_path")
-    fun readInvoiceLogoPath(): String? = prefs.getString("invoice_logo_path", null)
-    fun saveInvoiceLogoPath(path: String?) = prefs.edit().putString("invoice_logo_path", path).apply()
-    fun clearInvoiceLogo() = prefs.edit().remove("invoice_logo_path").apply()
-
-    // === نام فروشنده/برند برای فاکتور ===
-    fun readInvoiceSeller(): String = prefs.getString("invoice_seller", "") ?: ""
-    fun saveInvoiceSeller(name: String) = prefs.edit().putString("invoice_seller", name).apply()
 
     // === ترجیحاتِ دسترس‌پذیری/حریم خصوصی (فاز ۷) ===
     // Keep old saved sizes on upgrade; never reinterpret an already-written v2 value.

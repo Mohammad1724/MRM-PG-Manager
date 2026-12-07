@@ -141,7 +141,17 @@ data class PanelAdmin(
     val note: String = "",
     val profileTitle: String = "",
     val supportUrl: String = "",
-    val subDomain: String = ""
+    val subDomain: String = "",
+    /** `sub_template` — مسیر قالب صفحهٔ اشتراکِ کاربران این ادمین؛ خالی یعنی قالب سراسری. */
+    val subTemplate: String = "",
+    /** `custom_variables` — بازنویسی متغیرهای سفارشی سراسری برای کاربران این ادمین. */
+    val customVariables: List<PanelCustomVariable> = emptyList(),
+    /** `notification_enable` — هفت پرچم اعلان کاربر (`UserNotificationEnable`). */
+    val notificationEnable: AdminNotificationToggles = AdminNotificationToggles(),
+    /** `permission_overrides` — سقف‌های اختصاصی ادمین روی محدودیت‌های نقش. */
+    val permissionOverrides: PanelRoleLimits = PanelRoleLimits(),
+    /** JSON خامِ ادمین — ویرایشگر از همین شروع می‌کند تا کلیدهای ناشناخته دست نخورند. */
+    val rawJson: String? = null
 )
 
 /**
@@ -179,7 +189,7 @@ data class PanelRoleAccess(
     val allowedGroupIds: List<Int>? = null
 )
 
-/** `hwid` نقش — حالت (`use_global` | `force_on` | `force_off`) به‌همراهِ سقف‌های HWID. */
+/** `hwid` نقش — حالت (`disabled` | `use_global` | `override`) به‌همراهِ سقف‌های HWID. */
 data class PanelRoleHwid(
     val mode: String = "use_global",
     val enabled: Boolean = true,
@@ -198,7 +208,7 @@ data class PanelAdminRole(
     val permissions: Map<String, Map<String, Int>> = emptyMap(),
     /** `limits.max_users` — سقفِ کاربرانِ این نقش، `null` یعنی بی‌سقف. */
     val maxUsers: Int? = null,
-    /** `hwid.mode` — `use_global` | `force_on` | `force_off` (نقش‌ها می‌توانند سراسری را رد کنند). */
+    /** `hwid.mode` — `disabled` | `use_global` | `override` (نقش‌ها می‌توانند سراسری را رد کنند). */
     val hwidMode: String? = null,
     val limits: PanelRoleLimits = PanelRoleLimits(),
     val features: PanelRoleFeatures = PanelRoleFeatures(),

@@ -1,7 +1,6 @@
 package com.mrm.pgmanager.ui.screens
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -12,13 +11,14 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.key
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -26,38 +26,48 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.mrm.pgmanager.R
 import com.mrm.pgmanager.data.AdminAccess
 import com.mrm.pgmanager.data.api.PanelApi
+import com.mrm.pgmanager.data.model.AdminCustomVariableRow
+import com.mrm.pgmanager.data.model.AdminEditorFields
+import com.mrm.pgmanager.data.model.AdminNotificationToggles
 import com.mrm.pgmanager.data.model.Group
 import com.mrm.pgmanager.data.model.PanelAdmin
 import com.mrm.pgmanager.data.model.PanelAdminRole
+import com.mrm.pgmanager.data.model.PanelCustomVariable
+import com.mrm.pgmanager.data.model.PanelRoleLimits
 import com.mrm.pgmanager.data.model.PermissionScope
 import com.mrm.pgmanager.data.model.Session
 import com.mrm.pgmanager.data.model.UserEditorFields
 import com.mrm.pgmanager.data.model.UserTemplateItem
 import com.mrm.pgmanager.ui.components.AppIcon
+import com.mrm.pgmanager.ui.components.LocalFormEnabled
 import com.mrm.pgmanager.ui.components.PGFormInput
 import com.mrm.pgmanager.ui.components.PGPageHeader
+import com.mrm.pgmanager.ui.components.PGDangerButton
 import com.mrm.pgmanager.ui.components.PGPrimaryButton
 import com.mrm.pgmanager.ui.components.PGSecondaryButton
 import com.mrm.pgmanager.ui.components.PGSegmentedControl
 import com.mrm.pgmanager.ui.components.PGTextButton
-import com.mrm.pgmanager.ui.designsystem.AppDialog
 import com.mrm.pgmanager.ui.designsystem.DsFont
 import com.mrm.pgmanager.ui.dialogs.CheckboxIcon
 import com.mrm.pgmanager.ui.dialogs.ConfirmActionDialog
 import com.mrm.pgmanager.ui.dialogs.SettingsCard
 import com.mrm.pgmanager.ui.dialogs.SettingsSwitchRow
 import com.mrm.pgmanager.ui.components.MrmText
+import com.mrm.pgmanager.ui.components.OptionPickerDialog
+import com.mrm.pgmanager.ui.components.PickerOptionRow
+import com.mrm.pgmanager.ui.designsystem.DsComponent
+import com.mrm.pgmanager.ui.designsystem.DsSemantic
 import com.mrm.pgmanager.ui.designsystem.DsSpacing
 import com.mrm.pgmanager.ui.theme.LocalThemeState
+import com.mrm.pgmanager.utils.ApiErrorKind
 import com.mrm.pgmanager.utils.ApiErrorMapper
 import kotlinx.coroutines.launch
 import org.json.JSONArray
@@ -80,55 +90,89 @@ private fun EditorPageScaffold(
     subtitle: String,
     onBack: () -> Unit,
     saving: Boolean,
+    deleting: Boolean = false,
+    saveLabel: String,
     onSave: () -> Unit,
+    // حذف در فوتر است (کپسولِ خطرِ دورخطی)، نه دکمهٔ خنثیِ تمام‌عرضِ تهِ اسکرول.
+    deleteLabel: String? = null,
+    onDelete: (() -> Unit)? = null,
     error: String?,
     onDismissError: () -> Unit,
     content: @Composable ColumnScope.() -> Unit
 ) {
     val theme = LocalThemeState.current
+    // One busy gate for the whole editor: while a save OR a delete is in
+    // flight, the footer and every form control (via LocalFormEnabled, the
+    // mechanism the other editors use) stop accepting edits that the
+    // in-flight request would silently drop or race.
+    val busy = saving || deleting
+    val embedded = com.mrm.pgmanager.ui.components.LocalEmbeddedInShell.current
     Column(
-        Modifier.fillMaxSize().background(theme.backgroundColor).statusBarsPadding().navigationBarsPadding().imePadding()
+        Modifier.fillMaxSize().background(theme.backgroundColor)
+            .then(if (embedded) Modifier else Modifier.statusBarsPadding().navigationBarsPadding())
+            .imePadding()
             .padding(
                 start = DsSpacing.Screen, end = DsSpacing.Screen,
-                top = DsSpacing.Screen, bottom = DsSpacing.Mid
+                top = if (embedded) DsSpacing.Mid else DsSpacing.Screen, bottom = DsSpacing.Mid
             ),
         verticalArrangement = Arrangement.spacedBy(DsSpacing.Mid)
     ) {
         PGPageHeader(title = title, subtitle = subtitle, onBack = onBack)
         error?.let { InfraBanner(text = it, success = false) { onDismissError() } }
-        Column(
-            Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(DsSpacing.Md),
-            content = content
-        )
-        // دکمهٔ ذخیره تمامِ عرضِ باقی‌مانده را می‌گیرد؛ با weight(0.6f) و یک
-        // Spacerِ وزنی، فقط ~۳۷٪ عرض به آن می‌رسید و «Save changes» دو خطی
-        // می‌شکست.
-        Row(
-            Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            PGTextButton(text = stringResource(R.string.cancel), onClick = onBack, enabled = !saving)
-            PGPrimaryButton(
-                text = stringResource(R.string.ue_save),
-                onClick = onSave, enabled = !saving, loading = saving,
-                modifier = Modifier.weight(1f)
+        CompositionLocalProvider(LocalFormEnabled provides !busy) {
+            Column(
+                Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(DsSpacing.Md),
+                content = content
             )
+        }
+        // فوترِ استانداردِ ویرایشگرها (مرحله ۳د): لغوِ شبحی ۰٫۳۵ / ذخیرهٔ
+        // اصلی ۰٫۶۵؛ حذف، اگر هست، کپسولِ خطرِ دورخطی بالای همان ردیف است
+        // تا وزن‌های لغو/ذخیره دست نخورند.
+        Column(verticalArrangement = Arrangement.spacedBy(DsSpacing.Md)) {
+            if (deleteLabel != null && onDelete != null) {
+                Row(Modifier.fillMaxWidth()) {
+                    PGDangerButton(
+                        text = deleteLabel,
+                        onClick = onDelete,
+                        icon = AppIcon.Delete, enabled = !busy, loading = deleting
+                    )
+                }
+            }
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                PGTextButton(
+                    text = stringResource(R.string.cancel), onClick = onBack,
+                    enabled = !busy, modifier = Modifier.weight(0.35f)
+                )
+                PGPrimaryButton(
+                    text = saveLabel,
+                    onClick = onSave, enabled = !busy, loading = saving,
+                    modifier = Modifier.weight(0.65f)
+                )
+            }
         }
     }
 }
 
 /** ردیفِ چندانتخابی با مربعِ تیک — همان قانونِ انتخابِ بقیهٔ اپ (بدونِ دکمهٔ Select). */
 @Composable
-private fun CheckRow(label: String, checked: Boolean, onToggle: () -> Unit) {
+private fun CheckRow(label: String, checked: Boolean, enabled: Boolean = true, onToggle: () -> Unit) {
     val theme = LocalThemeState.current
+    val active = enabled && LocalFormEnabled.current
+    // تنها هدفِ لمسی مربعِ تیک است (قانونِ انتخابِ اپ)؛ ردیفِ کلیک‌خورِ
+    // دوم روی همان کار، دو هدفِ تودرتو می‌ساخت. اندازه هم استانداردِ خودِ
+    // CheckboxIcon است، نه ۲۲dp تحمیلی.
     Row(
-        Modifier.fillMaxWidth().heightIn(min = 44.dp).clickable { onToggle() },
+        Modifier.fillMaxWidth().heightIn(min = DsComponent.MinTouchTarget)
+            .alpha(if (active) 1f else 0.55f),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md)
     ) {
-        CheckboxIcon(selected = checked, onToggle = onToggle, modifier = Modifier.size(22.dp))
+        CheckboxIcon(selected = checked, onToggle = onToggle)
         MrmText(label, fontSize = DsFont.BodyLg, color = theme.inkColor, modifier = Modifier.weight(1f))
     }
 }
@@ -140,6 +184,11 @@ fun AdminEditorPage(
     session: Session,
     initial: PanelAdmin?,
     roles: List<PanelAdminRole>,
+    // Why [roles] may be empty (fix: the picker used to dead-end silently):
+    // still loading, the load failed, or admin_roles.read is missing.
+    rolesLoading: Boolean = false,
+    rolesError: String? = null,
+    canReadRoles: Boolean = true,
     onBack: () -> Unit,
     onSaved: (String) -> Unit,
     onDeleted: (String) -> Unit
@@ -150,6 +199,7 @@ fun AdminEditorPage(
 
     var username by remember { mutableStateOf(initial?.username.orEmpty()) }
     var password by remember { mutableStateOf("") }
+    var passwordConfirm by remember { mutableStateOf("") }
     var roleId by remember { mutableStateOf(initial?.roleId ?: roles.firstOrNull()?.id) }
     var active by remember { mutableStateOf(initial?.isDisabled != true) }
     var dataLimitText by remember {
@@ -160,40 +210,146 @@ fun AdminEditorPage(
     var profileTitle by remember { mutableStateOf(initial?.profileTitle.orEmpty()) }
     var supportUrl by remember { mutableStateOf(initial?.supportUrl.orEmpty()) }
     var subDomain by remember { mutableStateOf(initial?.subDomain.orEmpty()) }
+    var subTemplate by remember { mutableStateOf(initial?.subTemplate.orEmpty()) }
     var note by remember { mutableStateOf(initial?.note.orEmpty()) }
+    // ردیف‌های متغیر سفارشی با آیتم خامِ پنل، تا کلید ناشناختهٔ داخل آیتم بماند.
+    var customVarRows by remember {
+        val rawItems = initial?.rawJson?.let {
+            runCatching {
+                JSONObject(it).optJSONArray("custom_variables")?.let { arr ->
+                    List(arr.length()) { i -> arr.optJSONObject(i)?.toString() }
+                }
+            }.getOrNull()
+        }
+        mutableStateOf(
+            initial?.customVariables.orEmpty().mapIndexed { index, variable ->
+                AdminCustomVariableRow(
+                    key = variable.key,
+                    value = variable.value,
+                    rawJson = rawItems?.getOrNull(index)
+                )
+            }
+        )
+    }
+    var notifToggles by remember {
+        mutableStateOf(initial?.notificationEnable ?: AdminNotificationToggles())
+    }
+    // بازنویسی‌های دسترسی: همان تبدیل‌های ویرایشگر نقش (GB برای حجم، روز برای زمان).
+    val ov = initial?.permissionOverrides
+    fun ovDaysOf(seconds: Long?): String =
+        if (seconds == null) "" else Math.round(seconds / 86400.0).toString()
+    fun ovGbOf(bytes: Long?): String =
+        if (bytes == null) "" else UserEditorFields.formatDataLimit(bytes)
+    var ovMaxUsersText by remember { mutableStateOf(ov?.maxUsers?.toString().orEmpty()) }
+    var ovDlMinText by remember { mutableStateOf(ovGbOf(ov?.dataLimitMin)) }
+    var ovDlMaxText by remember { mutableStateOf(ovGbOf(ov?.dataLimitMax)) }
+    var ovExpMinText by remember { mutableStateOf(ovDaysOf(ov?.expireMin)) }
+    var ovExpMaxText by remember { mutableStateOf(ovDaysOf(ov?.expireMax)) }
+    var ovHwidMinText by remember { mutableStateOf(ov?.minHwidPerUser?.toString().orEmpty()) }
+    var ovHwidMaxText by remember { mutableStateOf(ov?.maxHwidPerUser?.toString().orEmpty()) }
+    var ovHoldMinText by remember { mutableStateOf(ovDaysOf(ov?.onHoldTimeoutMin)) }
+    var ovHoldMaxText by remember { mutableStateOf(ovDaysOf(ov?.onHoldTimeoutMax)) }
 
     var rolePickerOpen by remember { mutableStateOf(false) }
     var saving by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf(false) }
+    val busy = saving || deleting
     var error by remember { mutableStateOf<String?>(null) }
     var confirmDelete by remember { mutableStateOf(false) }
     var confirmDiscard by remember { mutableStateOf(false) }
+    // اعتبارسنجیِ هر فیلد جدا (مرحله ۳د): کلیدِ فیلدهای نامعتبر، تا برچسبِ
+    // همان فیلد قرمز و خطایش زیرش بیاید — نه یک بنرِ کلیِ بالای فرم.
+    var fieldErrors by remember { mutableStateOf(emptySet<String>()) }
 
     val snapshot = listOf(
-        username, password, roleId, active, dataLimitText, telegramText,
-        discord, profileTitle, supportUrl, subDomain, note
+        username, password, passwordConfirm, roleId, active, dataLimitText, telegramText,
+        discord, profileTitle, supportUrl, subDomain, subTemplate, note,
+        customVarRows, notifToggles,
+        ovMaxUsersText, ovDlMinText, ovDlMaxText, ovExpMinText, ovExpMaxText,
+        ovHwidMinText, ovHwidMaxText, ovHoldMinText, ovHoldMaxText
     ).joinToString("|")
     val initialSnapshot = remember { snapshot }
     val dirty = snapshot != initialSnapshot
     val guardedBack: () -> Unit = {
         if (!saving && !deleting) { if (dirty) confirmDiscard = true else onBack() }
     }
-    androidx.activity.compose.BackHandler(onBack = guardedBack)
+    androidx.activity.compose.BackHandler(
+        enabled = com.mrm.pgmanager.ui.components.LocalPageActive.current,
+        onBack = guardedBack
+    )
 
     val canDelete = !isCreate && initial?.isOwner != true &&
         initial?.username != AdminAccess.current?.username &&
         AdminAccess.can("admins", "delete")
 
+    // Explicit reason when no role can be picked, instead of a generic
+    // "required" failure on save.
+    fun rolesUnavailableMessage(): String = when {
+        !canReadRoles -> context.getString(R.string.ar_roles_no_permission)
+        rolesLoading -> context.getString(R.string.host_editor_loading_options)
+        rolesError != null -> rolesError
+        else -> context.getString(R.string.ar_roles_empty_hint)
+    }
+
     fun save() {
-        val invalid = if (isCreate) {
-            username.isBlank() || password.length < 12 || roleId == null
-        } else {
-            (password.isNotBlank() && password.length < 12) || roleId == null
+        // بازنویسی‌های دسترسی: خالی = ارث‌بری از نقش؛ وگرنه عدد نامنفی درست
+        // (همان قواعد ویرایشگر نقش؛ منفی همان‌جا رد می‌شود).
+        val ovErrors = mutableSetOf<String>()
+        fun ovOptInt(text: String, key: String): Int? {
+            val t = text.trim()
+            if (t.isEmpty()) return null
+            val v = t.toIntOrNull()
+            if (v == null || v < 0) ovErrors += key
+            return v
         }
-        if (invalid) {
-            error = context.getString(R.string.ar_admin_required)
-            return
+        fun ovOptLong(text: String, days: Boolean, key: String): Long? {
+            val t = text.trim()
+            if (t.isEmpty()) return null
+            return if (days) {
+                val d = t.toLongOrNull()
+                if (d == null || d < 0L) {
+                    ovErrors += key
+                    null
+                } else d * 86_400L
+            } else {
+                val b = UserEditorFields.parseDataLimit(t)
+                if (b == null) ovErrors += key
+                b
+            }
         }
+        val overrides = PanelRoleLimits(
+            maxUsers = ovOptInt(ovMaxUsersText, "ovMaxUsers"),
+            dataLimitMin = ovOptLong(ovDlMinText, days = false, key = "ovDlMin"),
+            dataLimitMax = ovOptLong(ovDlMaxText, days = false, key = "ovDlMax"),
+            expireMin = ovOptLong(ovExpMinText, days = true, key = "ovExpMin"),
+            expireMax = ovOptLong(ovExpMaxText, days = true, key = "ovExpMax"),
+            minHwidPerUser = ovOptInt(ovHwidMinText, "ovHwidMin"),
+            maxHwidPerUser = ovOptInt(ovHwidMaxText, "ovHwidMax"),
+            onHoldTimeoutMin = ovOptLong(ovHoldMinText, days = true, key = "ovHoldMin"),
+            onHoldTimeoutMax = ovOptLong(ovHoldMaxText, days = true, key = "ovHoldMax")
+        )
+        val errors = buildSet {
+            if (isCreate && username.isBlank()) add("username")
+            if ((isCreate || password.isNotBlank()) && password.length < 12) add("password")
+            if (AdminEditorFields.passwordConfirmRequired(isCreate, password) &&
+                !AdminEditorFields.passwordConfirmMatches(password, passwordConfirm)
+            ) add("passwordConfirm")
+            if (AdminEditorFields.customVariablesError(customVarRows) != null) {
+                add("customVariables")
+            }
+            addAll(ovErrors)
+            if (roleId == null) add("role")
+            // عددِ منفی همان‌جا رد می‌شود (کفِ صفر)، نه با رفت‌وبرگشتِ پنل.
+            if (dataLimitText.isNotBlank() && UserEditorFields.parseDataLimit(dataLimitText.trim()) == null) {
+                add("dataLimit")
+            }
+            val tg = telegramText.trim()
+            if (tg.isNotEmpty() && (tg.toLongOrNull() == null || (tg.toLongOrNull() ?: 0L) < 0L)) {
+                add("telegram")
+            }
+        }
+        fieldErrors = errors
+        if (errors.isNotEmpty()) return
         val body = JSONObject()
         if (isCreate) {
             body.put("username", username.trim())
@@ -209,7 +365,7 @@ fun AdminEditorPage(
         } else {
             val bytes = UserEditorFields.parseDataLimit(dlText)
             if (bytes == null) {
-                error = context.getString(R.string.ar_invalid_number)
+                fieldErrors = setOf("dataLimit")
                 return
             }
             body.put("data_limit", if (bytes == 0L) JSONObject.NULL else bytes)
@@ -219,8 +375,8 @@ fun AdminEditorPage(
             body.put("telegram_id", JSONObject.NULL)
         } else {
             val tg = tgText.toLongOrNull()
-            if (tg == null) {
-                error = context.getString(R.string.ar_invalid_number)
+            if (tg == null || tg < 0L) {
+                fieldErrors = setOf("telegram")
                 return
             }
             body.put("telegram_id", tg)
@@ -235,6 +391,16 @@ fun AdminEditorPage(
         putStr("support_url", supportUrl)
         putStr("sub_domain", subDomain)
         putStr("note", note)
+        // چهار فیلد مرحله ۴؛ قراردادشان (رشتهٔ خالی برای پاک‌کردن مسیر قالب،
+        // آبجکت کامل اعلان/بازنویسی، حفظ کلید ناشناخته) در AdminEditorFields است.
+        AdminEditorFields.applyExtras(
+            body = body,
+            subTemplate = subTemplate,
+            customVariables = customVarRows,
+            notifications = notifToggles,
+            permissionOverrides = overrides,
+            initialRawJson = initial?.rawJson
+        )
 
         saving = true
         scope.launch {
@@ -260,7 +426,12 @@ fun AdminEditorPage(
         subtitle = stringResource(R.string.ar_subtitle),
         onBack = guardedBack,
         saving = saving,
+        deleting = deleting,
+        // ساخت با همان عبارتِ ساختِ موجود، نه «Save changes».
+        saveLabel = stringResource(if (isCreate) R.string.ar_add_admin else R.string.ue_save),
         onSave = ::save,
+        deleteLabel = if (canDelete) stringResource(R.string.ar_admin_delete) else null,
+        onDelete = if (canDelete) ({ confirmDelete = true }) else null,
         error = error,
         onDismissError = { error = null }
     ) {
@@ -268,7 +439,10 @@ fun AdminEditorPage(
             if (isCreate) {
                 HostEditorTextField(
                     label = stringResource(R.string.ar_admin_username),
-                    value = username, onChange = { username = it }, enabled = !saving
+                    value = username,
+                    onChange = { username = it; fieldErrors = fieldErrors - "username" },
+                    enabled = !busy,
+                    error = if ("username" in fieldErrors) stringResource(R.string.ar_username_required) else null
                 )
             } else {
                 HostEditorTextField(
@@ -276,20 +450,50 @@ fun AdminEditorPage(
                     value = username, onChange = {}, enabled = false
                 )
             }
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                MrmText(
+            Column(verticalArrangement = Arrangement.spacedBy(DsSpacing.Xs)) {
+                // برچسب با همان صدای بقیهٔ برچسب‌های فرم؛ راهنما ثابت زیرِ
+                // فیلد است (نه placeholder که با تایپ ناپدید شود).
+                InfraFieldLabel(
                     stringResource(if (isCreate) R.string.ar_admin_password else R.string.ar_admin_password_new),
-                    fontSize = DsFont.Body, color = LocalThemeState.current.mutedColor
+                    color = if ("password" in fieldErrors) DsSemantic.Danger else null
                 )
                 PGFormInput(
                     value = password,
-                    onValueChange = { password = it },
+                    onValueChange = { password = it; fieldErrors = fieldErrors - "password" },
                     label = stringResource(R.string.ar_admin_password),
-                    placeholder = stringResource(R.string.ar_admin_password_hint),
-                    enabled = !saving,
+                    placeholder = "",
+                    enabled = !busy,
                     visualTransformation = PasswordVisualTransformation(),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password)
                 )
+                if ("password" in fieldErrors) {
+                    InfraFieldError(stringResource(R.string.ar_password_too_short))
+                }
+                MrmText(
+                    stringResource(R.string.ar_admin_password_hint),
+                    fontSize = DsFont.Caption, color = LocalThemeState.current.mutedColor
+                )
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(DsSpacing.Xs)) {
+                InfraFieldLabel(
+                    stringResource(R.string.ar_admin_password_confirm),
+                    color = if ("passwordConfirm" in fieldErrors) DsSemantic.Danger else null
+                )
+                PGFormInput(
+                    value = passwordConfirm,
+                    onValueChange = {
+                        passwordConfirm = it
+                        fieldErrors = fieldErrors - "passwordConfirm"
+                    },
+                    label = stringResource(R.string.ar_admin_password_confirm),
+                    placeholder = "",
+                    enabled = !busy,
+                    visualTransformation = PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password)
+                )
+                if ("passwordConfirm" in fieldErrors) {
+                    InfraFieldError(stringResource(R.string.ar_password_mismatch))
+                }
             }
             // قفل‌های سمتِ پنل (app/operation/admin.py): نقشِ ادمینِ مالک عوض
             // نمی‌شود و نمی‌شود حسابِ خودت را غیرفعال کرد — پنل هر دو را ۴۰۳
@@ -298,10 +502,18 @@ fun AdminEditorPage(
             val isSelf = initial?.username == AdminAccess.current?.username
             HostEditorPickerField(
                 label = stringResource(R.string.ar_admin_role),
-                value = roles.firstOrNull { it.id == roleId }?.name.orEmpty(),
-                enabled = !saving && !isOwnerTarget, tag = "",
+                value = roles.firstOrNull { it.id == roleId }?.name
+                    ?: initial?.roleName.orEmpty(),
+                enabled = !busy && !isOwnerTarget, tag = "",
+                error = if ("role" in fieldErrors) rolesUnavailableMessage() else null,
                 onClick = { rolePickerOpen = true }
             )
+            if (roles.isEmpty()) {
+                MrmText(
+                    rolesUnavailableMessage(),
+                    fontSize = DsFont.Small, color = LocalThemeState.current.mutedColor
+                )
+            }
             if (isOwnerTarget) {
                 MrmText(
                     stringResource(R.string.ar_owner_role_locked),
@@ -311,7 +523,7 @@ fun AdminEditorPage(
             SettingsSwitchRow(
                 title = stringResource(R.string.ar_admin_status),
                 subtitle = stringResource(if (active) R.string.ar_status_active else R.string.ar_status_disabled),
-                checked = active, enabled = !saving && !isSelf, onChange = { active = it }
+                checked = active, enabled = !busy && !isSelf, onChange = { active = it }
             )
             if (isSelf) {
                 MrmText(
@@ -321,74 +533,316 @@ fun AdminEditorPage(
             }
             HostEditorTextField(
                 label = stringResource(R.string.ar_admin_data_limit),
-                value = dataLimitText, onChange = { dataLimitText = it },
-                enabled = !saving, hint = stringResource(R.string.ar_admin_data_limit_hint),
-                keyboardType = KeyboardType.Decimal
+                value = dataLimitText,
+                onChange = { dataLimitText = it; fieldErrors = fieldErrors - "dataLimit" },
+                enabled = !busy, hint = stringResource(R.string.ar_admin_data_limit_hint),
+                keyboardType = KeyboardType.Decimal,
+                error = if ("dataLimit" in fieldErrors) stringResource(R.string.ar_invalid_number) else null
             )
         }
-        SettingsCard(title = stringResource(R.string.ar_section_profile), icon = AppIcon.Link) {
+        // بخشِ بلندِ پروفایل بسته شروع می‌شود؛ خطای عددیِ داخلش آن را باز می‌کند.
+        key("telegram" in fieldErrors) {
+        SettingsCard(
+            title = stringResource(R.string.ar_section_profile), icon = AppIcon.Link,
+            collapsible = true, initiallyExpanded = "telegram" in fieldErrors,
+            collapsedSummary = telegramText.ifBlank { null }
+        ) {
             HostEditorTextField(
                 label = stringResource(R.string.ar_admin_telegram_id),
-                value = telegramText, onChange = { telegramText = it },
-                enabled = !saving, keyboardType = KeyboardType.Number
+                value = telegramText,
+                onChange = { telegramText = it; fieldErrors = fieldErrors - "telegram" },
+                enabled = !busy, keyboardType = KeyboardType.Number,
+                error = if ("telegram" in fieldErrors) stringResource(R.string.ar_invalid_number) else null
             )
             HostEditorTextField(
                 label = stringResource(R.string.ar_admin_discord),
-                value = discord, onChange = { discord = it }, enabled = !saving, technical = true
+                value = discord, onChange = { discord = it }, enabled = !busy, technical = true
             )
             HostEditorTextField(
                 label = stringResource(R.string.ar_admin_profile_title),
-                value = profileTitle, onChange = { profileTitle = it }, enabled = !saving
+                value = profileTitle, onChange = { profileTitle = it }, enabled = !busy
             )
             HostEditorTextField(
                 label = stringResource(R.string.ar_admin_support_url),
-                value = supportUrl, onChange = { supportUrl = it }, enabled = !saving, technical = true
+                value = supportUrl, onChange = { supportUrl = it }, enabled = !busy, technical = true
             )
             HostEditorTextField(
                 label = stringResource(R.string.ar_admin_sub_domain),
-                value = subDomain, onChange = { subDomain = it }, enabled = !saving, technical = true
+                value = subDomain, onChange = { subDomain = it }, enabled = !busy, technical = true
+            )
+            HostEditorTextField(
+                label = stringResource(R.string.ar_admin_sub_template),
+                value = subTemplate, onChange = { subTemplate = it }, enabled = !busy,
+                technical = true
             )
             HostEditorTextField(
                 label = stringResource(R.string.ar_admin_note),
-                value = note, onChange = { note = it }, enabled = !saving, singleLine = false
+                value = note, onChange = { note = it }, enabled = !busy, singleLine = false
             )
         }
-        if (canDelete) {
+        }
+        // متغیرهای سفارشی ادمین؛ خطای هر کلید زیر همان فیلد می‌آید (تکراری/درونی/قالب).
+        key("customVariables" in fieldErrors) {
+        SettingsCard(
+            title = stringResource(R.string.ar_custom_variables_title), icon = AppIcon.ListRows,
+            collapsible = true,
+            initiallyExpanded = "customVariables" in fieldErrors,
+            collapsedSummary = customVarRows.count { it.key.isNotBlank() }.toString()
+        ) {
+            MrmText(
+                stringResource(R.string.ar_custom_variables_desc),
+                fontSize = DsFont.Caption, color = LocalThemeState.current.mutedColor
+            )
+            if (customVarRows.isEmpty()) {
+                MrmText(
+                    stringResource(R.string.ar_custom_variables_empty),
+                    fontSize = DsFont.Small, color = LocalThemeState.current.mutedColor
+                )
+            }
+            customVarRows.forEachIndexed { index, row ->
+                val normalized = row.normalizedKey()
+                val rowError = when {
+                    normalized.isEmpty() -> null
+                    customVarRows.count { it.normalizedKey() == normalized } > 1 ->
+                        stringResource(R.string.ar_custom_var_duplicate)
+                    normalized in PanelCustomVariable.BUILTIN_KEYS ->
+                        stringResource(R.string.ar_custom_var_builtin)
+                    AdminEditorFields.customVariablesError(listOf(row)) != null ->
+                        stringResource(R.string.settings_err_var_key)
+                    else -> null
+                }
+                HostEditorTextField(
+                    label = stringResource(R.string.ps_var_key),
+                    value = row.key,
+                    onChange = { value ->
+                        customVarRows = customVarRows.toMutableList().also {
+                            it[index] = row.copy(key = value)
+                        }
+                        fieldErrors = fieldErrors - "customVariables"
+                    },
+                    enabled = !busy, technical = true, error = rowError
+                )
+                HostEditorTextField(
+                    label = stringResource(R.string.ps_var_value),
+                    value = row.value,
+                    onChange = { value ->
+                        customVarRows = customVarRows.toMutableList().also {
+                            it[index] = row.copy(value = value)
+                        }
+                    },
+                    enabled = !busy, technical = true
+                )
+                Row(Modifier.fillMaxWidth()) {
+                    PGTextButton(
+                        text = stringResource(R.string.ps_var_delete),
+                        onClick = {
+                            customVarRows = customVarRows.filterIndexed { i, _ -> i != index }
+                            fieldErrors = fieldErrors - "customVariables"
+                        },
+                        enabled = !busy, danger = true
+                    )
+                }
+            }
             PGSecondaryButton(
-                text = stringResource(R.string.ar_admin_delete),
-                onClick = { confirmDelete = true },
-                icon = AppIcon.Delete, enabled = !saving && !deleting,
+                text = stringResource(R.string.ar_custom_var_add),
+                icon = AppIcon.Add,
+                onClick = {
+                    // کلید بعدی مثل داشبورد: CUSTOM_<n> یکتا.
+                    var n = customVarRows.size + 1
+                    while (customVarRows.any { it.normalizedKey() == "CUSTOM_$n" }) n++
+                    customVarRows = customVarRows + AdminCustomVariableRow(key = "CUSTOM_$n")
+                },
+                enabled = !busy,
                 modifier = Modifier.fillMaxWidth()
             )
+        }
+        }
+        // اعلان‌های کاربر این ادمین؛ خلاصهٔ کارت شمار روشن‌هاست (مثل پنل: n/7).
+        SettingsCard(
+            title = stringResource(R.string.ar_notifications_title), icon = AppIcon.Bell,
+            collapsible = true, initiallyExpanded = false,
+            collapsedSummary = "${notifToggles.enabledCount}/7"
+        ) {
+            SettingsSwitchRow(
+                title = stringResource(R.string.ar_notifications_toggle_all),
+                checked = notifToggles.enabledCount == 7,
+                enabled = !busy,
+                onChange = { all ->
+                    notifToggles = AdminNotificationToggles(
+                        create = all, modify = all, delete = all, statusChange = all,
+                        resetDataUsage = all, dataResetByNext = all,
+                        subscriptionRevoked = all
+                    )
+                }
+            )
+            SettingsSwitchRow(
+                title = stringResource(R.string.ar_notif_create),
+                checked = notifToggles.create, enabled = !busy,
+                onChange = { notifToggles = notifToggles.copy(create = it) }
+            )
+            SettingsSwitchRow(
+                title = stringResource(R.string.ar_notif_modify),
+                checked = notifToggles.modify, enabled = !busy,
+                onChange = { notifToggles = notifToggles.copy(modify = it) }
+            )
+            SettingsSwitchRow(
+                title = stringResource(R.string.ar_notif_delete),
+                checked = notifToggles.delete, enabled = !busy,
+                onChange = { notifToggles = notifToggles.copy(delete = it) }
+            )
+            SettingsSwitchRow(
+                title = stringResource(R.string.ar_notif_status_change),
+                checked = notifToggles.statusChange, enabled = !busy,
+                onChange = { notifToggles = notifToggles.copy(statusChange = it) }
+            )
+            SettingsSwitchRow(
+                title = stringResource(R.string.ar_notif_reset_data_usage),
+                checked = notifToggles.resetDataUsage, enabled = !busy,
+                onChange = { notifToggles = notifToggles.copy(resetDataUsage = it) }
+            )
+            SettingsSwitchRow(
+                title = stringResource(R.string.ar_notif_data_reset_by_next),
+                checked = notifToggles.dataResetByNext, enabled = !busy,
+                onChange = { notifToggles = notifToggles.copy(dataResetByNext = it) }
+            )
+            SettingsSwitchRow(
+                title = stringResource(R.string.ar_notif_subscription_revoked),
+                checked = notifToggles.subscriptionRevoked, enabled = !busy,
+                onChange = { notifToggles = notifToggles.copy(subscriptionRevoked = it) }
+            )
+        }
+        // بازنویسی‌های دسترسی؛ برچسب‌ها همان برچسب‌های سقف نقش‌اند.
+        key(fieldErrors.any { it.startsWith("ov") }) {
+        SettingsCard(
+            title = stringResource(R.string.ar_permission_overrides), icon = AppIcon.Tune,
+            collapsible = true,
+            initiallyExpanded = fieldErrors.any { it.startsWith("ov") },
+            collapsedSummary = listOf(
+                ovMaxUsersText, ovDlMinText, ovDlMaxText, ovExpMinText, ovExpMaxText,
+                ovHwidMinText, ovHwidMaxText, ovHoldMinText, ovHoldMaxText
+            ).count { it.isNotBlank() }.toString()
+        ) {
+            MrmText(
+                stringResource(R.string.ar_permission_overrides_hint),
+                fontSize = DsFont.Caption, color = LocalThemeState.current.mutedColor
+            )
+            HostEditorTextField(
+                label = stringResource(R.string.ar_role_limit_max_users),
+                value = ovMaxUsersText,
+                onChange = { ovMaxUsersText = it; fieldErrors = fieldErrors - "ovMaxUsers" },
+                enabled = !busy, keyboardType = KeyboardType.Number,
+                error = if ("ovMaxUsers" in fieldErrors) {
+                    stringResource(R.string.ar_invalid_number)
+                } else null
+            )
+            HostEditorTextField(
+                label = stringResource(R.string.ar_role_limit_dl_min),
+                value = ovDlMinText,
+                onChange = { ovDlMinText = it; fieldErrors = fieldErrors - "ovDlMin" },
+                enabled = !busy, keyboardType = KeyboardType.Decimal,
+                hint = stringResource(R.string.ar_admin_data_limit_hint),
+                error = if ("ovDlMin" in fieldErrors) {
+                    stringResource(R.string.ar_invalid_number)
+                } else null
+            )
+            HostEditorTextField(
+                label = stringResource(R.string.ar_role_limit_dl_max),
+                value = ovDlMaxText,
+                onChange = { ovDlMaxText = it; fieldErrors = fieldErrors - "ovDlMax" },
+                enabled = !busy, keyboardType = KeyboardType.Decimal,
+                hint = stringResource(R.string.ar_admin_data_limit_hint),
+                error = if ("ovDlMax" in fieldErrors) {
+                    stringResource(R.string.ar_invalid_number)
+                } else null
+            )
+            HostEditorTextField(
+                label = stringResource(R.string.ar_role_limit_exp_min),
+                value = ovExpMinText,
+                onChange = { ovExpMinText = it; fieldErrors = fieldErrors - "ovExpMin" },
+                enabled = !busy, keyboardType = KeyboardType.Number,
+                error = if ("ovExpMin" in fieldErrors) {
+                    stringResource(R.string.ar_invalid_number)
+                } else null
+            )
+            HostEditorTextField(
+                label = stringResource(R.string.ar_role_limit_exp_max),
+                value = ovExpMaxText,
+                onChange = { ovExpMaxText = it; fieldErrors = fieldErrors - "ovExpMax" },
+                enabled = !busy, keyboardType = KeyboardType.Number,
+                error = if ("ovExpMax" in fieldErrors) {
+                    stringResource(R.string.ar_invalid_number)
+                } else null
+            )
+            HostEditorTextField(
+                label = stringResource(R.string.ar_role_limit_hwid_min),
+                value = ovHwidMinText,
+                onChange = { ovHwidMinText = it; fieldErrors = fieldErrors - "ovHwidMin" },
+                enabled = !busy, keyboardType = KeyboardType.Number,
+                error = if ("ovHwidMin" in fieldErrors) {
+                    stringResource(R.string.ar_invalid_number)
+                } else null
+            )
+            HostEditorTextField(
+                label = stringResource(R.string.ar_role_limit_hwid_max),
+                value = ovHwidMaxText,
+                onChange = { ovHwidMaxText = it; fieldErrors = fieldErrors - "ovHwidMax" },
+                enabled = !busy, keyboardType = KeyboardType.Number,
+                error = if ("ovHwidMax" in fieldErrors) {
+                    stringResource(R.string.ar_invalid_number)
+                } else null
+            )
+            HostEditorTextField(
+                label = stringResource(R.string.ar_role_limit_hold_min),
+                value = ovHoldMinText,
+                onChange = { ovHoldMinText = it; fieldErrors = fieldErrors - "ovHoldMin" },
+                enabled = !busy, keyboardType = KeyboardType.Number,
+                error = if ("ovHoldMin" in fieldErrors) {
+                    stringResource(R.string.ar_invalid_number)
+                } else null
+            )
+            HostEditorTextField(
+                label = stringResource(R.string.ar_role_limit_hold_max),
+                value = ovHoldMaxText,
+                onChange = { ovHoldMaxText = it; fieldErrors = fieldErrors - "ovHoldMax" },
+                enabled = !busy, keyboardType = KeyboardType.Number,
+                error = if ("ovHoldMax" in fieldErrors) {
+                    stringResource(R.string.ar_invalid_number)
+                } else null
+            )
+        }
         }
     }
 
     if (rolePickerOpen) {
-        AppDialog(onDismissRequest = { rolePickerOpen = false }) {
-            val theme = LocalThemeState.current
-            Column(
-                Modifier.fillMaxWidth()
-                    .background(theme.dialogBgColor, com.mrm.pgmanager.ui.designsystem.DsRadius.Xxl)
-                    .padding(DsSpacing.Xl),
-                verticalArrangement = Arrangement.spacedBy(DsSpacing.Sm)
-            ) {
-                MrmText(
-                    stringResource(R.string.ar_admin_role),
-                    fontSize = DsFont.Base, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
-                    color = theme.inkColor
-                )
-                roles.forEach { role ->
-                    CheckRow(
-                        label = role.name,
-                        checked = role.id == roleId,
-                        onToggle = { roleId = role.id; rolePickerOpen = false }
+        // Shared single-choice picker (same frame/rows as Filter/Sort/Group):
+        // scrollable, radio rows — the old checkbox Column overflowed with
+        // many roles and dead-ended when the list was empty. The empty-state
+        // reason (no permission / loading / error / none) rides the shared
+        // dialog's emptyState slot; Cancel stays in content so it shows in
+        // both states, exactly as the mirrored frame did.
+        OptionPickerDialog(
+            title = stringResource(R.string.ar_admin_role),
+            onDismiss = { rolePickerOpen = false },
+            emptyState = {
+                if (roles.isEmpty()) {
+                    MrmText(
+                        rolesUnavailableMessage(),
+                        fontSize = DsFont.Body, color = LocalThemeState.current.mutedColor
                     )
                 }
-                PGTextButton(
-                    text = stringResource(R.string.cancel),
-                    onClick = { rolePickerOpen = false }
+            }
+        ) {
+            roles.forEach { role ->
+                PickerOptionRow(
+                    label = role.name,
+                    selected = role.id == roleId,
+                    onClick = { roleId = role.id; fieldErrors = fieldErrors - "role"; rolePickerOpen = false }
                 )
             }
+            PGTextButton(
+                text = stringResource(R.string.cancel),
+                onClick = { rolePickerOpen = false }
+            )
         }
     }
 
@@ -531,6 +985,49 @@ private val PERMISSION_GROUPS: List<PermGroup> = listOf(
     )
 )
 
+/**
+ * Loading / no-permission / load-error-with-retry / genuinely-empty notice
+ * for the role editor's template and group lists — the four states used to
+ * be indistinguishable (all rendered as "no rows").
+ */
+@Composable
+private fun AccessListNotice(
+    loading: Boolean,
+    noPermissionText: String?,
+    error: String?,
+    emptyText: String?,
+    retryEnabled: Boolean,
+    onRetry: () -> Unit
+) {
+    val theme = LocalThemeState.current
+    when {
+        loading -> MrmText(
+            stringResource(R.string.host_editor_loading_options),
+            fontSize = DsFont.Small, color = theme.mutedColor
+        )
+        noPermissionText != null -> MrmText(
+            noPermissionText, fontSize = DsFont.Small, color = theme.mutedColor
+        )
+        error != null -> Row(
+            Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md)
+        ) {
+            MrmText(
+                error, fontSize = DsFont.Small, color = theme.mutedColor,
+                modifier = Modifier.weight(1f)
+            )
+            PGTextButton(
+                text = stringResource(R.string.retry),
+                onClick = onRetry, enabled = retryEnabled
+            )
+        }
+        emptyText != null -> MrmText(
+            emptyText, fontSize = DsFont.Small, color = theme.mutedColor
+        )
+    }
+}
+
 // ─── ویرایشگرِ نقش ───
 
 @Composable
@@ -579,16 +1076,50 @@ fun RoleEditorPage(
 
     var templates by remember { mutableStateOf<List<UserTemplateItem>>(emptyList()) }
     var groups by remember { mutableStateOf<List<Group>>(emptyList()) }
+    // Load failures used to be swallowed, so "no permission", "load failed"
+    // and "genuinely none" all looked like an empty list and existing
+    // selections were invisible. Each list now carries its own state;
+    // templateIds/groupIds are never touched by a failed load, so saving
+    // still preserves the prior selections.
+    var templatesLoading by remember { mutableStateOf(true) }
+    var templatesError by remember { mutableStateOf<String?>(null) }
+    var templatesNoPermission by remember { mutableStateOf(false) }
+    var groupsLoading by remember { mutableStateOf(true) }
+    var groupsError by remember { mutableStateOf<String?>(null) }
+    var groupsNoPermission by remember { mutableStateOf(false) }
+
+    suspend fun loadTemplates() {
+        templatesLoading = true
+        runCatching { PanelApi.userTemplates(session) }
+            .onSuccess { templates = it; templatesError = null; templatesNoPermission = false }
+            .onFailure {
+                templatesNoPermission = ApiErrorMapper.kindOf(it) == ApiErrorKind.FORBIDDEN
+                templatesError = ApiErrorMapper.friendly(context, it)
+            }
+        templatesLoading = false
+    }
+    suspend fun loadGroups() {
+        groupsLoading = true
+        runCatching { PanelApi.groups(session) }
+            .onSuccess { groups = it; groupsError = null; groupsNoPermission = false }
+            .onFailure {
+                groupsNoPermission = ApiErrorMapper.kindOf(it) == ApiErrorKind.FORBIDDEN
+                groupsError = ApiErrorMapper.friendly(context, it)
+            }
+        groupsLoading = false
+    }
     LaunchedEffect(session) {
-        runCatching { PanelApi.userTemplates(session) }.onSuccess { templates = it }
-        runCatching { PanelApi.groups(session) }.onSuccess { groups = it }
+        launch { loadTemplates() }
+        launch { loadGroups() }
     }
 
     var saving by remember { mutableStateOf(false) }
     var deleting by remember { mutableStateOf(false) }
+    val busy = saving || deleting
     var error by remember { mutableStateOf<String?>(null) }
     var confirmDelete by remember { mutableStateOf(false) }
     var confirmDiscard by remember { mutableStateOf(false) }
+    var fieldErrors by remember { mutableStateOf(emptySet<String>()) }
 
     val snapshot = listOf(
         name, maxUsersText, dlMinText, dlMaxText, expMinText, expMaxText, hwidMinText, hwidMaxText,
@@ -601,9 +1132,17 @@ fun RoleEditorPage(
     val guardedBack: () -> Unit = {
         if (!saving && !deleting) { if (dirty) confirmDiscard = true else onBack() }
     }
-    androidx.activity.compose.BackHandler(onBack = guardedBack)
+    androidx.activity.compose.BackHandler(
+        enabled = com.mrm.pgmanager.ui.components.LocalPageActive.current,
+        onBack = guardedBack
+    )
 
-    val canDelete = !isCreate && initial?.isOwner != true && AdminAccess.can("admin_roles", "delete")
+    // The panel payload carries no built-in flag (AdminRoleResponse is
+    // id/is_owner/...); built-ins are ids 1..3 in both the backend
+    // (AdminRole.is_builtin) and the dashboard (BUILT_IN_ROLE_IDS), and
+    // deleting one is a panel 403 — so no Delete button for them.
+    val isBuiltIn = initial != null && initial.id in 1..3
+    val canDelete = !isCreate && !isBuiltIn && AdminAccess.can("admin_roles", "delete")
 
     fun setPerm(resource: String, action: String, value: Int) {
         perms = perms.toMutableMap().apply {
@@ -614,50 +1153,46 @@ fun RoleEditorPage(
     }
 
     fun save() {
-        if (name.isBlank()) {
-            error = context.getString(R.string.ar_role_name_required)
-            return
-        }
-        // اعتبارسنجیِ عددها: خالی = «بدونِ سقف»، وگرنه باید عددِ درست باشد.
-        var numbersOk = true
-        fun optInt(text: String): Int? {
+        // اعتبارسنجیِ هر فیلد جدا: خالی = «بدونِ سقف»، وگرنه عددِ نامنفیِ
+        // درست (کفِ صفر؛ منفی همان‌جا رد می‌شود، نه با رفت‌وبرگشتِ پنل).
+        val errors = mutableSetOf<String>()
+        if (name.isBlank()) errors += "name"
+        fun optInt(text: String, key: String): Int? {
             val t = text.trim()
             if (t.isEmpty()) return null
             val v = t.toIntOrNull()
-            if (v == null) numbersOk = false
+            if (v == null || v < 0) errors += key
             return v
         }
-        fun optGbSeconds(text: String, days: Boolean): Long? {
+        fun optGbSeconds(text: String, days: Boolean, key: String): Long? {
             val t = text.trim()
             if (t.isEmpty()) return null
             return if (days) {
                 val d = t.toLongOrNull()
-                if (d == null) {
-                    numbersOk = false
+                if (d == null || d < 0L) {
+                    errors += key
                     null
                 } else d * 86_400L
             } else {
                 val b = UserEditorFields.parseDataLimit(t)
-                if (b == null) numbersOk = false
+                if (b == null) errors += key
                 b
             }
         }
-        val vMaxUsers = optInt(maxUsersText)
-        val vDlMin = optGbSeconds(dlMinText, days = false)
-        val vDlMax = optGbSeconds(dlMaxText, days = false)
-        val vExpMin = optGbSeconds(expMinText, days = true)
-        val vExpMax = optGbSeconds(expMaxText, days = true)
-        val vHwidMin = optInt(hwidMinText)
-        val vHwidMax = optInt(hwidMaxText)
-        val vHoldMin = optGbSeconds(holdMinText, days = true)
-        val vHoldMax = optGbSeconds(holdMaxText, days = true)
-        val vFallback = optInt(hwidFallbackText)
-        val vHwLimMin = optInt(hwidLimMinText)
-        val vHwLimMax = optInt(hwidLimMaxText)
-        if (!numbersOk) {
-            error = context.getString(R.string.ar_invalid_number)
-            return
-        }
+        val vMaxUsers = optInt(maxUsersText, "maxUsers")
+        val vDlMin = optGbSeconds(dlMinText, days = false, key = "dlMin")
+        val vDlMax = optGbSeconds(dlMaxText, days = false, key = "dlMax")
+        val vExpMin = optGbSeconds(expMinText, days = true, key = "expMin")
+        val vExpMax = optGbSeconds(expMaxText, days = true, key = "expMax")
+        val vHwidMin = optInt(hwidMinText, "hwidMin")
+        val vHwidMax = optInt(hwidMaxText, "hwidMax")
+        val vHoldMin = optGbSeconds(holdMinText, days = true, key = "holdMin")
+        val vHoldMax = optGbSeconds(holdMaxText, days = true, key = "holdMax")
+        val vFallback = optInt(hwidFallbackText, "hwidFallback")
+        val vHwLimMin = optInt(hwidLimMinText, "hwidLimMin")
+        val vHwLimMax = optInt(hwidLimMaxText, "hwidLimMax")
+        fieldErrors = errors
+        if (errors.isNotEmpty()) return
 
         val root = runCatching { JSONObject(initial?.rawJson ?: "{}") }.getOrDefault(JSONObject())
         if (isCreate) {
@@ -702,7 +1237,10 @@ fun RoleEditorPage(
             )
         root.put("access", access)
 
-        val hwid = JSONObject().put("mode", hwidMode)
+        // Start from the role's existing hwid object so keys this form does
+        // not manage (newer panel fields) round-trip untouched; an unknown
+        // mode value likewise stays as-is unless the user picks a segment.
+        val hwid = (root.optJSONObject("hwid") ?: JSONObject()).put("mode", hwidMode)
             .put("enabled", hwidEnabled)
             .put("forced", hwidForced)
             .put("require_hwid_for_manual_sub", hwidRequireManual)
@@ -756,18 +1294,35 @@ fun RoleEditorPage(
         subtitle = stringResource(R.string.ar_subtitle),
         onBack = guardedBack,
         saving = saving,
+        deleting = deleting,
+        saveLabel = stringResource(if (isCreate) R.string.ar_add_role else R.string.ue_save),
         onSave = ::save,
+        deleteLabel = if (canDelete) stringResource(R.string.ar_role_delete) else null,
+        onDelete = if (canDelete) ({ confirmDelete = true }) else null,
         error = error,
         onDismissError = { error = null }
     ) {
-        SettingsCard(title = stringResource(R.string.ar_role_name), icon = AppIcon.Lock) {
+        // عنوانِ کارت «حساب» است تا «Name»ی کارت و برچسبِ فیلد دوبار نیاید؛
+        // آیکونش هم از قفلِ مجوزها جداست.
+        SettingsCard(title = stringResource(R.string.ar_section_account), icon = AppIcon.Edit) {
             HostEditorTextField(
                 label = stringResource(R.string.ar_role_name),
-                value = name, onChange = { name = it }, enabled = !saving
+                value = name,
+                onChange = { name = it; fieldErrors = fieldErrors - "name" },
+                enabled = !busy,
+                error = if ("name" in fieldErrors) stringResource(R.string.ar_role_name_required) else null
             )
         }
 
-        SettingsCard(title = stringResource(R.string.ar_role_permissions), icon = AppIcon.Lock) {
+        // کارتِ بلندِ مجوزها تاشو و بسته شروع می‌شود؛ خلاصه‌اش شمارِ مجوزهای فعال است.
+        SettingsCard(
+            title = stringResource(R.string.ar_role_permissions), icon = AppIcon.Lock,
+            collapsible = true, initiallyExpanded = false,
+            collapsedSummary = stringResource(
+                R.string.ar_role_actions,
+                perms.values.sumOf { it.size }
+            )
+        ) {
             MrmText(
                 stringResource(R.string.ar_perm_hint),
                 fontSize = DsFont.Caption, color = LocalThemeState.current.mutedColor
@@ -778,11 +1333,19 @@ fun RoleEditorPage(
                     fontSize = DsFont.BodyLg, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
                     color = LocalThemeState.current.inkColor
                 )
+                // عینِ پنل: پیشوندِ منبع فقط وقتی می‌آید که در گروه، یک اکشن
+                // برای چند منبع تکرار شده باشد؛ وگرنه عنوانِ گروه کافی است.
+                val showResourcePrefix = group.actions.any { a ->
+                    group.actions.any { b -> b !== a && b.action == a.action && b.resource != a.resource }
+                }
                 group.actions.forEach { pa ->
                     val state = perms[pa.resource]?.get(pa.action) ?: PermissionScope.NONE
-                    val title = resourceLabelText(context, pa.resource) + " · " + actionLabelText(context, pa.action)
+                    val actionLabel = actionLabelText(context, pa.resource, pa.action)
+                    val title = if (showResourcePrefix) {
+                        resourceLabelText(context, pa.resource) + " - " + actionLabel
+                    } else actionLabel
                     if (pa.scoped) {
-                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Column(verticalArrangement = Arrangement.spacedBy(DsSpacing.Xs)) {
                             MrmText(title, fontSize = DsFont.Body, color = LocalThemeState.current.inkColor)
                             PGSegmentedControl(
                                 labels = listOf(
@@ -791,6 +1354,7 @@ fun RoleEditorPage(
                                     stringResource(R.string.ar_scope_all)
                                 ),
                                 selectedIndex = state,
+                                enabled = !busy,
                                 onSelect = { setPerm(pa.resource, pa.action, it) }
                             )
                         }
@@ -798,7 +1362,7 @@ fun RoleEditorPage(
                         SettingsSwitchRow(
                             title = title,
                             checked = state > PermissionScope.NONE,
-                            enabled = !saving,
+                            enabled = !busy,
                             onChange = { on ->
                                 setPerm(
                                     pa.resource, pa.action,
@@ -811,76 +1375,97 @@ fun RoleEditorPage(
             }
         }
 
-        SettingsCard(title = stringResource(R.string.ar_role_limits), icon = AppIcon.Gauge) {
+        key(fieldErrors.any { it in LIMIT_KEYS }) {
+        SettingsCard(
+            title = stringResource(R.string.ar_role_limits), icon = AppIcon.Gauge,
+            collapsible = true,
+            initiallyExpanded = fieldErrors.any { it in LIMIT_KEYS },
+            collapsedSummary = maxUsersText.toIntOrNull()?.let { stringResource(R.string.ar_role_max_users, it) }
+        ) {
             MrmText(
                 stringResource(R.string.ar_role_limits_hint),
                 fontSize = DsFont.Caption, color = LocalThemeState.current.mutedColor
             )
             HostEditorTextField(
                 label = stringResource(R.string.ar_role_limit_max_users),
-                value = maxUsersText, onChange = { maxUsersText = it },
-                enabled = !saving, keyboardType = KeyboardType.Number
+                value = maxUsersText, onChange = { maxUsersText = it; fieldErrors = fieldErrors - "maxUsers" },
+                enabled = !busy, keyboardType = KeyboardType.Number,
+                error = if ("maxUsers" in fieldErrors) stringResource(R.string.ar_invalid_number) else null
             )
             HostEditorTextField(
                 label = stringResource(R.string.ar_role_limit_dl_min),
-                value = dlMinText, onChange = { dlMinText = it },
-                enabled = !saving, keyboardType = KeyboardType.Decimal
+                value = dlMinText, onChange = { dlMinText = it; fieldErrors = fieldErrors - "dlMin" },
+                enabled = !busy, keyboardType = KeyboardType.Decimal,
+                error = if ("dlMin" in fieldErrors) stringResource(R.string.ar_invalid_number) else null
             )
             HostEditorTextField(
                 label = stringResource(R.string.ar_role_limit_dl_max),
-                value = dlMaxText, onChange = { dlMaxText = it },
-                enabled = !saving, keyboardType = KeyboardType.Decimal
+                value = dlMaxText, onChange = { dlMaxText = it; fieldErrors = fieldErrors - "dlMax" },
+                enabled = !busy, keyboardType = KeyboardType.Decimal,
+                error = if ("dlMax" in fieldErrors) stringResource(R.string.ar_invalid_number) else null
             )
             HostEditorTextField(
                 label = stringResource(R.string.ar_role_limit_exp_min),
-                value = expMinText, onChange = { expMinText = it },
-                enabled = !saving, keyboardType = KeyboardType.Number
+                value = expMinText, onChange = { expMinText = it; fieldErrors = fieldErrors - "expMin" },
+                enabled = !busy, keyboardType = KeyboardType.Number,
+                error = if ("expMin" in fieldErrors) stringResource(R.string.ar_invalid_number) else null
             )
             HostEditorTextField(
                 label = stringResource(R.string.ar_role_limit_exp_max),
-                value = expMaxText, onChange = { expMaxText = it },
-                enabled = !saving, keyboardType = KeyboardType.Number
+                value = expMaxText, onChange = { expMaxText = it; fieldErrors = fieldErrors - "expMax" },
+                enabled = !busy, keyboardType = KeyboardType.Number,
+                error = if ("expMax" in fieldErrors) stringResource(R.string.ar_invalid_number) else null
             )
             HostEditorTextField(
                 label = stringResource(R.string.ar_role_limit_hwid_min),
-                value = hwidMinText, onChange = { hwidMinText = it },
-                enabled = !saving, keyboardType = KeyboardType.Number
+                value = hwidMinText, onChange = { hwidMinText = it; fieldErrors = fieldErrors - "hwidMin" },
+                enabled = !busy, keyboardType = KeyboardType.Number,
+                error = if ("hwidMin" in fieldErrors) stringResource(R.string.ar_invalid_number) else null
             )
             HostEditorTextField(
                 label = stringResource(R.string.ar_role_limit_hwid_max),
-                value = hwidMaxText, onChange = { hwidMaxText = it },
-                enabled = !saving, keyboardType = KeyboardType.Number
+                value = hwidMaxText, onChange = { hwidMaxText = it; fieldErrors = fieldErrors - "hwidMax" },
+                enabled = !busy, keyboardType = KeyboardType.Number,
+                error = if ("hwidMax" in fieldErrors) stringResource(R.string.ar_invalid_number) else null
             )
             HostEditorTextField(
                 label = stringResource(R.string.ar_role_limit_hold_min),
-                value = holdMinText, onChange = { holdMinText = it },
-                enabled = !saving, keyboardType = KeyboardType.Number
+                value = holdMinText, onChange = { holdMinText = it; fieldErrors = fieldErrors - "holdMin" },
+                enabled = !busy, keyboardType = KeyboardType.Number,
+                error = if ("holdMin" in fieldErrors) stringResource(R.string.ar_invalid_number) else null
             )
             HostEditorTextField(
                 label = stringResource(R.string.ar_role_limit_hold_max),
-                value = holdMaxText, onChange = { holdMaxText = it },
-                enabled = !saving, keyboardType = KeyboardType.Number
+                value = holdMaxText, onChange = { holdMaxText = it; fieldErrors = fieldErrors - "holdMax" },
+                enabled = !busy, keyboardType = KeyboardType.Number,
+                error = if ("holdMax" in fieldErrors) stringResource(R.string.ar_invalid_number) else null
             )
+        }
         }
 
         SettingsCard(title = stringResource(R.string.ar_role_features), icon = AppIcon.Tune) {
             SettingsSwitchRow(
                 title = stringResource(R.string.ar_role_feat_reset),
                 subtitle = stringResource(R.string.ar_role_feat_reset_hint),
-                checked = featReset, enabled = !saving, onChange = { featReset = it }
+                checked = featReset, enabled = !busy, onChange = { featReset = it }
             )
             SettingsSwitchRow(
                 title = stringResource(R.string.ar_role_feat_next),
                 subtitle = stringResource(R.string.ar_role_feat_next_hint),
-                checked = featNext, enabled = !saving, onChange = { featNext = it }
+                checked = featNext, enabled = !busy, onChange = { featNext = it }
             )
         }
 
-        SettingsCard(title = stringResource(R.string.ar_role_access), icon = AppIcon.Template) {
+        SettingsCard(
+            title = stringResource(R.string.ar_role_access), icon = AppIcon.Template,
+            collapsible = true, initiallyExpanded = false,
+            collapsedSummary = if (requireTemplate) stringResource(R.string.ar_role_require_template)
+            else null
+        ) {
             SettingsSwitchRow(
                 title = stringResource(R.string.ar_role_require_template),
                 subtitle = stringResource(R.string.ar_role_require_template_hint),
-                checked = requireTemplate, enabled = !saving, onChange = { requireTemplate = it }
+                checked = requireTemplate, enabled = !busy, onChange = { requireTemplate = it }
             )
             MrmText(
                 stringResource(R.string.ar_role_allowed_templates),
@@ -890,94 +1475,155 @@ fun RoleEditorPage(
                 stringResource(R.string.ar_role_access_hint),
                 fontSize = DsFont.Caption, color = LocalThemeState.current.mutedColor
             )
+            AccessListNotice(
+                loading = templatesLoading,
+                noPermissionText = if (templatesNoPermission) stringResource(R.string.ar_templates_no_permission) else null,
+                error = templatesError,
+                emptyText = if (!templatesLoading && templatesError == null && templates.isEmpty())
+                    stringResource(R.string.ue_no_templates) else null,
+                retryEnabled = !busy,
+                onRetry = { scope.launch { loadTemplates() } }
+            )
             templates.forEach { t ->
                 CheckRow(
                     label = t.name,
                     checked = t.id in templateIds,
+                    enabled = !busy,
                     onToggle = { templateIds = if (t.id in templateIds) templateIds - t.id else templateIds + t.id }
+                )
+            }
+            // Selections whose rows are not loaded (load failed, or the
+            // template was deleted) stay visible and removable.
+            (templateIds - templates.map { it.id }.toSet()).sorted().forEach { id ->
+                CheckRow(
+                    label = "#$id",
+                    checked = true,
+                    enabled = !busy,
+                    onToggle = { templateIds = templateIds - id }
                 )
             }
             MrmText(
                 stringResource(R.string.ar_role_allowed_groups),
                 fontSize = DsFont.Body, color = LocalThemeState.current.mutedColor
             )
+            AccessListNotice(
+                loading = groupsLoading,
+                noPermissionText = if (groupsNoPermission) stringResource(R.string.ar_groups_no_permission) else null,
+                error = groupsError,
+                emptyText = if (!groupsLoading && groupsError == null && groups.isEmpty())
+                    stringResource(R.string.ue_no_groups) else null,
+                retryEnabled = !busy,
+                onRetry = { scope.launch { loadGroups() } }
+            )
             groups.forEach { g ->
                 CheckRow(
                     label = g.name,
                     checked = g.id in groupIds,
+                    enabled = !busy,
                     onToggle = { groupIds = if (g.id in groupIds) groupIds - g.id else groupIds + g.id }
+                )
+            }
+            (groupIds - groups.map { it.id }.toSet()).sorted().forEach { id ->
+                CheckRow(
+                    label = "#$id",
+                    checked = true,
+                    enabled = !busy,
+                    onToggle = { groupIds = groupIds - id }
                 )
             }
         }
 
-        SettingsCard(title = stringResource(R.string.ar_role_hwid), icon = AppIcon.Device) {
+        key(fieldErrors.any { it in HWID_KEYS }) {
+        SettingsCard(
+            title = stringResource(R.string.ar_role_hwid), icon = AppIcon.Device,
+            collapsible = true,
+            initiallyExpanded = fieldErrors.any { it in HWID_KEYS },
+            collapsedSummary = stringResource(
+                when (hwidMode) {
+                    "disabled" -> R.string.ar_hwid_disabled
+                    "override" -> R.string.ar_hwid_override
+                    else -> R.string.ar_hwid_use_global
+                }
+            )
+        ) {
             MrmText(
                 stringResource(R.string.ar_role_hwid_mode),
                 fontSize = DsFont.Body, color = LocalThemeState.current.mutedColor
             )
+            // Panel 5.6 HWIDMode: disabled / use_global / override, with the
+            // panel's own labels. Detailed fields show only in Override
+            // (panel behaviour); their state is kept, so switching back
+            // restores them. An unknown mode selects no segment and is
+            // preserved on save unless the user picks one.
             PGSegmentedControl(
                 labels = listOf(
+                    stringResource(R.string.ar_hwid_disabled),
                     stringResource(R.string.ar_hwid_use_global),
-                    stringResource(R.string.ar_hwid_force_on),
-                    stringResource(R.string.ar_hwid_force_off)
+                    stringResource(R.string.ar_hwid_override)
                 ),
                 selectedIndex = when (hwidMode) {
-                    "force_on" -> 1
-                    "force_off" -> 2
-                    else -> 0
+                    "disabled" -> 0
+                    "use_global" -> 1
+                    "override" -> 2
+                    else -> -1
                 },
-                onSelect = { hwidMode = listOf("use_global", "force_on", "force_off")[it] }
+                enabled = !busy,
+                onSelect = { hwidMode = listOf("disabled", "use_global", "override")[it] }
             )
-            SettingsSwitchRow(
-                title = stringResource(R.string.ar_hwid_enabled),
-                checked = hwidEnabled, enabled = !saving, onChange = { hwidEnabled = it }
-            )
-            SettingsSwitchRow(
-                title = stringResource(R.string.ar_hwid_forced),
-                checked = hwidForced, enabled = !saving, onChange = { hwidForced = it }
-            )
-            SettingsSwitchRow(
-                title = stringResource(R.string.ar_hwid_require_manual),
-                checked = hwidRequireManual, enabled = !saving, onChange = { hwidRequireManual = it }
-            )
-            HostEditorTextField(
-                label = stringResource(R.string.ar_hwid_fallback),
-                value = hwidFallbackText, onChange = { hwidFallbackText = it },
-                enabled = !saving, keyboardType = KeyboardType.Number
-            )
-            HostEditorTextField(
-                label = stringResource(R.string.ar_hwid_min),
-                value = hwidLimMinText, onChange = { hwidLimMinText = it },
-                enabled = !saving, keyboardType = KeyboardType.Number
-            )
-            HostEditorTextField(
-                label = stringResource(R.string.ar_hwid_max),
-                value = hwidLimMaxText, onChange = { hwidLimMaxText = it },
-                enabled = !saving, keyboardType = KeyboardType.Number
-            )
+            if (hwidMode == "override") {
+                SettingsSwitchRow(
+                    title = stringResource(R.string.ar_hwid_enabled),
+                    checked = hwidEnabled, enabled = !busy, onChange = { hwidEnabled = it }
+                )
+                SettingsSwitchRow(
+                    title = stringResource(R.string.ar_hwid_forced),
+                    checked = hwidForced, enabled = !busy, onChange = { hwidForced = it }
+                )
+                SettingsSwitchRow(
+                    title = stringResource(R.string.ar_hwid_require_manual),
+                    checked = hwidRequireManual, enabled = !busy, onChange = { hwidRequireManual = it }
+                )
+                HostEditorTextField(
+                    label = stringResource(R.string.ar_hwid_fallback),
+                    value = hwidFallbackText, onChange = { hwidFallbackText = it; fieldErrors = fieldErrors - "hwidFallback" },
+                    enabled = !busy, keyboardType = KeyboardType.Number,
+                error = if ("hwidFallback" in fieldErrors) stringResource(R.string.ar_invalid_number) else null
+                )
+                HostEditorTextField(
+                    label = stringResource(R.string.ar_hwid_min),
+                    value = hwidLimMinText, onChange = { hwidLimMinText = it; fieldErrors = fieldErrors - "hwidLimMin" },
+                    enabled = !busy, keyboardType = KeyboardType.Number,
+                error = if ("hwidLimMin" in fieldErrors) stringResource(R.string.ar_invalid_number) else null
+                )
+                HostEditorTextField(
+                    label = stringResource(R.string.ar_hwid_max),
+                    value = hwidLimMaxText, onChange = { hwidLimMaxText = it; fieldErrors = fieldErrors - "hwidLimMax" },
+                    enabled = !busy, keyboardType = KeyboardType.Number,
+                error = if ("hwidLimMax" in fieldErrors) stringResource(R.string.ar_invalid_number) else null
+                )
+            }
+        }
         }
 
         SettingsCard(title = stringResource(R.string.ar_role_behavior), icon = AppIcon.Settings) {
             SettingsSwitchRow(
                 title = stringResource(R.string.ar_role_disabled_when_limited),
-                checked = disabledWhenLimited, enabled = !saving, onChange = { disabledWhenLimited = it }
+                checked = disabledWhenLimited, enabled = !busy, onChange = { disabledWhenLimited = it }
             )
             SettingsSwitchRow(
                 title = stringResource(R.string.ar_role_disconnect_limited),
-                checked = disconnectLimited, enabled = !saving, onChange = { disconnectLimited = it }
+                checked = disconnectLimited, enabled = !busy, onChange = { disconnectLimited = it }
             )
             SettingsSwitchRow(
                 title = stringResource(R.string.ar_role_disconnect_disabled),
-                checked = disconnectDisabled, enabled = !saving, onChange = { disconnectDisabled = it }
+                checked = disconnectDisabled, enabled = !busy, onChange = { disconnectDisabled = it }
             )
         }
 
-        if (canDelete) {
-            PGSecondaryButton(
-                text = stringResource(R.string.ar_role_delete),
-                onClick = { confirmDelete = true },
-                icon = AppIcon.Delete, enabled = !saving && !deleting,
-                modifier = Modifier.fillMaxWidth()
+        if (isBuiltIn) {
+            MrmText(
+                stringResource(R.string.ar_role_protected_hint),
+                fontSize = DsFont.Small, color = LocalThemeState.current.mutedColor
             )
         }
     }
@@ -1015,3 +1661,12 @@ fun RoleEditorPage(
         )
     }
 }
+
+/** کلیدهای فیلدهای عددیِ کارتِ محدودیت‌ها — برای بازکردنِ کارت هنگامِ خطا. */
+private val LIMIT_KEYS = setOf(
+    "maxUsers", "dlMin", "dlMax", "expMin", "expMax",
+    "hwidMin", "hwidMax", "holdMin", "holdMax"
+)
+
+/** کلیدهای فیلدهای عددیِ کارتِ HWID. */
+private val HWID_KEYS = setOf("hwidFallback", "hwidLimMin", "hwidLimMax")

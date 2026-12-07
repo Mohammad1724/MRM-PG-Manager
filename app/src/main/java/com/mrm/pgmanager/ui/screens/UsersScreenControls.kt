@@ -57,8 +57,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.res.stringResource
-import com.mrm.pgmanager.ui.designsystem.AppDialog
-import com.mrm.pgmanager.ui.designsystem.AppDropdownMenu
 import com.mrm.pgmanager.R
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -328,27 +326,15 @@ internal fun FilterAndControlBar(
                         )
                     }
                 }
-                // آیتم‌ها ۴۰dp و فشرده‌اند (مثلِ منوهای بقیهٔ صفحه‌ها) و گروهِ
-                // انتخاب‌شده تیک دارد؛ قبلاً ۴۸dpِ پیش‌فرضِ Material بودند و
-                // انتخابِ فعلی هیچ نشانه‌ای نداشت.
-                AppDropdownMenu(expanded = groupMenu, onDismissRequest = { groupMenu = false }) {
-                    androidx.compose.material3.DropdownMenuItem(
-                        text = { Text(stringResource(R.string.us_group_all), fontSize = DsFont.Body) },
-                        leadingIcon = if (groupFilterId == null) {
-                            { RoundedAppIcon(AppIcon.Check, tint = theme.accentPrimary, size = 14.dp) }
-                        } else null,
-                        onClick = { onGroupFilterChange(null); groupMenu = false },
-                        modifier = Modifier.heightIn(min = 40.dp)
-                    )
-                    groups.forEach { g ->
-                        androidx.compose.material3.DropdownMenuItem(
-                            text = { Text(g.name, fontSize = DsFont.Body) },
-                            leadingIcon = if (groupFilterId == g.id) {
-                                { RoundedAppIcon(AppIcon.Check, tint = theme.accentPrimary, size = 14.dp) }
-                            } else null,
-                            onClick = { onGroupFilterChange(g.id); groupMenu = false },
-                            modifier = Modifier.heightIn(min = 40.dp)
-                        )
+                // انتخابِ گروه هم همان دیالوگِ انتخابِ فیلتر/مرتب‌سازی است
+                // (یکدست‌سازیِ ۲۰۲۶-۱۲-۰۶)؛ قبلاً منوی Material جدا بود و
+                // ظاهرش با آن دو تا فرق داشت.
+                if (groupMenu) {
+                    OptionPickerDialog(title = stringResource(R.string.us_group_filter), onDismiss = { groupMenu = false }) {
+                        PickerOptionRow(label = stringResource(R.string.us_group_all), selected = groupFilterId == null) { onGroupFilterChange(null); groupMenu = false }
+                        groups.forEach { g ->
+                            PickerOptionRow(label = g.name, selected = groupFilterId == g.id) { onGroupFilterChange(g.id); groupMenu = false }
+                        }
                     }
                 }
             }
@@ -389,13 +375,8 @@ internal fun FilterAndControlBar(
     }
     }
     if (showFilterSheet) {
-        AppDialog(onDismissRequest = { showFilterSheet = false }) {
-            // فهرست بلندتر شده (فیلترهای سمتِ سرور + مالک)؛ روی صفحه‌های کوتاه اسکرول می‌شود.
-            // ردیف‌های شیتِ فیلتر ۴۴dp و فشرده‌اند؛ قبلاً با ۴۸dp و فاصلهٔ Md
-            // هر گزینه مثلِ یک فیلدِ ورودیِ بزرگ دیده می‌شد و شیت تقریباً
-            // تمام‌صفحه بود.
-            Column(Modifier.fillMaxWidth().clip(DsRadius.Xxl).background(theme.cardSurfaceColor).border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Xxl).padding(DsSpacing.Lg).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(DsSpacing.Sm)) {
-                Text(stringResource(R.string.filter), fontSize = DsFont.Base, fontWeight = FontWeight.Bold, color = theme.inkColor)
+        // فهرست بلند است (فیلترهای سمتِ سرور + مالک)؛ روی صفحه‌های کوتاه اسکرول می‌شود.
+        OptionPickerDialog(title = stringResource(R.string.filter), onDismiss = { showFilterSheet = false }) {
                 listOf(
                     stringResource(R.string.all) to UserFilter.ALL,
                     stringResource(R.string.active) to UserFilter.ACTIVE,
@@ -411,10 +392,7 @@ internal fun FilterAndControlBar(
                     stringResource(R.string.near_limit) to UserFilter.NEAR_LIMIT,
                     (if (debtorCount > 0) stringResource(R.string.debtor) + " ($debtorCount)" else stringResource(R.string.debtor)) to UserFilter.DEBTOR
                 ).forEach { (label, f) ->
-                    val sel = currentFilter == f
-                    Box(Modifier.fillMaxWidth().heightIn(min = 44.dp).clip(DsRadius.Sm).primarySurface(theme, sel, DsRadius.Sm, idle = theme.searchBgColor, idleBorder = theme.borderColor).selectable(selected = sel, role = Role.RadioButton, onClick = { onFilterChange(f); showFilterSheet = false }).padding(horizontal = DsSpacing.FieldHorizontal, vertical = DsSpacing.Xs), contentAlignment = Alignment.CenterStart) {
-                        Text(label, fontSize = DsFont.Body, fontWeight = if(sel) FontWeight.SemiBold else FontWeight.Medium, color = if(sel) theme.onPrimary else theme.inkColor)
-                    }
+                    PickerOptionRow(label = label, selected = currentFilter == f) { onFilterChange(f); showFilterSheet = false }
                 }
                 // مالک (`admin=`) — فقط وقتی پنل بیش از یک ادمین دارد.
                 if (admins.size > 1) {
@@ -428,19 +406,12 @@ internal fun FilterAndControlBar(
                         }
                     }
                 }
-            }
         }
     }
     if (showSortSheet) {
-        AppDialog(onDismissRequest = { showSortSheet = false }) {
-            Column(Modifier.fillMaxWidth().clip(DsRadius.Xxl).background(theme.cardSurfaceColor).border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Xxl).padding(DsSpacing.Lg).verticalScroll(rememberScrollState()).selectableGroup(), verticalArrangement = Arrangement.spacedBy(DsSpacing.Sm)) {
-                Text(stringResource(R.string.sort), fontSize = DsFont.Base, fontWeight = FontWeight.Bold, color = theme.inkColor)
-                listOf(stringResource(R.string.name) to UserSort.NAME, stringResource(R.string.usage_sort) to UserSort.USAGE, stringResource(R.string.expiry) to UserSort.EXPIRY, stringResource(R.string.created) to UserSort.CREATED, stringResource(R.string.us_sort_last_online) to UserSort.LAST_ONLINE).forEach { (label, s) ->
-                    val sel = currentSort == s
-                    Box(Modifier.fillMaxWidth().heightIn(min = 44.dp).clip(DsRadius.Sm).primarySurface(theme, sel, DsRadius.Sm, idle = theme.searchBgColor, idleBorder = theme.borderColor).selectable(selected = sel, role = Role.RadioButton, onClick = { onSortChange(s); showSortSheet = false }).padding(horizontal = DsSpacing.FieldHorizontal, vertical = DsSpacing.Xs), contentAlignment = Alignment.CenterStart) {
-                        Text(label, fontSize = DsFont.Body, fontWeight = if(sel) FontWeight.SemiBold else FontWeight.Medium, color = if(sel) theme.onPrimary else theme.inkColor)
-                    }
-                }
+        OptionPickerDialog(title = stringResource(R.string.sort), onDismiss = { showSortSheet = false }) {
+            listOf(stringResource(R.string.name) to UserSort.NAME, stringResource(R.string.usage_sort) to UserSort.USAGE, stringResource(R.string.expiry) to UserSort.EXPIRY, stringResource(R.string.created) to UserSort.CREATED, stringResource(R.string.us_sort_last_online) to UserSort.LAST_ONLINE).forEach { (label, s) ->
+                PickerOptionRow(label = label, selected = currentSort == s) { onSortChange(s); showSortSheet = false }
             }
         }
     }

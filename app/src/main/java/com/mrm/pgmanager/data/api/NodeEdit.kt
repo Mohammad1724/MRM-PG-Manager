@@ -6,7 +6,12 @@ import java.security.MessageDigest
 import java.security.cert.CertificateFactory
 import java.util.Locale
 
-/** An editor snapshot retains hashes of secrets, never the original credentials. */
+/**
+ * An editor snapshot: the node's current certificate and API key are held in
+ * memory, like the panel, so the editor can show and edit them; hashes of all
+ * secrets are kept alongside for change and conflict detection. The values are
+ * never persisted, and toString stays redacted.
+ */
 internal data class NodeSnapshot(
     val id: Int,
     val name: String,
@@ -23,6 +28,8 @@ internal data class NodeSnapshot(
     val defaultTimeout: Int,
     val internalTimeout: Int,
     val status: String,
+    val certificate: String,
+    val apiKey: String?,
     val certificateHash: String?,
     val apiKeyHash: String?,
     val proxyHash: String?
@@ -60,8 +67,10 @@ internal data class NodeDraft(
         fun from(node: NodeSnapshot) = NodeDraft(
             name = node.name, address = node.address, port = node.port.toString(),
             apiPort = node.apiPort.toString(), coefficient = node.coefficient.toString(),
-            connectionType = node.connectionType, keepAlive = node.keepAlive.toString(),
-            coreId = node.coreId?.toString().orEmpty(), dataLimit = node.dataLimit.toString(),
+            connectionType = node.connectionType, certificate = node.certificate,
+            keepAlive = node.keepAlive.toString(),
+            coreId = node.coreId?.toString().orEmpty(), apiKey = node.apiKey.orEmpty(),
+            dataLimit = node.dataLimit.toString(),
             resetStrategy = node.resetStrategy, resetTime = node.resetTime.toString(),
             defaultTimeout = node.defaultTimeout.toString(), internalTimeout = node.internalTimeout.toString()
         )
@@ -146,14 +155,20 @@ internal fun parseNodeSnapshot(body: String, expectedId: Int): NodeSnapshot {
         } else int("core_config_id")
         val coefficient = (obj.get("usage_coefficient") as? Number)?.toDouble() ?: error("Invalid node field")
         require(coefficient.isFinite())
+        val certificate = text("server_ca")
+        val apiKey = nullableText("api_key")
         return NodeSnapshot(
             id = id, name = text("name"), address = text("address"), port = int("port"),
             apiPort = int("api_port"), coefficient = coefficient, connectionType = text("connection_type"),
             keepAlive = int("keep_alive"), coreId = coreId, dataLimit = long("data_limit"),
             resetStrategy = text("data_limit_reset_strategy"), resetTime = int("reset_time"),
             defaultTimeout = int("default_timeout"), internalTimeout = int("internal_timeout"),
-            status = text("status"), certificateHash = secretHash(text("server_ca")),
-            apiKeyHash = secretHash(nullableText("api_key")), proxyHash = secretHash(nullableText("proxy_url"))
+            status = text("status"), certificate = certificate, apiKey = apiKey,
+            // هش‌ها روی مقدارِ بریده‌شده حساب می‌شوند: update() پیش از مقایسه، درفت
+            // را trim می‌کند و گواهیِ پنل معمولاً خطِ خالیِ پایانی دارد؛ بدونِ این،
+            // درفتِ دست‌نخورده «تغییرکرده» دیده و بی‌دلیل فرستاده می‌شد.
+            certificateHash = secretHash(certificate.trim()),
+            apiKeyHash = secretHash(apiKey?.trim()), proxyHash = secretHash(nullableText("proxy_url"))
         )
     } catch (_: Exception) {
         throw IllegalArgumentException("Invalid node response")

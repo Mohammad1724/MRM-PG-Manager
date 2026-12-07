@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
@@ -16,10 +17,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.unit.sp
 import com.mrm.pgmanager.R
 import com.mrm.pgmanager.data.AdminAccess
 import com.mrm.pgmanager.data.api.PanelApi
@@ -27,11 +30,20 @@ import com.mrm.pgmanager.data.model.PanelCleanupSettings
 import com.mrm.pgmanager.data.model.PanelRuntimeSettings
 import com.mrm.pgmanager.data.model.Session
 import com.mrm.pgmanager.ui.components.AppIcon
-import com.mrm.pgmanager.ui.components.PGDangerButton
 import com.mrm.pgmanager.ui.components.PGPrimaryButton
-import com.mrm.pgmanager.ui.components.PGSecondaryButton
-import com.mrm.pgmanager.ui.components.PGSingleChoiceDialog
+import com.mrm.pgmanager.ui.components.OptionPickerDialog
+import com.mrm.pgmanager.ui.components.PickerOptionRow
+import com.mrm.pgmanager.ui.components.PGTextButton
 import com.mrm.pgmanager.ui.designsystem.DsFont
+import com.mrm.pgmanager.ui.designsystem.DsComponent
+import com.mrm.pgmanager.ui.designsystem.DsSemantic
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.font.FontWeight
+import com.mrm.pgmanager.ui.designsystem.DsBorder
+import com.mrm.pgmanager.ui.designsystem.DsRadius
 import com.mrm.pgmanager.utils.ApiErrorMapper
 import kotlinx.coroutines.launch
 import com.mrm.pgmanager.ui.dialogs.CompactGlassField
@@ -60,7 +72,7 @@ internal fun CleanupSettingsTab(
         verticalArrangement = Arrangement.spacedBy(DsSpacing.SectionGap)
     ) {
         CleanupSettingsForm(cleanup, canEdit, saving, onSaveCleanup)
-        CleanupToolsCard(session)
+        CleanupToolsCard(session, saving)
         Box(Modifier.heightIn(min = DsSpacing.Xl))
     }
 }
@@ -81,7 +93,7 @@ private fun cleanupTargetLabel(target: String): String = stringResource(
  * مصرفِ همه و پاک‌کردنِ جدول‌های مصرفِ نود. هر سه مخرب‌اند و پشتِ تأیید می‌مانند.
  */
 @Composable
-private fun CleanupToolsCard(session: Session) {
+private fun CleanupToolsCard(session: Session, saving: Boolean) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val theme = LocalThemeState.current
     val scope = rememberCoroutineScope()
@@ -115,23 +127,32 @@ private fun CleanupToolsCard(session: Session) {
         }
     }
 
-    SettingsCard(title = stringResource(R.string.ps_cleanup_tools), icon = AppIcon.Storage) {
-        notice?.let { InfraBanner(text = it, success = true) }
+    // پیامِ موفقیت خودش می‌رود (و با × هم بسته می‌شود) تا کارتِ ابزارها
+    // زیرِ بنرِ کهنه نماند.
+    LaunchedEffect(notice) {
+        if (notice != null) { kotlinx.coroutines.delay(4000); notice = null }
+    }
+    val locale = LocalConfiguration.current.locales[0]
+    val nameSeparator = if (locale.language == "fa") "، " else ", "
+    SettingsCard(title = stringResource(R.string.ps_cleanup_tools), icon = AppIcon.Delete,
+        collapsible = true, collapsedSummary = cleanupTargetLabel(target)) {
+        notice?.let { InfraBanner(text = it, success = true) { notice = null } }
         failure?.let { InfraBanner(text = it, success = false) { failure = null } }
         if (canDeleteUsers) {
             HostEditorPickerField(
                 label = stringResource(R.string.ps_cleanup_delete_label),
                 value = cleanupTargetLabel(target),
-                enabled = !busy,
+                enabled = !busy && !saving,
                 tag = "cleanup_target",
                 expanded = picker,
                 onClick = { picker = true }
             )
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md)) {
-                PGSecondaryButton(
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md),
+                verticalAlignment = Alignment.CenterVertically) {
+                PGTextButton(
                     text = stringResource(R.string.ps_cleanup_preview),
-                    enabled = !busy,
-                    modifier = Modifier.weight(1f),
+                    enabled = !busy && !saving,
+                    modifier = Modifier.weight(0.35f),
                     onClick = {
                         preview = null
                         run {
@@ -141,38 +162,38 @@ private fun CleanupToolsCard(session: Session) {
                         }
                     }
                 )
-                PGDangerButton(
+                OutlinedDangerPill(
                     text = stringResource(R.string.ps_cleanup_delete),
-                    enabled = !busy && !preview.isNullOrEmpty(),
-                    modifier = Modifier.weight(1f),
+                    enabled = !busy && !saving && !preview.isNullOrEmpty(),
+                    modifier = Modifier.weight(0.65f),
                     onClick = { confirmDelete = true }
                 )
             }
             preview?.takeIf { it.isNotEmpty() }?.let { names ->
                 Text(
-                    names.take(5).joinToString("، ") + if (names.size > 5) " …" else "",
+                    names.take(5).joinToString(nameSeparator) + if (names.size > 5) " …" else "",
                     fontSize = DsFont.Caption, color = theme.mutedColor
                 )
             }
         }
         if (canResetUsage) {
-            PGDangerButton(
+            OutlinedDangerPill(
                 text = stringResource(R.string.ps_cleanup_reset_all),
-                enabled = !busy,
+                enabled = !busy && !saving,
                 modifier = Modifier.fillMaxWidth(),
                 onClick = { confirmReset = true }
             )
         }
         if (canClearUsage) {
-            PGDangerButton(
+            OutlinedDangerPill(
                 text = stringResource(R.string.ps_cleanup_clear_user_usage),
-                enabled = !busy,
+                enabled = !busy && !saving,
                 modifier = Modifier.fillMaxWidth(),
                 onClick = { clearTable = "node_user_usages" }
             )
-            PGDangerButton(
+            OutlinedDangerPill(
                 text = stringResource(R.string.ps_cleanup_clear_node_usage),
-                enabled = !busy,
+                enabled = !busy && !saving,
                 modifier = Modifier.fillMaxWidth(),
                 onClick = { clearTable = "node_usages" }
             )
@@ -181,17 +202,18 @@ private fun CleanupToolsCard(session: Session) {
     }
 
     if (picker) {
-        PGSingleChoiceDialog(
+        // پنج گزینه جست‌وجو نمی‌خواهد — همان انتخابگرِ مشترکِ اپ.
+        OptionPickerDialog(
             title = stringResource(R.string.ps_cleanup_delete_label),
-            searchLabel = stringResource(R.string.ps_cleanup_delete_label),
-            choices = PanelApi.CLEANUP_TARGETS.map {
-                com.mrm.pgmanager.ui.components.PGChoiceOption(it, cleanupTargetLabel(it))
-            },
-            selected = target,
-            onDismiss = { picker = false },
-            onSelect = { target = it; preview = null; picker = false },
-            tag = "cleanup_target_picker"
-        )
+            onDismiss = { picker = false }
+        ) {
+            PanelApi.CLEANUP_TARGETS.forEach { option ->
+                PickerOptionRow(
+                    label = cleanupTargetLabel(option),
+                    selected = option == target
+                ) { target = option; preview = null; picker = false }
+            }
+        }
     }
     if (confirmDelete) {
         ConfirmActionDialog(
@@ -244,70 +266,68 @@ private fun CleanupToolsCard(session: Session) {
     }
 }
 
-@Composable
-internal fun RuntimeSettingsForm(
-    base: PanelRuntimeSettings,
-    canEdit: Boolean,
-    saving: Boolean,
-    onSave: (PanelRuntimeSettings, PanelRuntimeSettings) -> Unit
-) {
-    var draft by remember(base) { mutableStateOf(base) }
-    var fail by remember(base) { mutableStateOf(base.failThreshold.toString()) }
-    var recover by remember(base) { mutableStateOf(base.recoverThreshold.toString()) }
-    var timeout by remember(base) { mutableStateOf(base.probeTimeout.toString()) }
-    var backoff by remember(base) { mutableStateOf(base.maxBackoff.toString()) }
-    var error by remember(base) { mutableStateOf(false) }
-    var pending by remember(base) { mutableStateOf<PanelRuntimeSettings?>(null) }
-    val dirty = draft != base || fail != base.failThreshold.toString() ||
+/**
+ * پیش‌نویسِ Runtime — نگه‌دارندهٔ وضعیت تا فوترِ تبِ عمومی (یک فوتر برای
+ * هر دو بخش) بتواند کثیف‌بودن/اعتبارسنجی/بازگردانیِ آن را کنارِ بخشِ
+ * عمومی بسنجد؛ کارت‌ها فقط نمایش‌اند ([RuntimeSettingsCards]).
+ */
+internal class RuntimeSettingsDraft(val base: PanelRuntimeSettings) {
+    var draft by mutableStateOf(base)
+    var fail by mutableStateOf(base.failThreshold.toString())
+    var recover by mutableStateOf(base.recoverThreshold.toString())
+    var timeout by mutableStateOf(base.probeTimeout.toString())
+    var backoff by mutableStateOf(base.maxBackoff.toString())
+    val dirty: Boolean get() = draft != base || fail != base.failThreshold.toString() ||
         recover != base.recoverThreshold.toString() || timeout != base.probeTimeout.toString() ||
         backoff != base.maxBackoff.toString()
-    val theme = LocalThemeState.current
-
-    SettingsCard(title = stringResource(R.string.ps_runtime_usage), icon = AppIcon.Gauge) {
-        SettingsSwitchRow(stringResource(R.string.ps_record_node_usage), checked = draft.recordNodeUsage, enabled = canEdit,
-            onChange = { draft = draft.copy(recordNodeUsage = it) })
-        SettingsSwitchRow(stringResource(R.string.ps_record_node_stats), subtitle = stringResource(R.string.ps_postgres_only),
-            checked = draft.recordNodeStats, enabled = canEdit, onChange = { draft = draft.copy(recordNodeStats = it) })
-        SettingsSwitchRow(stringResource(R.string.ps_record_outbound), subtitle = stringResource(R.string.ps_record_outbound_hint),
-            checked = draft.recordOutboundUsage, enabled = canEdit, onChange = { draft = draft.copy(recordOutboundUsage = it) })
-        SettingsSwitchRow(stringResource(R.string.ps_reset_chart), subtitle = stringResource(R.string.ps_reset_chart_hint),
-            checked = draft.resetUsageCleanChartData, enabled = canEdit, onChange = { draft = draft.copy(resetUsageCleanChartData = it) })
+    fun revert() {
+        draft = base
+        fail = base.failThreshold.toString(); recover = base.recoverThreshold.toString()
+        timeout = base.probeTimeout.toString(); backoff = base.maxBackoff.toString()
     }
-    SettingsCard(title = stringResource(R.string.ps_node_health), icon = AppIcon.Tune) {
-        AdvancedNumberField(stringResource(R.string.ps_health_fail), fail, canEdit) { fail = it; error = false }
-        AdvancedNumberField(stringResource(R.string.ps_health_recover), recover, canEdit) { recover = it; error = false }
-        AdvancedNumberField(stringResource(R.string.ps_health_timeout), timeout, canEdit) { timeout = it; error = false }
-        AdvancedNumberField(stringResource(R.string.ps_health_backoff), backoff, canEdit) { backoff = it; error = false }
+    /** نامزدِ ذخیره، یا null اگر عددها کامل/معتبر نیستند. */
+    fun candidate(): PanelRuntimeSettings? {
+        val f = fail.toIntOrNull(); val r = recover.toIntOrNull()
+        val ti = timeout.toIntOrNull(); val b = backoff.toIntOrNull()
+        if (f == null || r == null || ti == null || b == null) return null
+        return draft.copy(failThreshold = f, recoverThreshold = r, probeTimeout = ti, maxBackoff = b)
+            .takeIf { it.isValid() }
+    }
+}
+
+@Composable
+internal fun rememberRuntimeDraft(base: PanelRuntimeSettings): RuntimeSettingsDraft =
+    remember(base) { RuntimeSettingsDraft(base) }
+
+@Composable
+internal fun RuntimeSettingsCards(state: RuntimeSettingsDraft, canEdit: Boolean) {
+    val theme = LocalThemeState.current
+    val draft = state.draft
+    val usageOn = listOf(
+        draft.recordNodeUsage, draft.recordNodeStats,
+        draft.recordOutboundUsage, draft.resetUsageCleanChartData
+    ).count { it }
+    SettingsCard(title = stringResource(R.string.ps_runtime_usage), icon = AppIcon.Gauge,
+        collapsible = true, collapsedSummary = "$usageOn/4") {
+        SettingsSwitchRow(stringResource(R.string.ps_record_node_usage), checked = draft.recordNodeUsage, enabled = canEdit,
+            onChange = { state.draft = draft.copy(recordNodeUsage = it) })
+        SettingsSwitchRow(stringResource(R.string.ps_record_node_stats), subtitle = stringResource(R.string.ps_postgres_only),
+            checked = draft.recordNodeStats, enabled = canEdit, onChange = { state.draft = draft.copy(recordNodeStats = it) })
+        SettingsSwitchRow(stringResource(R.string.ps_record_outbound), subtitle = stringResource(R.string.ps_record_outbound_hint),
+            checked = draft.recordOutboundUsage, enabled = canEdit, onChange = { state.draft = draft.copy(recordOutboundUsage = it) })
+        SettingsSwitchRow(stringResource(R.string.ps_reset_chart), subtitle = stringResource(R.string.ps_reset_chart_hint),
+            checked = draft.resetUsageCleanChartData, enabled = canEdit, onChange = { state.draft = draft.copy(resetUsageCleanChartData = it) })
+    }
+    SettingsCard(title = stringResource(R.string.ps_node_health), icon = AppIcon.Heart,
+        collapsible = true, initiallyExpanded = false,
+        collapsedSummary = "${state.fail}/${state.recover}") {
+        AdvancedNumberField(stringResource(R.string.ps_health_fail), state.fail, canEdit) { state.fail = it }
+        AdvancedNumberField(stringResource(R.string.ps_health_recover), state.recover, canEdit) { state.recover = it }
+        AdvancedNumberField(stringResource(R.string.ps_health_timeout), state.timeout, canEdit) { state.timeout = it }
+        AdvancedNumberField(stringResource(R.string.ps_health_backoff), state.backoff, canEdit) { state.backoff = it }
         Text(stringResource(R.string.ps_health_hint), fontSize = DsFont.Small, color = theme.mutedColor)
         SettingsSwitchRow(stringResource(R.string.ps_stop_nodes), checked = draft.stopNodesOnShutdown, enabled = canEdit,
-            onChange = { draft = draft.copy(stopNodesOnShutdown = it) })
-    }
-    AdvancedFooter(dirty, canEdit, saving, error, R.string.ps_runtime_invalid,
-        onRevert = {
-            draft = base
-            fail = base.failThreshold.toString(); recover = base.recoverThreshold.toString()
-            timeout = base.probeTimeout.toString(); backoff = base.maxBackoff.toString(); error = false
-        },
-        onSave = {
-            val f = fail.toIntOrNull(); val r = recover.toIntOrNull()
-            val t = timeout.toIntOrNull(); val b = backoff.toIntOrNull()
-            if (f == null || r == null || t == null || b == null) error = true
-            else {
-                val candidate = draft.copy(failThreshold = f, recoverThreshold = r, probeTimeout = t, maxBackoff = b)
-                error = !candidate.isValid()
-                if (!error && !base.resetUsageCleanChartData && candidate.resetUsageCleanChartData) pending = candidate
-                else if (!error) onSave(base, candidate)
-            }
-        })
-    pending?.let { candidate ->
-        ConfirmActionDialog(
-            title = stringResource(R.string.ps_reset_chart),
-            message = stringResource(R.string.ps_reset_chart_confirm),
-            confirmLabel = stringResource(R.string.ps_save),
-            danger = true,
-            onDismiss = { pending = null },
-            onConfirm = { pending = null; onSave(base, candidate) }
-        )
+            onChange = { state.draft = draft.copy(stopNodesOnShutdown = it) })
     }
 }
 
@@ -334,7 +354,10 @@ private fun CleanupSettingsForm(
     val dirty = draft != base || fields != initial
     val theme = LocalThemeState.current
 
-    SettingsCard(title = stringResource(R.string.ps_cleanup_title), icon = AppIcon.Storage) {
+    LaunchedEffect(draft, fields) { error = false }
+    SettingsCard(title = stringResource(R.string.ps_cleanup_title), icon = AppIcon.Storage,
+        collapsible = true,
+        collapsedSummary = expired.ifBlank { stringResource(R.string.ps_field_keep_forever) }) {
         Text(stringResource(R.string.ps_cleanup_hint), fontSize = DsFont.Caption, color = theme.mutedColor)
         AdvancedNumberField(stringResource(R.string.ps_cleanup_expired), expired, canEdit, stringResource(R.string.ps_field_keep_forever)) { expired = it; error = false }
         SettingsSwitchRow(stringResource(R.string.ps_cleanup_limited), checked = draft.includeLimitedUsers, enabled = canEdit,
@@ -346,7 +369,7 @@ private fun CleanupSettingsForm(
         AdvancedNumberField(stringResource(R.string.ps_rollup_half_day), halfDay, canEdit, stringResource(R.string.ps_field_keep_forever)) { halfDay = it; error = false }
         AdvancedNumberField(stringResource(R.string.ps_rollup_daily), daily, canEdit, stringResource(R.string.ps_field_keep_forever)) { daily = it; error = false }
     }
-    AdvancedFooter(dirty, canEdit, saving, error, R.string.ps_cleanup_invalid,
+    AdvancedFooter(dirty, canEdit, saving, error, R.string.ps_cleanup_invalid, tab = "cleanup",
         onRevert = {
             draft = base; expired = initial[0]; history = initial[1]; nodeStats = initial[2]
             hourly = initial[3]; halfDay = initial[4]; daily = initial[5]; error = false
@@ -397,19 +420,42 @@ private fun AdvancedFooter(
     saving: Boolean,
     error: Boolean,
     errorRes: Int,
+    tab: String? = null,
     onRevert: () -> Unit,
     onSave: () -> Unit
 ) {
-    TrackSettingsDraft(dirty && canEdit)
+    TrackSettingsDraft(dirty && canEdit, tab)
     val theme = LocalThemeState.current
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(DsSpacing.Sm)) {
         if (error) InfraBanner(text = stringResource(errorRes), success = false)
         if (!canEdit) Text(stringResource(R.string.ps_readonly), fontSize = DsFont.Small, color = theme.mutedColor)
-        if (canEdit) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md)) {
-            PGSecondaryButton(text = stringResource(R.string.ps_revert), onClick = onRevert,
-                enabled = dirty && !saving, modifier = Modifier.weight(1f))
+        if (canEdit) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md),
+            verticalAlignment = Alignment.CenterVertically) {
+            PGTextButton(text = stringResource(R.string.ps_revert), onClick = onRevert,
+                enabled = dirty && !saving, modifier = Modifier.weight(0.35f))
             PGPrimaryButton(text = stringResource(R.string.ps_save), onClick = onSave,
-                enabled = dirty && !saving, loading = saving, modifier = Modifier.weight(1f))
+                enabled = dirty && !saving, loading = saving, modifier = Modifier.weight(0.65f))
         }
+    }
+}
+
+/** کپسولِ خطرِ دورخط‌دار — ابزارهای پاک‌سازی مخرب‌اند ولی نباید مثل CTA پُر دیده شوند. */
+@Composable
+private fun OutlinedDangerPill(
+    text: String,
+    enabled: Boolean,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
+    val theme = LocalThemeState.current
+    val color = if (enabled) DsSemantic.Danger else theme.mutedColor.copy(alpha = 0.5f)
+    Box(
+        modifier.heightIn(min = DsComponent.ButtonCompact).clip(DsRadius.Full)
+            .border(BorderStroke(DsBorder.Hairline, color.copy(alpha = 0.55f)), DsRadius.Full)
+            .clickable(enabled = enabled) { onClick() }
+            .padding(horizontal = DsSpacing.Xl),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(text, fontSize = DsFont.BodyLg, fontWeight = FontWeight.SemiBold, color = color, maxLines = 1)
     }
 }

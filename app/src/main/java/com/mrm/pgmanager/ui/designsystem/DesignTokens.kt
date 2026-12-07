@@ -39,8 +39,8 @@ object DsNeutral {
      * مرزِ کنترل در تمِ تیره. «سفیدِ ۱۴٪» قبلی روی سطحِ تیره فقط ۱.۵ می‌داد؛
      * این معادلِ ترکیبِ سفیدِ ۳۸٪ روی `SurfaceDark` است (3.59 ✓).
      */
-    val ControlBorderDark = Color(0xFF707174)
-    val MutedOnDark = Color(0xFFA6A7AD)
+    val ControlBorderDark = Color(0xFF6B7690)
+    val MutedOnDark = Color(0xFF9FB0CC)
     val HairlineLight = Color(0xFFDFE3E9) // border — یک پله عمیق‌تر شد تا کارت روی پس‌زمینه مرزِ خوانا داشته باشد
     val HairlineSubtle = Color(0xFFEEF0F3)
     val SurfaceLight = Color(0xFFFFFFFF)  // cards
@@ -49,17 +49,17 @@ object DsNeutral {
     val BackgroundAlt = Color(0xFFF3F4F6)
 
     // رنگ‌هایی که پیش‌تر در کامپوننت‌ها هاردکد بودند (پاس UI مرحلهٔ ۱ — مقدارها عیناً حفظ شده‌اند).
-    val TileBorderDark = Color(0xFF606068)     // بوردرِ کاشی‌ها، تمِ تیره (DialogComponents)
+    val TileBorderDark = Color(0xFF525F7E)     // بوردرِ کاشی‌ها، تمِ تیره (DialogComponents)
     val TileBorderLight = Color(0xFF9C978C)    // بوردرِ کاشی‌ها، تمِ روشن
-    val CheckboxBgDark = Color(0xFF383842)     // پس‌زمینهٔ چک‌باکسِ انتخاب‌نشده، تمِ تیره
-    val CheckboxBorderDark = Color(0xFF8E8C98) // بوردرِ چک‌باکسِ انتخاب‌نشده، تمِ تیره
+    val CheckboxBgDark = Color(0xFF323A52)     // پس‌زمینهٔ چک‌باکسِ انتخاب‌نشده، تمِ تیره
+    val CheckboxBorderDark = Color(0xFF8891AC) // بوردرِ چک‌باکسِ انتخاب‌نشده، تمِ تیره
     val CheckboxBorderLight = Color(0xFFB8BBC2) // بوردرِ چک‌باکسِ انتخاب‌نشده، تمِ روشن
     val ChartGridDark = Color(0xFF374151)      // خطوطِ گریدِ نمودارِ مصرف، تمِ تیره
 
-    val SurfaceDark = Color(0xFF191A1E)
-    val SurfaceSoftDark = Color(0xFF222327)
-    val SurfaceMutedDark = Color(0xFF2A2B30)
-    val BackgroundDark = Color(0xFF0E0F12)
+    val SurfaceDark = Color(0xFF141E33)
+    val SurfaceSoftDark = Color(0xFF1B2742)
+    val SurfaceMutedDark = Color(0xFF232F4E)
+    val BackgroundDark = Color(0xFF0A0F1E)
     val AmoledBlack = Color(0xFF000000)
     val InkDark = Color(0xFFF2F3F5)
 }
@@ -101,29 +101,6 @@ object DsAccent {
     val IconBg = Color(0xFFFFFBEB)        // faint yellow icon container bg
 }
 
-/**
- * پالتِ پیش‌نمایشِ چاپیِ فاکتور — عمداً جدا از تمِ اپ است (شبیه‌سازیِ برگهٔ چاپی،
- * همیشه روشن)، ولی از پاسِ UI مرحلهٔ ۴ دیگر هاردکدِ پراکنده نیست و همین‌جا
- * کنارِ بقیهٔ توکن‌ها زندگی می‌کند. مقدارها عیناً همان‌های قبلی‌اند.
- */
-object DsInvoice {
-    val Paper = Color(0xFFFFFFFF)
-    val Border = Color(0xFFE8E8EC)
-    val RowBg = Color(0xFFF8F8FA)
-    val BrandBg = Color(0xFFFFF8E1)
-    val Brand = Color(0xFFF4C928)
-    val BrandDeep = Color(0xFFD4A800)
-    val Ink = Color(0xFF202124)
-    val Muted = Color(0xFF74757B)
-    val Danger = Color(0xFFC93B3B)
-    val Success = Color(0xFF1A8C5B)
-    val Faint = Color(0xFFA09C94)
-    /** پس‌زمینهٔ ردیف‌های فرمِ فاکتور در تمِ تیره (در تمِ روشن [RowBg]). */
-    val DarkRowTint: Color = Color.White.copy(alpha = 0.04f)
-    /** اندازهٔ نشانِ برندِ فروشنده روی برگه — بیرون از مقیاسِ تایپوگرافیِ اپ، مخصوصِ چاپ. */
-    val BrandMark = 26.sp
-}
-
 /** آلفاهای معناییِ کامپوننت‌های شیشه‌ای (فقط ثابت‌هایی که واقعاً استفاده می‌شوند). */
 object DsGlass {
     const val RippleContentAlpha = 0.22f
@@ -150,5 +127,6 @@ object DsBorder {
     val Thin = 1.dp
     val Default = 1.dp
     val Focus = 1.2.dp
+    val SpinnerStroke = 2.dp
 }
 

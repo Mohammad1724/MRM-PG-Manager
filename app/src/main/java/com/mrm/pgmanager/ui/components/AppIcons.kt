@@ -27,6 +27,7 @@ import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.automirrored.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Speed
 import androidx.compose.material.icons.rounded.Storage
+import androidx.compose.material.icons.rounded.Dns
 import androidx.compose.material.icons.rounded.Timer
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.ViewHeadline
@@ -43,6 +44,8 @@ import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.Group
 import androidx.compose.material.icons.rounded.Inventory2
 import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.Key
+import androidx.compose.material.icons.rounded.Terminal
 import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.PhoneAndroid
 import androidx.compose.material.icons.automirrored.rounded.Logout
@@ -58,6 +61,10 @@ import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material.icons.rounded.AccessibilityNew
+import androidx.compose.material.icons.rounded.Favorite
+import androidx.compose.material.icons.rounded.Forum
+import androidx.compose.material.icons.automirrored.rounded.Send
+import androidx.compose.material.icons.rounded.Webhook
 import androidx.compose.material.icons.rounded.DataUsage
 import androidx.compose.material.icons.rounded.EventBusy
 import androidx.compose.material.icons.rounded.PauseCircle
@@ -77,7 +84,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 /** آیکون‌های یکدست Rounded برای جایگزینی کامل emojiهای رابط. */
-enum class AppIcon { Lock, Link, Device, User, UserAdd, Users, Copy, Qr, Share, Refresh, Delete, Edit, Check, Random, Settings, Palette, Search, Calendar, Template, Reset, Note, Logout, Warning, LightMode, DarkMode, AutoMode, Bell, Tune, Wifi, CheckCircle, OpenNew, GridView, ListRows, DenseList, Gauge, Memory, Storage, Timer, Download, Upload, Prev, Next, Image, Pdf, Receipt, Money, Backup, Restore, Folder, Info,
+enum class AppIcon { Lock, Link, Device, User, UserAdd, Users, Copy, Qr, Share, Refresh, Delete, Edit, Check, Random, Settings, Palette, Search, Calendar, Template, Reset, Note, Logout, Warning, LightMode, DarkMode, AutoMode, Bell, Tune, Wifi, CheckCircle, OpenNew, GridView, ListRows, DenseList, Gauge, Memory, Storage, Server, Timer, Download, Upload, Prev, Next, Image, Pdf, Receipt, Money, Backup, Restore, Folder, Info,
     // وضعیت کاربر
     StatusActive, StatusDisabled, StatusExpired, StatusLimited, StatusOnHold,
     // نوار ابزار
@@ -88,7 +95,12 @@ enum class AppIcon { Lock, Link, Device, User, UserAdd, Users, Copy, Qr, Share, 
     // DenseList (ViewHeadline) همان چند خطِ متنی است که صفحهٔ لاگ نشان می‌دهد.
     Pause, Play,
     // زبان
-    Language, Accessibility }
+    Language, Accessibility,
+    // کانال‌های اعلان و سلامت نود (مرحله ۳ج): تلگرام/دیسکورد/وبهوك/قلب،
+    // به‌جای کرهٔ زبان و زنگِ تکراری.
+    Send, Chat, Webhook, Heart,
+    // مرحله ۳د: کلیدِ API (قفل نبود) و لاگِ نود (ترمینال، نه فهرستِ متراکم).
+    Key, Terminal }
 
 private fun AppIcon.vector(): ImageVector = when (this) {
     AppIcon.Lock -> Icons.Rounded.Lock
@@ -131,6 +143,7 @@ private fun AppIcon.vector(): ImageVector = when (this) {
     AppIcon.Gauge -> Icons.Rounded.Speed
     AppIcon.Memory -> Icons.Rounded.Memory
     AppIcon.Storage -> Icons.Rounded.Storage
+    AppIcon.Server -> Icons.Rounded.Dns
     AppIcon.Timer -> Icons.Rounded.Timer
     AppIcon.Download -> Icons.Rounded.FileDownload
     AppIcon.Upload -> Icons.Rounded.FileUpload
@@ -163,6 +176,12 @@ private fun AppIcon.vector(): ImageVector = when (this) {
     AppIcon.Close -> Icons.Rounded.Close
     AppIcon.ChevronUp -> Icons.Rounded.KeyboardArrowUp
     AppIcon.ChevronDown -> Icons.Rounded.KeyboardArrowDown
+    AppIcon.Send -> Icons.AutoMirrored.Rounded.Send
+    AppIcon.Chat -> Icons.Rounded.Forum
+    AppIcon.Webhook -> Icons.Rounded.Webhook
+    AppIcon.Heart -> Icons.Rounded.Favorite
+    AppIcon.Key -> Icons.Rounded.Key
+    AppIcon.Terminal -> Icons.Rounded.Terminal
 }
 
 @Composable

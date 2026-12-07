@@ -6,7 +6,6 @@ import androidx.compose.foundation.border
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.layout.Arrangement
@@ -35,6 +34,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -63,8 +63,7 @@ import com.mrm.pgmanager.ui.theme.LocalThemeState
  * سه بخشِ پرکاربرد مستقیم اینجا هستند و بقیه در شیتِ «بیشتر»:
  * ایندکس‌ها عمداً با شاخه‌های `when(selectedTab)` در MainActivity یکی است
  * (۰ داشبورد، ۱ کاربران، ۲ آمار، ۳ گروه‌ها، ۴ تمپلت‌ها، ۵ مدیریتِ پنل) و با `TAB_COUNT`
- * به پیجر می‌رود. چیپِ حساب (آواتار) سمتِ راستِ کپسول اولین آیتم است و
- * در ایندکس‌ها حساب نشده — اسکرولِ خودکار با `selectedTab + 1` جلو می‌رود.
+ * به پیجر می‌رود و اسکرولِ خودکار مستقیم با همان ایندکسِ تب جلو می‌رود.
  */
 const val TAB_DASHBOARD = 0
 const val TAB_USERS = 1
@@ -113,15 +112,13 @@ fun MrmFloatingNav(
     selectedTab: Int,
     visible: Boolean,
     onSelect: (Int) -> Unit,
-    modifier: Modifier = Modifier,
-    accountLabel: String = "",
-    onAccount: () -> Unit = {}
+    modifier: Modifier = Modifier
 ) {
     val theme = LocalThemeState.current
     val listState = androidx.compose.foundation.lazy.rememberLazyListState()
     LaunchedEffect(selectedTab) {
-        // چون آواتار حساب آیتمِ ۰ است، بخشِ فعال = ایندکس + ۱؛ وسطِ دید بیاور.
-        val index = (selectedTab + 1).coerceIn(0, TAB_COUNT)
+        // بخشِ فعال را وسطِ دید بیاور.
+        val index = selectedTab.coerceIn(0, TAB_COUNT - 1)
         if (com.mrm.pgmanager.ui.designsystem.MotionPrefs.reduceMotion) listState.scrollToItem(index, scrollOffset = -80)
         else listState.animateScrollToItem(index, scrollOffset = -80)
     }
@@ -151,9 +148,6 @@ fun MrmFloatingNav(
                 horizontalArrangement = Arrangement.spacedBy(DsSpacing.Xs),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                item(key = "account") {
-                    AccountNavChip(label = accountLabel) { onAccount() }
-                }
                 items(NAV_ITEMS.size) { index ->
                     val (tab, icon) = NAV_ITEMS[index]
                     NavChip(
@@ -168,45 +162,13 @@ fun MrmFloatingNav(
 }
 
 /**
- * چیپِ حساب (آواتار) — اولین آیتمِ کپسول، سمتِ راستِ (در RTL) نوار ناوبری.
- * حلقهٔ اول نام ادمین است و ورقهٔ `AccountSheet` را باز می‌کند؛ جایگزینِ
- * دکمهٔ منوی کشوی کناریِ حذف‌شده است.
- */
-@Composable
-private fun AccountNavChip(
-    label: String,
-    onClick: () -> Unit
-) {
-    val theme = LocalThemeState.current
-    val cd = stringResource(R.string.cd_account)
-    Box(
-        Modifier
-            .size(48.dp)
-            .clip(DsRadius.Full)
-            .background(theme.searchBgColor)
-            .border(BorderStroke(DsBorder.Hairline, theme.controlBorderColor), DsRadius.Full)
-            .semantics { contentDescription = cd }
-            .pressScale(0.94f)
-            .clickable(onClick = onClick),
-        contentAlignment = Alignment.Center
-    ) {
-        Text(
-            label.trim().firstOrNull()?.uppercase() ?: "?",
-            fontSize = DsFont.Base,
-            fontWeight = FontWeight.Bold,
-            color = theme.inkColor
-        )
-    }
-}
-
-/**
  * یک چیپِ داخلِ کپسول — تصمیمِ فاز ۸.۲.
  *
  * **فقط بخشِ فعال برچسب دارد؛ بقیه آیکون‌محورند.** دلیلش سنجش است، نه سلیقه:
  * پنج چیپِ برچسب‌دار ≈۶۲۰dp پهنا می‌خواهند در حالی که عرضِ گوشی ۳۶۰–۴۱۱dp است؛
  * یعنی «گروه‌ها» و «تمپلیت‌ها» همیشه بیرونِ کادر می‌ماندند و کاربر وجودشان را
  * نمی‌دید (اسکرولِ خودکار فقط بعد از انتخابِ همان تب کار می‌کند — دورِ باطل).
- * با آیکون‌محور شدن، هر پنج بخش به‌علاوهٔ چیپِ حساب در ≈۳۳۰–۳۸۰dp جا می‌شوند.
+ * با آیکون‌محور شدن، همهٔ بخش‌ها در ≈۳۳۰–۳۸۰dp جا می‌شوند.
  *
  * چه چیزی از دست نمی‌رود: برچسبِ بخشِ فعال (تنها چیزی که کاربر در نگاهِ معمول
  * لازم دارد) با انیمیشنِ باز/بسته شدن می‌ماند، و `contentDescription` روی چیپِ
@@ -221,6 +183,7 @@ private fun NavChip(
     onClick: () -> Unit
 ) {
     val theme = LocalThemeState.current
+    val context = LocalContext.current
     // پس‌زمینهٔ گرادیانیِ حالتِ فعال با آلفا محو/ظاهر می‌شود (Brush را نمی‌شود
     // مثل Color انیمیت کرد)؛ رنگِ آیکون و متن جداگانه می‌لغزد.
     val selectedAlpha by animateFloatAsState(
@@ -256,7 +219,7 @@ private fun NavChip(
             // آیکون‌محور به contentDescription نیاز داریم (وگرنه TalkBack دوبار می‌خواند).
             .semantics { if (!selected) contentDescription = label }
             .pressScale(0.94f)
-            .selectable(selected = selected, role = Role.Tab, onClick = onClick)
+            .selectable(selected = selected, role = Role.Tab, onClick = { com.mrm.pgmanager.utils.Haptics.tick(context); onClick() })
             .padding(
                 start = DsSpacing.Screen,
                 end = if (selected) DsSpacing.Lg else DsSpacing.Screen
@@ -275,6 +238,11 @@ private fun NavChip(
         ) {
             Text(
                 label,
+                // سقفِ پهنای برچسبِ تبِ فعال: بدون آن، برچسبِ بلند
+                // («مدیریت پنل») روی صفحه‌های باریک کپسول را آن‌قدر پهن
+                // می‌کند که تب‌های کناری کامل از کادر بیرون می‌مانند؛
+                // با سقف، برچسب سه‌نقطه می‌شود و چیدمان جمع‌وجور می‌ماند.
+                modifier = Modifier.widthIn(max = 120.dp),
                 fontSize = DsFont.Body,
                 fontWeight = FontWeight.Bold,
                 color = tint,

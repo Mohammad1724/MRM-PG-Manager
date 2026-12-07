@@ -211,7 +211,7 @@ data class ThemeState(
     }
     val chromeBgColor: Color get() = when {
         isDark && amoledDark -> Color(0xFF09090B)
-        isDark -> Color(0xFF141418)
+        isDark -> Color(0xFF141E33)
         else -> DsNeutral.SurfaceLight
     }
     val borderColor: Color get() = if (isDark) Color.White.copy(0.14f) else DsNeutral.HairlineLight
@@ -231,7 +231,7 @@ data class ThemeState(
     }
     val dialogBgColor: Color get() = when {
         isDark && amoledDark -> Color(0xFF080808)
-        isDark -> Color(0xFF16161A)
+        isDark -> Color(0xFF141E33)
         else -> DsNeutral.SurfaceLight
     }
 }
@@ -277,8 +277,8 @@ fun LiquidGlassTheme(
             primary = themeState.accentPrimary,
             onPrimary = themeState.onPrimary,
             secondary = themeState.accentLight,
-            background = if (themeState.amoledDark) Color(0xFF000000) else Color(0xFF0D0D10),
-            surface = if (themeState.amoledDark) Color(0xFF080808) else Color(0xFF141418),
+            background = if (themeState.amoledDark) Color(0xFF000000) else Color(0xFF0A0F1E),
+            surface = if (themeState.amoledDark) Color(0xFF080808) else Color(0xFF141E33),
             onSurface = themeState.inkColor,
             onBackground = themeState.inkColor,
             error = GlassRed

@@ -25,6 +25,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -66,13 +67,14 @@ internal fun HostEditorLabel(
     tag: String,
     help: String? = null,
     variables: Boolean = false,
-    customVariables: Boolean = false
+    customVariables: Boolean = false,
+    color: Color? = null
 ) {
     val theme = LocalThemeState.current
     val customAccess = LocalHostCustomVariables.current
     val hasCustom = customVariables && customAccess != null
     if (help == null && !variables && !hasCustom) {
-        Text(label, fontSize = DsFont.Body, fontWeight = FontWeight.SemiBold, color = theme.inkColor)
+        Text(label, fontSize = DsFont.Body, fontWeight = FontWeight.SemiBold, color = color ?: theme.inkColor)
         return
     }
     var expanded by rememberSaveable(tag) { mutableStateOf(false) }
@@ -86,7 +88,7 @@ internal fun HostEditorLabel(
     }
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(label, Modifier.weight(1f, fill = false), fontSize = DsFont.Body, fontWeight = FontWeight.SemiBold, color = theme.inkColor)
+            Text(label, Modifier.weight(1f, fill = false), fontSize = DsFont.Body, fontWeight = FontWeight.SemiBold, color = color ?: theme.inkColor)
             if (help != null || variables) {
                 Box(
                     Modifier.size(48.dp).testTag("${tag}_help")
