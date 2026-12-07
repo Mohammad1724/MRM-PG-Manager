@@ -3,6 +3,7 @@ package com.mrm.pgmanager.ui.dialogs
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.assertHasNoClickAction
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
@@ -75,6 +76,25 @@ class ChipSelectorFlowTest {
         assertTrue("انتخابِ بیرونِ سقف باید جای آخرین چیپِ قابل‌نمایش را بگیرد", count("T13") == 1)
         assertTrue("پس یکی از چیپ‌های اول جایش را می‌دهد", count("T10") == 0)
         rule.onNodeWithText(moreLabel(4)).assertExists()
+    }
+
+    @Test
+    fun disabledChips_haveNoClickActionAndDoNotExpand() {
+        // Read-only form (stage 3a): chips are dimmed plain text — no click
+        // or selectable semantics, and the "+N more" chip cannot expand.
+        var selected: String? = "T0"
+        rule.setContent {
+            Box(Modifier.size(300.dp, 500.dp)) {
+                ChipSelector(
+                    values = tags, labels = tags, selected = selected,
+                    enabled = false, onSelect = { selected = it }
+                )
+            }
+        }
+        rule.onNodeWithText("T1").assertHasNoClickAction()
+        rule.onNodeWithText(moreLabel(4)).assertHasNoClickAction()
+        assertTrue("انتخاب نباید عوض شود", selected == "T0")
+        assertTrue("فهرست نباید باز شود", count("T14") == 0)
     }
 
     @Test

@@ -1117,9 +1117,6 @@
     <string name="ar_status_limited">Limited</string>
     <string name="ar_owner">Owner</string>
     <string name="ar_owner_hint">The owner role ignores every permission check.</string>
-    <string name="ar_users_count">%1$d users</string>
-    <string name="ar_traffic_fmt">%1$s of %2$s</string>
-    <string name="ar_traffic_used_fmt">%1$s used</string>
     <string name="ar_add_admin">Create Admin</string>
     <string name="ar_edit_admin">Modify Admin</string>
     <string name="ar_admin_username">Username</string>
@@ -1140,7 +1137,6 @@
     <string name="ar_admin_note">Note</string>
     <string name="ar_admin_delete">Remove Admin</string>
     <string name="ar_admin_delete_msg">Admin «%1$s» will be removed. This action cannot be undone.</string>
-    <string name="ar_admin_required">Username, a password of 12+ characters and a role are required.</string>
     <string name="ar_admin_created">Admin «%1$s» has been created successfully</string>
     <string name="ar_admin_updated">Admin «%1$s» has been modified successfully</string>
     <string name="ar_admin_deleted">Admin %1$s removed successfully</string>
@@ -1240,6 +1236,21 @@
     <string name="ar_act_update_core">update core</string>
     <string name="ar_act_logs">logs</string>
     <string name="ar_act_stats">stats</string>
+    <string name="ar_username_required">A username is required.</string>
+    <string name="ar_password_too_short">Password must be at least 12 characters.</string>
+    <string name="ar_bulk_delete_admins_msg">%1$d selected operators will be removed. This action cannot be undone.</string>
+    <string name="ar_bulk_enable_admins_msg">%1$d selected operators will be enabled.</string>
+    <string name="ar_bulk_disable_admins_msg">%1$d selected operators will be disabled.</string>
+    <string name="ar_bulk_reset_admins_msg">Usage of %1$d selected operators will be set to zero.</string>
+    <string name="ar_bulk_admins_deleted">%1$d operators removed</string>
+    <string name="ar_bulk_admins_enabled">%1$d operators enabled</string>
+    <string name="ar_bulk_admins_disabled">%1$d operators disabled</string>
+    <string name="ar_bulk_admins_reset">Usage of %1$d operators reset</string>
+    <string name="ar_bulk_delete_roles_msg">%1$d selected roles will be deleted. This action cannot be undone.</string>
+    <string name="ar_bulk_roles_deleted">%1$d roles deleted</string>
+    <string name="nl_select_node">Select node</string>
+    <string name="nl_waiting_hint">The stream is open; lines will appear here as the node writes them.</string>
+    <string name="nl_empty_hint">Nothing has arrived from this node yet.</string>
     <!-- ── node logs (phase 7) ─────────────────────────────────────────── -->
     <string name="nl_entry_title">Node logs</string>
     <string name="nl_entry_desc">Live log stream of each node, straight from the panel</string>
@@ -1272,7 +1283,6 @@
     <string name="nl_time_30m">30 minutes</string>
     <string name="nl_time_2h">2 hours</string>
     <string name="nl_timestamps">Timestamps</string>
-    <string name="nl_lines_label">Lines:</string>
     <string name="nl_lines_count">%1$d lines</string>
     <string name="nl_idle">Not streaming</string>
     <string name="nl_connecting">Connecting to the node…</string>
@@ -1322,7 +1332,6 @@
     <string name="ps_header_header">Header</string>
     <string name="ps_header_body_start">Body start</string>
     <string name="ps_header_body_end">Body end</string>
-    <string name="ps_headers_count">Custom headers</string>
     <string name="ps_kv_key">Key</string>
     <string name="ps_kv_value">Value</string>
     <string name="ps_kv_remove">Remove</string>
@@ -1349,7 +1358,6 @@
     <string name="settings_err_sub_rule_pattern">Every rule needs a pattern and a valid target format.</string>
     <string name="settings_err_sub_app_name">Every application needs a name (up to 32 characters) and a platform.</string>
     <string name="settings_err_sub_app_import_url">An import URL must contain the {url} placeholder.</string>
-    <string name="ps_web_only_hint">Rules, apps and custom headers are edited in the web panel.</string>
     <string name="ps_behavior_card">Subscription behaviour</string>
     <string name="ps_allow_browser">Allow browser access</string>
     <string name="ps_allow_browser_hint">Opening the subscription link in a browser returns a page instead of a 404.</string>
@@ -1359,8 +1367,6 @@
     <string name="ps_randomize_order_hint">Configs are shuffled on every request.</string>
     <string name="ps_formats_card">Manual request formats</string>
     <string name="ps_formats_hint">Which formats a client may request by adding ?format= to the link.</string>
-    <string name="ps_rules_count">Separation rules</string>
-    <string name="ps_apps_count">Subscription apps</string>
     <string name="ps_hwid_card">HWID</string>
     <string name="ps_hwid_enabled">Enable HWID checks</string>
     <string name="ps_hwid_enabled_hint">Users have a device count and it is enforced.</string>
@@ -1465,6 +1471,10 @@
     <string name="ps_save">Save</string>
     <string name="ps_revert">Revert</string>
     <string name="ps_saved">Panel settings saved</string>
+    <string name="ps_refresh_dirty_hint">Refresh is off while you have unsaved changes</string>
+    <string name="common_forbidden_hint">Ask an owner to grant your role access, then refresh.</string>
+    <string name="ak_bulk_delete_confirm">Delete %1$d selected keys? Anything using them stops working.</string>
+    <string name="ak_bulk_deleted">%1$d keys deleted</string>
     <string name="ps_readonly">Your role can read these settings but not change them.</string>
     <string name="settings_err_var_key">Variable keys use A-Z, 0-9 and _ and must start with a letter.</string>
     <string name="settings_err_var_dup">Two variables share the same key.</string>
@@ -1979,6 +1989,10 @@
     <string name="node_filter_all_cores">All cores</string>
     <string name="node_select">Select</string>
     <string name="node_selected_fmt">%1$d selected</string>
+    <string name="infra_bulk_affected_fmt">Affected: %1$s</string>
+    <string name="infra_bulk_more_fmt"> … and %1$d more</string>
+    <string name="infra_filter_host_state">Host state</string>
+    <string name="infra_section_set_fmt">%1$d set</string>
     <string name="node_bulk_confirm">This action will be applied to %1$d selected nodes.</string>
     <string name="node_bulk_success">Bulk action completed</string>
     <string name="node_stats">Stats</string>

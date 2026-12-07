@@ -1,11 +1,5 @@
 package com.mrm.pgmanager.ui.screens
 
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -13,10 +7,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -29,12 +21,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -53,15 +41,12 @@ import com.mrm.pgmanager.ui.components.PGPrimaryButton
 import com.mrm.pgmanager.ui.components.PGFilterChip
 import com.mrm.pgmanager.ui.components.PGSearchBar
 import com.mrm.pgmanager.ui.components.PGSecondaryButton
-import com.mrm.pgmanager.ui.components.RoundedAppIcon
-import com.mrm.pgmanager.ui.designsystem.DsBorder
+import com.mrm.pgmanager.ui.components.PGWrapRow
 import com.mrm.pgmanager.ui.designsystem.DsFont
-import com.mrm.pgmanager.ui.designsystem.DsRadius
 import com.mrm.pgmanager.ui.designsystem.DsSemantic
 import com.mrm.pgmanager.ui.designsystem.DsSpacing
 import com.mrm.pgmanager.ui.designsystem.listIntro
 import com.mrm.pgmanager.ui.designsystem.rememberListIntro
-import com.mrm.pgmanager.ui.designsystem.MrmBusyIndicator
 import com.mrm.pgmanager.ui.dialogs.ConfirmActionDialog
 import com.mrm.pgmanager.ui.theme.LocalThemeState
 import kotlinx.coroutines.launch
@@ -108,6 +93,7 @@ internal fun HostsSection(session: Session) {
     var selectedIds by remember(session) { mutableStateOf<Set<Int>>(emptySet()) }
     var bulkConfirm by remember(session) { mutableStateOf<String?>(null) }
     var bulkBusy by remember(session) { mutableStateOf(false) }
+    var refreshing by remember(session) { mutableStateOf(false) }
 
     val msgCreated = stringResource(R.string.host_created)
     val msgUpdated = stringResource(R.string.host_updated)
@@ -116,6 +102,7 @@ internal fun HostsSection(session: Session) {
     val msgDisabledFmt = stringResource(R.string.host_disabled_fmt)
 
     suspend fun load() {
+        if (hosts.isNotEmpty()) refreshing = true
         if (!canRead) {
             hosts = emptyList()
             loading = false
@@ -143,6 +130,7 @@ internal fun HostsSection(session: Session) {
             }
         } finally {
             loading = false
+            refreshing = false
         }
     }
 
@@ -178,7 +166,9 @@ internal fun HostsSection(session: Session) {
         hosts.filter { h ->
             (q.isEmpty() || h.remark.contains(q, ignoreCase = true) ||
                 h.addresses.any { it.contains(q, ignoreCase = true) } ||
-                h.inboundTag?.contains(q, ignoreCase = true) == true) &&
+                h.inboundTag?.contains(q, ignoreCase = true) == true ||
+                h.security.contains(q, ignoreCase = true) ||
+                h.status.any { it.contains(q, ignoreCase = true) }) &&
                 (statusFilters.isEmpty() || h.status.any { it in statusFilters }) &&
                 (tagFilters.isEmpty() || h.inboundTag in tagFilters) &&
                 (securityFilter == null || h.security == securityFilter) &&
@@ -191,6 +181,12 @@ internal fun HostsSection(session: Session) {
     val canCreate = canRead && com.mrm.pgmanager.data.AdminAccess.can("hosts", "create")
     val canUpdate = canRead && com.mrm.pgmanager.data.AdminAccess.can("hosts", "update")
     val canDeleteHosts = canRead && com.mrm.pgmanager.data.AdminAccess.can("hosts", "delete")
+
+    LaunchedEffect(filtered) {
+        val visible = filtered.map { it.id }.toSet()
+        if (!visible.containsAll(selectedIds)) selectedIds = selectedIds intersect visible
+    }
+    val hostSlots = InfraSlots(grip = canUpdate, selection = canUpdate || canDeleteHosts)
 
     // جابه‌جاییِ هاست‌ها با درگ از دستگیرهٔ ردیف (جایگزینِ دیالوگِ ترتیب)؛
     // فقط وقتی جست‌وجو و فیلترها خالی‌اند — قاعدهٔ خودِ پنل.
@@ -261,6 +257,8 @@ internal fun HostsSection(session: Session) {
         val intro = if (filtered.isNotEmpty()) rememberListIntro() else null
         InfraScrollableContent(
             listTag = "infra_hosts_list",
+            refreshing = refreshing,
+            onRefresh = if (canRead) ({ scope.launch { load() } }) else null,
             header = {
                 Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(DsSpacing.Mid)) {
                     InfraSectionHeader(
@@ -268,11 +266,15 @@ internal fun HostsSection(session: Session) {
                         subtitle = stringResource(R.string.hosts_subtitle),
                         count = if (canRead) hosts.size else null,
                         onRefresh = { if (canRead) scope.launch { loading = hosts.isEmpty(); load() } },
+                        refreshing = refreshing,
                         onAdd = if (canCreate) ({ editor.open(session, PanelHost(id = 0, remark = "")) }) else null,
                         addLabel = stringResource(R.string.add_host)
                     )
                     if (toast != null) InfraBanner(text = toast.orEmpty(), success = true)
                     banner?.let { InfraBanner(text = it, success = false) { banner = null } }
+                    if (canRead && hosts.isNotEmpty()) loadError?.let {
+                        InfraBanner(text = it, success = false) { loadError = null }
+                    }
                     if (canRead && hosts.isNotEmpty()) {
                         PGSearchBar(
                             query = query, onQueryChange = { query = it },
@@ -297,7 +299,7 @@ internal fun HostsSection(session: Session) {
                         )
                     }
                     if (canRead && hosts.isNotEmpty() && filtered.isNotEmpty() && !readableRows) {
-                        InfraTableHeader(HOST_COLUMNS)
+                        InfraTableHeader(HOST_COLUMNS, hostSlots)
                     }
                     // آدرس‌های ‎{…}‎ متغیرِ پنل‌اند، نه خرابیِ داده: یک خط توضیح
                     // کافی است تا خام‌دیدنشان سؤال نشود.
@@ -313,20 +315,28 @@ internal fun HostsSection(session: Session) {
                 androidx.compose.animation.AnimatedVisibility(
                     visible = canRead && selectedIds.isNotEmpty(),
                     modifier = Modifier.align(Alignment.TopCenter)
-                        .padding(horizontal = DsSpacing.Screen, vertical = DsSpacing.Xs),
+                        .padding(horizontal = DsSpacing.Screen, vertical = 64.dp),
                     enter = androidx.compose.animation.fadeIn() +
                         androidx.compose.animation.slideInVertically { -it / 2 },
                     exit = androidx.compose.animation.fadeOut() +
                         androidx.compose.animation.slideOutVertically { -it / 2 }
                 ) {
-                    InfraBulkPopup(
+                    InfraBulkBar(
                         count = selectedIds.size,
                         busy = bulkBusy,
+                        allSelected = filtered.isNotEmpty() && filtered.all { it.id in selectedIds },
+                        onSelectAllToggle = {
+                            selectedIds = if (filtered.isNotEmpty() && filtered.all { it.id in selectedIds }) {
+                                emptySet()
+                            } else {
+                                filtered.map { it.id }.toSet()
+                            }
+                        },
                         onClose = { selectedIds = emptySet() },
                         actions = buildList {
-                            if (canUpdate) add(InfraBulkAction(stringResource(R.string.host_toggle_enable)) { bulkConfirm = "enable" })
-                            if (canUpdate) add(InfraBulkAction(stringResource(R.string.host_toggle_disable)) { bulkConfirm = "disable" })
-                            if (canDeleteHosts) add(InfraBulkAction(stringResource(R.string.delete_host), danger = true) { bulkConfirm = "delete" })
+                            if (canUpdate) add(InfraBulkAction(stringResource(R.string.host_toggle_enable), AppIcon.Check, stringResource(R.string.cc_enable)) { bulkConfirm = "enable" })
+                            if (canUpdate) add(InfraBulkAction(stringResource(R.string.host_toggle_disable), AppIcon.Pause, stringResource(R.string.cc_disable)) { bulkConfirm = "disable" })
+                            if (canDeleteHosts) add(InfraBulkAction(stringResource(R.string.delete_host), AppIcon.Delete, stringResource(R.string.cc_delete), danger = true) { bulkConfirm = "delete" })
                         }
                     )
                 }
@@ -335,7 +345,7 @@ internal fun HostsSection(session: Session) {
             when {
                 accessState == com.mrm.pgmanager.data.AdminAccessState.Unknown ||
                     accessState == com.mrm.pgmanager.data.AdminAccessState.Loading -> item(key = "hosts_access_loading") {
-                    InfraSkeletonRows()
+                    InfraSkeletonRows(slots = hostSlots)
                 }
                 !canRead -> item(key = "hosts_permission") {
                     MrmEmptyState(
@@ -345,7 +355,7 @@ internal fun HostsSection(session: Session) {
                     )
                 }
                 loading && hosts.isEmpty() -> item(key = "hosts_loading") {
-                    InfraSkeletonRows()
+                    InfraSkeletonRows(slots = hostSlots)
                 }
                 loadError != null && hosts.isEmpty() -> item(key = "hosts_error") {
                     MrmErrorState(onRetry = { scope.launch { loading = true; load() } }, message = loadError)
@@ -403,8 +413,15 @@ internal fun HostsSection(session: Session) {
                             }) else null,
                             onDelete = if (canDeleteHosts) ({ deleting = host }) else null,
                             dragHandle = if (reorderActive) {
-                                { ReorderGripHandle(dragReorder.handleModifier(host.id)) }
-                            } else null
+                                {
+                                    ReorderGripHandle(
+                                        dragReorder.handleModifier(host.id),
+                                        onMoveUp = { dragReorder.moveBy(host.id, -1) },
+                                        onMoveDown = { dragReorder.moveBy(host.id, 1) }
+                                    )
+                                }
+                            } else null,
+                            slots = hostSlots
                         )
                     }
                 }
@@ -488,7 +505,8 @@ internal fun HostsSection(session: Session) {
         }
         ConfirmActionDialog(
             title = stringResource(labelRes),
-            message = stringResource(R.string.host_bulk_confirm, selectedIds.size),
+            message = stringResource(R.string.host_bulk_confirm, selectedIds.size) +
+                infraBulkPreview(hosts.filter { it.id in selectedIds }.map { it.remark }),
             confirmLabel = stringResource(labelRes),
             danger = actionName == "delete",
             onDismiss = { bulkConfirm = null },
@@ -497,7 +515,10 @@ internal fun HostsSection(session: Session) {
     }
 }
 
-/** فیلترهای پیشرفتهٔ پنل برای هاست‌ها: وضعیتِ کاربر، تگِ اینباند، امنیت، فعال/غیرفعال. */
+/** فیلترهای پیشرفتهٔ پنل برای هاست‌ها: چهار گروهِ برچسب‌دار با چیپ‌های
+ * جریان‌دار — قبلاً یک ردیفِ اسکرولِ افقی بود و بیشترِ چیپ‌ها پنهان بودند.
+ * «Disabled» (وضعیتِ کاربر) و «Disable host» (وضعیتِ خودِ هاست) تکراری
+ * نیستند؛ برچسبِ گروه همین تفاوت را روشن می‌کند. */
 @Composable
 private fun HostFilterRow(
     statusFilters: Set<String>,
@@ -510,32 +531,52 @@ private fun HostFilterRow(
     disabledFilter: Boolean?,
     onDisabledSelect: (Boolean) -> Unit
 ) {
-    Row(
-        Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)
-    ) {
-        listOf(
-            "active" to stringResource(R.string.active),
-            "disabled" to stringResource(R.string.disabled),
-            "limited" to stringResource(R.string.limited),
-            "expired" to stringResource(R.string.expired),
-            "on_hold" to stringResource(R.string.on_hold)
-        ).forEach { (value, label) ->
-            PGFilterChip(label, value in statusFilters) { onStatusToggle(value) }
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(DsSpacing.Sm)) {
+        HostFilterGroup(stringResource(R.string.host_editor_user_status)) {
+            listOf(
+                "active" to stringResource(R.string.active),
+                "disabled" to stringResource(R.string.disabled),
+                "limited" to stringResource(R.string.limited),
+                "expired" to stringResource(R.string.expired),
+                "on_hold" to stringResource(R.string.on_hold)
+            ).forEach { (value, label) ->
+                PGFilterChip(label, value in statusFilters) { onStatusToggle(value) }
+            }
         }
-        HostSecurity.ALL.forEach { value ->
-            PGFilterChip(securityLabel(value), securityFilter == value) { onSecuritySelect(value) }
+        HostFilterGroup(stringResource(R.string.host_security)) {
+            HostSecurity.ALL.forEach { value ->
+                PGFilterChip(securityLabel(value), securityFilter == value) { onSecuritySelect(value) }
+            }
         }
-        PGFilterChip(stringResource(R.string.host_toggle_enable), disabledFilter == false) { onDisabledSelect(false) }
-        PGFilterChip(stringResource(R.string.host_toggle_disable), disabledFilter == true) { onDisabledSelect(true) }
-        allTags.forEach { tag ->
-            PGFilterChip(tag, tag in tagFilters) { onTagToggle(tag) }
+        HostFilterGroup(stringResource(R.string.infra_filter_host_state)) {
+            PGFilterChip(stringResource(R.string.host_toggle_enable), disabledFilter == false) { onDisabledSelect(false) }
+            PGFilterChip(stringResource(R.string.host_toggle_disable), disabledFilter == true) { onDisabledSelect(true) }
+        }
+        if (allTags.isNotEmpty()) {
+            HostFilterGroup(stringResource(R.string.col_inbound)) {
+                allTags.forEach { tag ->
+                    PGFilterChip(tag, tag in tagFilters) { onTagToggle(tag) }
+                }
+            }
         }
     }
 }
 
-
-
+@Composable
+private fun HostFilterGroup(label: String, content: @Composable () -> Unit) {
+    val theme = LocalThemeState.current
+    Column(verticalArrangement = Arrangement.spacedBy(DsSpacing.Xxs)) {
+        Text(
+            label, fontSize = DsFont.Small, fontWeight = FontWeight.SemiBold,
+            color = theme.mutedColor
+        )
+        PGWrapRow(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalGap = DsSpacing.Sm,
+            verticalGap = DsSpacing.Xxs
+        ) { content() }
+    }
+}
 
 /** A host keeps the same actions in both the wide table and narrow list. */
 @Composable
@@ -548,7 +589,8 @@ internal fun HostRow(
     onDelete: (() -> Unit)?,
     selected: Boolean? = null,
     onToggleSelect: (() -> Unit)? = null,
-    dragHandle: (@Composable () -> Unit)? = null
+    dragHandle: (@Composable () -> Unit)? = null,
+    slots: InfraSlots? = null
 ) {
     val theme = LocalThemeState.current
     val explicitSecurity = when (host.security) {
@@ -579,11 +621,23 @@ internal fun HostRow(
         .takeIf { host.status.isNotEmpty() }
     val actions = hostRowActions(host, onEdit, onToggle, onDelete)
     if (readable) {
-        HostReadableRow(
-            name = host.remark, address = address, inbound = inbound, priority = priority,
-            statuses = statuses,
-            disabled = host.isDisabled, busy = busy, actions = actions, onEdit = onEdit,
-            selected = selected, onToggleSelect = onToggleSelect, dragHandle = dragHandle
+        InfraReadableRow(
+            name = host.remark,
+            lines = buildList {
+                add(InfraInfoLine(stringResource(R.string.col_address), address, "host_readable_address"))
+                add(InfraInfoLine(stringResource(R.string.col_inbound), inbound, "host_readable_inbound"))
+                add(InfraInfoLine(stringResource(R.string.col_priority), priority, "host_readable_priority"))
+                if (statuses != null) add(
+                    InfraInfoLine(
+                        stringResource(R.string.host_editor_user_status), statuses,
+                        "host_readable_status", technical = false
+                    )
+                )
+            },
+            dot = if (host.isDisabled) theme.mutedColor else DsSemantic.Success,
+            muted = host.isDisabled, busy = busy, actions = actions, onEdit = onEdit,
+            selected = selected, onToggleSelect = onToggleSelect, dragHandle = dragHandle,
+            slots = slots, nameTag = "host_readable_name", rowTag = "host_readable_row"
         )
     } else {
         InfraTableRow(
@@ -597,7 +651,8 @@ internal fun HostRow(
             onEdit = onEdit,
             selected = selected,
             onToggleSelect = onToggleSelect,
-            dragHandle = dragHandle
+            dragHandle = dragHandle,
+            slots = slots
         )
     }
 }
@@ -613,101 +668,6 @@ internal fun hostRowActions(
         InfraRowAction(if (host.isDisabled) R.string.host_toggle_enable else R.string.host_toggle_disable) { onToggle() }
     )
     if (onDelete != null) add(InfraRowAction(R.string.delete_host, danger = true) { onDelete() })
-}
-
-/** Separate labeled values on narrow screens instead of squeezing four columns together. */
-@Composable
-private fun HostReadableRow(
-    name: String,
-    address: String,
-    inbound: String,
-    priority: String,
-    statuses: String?,
-    disabled: Boolean,
-    busy: Boolean,
-    actions: List<InfraRowAction>,
-    onEdit: (() -> Unit)?,
-    selected: Boolean? = null,
-    onToggleSelect: (() -> Unit)? = null,
-    dragHandle: (@Composable () -> Unit)? = null
-) {
-    val theme = LocalThemeState.current
-    val statusLabel = stringResource(if (disabled) R.string.host_disabled_badge else R.string.active)
-    val rowClick = if (onEdit != null) Modifier.clickable { onEdit() } else Modifier
-    Column(
-        Modifier.fillMaxWidth().testTag("host_readable_row")
-            .clip(DsRadius.Lg)
-            .background(if (selected == true) theme.accentPrimary.copy(alpha = 0.12f) else theme.cardSurfaceColor)
-            .border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Lg)
-            .then(rowClick)
-            .padding(start = DsSpacing.Card, end = DsSpacing.Card, top = DsSpacing.Xxs, bottom = DsSpacing.Sm),
-        verticalArrangement = Arrangement.spacedBy(DsSpacing.Xxs)
-    ) {
-        Row(
-            Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)
-        ) {
-            if (dragHandle != null) {
-                Box(Modifier.width(28.dp), contentAlignment = Alignment.Center) { dragHandle() }
-            }
-            if (onToggleSelect != null) {
-                com.mrm.pgmanager.ui.dialogs.CheckboxIcon(
-                    selected = selected == true,
-                    onToggle = onToggleSelect
-                )
-            } else {
-                Box(
-                    Modifier.size(12.dp).semantics { contentDescription = statusLabel },
-                    contentAlignment = Alignment.Center
-                ) {
-                    Box(
-                        Modifier.size(7.dp).clip(DsRadius.Full)
-                            .background(if (disabled) theme.mutedColor else DsSemantic.Success)
-                    )
-                }
-            }
-            Text(
-                name, modifier = Modifier.weight(1f).testTag("host_readable_name"),
-                fontSize = DsFont.BodyLg, lineHeight = 18.sp, fontWeight = FontWeight.SemiBold,
-                color = if (disabled) theme.mutedColor else theme.inkColor,
-                textAlign = com.mrm.pgmanager.ui.components.PGStartAlign()
-            )
-            InfraRowActions(busy = busy, actions = actions)
-        }
-        Column(
-            Modifier.fillMaxWidth().padding(start = if (onToggleSelect != null) 36.dp else 18.dp, end = DsSpacing.Xs),
-            verticalArrangement = Arrangement.spacedBy(DsSpacing.Xxs)
-        ) {
-            HostInfoLine(stringResource(R.string.col_address), address, "host_readable_address")
-            HostInfoLine(stringResource(R.string.col_inbound), inbound, "host_readable_inbound")
-            HostInfoLine(stringResource(R.string.col_priority), priority, "host_readable_priority")
-            if (statuses != null) {
-                HostInfoLine(stringResource(R.string.host_editor_user_status), statuses, "host_readable_status")
-            }
-        }
-    }
-}
-
-@Composable
-private fun HostInfoLine(label: String, value: String, tag: String) {
-    val theme = LocalThemeState.current
-    // Match the paragraph and layout widths, while preserving value space at normal text sizes.
-    val labelWidth = (54f * LocalDensity.current.fontScale).coerceIn(54f, 96f).dp
-    Row(
-        Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)
-    ) {
-        Text(
-            "$label:", fontSize = DsFont.Small, lineHeight = 16.sp, color = theme.mutedColor,
-            modifier = Modifier.width(labelWidth).alignByBaseline().testTag("${tag}_label"),
-            textAlign = com.mrm.pgmanager.ui.components.PGStartAlign()
-        )
-        Text(
-            value, modifier = Modifier.weight(1f).alignByBaseline().testTag(tag),
-            fontSize = DsFont.Caption, lineHeight = 16.sp, color = theme.inkColor,
-            style = androidx.compose.ui.text.TextStyle(textDirection = androidx.compose.ui.text.style.TextDirection.Ltr),
-            textAlign = androidx.compose.ui.text.style.TextAlign.Left
-        )
-    }
 }
 
 /** برچسبِ فارسی/انگلیسیِ `security` — مقدارِ خامِ پنل نگاشت می‌شود. */

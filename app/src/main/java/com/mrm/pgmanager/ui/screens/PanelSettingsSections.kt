@@ -16,20 +16,20 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.mrm.pgmanager.R
 import com.mrm.pgmanager.data.model.HeaderPlacement
 import com.mrm.pgmanager.data.model.PanelCustomVariable
@@ -51,6 +51,8 @@ import com.mrm.pgmanager.ui.components.AppIcon
 import com.mrm.pgmanager.ui.components.PGPrimaryButton
 import com.mrm.pgmanager.ui.components.RoundedAppIcon
 import com.mrm.pgmanager.ui.components.PGSecondaryButton
+import com.mrm.pgmanager.ui.components.PGTextButton
+import com.mrm.pgmanager.ui.designsystem.DsComponent
 import com.mrm.pgmanager.ui.designsystem.DsFont
 import com.mrm.pgmanager.ui.dialogs.ChipSelector
 import com.mrm.pgmanager.ui.dialogs.CompactGlassField
@@ -59,6 +61,7 @@ import com.mrm.pgmanager.ui.dialogs.SettingsInfoRow
 import com.mrm.pgmanager.ui.dialogs.SettingsStepper
 import com.mrm.pgmanager.ui.dialogs.SettingsSwitchRow
 import com.mrm.pgmanager.ui.designsystem.DsBorder
+import com.mrm.pgmanager.ui.designsystem.DsGlass
 import com.mrm.pgmanager.ui.designsystem.DsRadius
 import com.mrm.pgmanager.ui.designsystem.DsSemantic
 import com.mrm.pgmanager.ui.designsystem.DsSpacing
@@ -84,15 +87,23 @@ internal fun GeneralSettingsTab(
     section: PanelGeneralSection,
     canEdit: Boolean,
     saving: Boolean,
-    onSave: (PanelGeneralSection) -> Unit,
-    runtime: PanelRuntimeSettings? = null,
-    onSaveRuntime: ((PanelRuntimeSettings, PanelRuntimeSettings) -> Unit)? = null
+    onSave: (PanelGeneralSection?, Pair<PanelRuntimeSettings, PanelRuntimeSettings>?) -> Unit,
+    runtime: PanelRuntimeSettings? = null
 ) {
     val theme = LocalThemeState.current
     // Only fields owned by this form define its draft identity. Variables are edited elsewhere.
     var draft by remember(section.defaultMethod, section.onHoldTimeoutAction) { mutableStateOf(section) }
     var error by remember { mutableStateOf<String?>(null) }
     val candidate = section.copy(defaultMethod = draft.defaultMethod, onHoldTimeoutAction = draft.onHoldTimeoutAction)
+    val generalDirty = candidate.defaultMethod != section.defaultMethod ||
+        candidate.onHoldTimeoutAction != section.onHoldTimeoutAction
+    // Runtime تهِ همین تب است (مثل پنل ۵٫۶) و حالا با بخشِ عمومی یک فوتر دارد:
+    // فقط بخشِ کثیف فرستاده می‌شود، مثل قبل.
+    val runtimeDraft = runtime?.let { rememberRuntimeDraft(it) }
+    var pendingRuntime by remember { mutableStateOf<PanelRuntimeSettings?>(null) }
+    val runtimeInvalid = stringResource(R.string.ps_runtime_invalid)
+    LaunchedEffect(draft, runtimeDraft?.draft, runtimeDraft?.fail, runtimeDraft?.recover,
+        runtimeDraft?.timeout, runtimeDraft?.backoff) { error = null }
 
     val title = stringResource(R.string.ps_general_card)
     val methodLabel = stringResource(R.string.ps_default_method)
@@ -105,46 +116,71 @@ internal fun GeneralSettingsTab(
     )
     val holdValues = listOf("activate", "disable", "delete")
 
+    fun saveAll(runtimeCandidate: PanelRuntimeSettings?) {
+        onSave(
+            if (generalDirty) candidate else null,
+            if (runtime != null && runtimeCandidate != null && runtimeDraft?.dirty == true)
+                runtime to runtimeCandidate else null
+        )
+    }
+
     TabScaffold {
-        SettingsCard(title = title, icon = AppIcon.Tune) {
+        SettingsCard(title = title, icon = AppIcon.Tune, collapsible = true,
+            collapsedSummary = draft.defaultMethod) {
             InfraFieldLabel(methodLabel)
             ChipSelector(
                 values = ShadowsocksMethod.all,
                 labels = ShadowsocksMethod.all,
                 selected = draft.defaultMethod,
-                onSelect = { if (canEdit) draft = draft.copy(defaultMethod = it) }
+                enabled = canEdit,
+                onSelect = { draft = draft.copy(defaultMethod = it) }
             )
             InfraFieldLabel(holdLabel)
             ChipSelector(
                 values = holdValues,
                 labels = holdLabels,
                 selected = draft.onHoldTimeoutAction,
-                onSelect = { if (canEdit) draft = draft.copy(onHoldTimeoutAction = it) }
+                enabled = canEdit,
+                onSelect = { draft = draft.copy(onHoldTimeoutAction = it) }
             )
             Text(holdHint, fontSize = DsFont.Small, color = theme.mutedColor)
         }
 
+        if (runtimeDraft != null) RuntimeSettingsCards(runtimeDraft, canEdit)
+
         DraftFooter(
-            dirty = candidate.defaultMethod != section.defaultMethod || candidate.onHoldTimeoutAction != section.onHoldTimeoutAction,
+            dirty = generalDirty || runtimeDraft?.dirty == true,
             canEdit = canEdit,
             saving = saving,
             error = error,
+            tab = "general",
             onSave = {
-                val problem = candidate.validate()
-                error = problem
-                if (problem == null) onSave(candidate)
+                val problem = if (generalDirty) candidate.validate() else null
+                val runtimeCandidate = if (runtimeDraft?.dirty == true) runtimeDraft.candidate() else null
+                error = problem ?: if (runtimeDraft?.dirty == true && runtimeCandidate == null)
+                    runtimeInvalid else null
+                if (error == null) {
+                    if (runtime != null && runtimeCandidate != null &&
+                        !runtime.resetUsageCleanChartData && runtimeCandidate.resetUsageCleanChartData
+                    ) pendingRuntime = runtimeCandidate else saveAll(runtimeCandidate)
+                }
             },
             onRevert = {
                 draft = section
+                runtimeDraft?.revert()
                 error = null
             }
         )
-
-        // پنلِ ۵٫۶ «ضبطِ مصرف» و «سلامتِ نود» را تهِ همین صفحهٔ عمومی دارد؛
-        // متغیرهای سفارشی به تبِ اشتراک‌ها رفته‌اند، همان‌جایی که پنل نشانشان می‌دهد.
-        if (runtime != null && onSaveRuntime != null) {
-            RuntimeSettingsForm(runtime, canEdit, saving, onSaveRuntime)
-        }
+    }
+    pendingRuntime?.let { runtimeCandidate ->
+        com.mrm.pgmanager.ui.dialogs.ConfirmActionDialog(
+            title = stringResource(R.string.ps_reset_chart),
+            message = stringResource(R.string.ps_reset_chart_confirm),
+            confirmLabel = stringResource(R.string.ps_save),
+            danger = true,
+            onDismiss = { pendingRuntime = null },
+            onConfirm = { pendingRuntime = null; saveAll(runtimeCandidate) }
+        )
     }
 }
 
@@ -154,19 +190,17 @@ internal fun GeneralSettingsTab(
  */
 @Composable
 private fun CustomVariablesCard(
-    variables: List<PanelCustomVariable>,
+    draft: List<PanelCustomVariable>,
     canEdit: Boolean,
-    saving: Boolean,
-    onSave: (List<PanelCustomVariable>) -> Unit
+    onDraftChange: (List<PanelCustomVariable>) -> Unit
 ) {
     val theme = LocalThemeState.current
-    var draft by remember(variables) { mutableStateOf(variables) }
-    var error by remember(variables) { mutableStateOf<String?>(null) }
     val varKey = stringResource(R.string.ps_var_key)
     val varValue = stringResource(R.string.ps_var_value)
     val deleteLabel = stringResource(R.string.ps_var_delete)
 
-    SettingsCard(title = stringResource(R.string.ps_vars_card), icon = AppIcon.Note) {
+    SettingsCard(title = stringResource(R.string.ps_vars_card), icon = AppIcon.ListRows,
+        collapsible = true, initiallyExpanded = false, collapsedSummary = "${draft.size}") {
         Text(stringResource(R.string.ps_vars_hint), fontSize = DsFont.Small, color = theme.mutedColor)
         if (draft.isEmpty()) {
             Text(stringResource(R.string.ps_vars_empty), fontSize = DsFont.Caption, color = theme.mutedColor)
@@ -178,37 +212,20 @@ private fun CustomVariablesCard(
                 valueLabel = varValue,
                 deleteLabel = deleteLabel,
                 onChange = { updated ->
-                    draft = draft.toMutableList().also { it[index] = updated }
+                    onDraftChange(draft.toMutableList().also { it[index] = updated })
                 },
                 onDelete = {
-                    draft = draft.filterIndexed { i, _ -> i != index }
+                    onDraftChange(draft.filterIndexed { i, _ -> i != index })
                 }
             ) else SettingsInfoRow(
                 label = variable.normalizedKey().ifBlank { varKey },
                 value = variable.value
             )
         }
-        if (canEdit) PGSecondaryButton(
-            text = stringResource(R.string.ps_var_add),
-            icon = AppIcon.Add,
-            onClick = { draft = draft + PanelCustomVariable("") }
-        )
-    }
-    DraftFooter(
-        dirty = draft != variables,
-        canEdit = canEdit,
-        saving = saving,
-        error = error,
-        onSave = {
-            val problem = PanelCustomVariable.validateAll(draft)
-            error = problem
-            if (problem == null) onSave(draft)
-        },
-        onRevert = {
-            draft = variables
-            error = null
+        if (canEdit) SettingsAddButton(stringResource(R.string.ps_var_add)) {
+            onDraftChange(draft + PanelCustomVariable(""))
         }
-    )
+    }
 }
 
 // ── تبِ ۲: اشتراک ────────────────────────────────────────────────────────────
@@ -218,14 +235,17 @@ internal fun SubscriptionSettingsTab(
     section: PanelSubscriptionSection,
     canEdit: Boolean,
     saving: Boolean,
-    onSave: (PanelSubscriptionSection) -> Unit,
+    onSave: (PanelSubscriptionSection?, List<PanelCustomVariable>?) -> Unit,
     variables: List<PanelCustomVariable> = emptyList(),
-    onSaveVariables: ((List<PanelCustomVariable>) -> Unit)? = null
+    hasVariables: Boolean = false
 ) {
     val theme = LocalThemeState.current
     var draft by remember(section) { mutableStateOf(section) }
     var error by remember(section) { mutableStateOf<String?>(null) }
     var clientsLimit by remember(section) { mutableStateOf(section.clientsLimit?.toString().orEmpty()) }
+    var varsDraft by remember(variables) { mutableStateOf(variables) }
+    // خطای اعتبارسنجی با هر تغییرِ پیش‌نویس پاک می‌شود، نه فقط با ذخیرهٔ بعدی.
+    LaunchedEffect(draft, clientsLimit, varsDraft) { error = null }
 
     val linkTitle = stringResource(R.string.ps_sub_link_card)
     val prefixLabel = stringResource(R.string.ps_url_prefix)
@@ -254,7 +274,8 @@ internal fun SubscriptionSettingsTab(
     val formatsHint = stringResource(R.string.ps_formats_hint)
 
     TabScaffold {
-        SettingsCard(title = linkTitle, icon = AppIcon.Link, collapsible = true) {
+        SettingsCard(title = linkTitle, icon = AppIcon.Link, collapsible = true,
+            collapsedSummary = draft.urlPrefix) {
             LabeledField(
                 label = prefixLabel,
                 value = draft.urlPrefix,
@@ -286,11 +307,14 @@ internal fun SubscriptionSettingsTab(
             )
         }
 
-        SettingsCard(title = announceTitle, icon = AppIcon.Note, collapsible = true, initiallyExpanded = false) {
+        SettingsCard(title = announceTitle, icon = AppIcon.Note, collapsible = true, initiallyExpanded = false,
+            collapsedSummary = "${draft.announce.length}/128") {
             LabeledField(
                 label = announceLabel,
                 value = draft.announce,
                 enabled = canEdit,
+                error = if (error == PanelSettingsErrors.ANNOUNCE_TOO_LONG)
+                    stringResource(R.string.settings_err_announce_long) else null,
                 onChange = { draft = draft.copy(announce = it) }
             )
             Text("${draft.announce.length}/128", fontSize = DsFont.Small, color = theme.mutedColor)
@@ -304,13 +328,15 @@ internal fun SubscriptionSettingsTab(
             )
         }
 
-        SettingsCard(title = headersTitle, icon = AppIcon.GridView, collapsible = true, initiallyExpanded = false) {
+        SettingsCard(title = headersTitle, icon = AppIcon.GridView, collapsible = true, initiallyExpanded = false,
+            collapsedSummary = "${draft.responseHeaders.size}") {
             InfraFieldLabel(placementLabel)
             ChipSelector(
                 values = HeaderPlacement.all,
                 labels = placementLabels,
                 selected = draft.headerPlacement,
-                onSelect = { if (canEdit) draft = draft.copy(headerPlacement = it) }
+                enabled = canEdit,
+                onSelect = { draft = draft.copy(headerPlacement = it) }
             )
             KeyValueEditor(
                 entries = draft.responseHeaders,
@@ -319,7 +345,8 @@ internal fun SubscriptionSettingsTab(
             )
         }
 
-        SettingsCard(title = behaviourTitle, icon = AppIcon.Tune, collapsible = true, initiallyExpanded = false) {
+        SettingsCard(title = behaviourTitle, icon = AppIcon.StatusActive, collapsible = true, initiallyExpanded = false,
+            collapsedSummary = "${listOf(draft.allowBrowserConfig, draft.disableSubTemplate, draft.randomizeOrder).count { it }}/3") {
             SettingsSwitchRow(
                 title = allowBrowser,
                 subtitle = allowBrowserHint,
@@ -347,13 +374,16 @@ internal fun SubscriptionSettingsTab(
                     value = clientsLimit,
                     enabled = canEdit,
                     keyboardType = KeyboardType.Number,
-                    onChange = { clientsLimit = it.trim(); error = null }
+                    error = if (error == "settings_err_integer")
+                        stringResource(R.string.settings_err_integer) else null,
+                    onChange = { clientsLimit = it.trim() }
                 )
                 Text(stringResource(R.string.ps_clients_limit_hint), fontSize = DsFont.Small, color = theme.mutedColor)
             }
         }
 
-        SettingsCard(title = formatsTitle, icon = AppIcon.Template, collapsible = true, initiallyExpanded = false) {
+        SettingsCard(title = formatsTitle, icon = AppIcon.Template, collapsible = true, initiallyExpanded = false,
+            collapsedSummary = "${draft.manualFormats.values.count { it }}/${draft.manualFormats.size}") {
             Text(formatsHint, fontSize = DsFont.Small, color = theme.mutedColor)
             draft.manualFormats.keys.forEach { key ->
                 val on = draft.manualFormats[key] ?: true
@@ -366,7 +396,8 @@ internal fun SubscriptionSettingsTab(
             }
         }
 
-        SettingsCard(title = stringResource(R.string.ps_rules_card), icon = AppIcon.Filter, collapsible = true, initiallyExpanded = false) {
+        SettingsCard(title = stringResource(R.string.ps_rules_card), icon = AppIcon.Filter, collapsible = true, initiallyExpanded = false,
+            collapsedSummary = "${draft.rules.size}") {
             Text(stringResource(R.string.ps_rules_hint), fontSize = DsFont.Small, color = theme.mutedColor)
             draft.rules.forEachIndexed { index, rule ->
                 Text(
@@ -389,8 +420,9 @@ internal fun SubscriptionSettingsTab(
                     values = PanelSubscriptionSection.RULE_TARGETS,
                     labels = PanelSubscriptionSection.RULE_TARGETS.map { formatLabel(it) },
                     selected = rule.target,
+                    enabled = canEdit,
                     onSelect = { target ->
-                        if (canEdit) draft = draft.copy(rules = draft.rules.mapIndexed { i, item ->
+                        draft = draft.copy(rules = draft.rules.mapIndexed { i, item ->
                             if (i == index) item.copy(target = target) else item
                         })
                     }
@@ -404,26 +436,17 @@ internal fun SubscriptionSettingsTab(
                         })
                     }
                 )
-                if (canEdit) {
-                    Text(
-                        stringResource(R.string.ps_rule_remove),
-                        fontSize = DsFont.Body, color = DsSemantic.Danger,
-                        modifier = Modifier.clickable {
-                            draft = draft.copy(rules = draft.rules.filterIndexed { i, _ -> i != index })
-                        }
-                    )
+                if (canEdit) SettingsRemoveButton(stringResource(R.string.ps_rule_remove)) {
+                    draft = draft.copy(rules = draft.rules.filterIndexed { i, _ -> i != index })
                 }
             }
-            if (canEdit) {
-                Text(
-                    stringResource(R.string.ps_rule_add),
-                    fontSize = DsFont.Body, color = theme.accentPrimary,
-                    modifier = Modifier.clickable { draft = draft.copy(rules = draft.rules + PanelSubRule()) }
-                )
+            if (canEdit) SettingsAddButton(stringResource(R.string.ps_rule_add)) {
+                draft = draft.copy(rules = draft.rules + PanelSubRule())
             }
         }
 
-        SettingsCard(title = stringResource(R.string.ps_apps_card), icon = AppIcon.Device, collapsible = true, initiallyExpanded = false) {
+        SettingsCard(title = stringResource(R.string.ps_apps_card), icon = AppIcon.Device, collapsible = true, initiallyExpanded = false,
+            collapsedSummary = "${draft.applications.size}") {
             Text(stringResource(R.string.ps_apps_hint), fontSize = DsFont.Small, color = theme.mutedColor)
             draft.applications.forEachIndexed { index, app ->
                 fun update(transform: (PanelApplicationEntry) -> PanelApplicationEntry) {
@@ -446,7 +469,8 @@ internal fun SubscriptionSettingsTab(
                     values = PanelSubscriptionSection.APP_PLATFORMS,
                     labels = PanelSubscriptionSection.APP_PLATFORMS,
                     selected = app.platform,
-                    onSelect = { platform -> if (canEdit) update { it.copy(platform = platform) } }
+                    enabled = canEdit,
+                    onSelect = { platform -> update { it.copy(platform = platform) } }
                 )
                 LabeledField(
                     label = stringResource(R.string.ps_app_icon_url),
@@ -481,58 +505,57 @@ internal fun SubscriptionSettingsTab(
                         value = "${app.downloadLinksCount}"
                     )
                 }
-                if (canEdit) {
-                    Text(
-                        stringResource(R.string.ps_app_remove),
-                        fontSize = DsFont.Body, color = DsSemantic.Danger,
-                        modifier = Modifier.clickable {
-                            draft = draft.copy(applications = draft.applications.filterIndexed { i, _ -> i != index })
-                        }
-                    )
+                if (canEdit) SettingsRemoveButton(stringResource(R.string.ps_app_remove)) {
+                    draft = draft.copy(applications = draft.applications.filterIndexed { i, _ -> i != index })
                 }
             }
-            if (canEdit) {
-                Text(
-                    stringResource(R.string.ps_app_add),
-                    fontSize = DsFont.Body, color = theme.accentPrimary,
-                    modifier = Modifier.clickable {
-                        draft = draft.copy(applications = draft.applications + PanelApplicationEntry())
-                    }
-                )
+            if (canEdit) SettingsAddButton(stringResource(R.string.ps_app_add)) {
+                draft = draft.copy(applications = draft.applications + PanelApplicationEntry())
             }
         }
 
+        if (hasVariables) {
+            CustomVariablesCard(
+                draft = varsDraft,
+                canEdit = canEdit,
+                onDraftChange = { varsDraft = it }
+            )
+        }
+
+        // یک فوتر برای هر دو بخش؛ فقط بخشِ کثیف فرستاده می‌شود.
         DraftFooter(
-            dirty = draft != section || clientsLimit != section.clientsLimit?.toString().orEmpty(),
+            dirty = draft != section || clientsLimit != section.clientsLimit?.toString().orEmpty() ||
+                varsDraft != variables,
             canEdit = canEdit,
             saving = saving,
             error = error,
+            tab = "subscription",
             onSave = {
+                val subDirty = draft != section ||
+                    clientsLimit != section.clientsLimit?.toString().orEmpty()
                 val parsedLimit = clientsLimit.toIntOrNull()
                 val candidate = if (section.clientsLimit != null && parsedLimit != null) {
                     draft.copy(clientsLimit = parsedLimit)
                 } else draft
-                val problem = if (section.clientsLimit != null && parsedLimit == null) {
-                    "settings_err_integer"
-                } else candidate.validate()
+                val problem = when {
+                    subDirty && section.clientsLimit != null && parsedLimit == null ->
+                        "settings_err_integer"
+                    subDirty -> candidate.validate()
+                    else -> null
+                } ?: if (varsDraft != variables) PanelCustomVariable.validateAll(varsDraft) else null
                 error = problem
-                if (problem == null) onSave(candidate)
+                if (problem == null) onSave(
+                    if (subDirty) candidate else null,
+                    if (varsDraft != variables) varsDraft else null
+                )
             },
             onRevert = {
                 draft = section
                 clientsLimit = section.clientsLimit?.toString().orEmpty()
+                varsDraft = variables
                 error = null
             }
         )
-
-        if (onSaveVariables != null) {
-            CustomVariablesCard(
-                variables = variables,
-                canEdit = canEdit,
-                saving = saving,
-                onSave = onSaveVariables
-            )
-        }
     }
 }
 
@@ -573,8 +596,10 @@ internal fun HwidSettingsTab(
         maxLimit = maxLimit.toIntOrNull()?.coerceAtLeast(0)
     )
 
+    LaunchedEffect(draft, fallback, minLimit, maxLimit) { error = null }
     TabScaffold {
-        SettingsCard(title = title, icon = AppIcon.Device) {
+        SettingsCard(title = title, icon = AppIcon.Device, collapsible = true,
+            collapsedSummary = if (draft.enabled) maxLimit.ifBlank { unlimited } else "—") {
             SettingsSwitchRow(
                 title = enabledLabel,
                 subtitle = enabledHint,
@@ -602,7 +627,10 @@ internal fun HwidSettingsTab(
                 placeholder = unlimited,
                 enabled = canEdit && draft.enabled,
                 keyboardType = KeyboardType.Number,
-                onChange = { fallback = it.trim(); error = null }
+                error = if (error == "settings_err_hwid_limit" && fallback.isNotBlank() &&
+                    (fallback.length > 4 || !fallback.all(Char::isDigit)))
+                    stringResource(R.string.settings_err_hwid_limit) else null,
+                onChange = { fallback = it.trim() }
             )
             LabeledField(
                 label = minLabel,
@@ -610,7 +638,10 @@ internal fun HwidSettingsTab(
                 placeholder = unlimited,
                 enabled = canEdit && draft.enabled,
                 keyboardType = KeyboardType.Number,
-                onChange = { minLimit = it.trim(); error = null }
+                error = if (error == "settings_err_hwid_limit" && minLimit.isNotBlank() &&
+                    (minLimit.length > 4 || !minLimit.all(Char::isDigit)))
+                    stringResource(R.string.settings_err_hwid_limit) else null,
+                onChange = { minLimit = it.trim() }
             )
             LabeledField(
                 label = maxLabel,
@@ -618,7 +649,10 @@ internal fun HwidSettingsTab(
                 placeholder = unlimited,
                 enabled = canEdit && draft.enabled,
                 keyboardType = KeyboardType.Number,
-                onChange = { maxLimit = it.trim(); error = null }
+                error = if (error == "settings_err_hwid_limit" && maxLimit.isNotBlank() &&
+                    (maxLimit.length > 4 || !maxLimit.all(Char::isDigit)))
+                    stringResource(R.string.settings_err_hwid_limit) else null,
+                onChange = { maxLimit = it.trim() }
             )
             Text(hint, fontSize = DsFont.Small, color = theme.mutedColor)
         }
@@ -631,6 +665,7 @@ internal fun HwidSettingsTab(
             canEdit = canEdit,
             saving = saving,
             error = error,
+            tab = "hwid",
             onSave = {
                 val candidate = draftNow()
                 // Non-numeric / over-4-digit input must error, never be
@@ -659,9 +694,8 @@ internal fun NotificationsSettingsTab(
     section: PanelNotificationSection,
     canEdit: Boolean,
     saving: Boolean,
-    onSave: (PanelNotificationSection) -> Unit,
-    enableSection: PanelNotificationEnableSection,
-    onSaveEnable: (PanelNotificationEnableSection) -> Unit
+    onSave: (PanelNotificationSection?, PanelNotificationEnableSection?) -> Unit,
+    enableSection: PanelNotificationEnableSection
 ) {
     val theme = LocalThemeState.current
     var draft by remember(section) { mutableStateOf(section) }
@@ -691,6 +725,9 @@ internal fun NotificationsSettingsTab(
     }
     var enableError by remember(enableSection) { mutableStateOf<String?>(null) }
 
+    LaunchedEffect(draft, chat, topic) { error = null }
+    LaunchedEffect(enableDraft, percentages) { enableError = null }
+
     fun draftEnableNow(): PanelNotificationEnableSection = enableDraft.copy(
         // Strict parse; null (invalid entry) falls back to the saved list for
         // dirty-checking only — saving is blocked by the footer validation.
@@ -699,7 +736,8 @@ internal fun NotificationsSettingsTab(
     )
 
     TabScaffold {
-        SettingsCard(title = title, icon = AppIcon.Bell, collapsible = true) {
+        SettingsCard(title = title, icon = AppIcon.Bell, collapsible = true,
+            collapsedSummary = if (draft.notifyTelegram) telegramLabel else "—") {
             SettingsSwitchRow(
                 title = telegramLabel,
                 checked = draft.notifyTelegram,
@@ -711,6 +749,7 @@ internal fun NotificationsSettingsTab(
                 value = draft.telegramApiToken,
                 placeholder = if (draft.tokenStored && !draft.tokenCleared) "********" else "123456789:AA…",
                 enabled = canEdit,
+                secret = true,
                 onChange = { draft = draft.copy(telegramApiToken = it, tokenCleared = false) }
             )
             if (draft.tokenCleared) {
@@ -722,15 +761,9 @@ internal fun NotificationsSettingsTab(
             } else {
                 Text(tokenHint, fontSize = DsFont.Small, color = theme.mutedColor)
                 if (canEdit && draft.tokenStored && draft.telegramApiToken.isEmpty()) {
-                    Text(
-                        stringResource(R.string.ps_tg_token_remove),
-                        fontSize = DsFont.Caption,
-                        fontWeight = FontWeight.Medium,
-                        color = theme.accentPrimary,
-                        modifier = Modifier.clickable {
-                            draft = draft.copy(tokenCleared = true)
-                        }
-                    )
+                    SettingsRemoveButton(stringResource(R.string.ps_tg_token_remove)) {
+                        draft = draft.copy(tokenCleared = true)
+                    }
                 }
             }
             LabeledField(
@@ -740,18 +773,25 @@ internal fun NotificationsSettingsTab(
                 enabled = canEdit,
                 // Ascii, not Number: many Number keyboards have no minus key.
                 keyboardType = KeyboardType.Ascii,
-                onChange = { chat = it.trim(); error = null }
+                error = if (error == "settings_err_chat_topic_id" && chat.isNotBlank() &&
+                    chat.trim().toLongOrNull() == null)
+                    stringResource(R.string.settings_err_chat_topic_id) else null,
+                onChange = { chat = it.trim() }
             )
             LabeledField(
                 label = topicLabel,
                 value = topic,
                 enabled = canEdit,
                 keyboardType = KeyboardType.Number,
-                onChange = { topic = it.trim(); error = null }
+                error = if (error == "settings_err_chat_topic_id" && topic.isNotBlank() &&
+                    topic.trim().toLongOrNull() == null)
+                    stringResource(R.string.settings_err_chat_topic_id) else null,
+                onChange = { topic = it.trim() }
             )
         }
 
-        SettingsCard(title = discordLabel, icon = AppIcon.Language, collapsible = true, initiallyExpanded = false) {
+        SettingsCard(title = discordLabel, icon = AppIcon.Chat, collapsible = true, initiallyExpanded = false,
+            collapsedSummary = if (draft.notifyDiscord) discordLabel else "—") {
             SettingsSwitchRow(
                 title = discordLabel,
                 checked = draft.notifyDiscord,
@@ -764,6 +804,7 @@ internal fun NotificationsSettingsTab(
                 placeholder = "https://discord.com/api/webhooks/…",
                 enabled = canEdit,
                 keyboardType = KeyboardType.Uri,
+                secret = true,
                 onChange = { draft = draft.copy(discordWebhookUrl = it) }
             )
             if (canEdit) SettingsStepper(
@@ -776,34 +817,8 @@ internal fun NotificationsSettingsTab(
             Text(channelsHint, fontSize = DsFont.Small, color = theme.mutedColor)
         }
 
-        // فوترِ کانال‌ها بلافاصله بعدِ کارت‌های خودش می‌آید؛ قبلاً هر دو فوترِ
-        // تب تهِ صفحه پشتِ سرِ هم بودند و مثلِ دوبار رندر شدن دیده می‌شدند.
-        DraftFooter(
-            dirty = draftNow() != section ||
-                chat != section.telegramChatId?.toString().orEmpty() ||
-                topic != section.telegramTopicId?.toString().orEmpty(),
-            canEdit = canEdit,
-            saving = saving,
-            error = error,
-            onSave = {
-                val candidate = draftNow()
-                // Garbage must error, not parse to null and clear the saved id.
-                // Blank stays the explicit way to clear.
-                val problem = if ((chat.isNotBlank() && chat.trim().toLongOrNull() == null) ||
-                    (topic.isNotBlank() && topic.trim().toLongOrNull() == null)
-                ) "settings_err_chat_topic_id" else candidate.validate()
-                error = problem
-                if (problem == null) onSave(candidate)
-            },
-            onRevert = {
-                draft = section
-                chat = section.telegramChatId?.toString() ?: ""
-                topic = section.telegramTopicId?.toString() ?: ""
-                error = null
-            }
-        )
-
-        SettingsCard(title = stringResource(R.string.ps_notif_filters_card), icon = AppIcon.Bell, collapsible = true, initiallyExpanded = false) {
+        SettingsCard(title = stringResource(R.string.ps_notif_filters_card), icon = AppIcon.Filter, collapsible = true, initiallyExpanded = false,
+            collapsedSummary = percentages) {
             for ((entity, events) in PanelNotificationEnableSection.ENTITIES) {
                 Text(
                     notifEntityLabel(entity), fontSize = DsFont.BodyLg,
@@ -825,28 +840,50 @@ internal fun NotificationsSettingsTab(
                         enabled = canEdit,
                         // Ascii, not Number: Number keyboards have no comma key.
                         keyboardType = KeyboardType.Ascii,
-                        onChange = { percentages = it; enableError = null }
+                        error = if (enableError == "settings_err_warning_percentages")
+                            stringResource(R.string.settings_err_warning_percentages) else null,
+                        onChange = { percentages = it }
                     )
                 }
             }
         }
 
+        // یک فوتر برای کانال‌ها و فیلترها؛ فقط بخشِ کثیف فرستاده می‌شود.
         DraftFooter(
-            dirty = draftEnableNow() != enableSection ||
+            dirty = draftNow() != section ||
+                chat != section.telegramChatId?.toString().orEmpty() ||
+                topic != section.telegramTopicId?.toString().orEmpty() ||
+                draftEnableNow() != enableSection ||
                 percentages != enableSection.adminWarningPercentages.joinToString(", "),
             canEdit = canEdit,
             saving = saving,
-            error = enableError,
+            error = error ?: enableError,
+            tab = "notifications",
             onSave = {
+                val channelsDirty = draftNow() != section ||
+                    chat != section.telegramChatId?.toString().orEmpty() ||
+                    topic != section.telegramTopicId?.toString().orEmpty()
+                val filtersDirty = draftEnableNow() != enableSection ||
+                    percentages != enableSection.adminWarningPercentages.joinToString(", ")
+                // Garbage must error, not parse to null and clear the saved id.
+                // Blank stays the explicit way to clear.
+                error = if (!channelsDirty) null else if (
+                    (chat.isNotBlank() && chat.trim().toLongOrNull() == null) ||
+                    (topic.isNotBlank() && topic.trim().toLongOrNull() == null)
+                ) "settings_err_chat_topic_id" else draftNow().validate()
                 // Invalid entries must error, not be silently dropped.
-                if (parseIntList(percentages, 1..100) == null) {
-                    enableError = "settings_err_warning_percentages"
-                } else {
-                    enableError = null
-                    onSaveEnable(draftEnableNow())
-                }
+                enableError = if (filtersDirty && parseIntList(percentages, 1..100) == null)
+                    "settings_err_warning_percentages" else null
+                if (error == null && enableError == null) onSave(
+                    if (channelsDirty) draftNow() else null,
+                    if (filtersDirty) draftEnableNow() else null
+                )
             },
             onRevert = {
+                draft = section
+                chat = section.telegramChatId?.toString() ?: ""
+                topic = section.telegramTopicId?.toString() ?: ""
+                error = null
                 enableDraft = enableSection
                 percentages = enableSection.adminWarningPercentages.joinToString(", ")
                 enableError = null
@@ -869,9 +906,11 @@ internal fun TelegramBotSettingsTab(
     var draft by remember(section) { mutableStateOf(section) }
     var error by remember(section) { mutableStateOf<String?>(null) }
     val webhookMethod = draft.method != PanelTelegramBotSection.METHOD_LONG_POLLING
+    LaunchedEffect(draft) { error = null }
 
     TabScaffold {
-        SettingsCard(title = stringResource(R.string.ps_tgbot_card), icon = AppIcon.Bell) {
+        SettingsCard(title = stringResource(R.string.ps_tgbot_card), icon = AppIcon.Send,
+            collapsible = true, collapsedSummary = if (draft.enable) draft.method else "—") {
             SettingsSwitchRow(
                 title = stringResource(R.string.ps_tgbot_enable),
                 checked = draft.enable,
@@ -883,16 +922,15 @@ internal fun TelegramBotSettingsTab(
                 value = draft.token,
                 placeholder = if (draft.tokenStored && !draft.tokenCleared) "********" else "123456789:AA…",
                 enabled = canEdit,
+                secret = true,
                 onChange = { draft = draft.copy(token = it, tokenCleared = false) }
             )
             if (draft.tokenCleared) {
                 Text(stringResource(R.string.ps_tg_token_removed_hint), fontSize = DsFont.Small, color = theme.accentPrimary)
             } else if (canEdit && draft.tokenStored && draft.token.isEmpty()) {
-                Text(
-                    stringResource(R.string.ps_tg_token_remove),
-                    fontSize = DsFont.Caption, fontWeight = FontWeight.Medium, color = theme.accentPrimary,
-                    modifier = Modifier.clickable { draft = draft.copy(tokenCleared = true) }
-                )
+                SettingsRemoveButton(stringResource(R.string.ps_tg_token_remove)) {
+                    draft = draft.copy(tokenCleared = true)
+                }
             }
             SettingsSwitchRow(
                 title = stringResource(R.string.ps_tgbot_long_polling),
@@ -920,16 +958,15 @@ internal fun TelegramBotSettingsTab(
                     value = draft.webhookSecret,
                     placeholder = if (draft.secretStored && !draft.secretCleared) "********" else "",
                     enabled = canEdit,
+                    secret = true,
                     onChange = { draft = draft.copy(webhookSecret = it, secretCleared = false) }
                 )
                 if (draft.secretCleared) {
                     Text(stringResource(R.string.ps_tg_token_removed_hint), fontSize = DsFont.Small, color = theme.accentPrimary)
                 } else if (canEdit && draft.secretStored && draft.webhookSecret.isEmpty()) {
-                    Text(
-                        stringResource(R.string.ps_secret_remove),
-                        fontSize = DsFont.Caption, fontWeight = FontWeight.Medium, color = theme.accentPrimary,
-                        modifier = Modifier.clickable { draft = draft.copy(secretCleared = true) }
-                    )
+                    SettingsRemoveButton(stringResource(R.string.ps_secret_remove)) {
+                        draft = draft.copy(secretCleared = true)
+                    }
                 }
             }
             LabeledField(
@@ -942,7 +979,9 @@ internal fun TelegramBotSettingsTab(
             )
         }
 
-        SettingsCard(title = stringResource(R.string.ps_tgbot_miniapp_card), icon = AppIcon.Bell) {
+        SettingsCard(title = stringResource(R.string.ps_tgbot_miniapp_card), icon = AppIcon.Device,
+            collapsible = true, initiallyExpanded = false,
+            collapsedSummary = if (draft.miniAppLogin) draft.miniAppWebUrl else "—") {
             SettingsSwitchRow(
                 title = stringResource(R.string.ps_tgbot_miniapp_login),
                 checked = draft.miniAppLogin,
@@ -970,6 +1009,7 @@ internal fun TelegramBotSettingsTab(
             canEdit = canEdit,
             saving = saving,
             error = error,
+            tab = "telegram",
             onSave = {
                 val problem = draft.validate()
                 error = problem
@@ -1018,8 +1058,10 @@ internal fun WebhookSettingsTab(
         recurrentSeconds = recurrent.trim().toIntOrNull() ?: 0
     )
 
+    LaunchedEffect(draft, days, percents, timeout, recurrent) { error = null }
     TabScaffold {
-        SettingsCard(title = stringResource(R.string.ps_webhook_card), icon = AppIcon.Language) {
+        SettingsCard(title = stringResource(R.string.ps_webhook_card), icon = AppIcon.Webhook,
+            collapsible = true, collapsedSummary = "${draft.entries.size}") {
             SettingsSwitchRow(
                 title = stringResource(R.string.ps_webhook_enable),
                 checked = draft.enable,
@@ -1051,6 +1093,7 @@ internal fun WebhookSettingsTab(
                     value = entry.secret,
                     placeholder = if (entry.secretStored) "********" else "",
                     enabled = canEdit && draft.enable,
+                    secret = true,
                     onChange = { value ->
                         draft = draft.copy(entries = draft.entries.mapIndexed { i, e ->
                             if (i == index) e.copy(secret = value) else e
@@ -1058,21 +1101,15 @@ internal fun WebhookSettingsTab(
                     }
                 )
                 if (canEdit && draft.enable) {
-                    Text(
-                        stringResource(R.string.ps_webhook_entry_remove),
-                        fontSize = DsFont.Caption, fontWeight = FontWeight.Medium, color = theme.accentPrimary,
-                        modifier = Modifier.clickable {
-                            draft = draft.copy(entries = draft.entries.filterIndexed { i, _ -> i != index })
-                        }
-                    )
+                    SettingsRemoveButton(stringResource(R.string.ps_webhook_entry_remove)) {
+                        draft = draft.copy(entries = draft.entries.filterIndexed { i, _ -> i != index })
+                    }
                 }
             }
             if (canEdit && draft.enable) {
-                Text(
-                    stringResource(R.string.ps_webhook_entry_add),
-                    fontSize = DsFont.Body, fontWeight = FontWeight.Medium, color = theme.accentPrimary,
-                    modifier = Modifier.clickable { draft = draft.copy(entries = draft.entries + PanelWebhookEntry()) }
-                )
+                SettingsAddButton(stringResource(R.string.ps_webhook_entry_add)) {
+                    draft = draft.copy(entries = draft.entries + PanelWebhookEntry())
+                }
             }
             LabeledField(
                 label = stringResource(R.string.ps_webhook_days_left),
@@ -1081,7 +1118,9 @@ internal fun WebhookSettingsTab(
                 enabled = canEdit && draft.enable,
                 // Ascii, not Number: Number keyboards have no comma key.
                 keyboardType = KeyboardType.Ascii,
-                onChange = { days = it; error = null }
+                error = if (error == "settings_err_webhook_days")
+                    stringResource(R.string.settings_err_webhook_days) else null,
+                onChange = { days = it }
             )
             LabeledField(
                 label = stringResource(R.string.ps_webhook_usage_percent),
@@ -1089,21 +1128,29 @@ internal fun WebhookSettingsTab(
                 placeholder = "80, 95",
                 enabled = canEdit && draft.enable,
                 keyboardType = KeyboardType.Ascii,
-                onChange = { percents = it; error = null }
+                error = if (error == "settings_err_webhook_percent")
+                    stringResource(R.string.settings_err_webhook_percent) else null,
+                onChange = { percents = it }
             )
             LabeledField(
                 label = stringResource(R.string.ps_webhook_timeout),
                 value = timeout,
                 enabled = canEdit && draft.enable,
                 keyboardType = KeyboardType.Number,
-                onChange = { timeout = it.trim(); error = null }
+                error = if (error == "settings_err_webhook_timing_digits" && timeout.isNotBlank() &&
+                    !timeout.all(Char::isDigit))
+                    stringResource(R.string.settings_err_webhook_timing_digits) else null,
+                onChange = { timeout = it.trim() }
             )
             LabeledField(
                 label = stringResource(R.string.ps_webhook_recurrent),
                 value = recurrent,
                 enabled = canEdit && draft.enable,
                 keyboardType = KeyboardType.Number,
-                onChange = { recurrent = it.trim(); error = null }
+                error = if (error == "settings_err_webhook_timing_digits" && recurrent.isNotBlank() &&
+                    !recurrent.all(Char::isDigit))
+                    stringResource(R.string.settings_err_webhook_timing_digits) else null,
+                onChange = { recurrent = it.trim() }
             )
             LabeledField(
                 label = stringResource(R.string.ps_proxy_url),
@@ -1124,6 +1171,7 @@ internal fun WebhookSettingsTab(
             canEdit = canEdit,
             saving = saving,
             error = error,
+            tab = "webhook",
             onSave = {
                 val candidate = draftNow()
                 // Invalid entries must error, not be silently dropped,
@@ -1202,7 +1250,10 @@ private fun TabScaffold(content: @Composable () -> Unit) {
     }
 }
 
-/** برچسب + فیلدِ متنی؛ در حالتِ فقط‌خواندنی همان مقدار به‌صورت ردیفِ اطلاعات. */
+/** برچسب + فیلدِ متنی؛ در حالتِ فقط‌خواندنی همان مقدار به‌صورت ردیفِ اطلاعات.
+ *  [secret] پیش‌فرض ماسک‌شده است و دکمهٔ نمایش/پنهان دارد (الگوی فرمِ نود)؛
+ *  در حالتِ فقط‌خواندنی هم مقدارِ راز ماسک دیده می‌شود، نه متنِ خام.
+ *  [error] برچسب را قرمز و متنِ خطا را زیرِ همان فیلد نشان می‌دهد. */
 @Composable
 private fun LabeledField(
     label: String,
@@ -1210,20 +1261,59 @@ private fun LabeledField(
     enabled: Boolean,
     onChange: (String) -> Unit,
     placeholder: String = "",
-    keyboardType: KeyboardType = KeyboardType.Text
+    keyboardType: KeyboardType = KeyboardType.Text,
+    secret: Boolean = false,
+    error: String? = null
 ) {
     if (!enabled) {
-        SettingsInfoRow(label = label, value = value.ifBlank { "—" })
+        SettingsInfoRow(
+            label = label,
+            value = when {
+                value.isBlank() -> "—"
+                secret -> "••••••••"
+                else -> value
+            }
+        )
         return
     }
+    var revealed by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(DsSpacing.Xs)) {
-        InfraFieldLabel(label)
+        InfraFieldLabel(label, color = if (error != null) DsSemantic.Danger else null)
         CompactGlassField(
             value = value,
             onValueChange = onChange,
             placeholder = placeholder,
-            keyboardType = keyboardType
+            keyboardType = if (secret && !revealed) KeyboardType.Password else keyboardType
         )
+        if (secret) {
+            Row(Modifier.fillMaxWidth()) {
+                Box(Modifier.weight(1f))
+                PGTextButton(
+                    stringResource(if (revealed) R.string.common_hide else R.string.common_show),
+                    onClick = { revealed = !revealed }
+                )
+            }
+        }
+        if (error != null) InfraFieldError(error)
+    }
+}
+
+/** دکمهٔ «افزودن» دورخط‌دار با آیکون + — جای متنِ کلیک‌خورِ بی‌قاب (~۲۰dp). */
+@Composable
+private fun SettingsAddButton(text: String, onClick: () -> Unit) {
+    PGSecondaryButton(
+        text = text,
+        icon = AppIcon.Add,
+        onClick = onClick,
+        modifier = Modifier.fillMaxWidth()
+    )
+}
+
+/** دکمهٔ متنیِ خطر برای «حذف/برداشتن» با کادرِ لمسیِ واقعی (۴۸dp). */
+@Composable
+private fun SettingsRemoveButton(text: String, onClick: () -> Unit) {
+    Row(Modifier.fillMaxWidth()) {
+        PGTextButton(text = text, onClick = onClick, danger = true)
     }
 }
 
@@ -1265,7 +1355,7 @@ private fun VariableRow(
     }
 }
 
-/** چیپِ روشن/خاموشِ یک فرمتِ اشتراک (چندانتخابی، نه تک‌انتخابی). */
+/** چیپِ روشن/خاموشِ یک فرمتِ اشتراک (چندانتخابی، نه تک‌انتخابی)؛ در حالتِ فقط‌خواندنی کم‌نور و بی‌کلیک. */
 @Composable
 private fun FormatToggleRow(
     name: String,
@@ -1276,13 +1366,15 @@ private fun FormatToggleRow(
     val theme = LocalThemeState.current
     val stateText = stringResource(if (checked) R.string.a11y_switch_on else R.string.a11y_switch_off)
     Row(
-        Modifier.fillMaxWidth().heightIn(min = 40.dp).clip(DsRadius.Sm)
+        Modifier.fillMaxWidth().heightIn(min = DsComponent.MinTouchTarget)
+            .alpha(if (enabled) 1f else DsGlass.DisabledAlpha)
+            .clip(DsRadius.Sm)
             .clickable(enabled = enabled) { onChange(!checked) }
-            .background(if (checked) theme.accentPrimary.copy(0.16f) else theme.searchBgColor)
+            .background(if (checked) theme.accentPrimary.copy(DsGlass.CoinFillAlpha) else theme.searchBgColor)
             .border(
                 BorderStroke(
                     DsBorder.Hairline,
-                    if (checked) theme.accentPrimary.copy(0.45f) else theme.borderColor
+                    if (checked) theme.accentPrimary.copy(DsGlass.CoinEdgeAlpha) else theme.borderColor
                 ),
                 DsRadius.Sm
             )
@@ -1301,7 +1393,7 @@ private fun FormatToggleRow(
         if (checked) RoundedAppIcon(
             AppIcon.Check,
             tint = theme.accentPrimary,
-            size = 14.dp
+            size = DsComponent.IconXs
         )
     }
 }
@@ -1314,7 +1406,6 @@ private fun KeyValueEditor(
     canEdit: Boolean,
     onChange: (List<PanelKeyValue>) -> Unit
 ) {
-    val theme = LocalThemeState.current
     entries.forEachIndexed { index, entry ->
         Row(
             Modifier.fillMaxWidth(),
@@ -1346,23 +1437,16 @@ private fun KeyValueEditor(
                     }
                 )
             }
-            if (canEdit) {
-                Text(
-                    stringResource(R.string.ps_kv_remove),
-                    fontSize = DsFont.Body, color = DsSemantic.Danger,
-                    modifier = Modifier.clickable {
-                        onChange(entries.filterIndexed { i, _ -> i != index })
-                    }
-                )
-            }
+            if (canEdit) InfraIconButton(
+                icon = AppIcon.Delete,
+                description = stringResource(R.string.ps_kv_remove),
+                tint = DsSemantic.Danger,
+                onClick = { onChange(entries.filterIndexed { i, _ -> i != index }) }
+            )
         }
     }
-    if (canEdit) {
-        Text(
-            stringResource(R.string.ps_kv_add),
-            fontSize = DsFont.Body, color = theme.accentPrimary,
-            modifier = Modifier.clickable { onChange(entries + PanelKeyValue()) }
-        )
+    if (canEdit) SettingsAddButton(stringResource(R.string.ps_kv_add)) {
+        onChange(entries + PanelKeyValue())
     }
 }
 
@@ -1390,12 +1474,13 @@ private fun DraftFooter(
     canEdit: Boolean,
     saving: Boolean,
     error: String?,
+    tab: String? = null,
     // `error` کدِ خطاست (نه متن) تا نگاشت به رشته فقط در فازِ ترکیب انجام شود؛
     // `stringResource` را نمی‌شود داخلِ لامبدای onSave صدا زد.
     onSave: () -> Unit,
     onRevert: () -> Unit
 ) {
-    TrackSettingsDraft(dirty && canEdit)
+    TrackSettingsDraft(dirty && canEdit, tab)
     val theme = LocalThemeState.current
     val saveLabel = stringResource(R.string.ps_save)
     val revertLabel = stringResource(R.string.ps_revert)
@@ -1405,20 +1490,21 @@ private fun DraftFooter(
         error?.let { InfraBanner(text = settingsErrorText(it), success = false) }
         if (canEdit) Row(
             Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md)
+            horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            PGSecondaryButton(
+            PGTextButton(
                 text = revertLabel,
                 onClick = onRevert,
                 enabled = dirty && !saving,
-                modifier = Modifier.weight(1f)
+                modifier = Modifier.weight(0.35f)
             )
             PGPrimaryButton(
                 text = saveLabel,
                 onClick = onSave,
                 enabled = dirty && !saving,
                 loading = saving,
-                modifier = Modifier.weight(1f)
+                modifier = Modifier.weight(0.65f)
             )
         }
     }

@@ -127,5 +127,6 @@ object DsBorder {
     val Thin = 1.dp
     val Default = 1.dp
     val Focus = 1.2.dp
+    val SpinnerStroke = 2.dp
 }
 

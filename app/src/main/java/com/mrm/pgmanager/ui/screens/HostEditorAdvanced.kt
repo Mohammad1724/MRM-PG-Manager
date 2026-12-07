@@ -32,14 +32,32 @@ internal fun HostEditorAdvancedSections(draft: HostDraft, enabled: Boolean, onCh
     val defaultLabel = stringResource(R.string.host_editor_inherit)
     val commaHint = stringResource(R.string.host_editor_comma_list)
 
-    HostEditorSection(stringResource(R.string.host_editor_network), "network", enabled) {
+    val setFmt = stringResource(R.string.infra_section_set_fmt)
+    fun setSummary(keys: List<String>): String? {
+        val count = keys.count { draft.field(it).isNotBlank() }
+        return if (count > 0) String.format(setFmt, count) else null
+    }
+    HostEditorSection(
+        stringResource(R.string.host_editor_network), "network", enabled,
+        summary = draft.field("host").ifBlank { null }
+            ?: setSummary(listOf("path", "random_user_agent")),
+        icon = AppIcon.Wifi
+    ) {
         DraftText(draft, "host", enabled, onChange, hint = commaHint, singleLine = false,
             help = stringResource(R.string.host_editor_help_network_host), customVariables = true)
         DraftText(draft, "path", enabled, onChange, help = stringResource(R.string.host_editor_help_path), customVariables = true)
         DraftSwitch(draft, "random_user_agent", enabled, onChange)
         HostHttpHeadersEditor(draft, enabled, onChange)
     }
-    HostEditorSection(stringResource(R.string.host_security), "security", enabled) {
+    HostEditorSection(
+        stringResource(R.string.host_security), "security", enabled,
+        summary = when (draft.security) {
+            HostSecurity.TLS -> stringResource(R.string.host_security_tls)
+            HostSecurity.NONE -> stringResource(R.string.host_security_none)
+            else -> stringResource(R.string.host_security_inbound_default)
+        },
+        icon = AppIcon.Lock
+    ) {
         HostEditorSelect(
             label = stringResource(R.string.host_security), value = draft.security, enabled = enabled,
             tag = "host_editor_security", help = stringResource(R.string.host_editor_help_security),
@@ -75,7 +93,15 @@ internal fun HostEditorAdvancedSections(draft: HostDraft, enabled: Boolean, onCh
         DraftSwitch(draft, "use_sni_as_host", enabled, onChange)
         DraftText(draft, "pinned_peer_cert_sha256", enabled, onChange)
         DraftText(draft, "verify_peer_cert_by_name", enabled, onChange, hint = commaHint, singleLine = false)
-        HostEditorSection(stringResource(R.string.host_editor_ech), "ech", enabled) {
+        HostEditorSection(
+            stringResource(R.string.host_editor_ech), "ech", enabled,
+            summary = setSummary(
+                listOf(
+                    "ech.xray.config_list", "ech.mihomo.config", "ech.sing_box.config"
+                )
+            ),
+            icon = AppIcon.Lock
+        ) {
             DraftText(draft, "ech.xray.config_list", enabled, onChange, singleLine = false)
             DraftSelect(
                 draft, "ech.xray.query_strategy", enabled, onChange,
@@ -87,11 +113,28 @@ internal fun HostEditorAdvancedSections(draft: HostDraft, enabled: Boolean, onCh
             DraftText(draft, "ech.sing_box.query_server_name", enabled, onChange)
         }
     }
-    HostEditorSection(stringResource(R.string.host_editor_transport), "transport", enabled) {
+    HostEditorSection(
+        stringResource(R.string.host_editor_transport), "transport", enabled,
+        summary = setSummary(
+            draft.fields.keys.filter { it.startsWith("transport_settings.") }
+        ),
+        icon = AppIcon.Share
+    ) {
         Text(stringResource(R.string.host_editor_transport_hint), fontSize = DsFont.Body, color = theme.mutedColor)
         HostTransportSections(draft, enabled, onChange)
     }
-    HostEditorSection(stringResource(R.string.host_editor_camouflage), "camouflage", enabled) {
+    HostEditorSection(
+        stringResource(R.string.host_editor_camouflage), "camouflage", enabled,
+        summary = setSummary(
+            listOf(
+                "fragment_settings.xray.packets", "fragment_settings.xray.length",
+                "fragment_settings.xray.interval", "fragment_settings.sing_box.fragment"
+            )
+        ) ?: if (draft.noise.isNotEmpty() || draft.finalMaskText.isNotBlank()) {
+            String.format(setFmt, 1)
+        } else null,
+        icon = AppIcon.Palette
+    ) {
         HostEditorLabel(
             label = stringResource(R.string.host_editor_xray_fragment), tag = "host_editor_fragment",
             help = stringResource(R.string.host_editor_help_fragment)
@@ -112,7 +155,11 @@ internal fun HostEditorAdvancedSections(draft: HostDraft, enabled: Boolean, onCh
         )
         DraftSwitch(draft, "fragment_settings.sing_box.record_fragment", enabled, onChange)
     }
-    HostEditorSection(stringResource(R.string.host_editor_mux), "mux", enabled) {
+    HostEditorSection(
+        stringResource(R.string.host_editor_mux), "mux", enabled,
+        summary = setSummary(draft.fields.keys.filter { it.startsWith("mux_settings.") }),
+        icon = AppIcon.GridView
+    ) {
         Text(stringResource(R.string.host_editor_mux_exclusive), fontSize = DsFont.Body, color = theme.mutedColor)
         DraftMuxSwitch(draft, "mux_settings.xray.enabled", enabled, onChange)
         DraftText(draft, "mux_settings.xray.concurrency", enabled, onChange, number = true)
@@ -125,11 +172,19 @@ internal fun HostEditorAdvancedSections(draft: HostDraft, enabled: Boolean, onCh
         MuxClientFields(draft, "sing_box", enabled, onChange)
         MuxClientFields(draft, "clash", enabled, onChange)
     }
-    HostEditorSection(stringResource(R.string.host_editor_routing), "routing", enabled) {
+    HostEditorSection(
+        stringResource(R.string.host_editor_routing), "routing", enabled,
+        summary = draft.field("vless_route").ifBlank { null },
+        icon = AppIcon.Folder
+    ) {
         DraftText(draft, "vless_route", enabled, onChange, hint = stringResource(R.string.host_editor_vless_hint),
             help = stringResource(R.string.host_editor_help_vless))
     }
-    HostEditorSection(stringResource(R.string.host_editor_wireguard), "wireguard", enabled) {
+    HostEditorSection(
+        stringResource(R.string.host_editor_wireguard), "wireguard", enabled,
+        summary = setSummary(draft.fields.keys.filter { it.startsWith("wireguard_overrides.") }),
+        icon = AppIcon.Server
+    ) {
         Text(stringResource(R.string.host_editor_wireguard_hint), fontSize = DsFont.Body, color = theme.mutedColor)
         DraftText(draft, "wireguard_overrides.allowed_ips", enabled, onChange, hint = commaHint, singleLine = false)
         DraftText(draft, "wireguard_overrides.mtu", enabled, onChange, number = true)

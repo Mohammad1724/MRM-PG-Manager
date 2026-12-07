@@ -22,12 +22,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.unit.sp
 import com.mrm.pgmanager.R
 import com.mrm.pgmanager.data.model.ApiKeyQuota
 import com.mrm.pgmanager.data.model.PanelApiKey
 import com.mrm.pgmanager.ui.components.PGPrimaryButton
-import com.mrm.pgmanager.ui.components.PGSecondaryButton
+import com.mrm.pgmanager.ui.components.PGTextButton
+import androidx.compose.ui.Alignment
 import com.mrm.pgmanager.ui.designsystem.AppDialog
 import com.mrm.pgmanager.ui.designsystem.DsBorder
 import com.mrm.pgmanager.ui.designsystem.DsFont
@@ -57,7 +57,7 @@ internal fun ApiKeyQuotaDialog(
         Column(
             Modifier.fillMaxWidth().clip(DsRadius.Xxl).background(theme.dialogBgColor)
                 .border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Xxl)
-                .verticalScroll(rememberScrollState()).imePadding().padding(DsSpacing.Xl),
+                .verticalScroll(rememberScrollState()).imePadding().padding(DsSpacing.Dialog),
             verticalArrangement = Arrangement.spacedBy(DsSpacing.Md)
         ) {
             Text(stringResource(R.string.ak_edit_quota), fontSize = DsFont.Headline,
@@ -74,10 +74,11 @@ internal fun ApiKeyQuotaDialog(
                 subtitle = stringResource(R.string.ak_delete_on_limit_hint), checked = deleteOnLimit,
                 enabled = !busy, onChange = { deleteOnLimit = it })
             error?.let { InfraBanner(text = it, success = false) }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md)) {
-                PGSecondaryButton(text = stringResource(R.string.cd_close), onClick = onDismiss,
-                    enabled = !busy, modifier = Modifier.weight(1f))
-                PGPrimaryButton(text = stringResource(R.string.ps_save), modifier = Modifier.weight(1f),
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md),
+                verticalAlignment = Alignment.CenterVertically) {
+                PGTextButton(text = stringResource(R.string.cd_close), onClick = onDismiss,
+                    enabled = !busy, modifier = Modifier.weight(0.35f))
+                PGPrimaryButton(text = stringResource(R.string.ps_save), modifier = Modifier.weight(0.65f),
                     enabled = dirty && !busy, loading = busy, onClick = {
                         val parsed = limit.toLongOrNull()
                         val quota = ApiKeyQuota(parsed, deleteOnLimit)

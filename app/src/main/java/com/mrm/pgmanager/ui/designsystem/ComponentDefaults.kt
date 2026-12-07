@@ -29,4 +29,9 @@ object DsComponent {
 
     val MinTouchTarget = 48.dp
     val MinTouchTargetSmall = 36.dp
+
+    // جعبهٔ بارگذاری تمام‌صفحه و اسپینرهایش (مرحله ۳ج: literalهای ۱۶۰/۴۰/۱۸dp).
+    val LoadingBoxMin = 160.dp
+    val SpinnerLarge = 40.dp
+    val SpinnerSmall = 18.dp
 }

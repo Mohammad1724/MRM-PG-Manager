@@ -1116,9 +1116,6 @@
     <string name="ar_status_limited">محدود</string>
     <string name="ar_owner">مالک</string>
     <string name="ar_owner_hint">نقشِ مالک از همهٔ بررسی‌های مجوز معاف است.</string>
-    <string name="ar_users_count">%1$d کاربر</string>
-    <string name="ar_traffic_fmt">%1$s از %2$s</string>
-    <string name="ar_traffic_used_fmt">%1$s مصرف</string>
     <string name="ar_add_admin">ایجاد مدیر</string>
     <string name="ar_edit_admin">ویرایش مدیر</string>
     <string name="ar_admin_username">نام کاربری</string>
@@ -1139,7 +1136,6 @@
     <string name="ar_admin_note">یادداشت</string>
     <string name="ar_admin_delete">حذف مدیر</string>
     <string name="ar_admin_delete_msg">مدیر «%1$s» حذف می‌شود. این کار قابل بازگشت نیست.</string>
-    <string name="ar_admin_required">نام کاربری، رمز عبورِ حداقل ۱۲ نویسه و نقش لازم است.</string>
     <string name="ar_admin_created">مدیر «%1$s» با موفقیت ایجاد شد</string>
     <string name="ar_admin_updated">مدیر «%1$s» با موفقیت به‌روزرسانی شد</string>
     <string name="ar_admin_deleted">مدیر %1$s با موفقیت حذف شد</string>
@@ -1239,6 +1235,21 @@
     <string name="ar_act_update_core">به‌روزرسانیِ کور</string>
     <string name="ar_act_logs">لاگ‌ها</string>
     <string name="ar_act_stats">آمار</string>
+    <string name="ar_username_required">نام کاربری لازم است.</string>
+    <string name="ar_password_too_short">رمز عبور باید حداقل ۱۲ نویسه باشد.</string>
+    <string name="ar_bulk_delete_admins_msg">%1$d اپراتورِ انتخاب‌شده حذف می‌شوند. این کار قابل بازگشت نیست.</string>
+    <string name="ar_bulk_enable_admins_msg">%1$d اپراتورِ انتخاب‌شده فعال می‌شوند.</string>
+    <string name="ar_bulk_disable_admins_msg">%1$d اپراتورِ انتخاب‌شده غیرفعال می‌شوند.</string>
+    <string name="ar_bulk_reset_admins_msg">مصرفِ %1$d اپراتورِ انتخاب‌شده صفر می‌شود.</string>
+    <string name="ar_bulk_admins_deleted">%1$d اپراتور حذف شد</string>
+    <string name="ar_bulk_admins_enabled">%1$d اپراتور فعال شد</string>
+    <string name="ar_bulk_admins_disabled">%1$d اپراتور غیرفعال شد</string>
+    <string name="ar_bulk_admins_reset">مصرفِ %1$d اپراتور بازنشانی شد</string>
+    <string name="ar_bulk_delete_roles_msg">%1$d نقشِ انتخاب‌شده حذف می‌شوند. این کار قابل بازگشت نیست.</string>
+    <string name="ar_bulk_roles_deleted">%1$d نقش حذف شد</string>
+    <string name="nl_select_node">انتخاب نود</string>
+    <string name="nl_waiting_hint">جریان باز است؛ خط‌ها به‌محضِ نوشته‌شدن توسط نود اینجا می‌آیند.</string>
+    <string name="nl_empty_hint">هنوز چیزی از این نود نرسیده است.</string>
     <!-- ── لاگِ زندهٔ نود (فاز ۷) ──────────────────────────────────── -->
     <string name="nl_entry_title">لاگِ نودها</string>
     <string name="nl_entry_desc">جریانِ زندهٔ لاگِ هر نود، مستقیم از پنل</string>
@@ -1271,7 +1282,6 @@
     <string name="nl_time_30m">۳۰ دقیقه</string>
     <string name="nl_time_2h">۲ ساعت</string>
     <string name="nl_timestamps">زمان</string>
-    <string name="nl_lines_label">خطوط:</string>
     <string name="nl_lines_count">%1$d خط</string>
     <string name="nl_idle">جریانی باز نیست</string>
     <string name="nl_connecting">در حالِ اتصال به نود…</string>
@@ -1321,7 +1331,6 @@
     <string name="ps_header_header">هدر</string>
     <string name="ps_header_body_start">ابتدای بدنه</string>
     <string name="ps_header_body_end">انتهای بدنه</string>
-    <string name="ps_headers_count">هدرهای سفارشی</string>
     <string name="ps_kv_key">کلید</string>
     <string name="ps_kv_value">مقدار</string>
     <string name="ps_kv_remove">حذف</string>
@@ -1348,7 +1357,6 @@
     <string name="settings_err_sub_rule_pattern">هر قانون یک الگو و یک فرمتِ هدفِ معتبر می‌خواهد.</string>
     <string name="settings_err_sub_app_name">هر اپ یک نام (تا ۳۲ نویسه) و یک پلتفرم می‌خواهد.</string>
     <string name="settings_err_sub_app_import_url">آدرسِ ایمپورت باید جای‌نگهدارِ {url} را داشته باشد.</string>
-    <string name="ps_web_only_hint">قواعد، اپ‌ها و هدرهای سفارشی در پنلِ وب ویرایش می‌شوند.</string>
     <string name="ps_behavior_card">رفتارِ اشتراک</string>
     <string name="ps_allow_browser">دسترسی از مرورگر</string>
     <string name="ps_allow_browser_hint">بازکردنِ لینکِ اشتراک در مرورگر به‌جای ۴۰۴ یک صفحه برمی‌گرداند.</string>
@@ -1358,8 +1366,6 @@
     <string name="ps_randomize_order_hint">در هر درخواست، ترتیبِ کانفیگ‌ها به‌هم می‌ریزد.</string>
     <string name="ps_formats_card">فرمت‌های درخواستِ دستی</string>
     <string name="ps_formats_hint">کلاینت با افزودنِ ?format= به لینک کدام فرمت‌ها را بگیرد.</string>
-    <string name="ps_rules_count">قواعدِ تفکیک</string>
-    <string name="ps_apps_count">اپ‌های اشتراک</string>
     <string name="ps_hwid_card">HWID</string>
     <string name="ps_hwid_enabled">فعال‌سازیِ بررسیِ HWID</string>
     <string name="ps_hwid_enabled_hint">کاربران تعدادِ دستگاه دارند و همین اعمال می‌شود.</string>
@@ -1464,6 +1470,10 @@
     <string name="ps_save">ذخیره</string>
     <string name="ps_revert">بازگردانی</string>
     <string name="ps_saved">تنظیماتِ پنل ذخیره شد</string>
+    <string name="ps_refresh_dirty_hint">تا وقتی تغییرِ ذخیره‌نشده دارید، بازخوانی خاموش است</string>
+    <string name="common_forbidden_hint">از مالک بخواهید به نقشِ شما دسترسی بدهد، بعد بازخوانی کنید.</string>
+    <string name="ak_bulk_delete_confirm">%1$d کلیدِ انتخاب‌شده حذف شود؟ هرچه از آن‌ها استفاده می‌کند از کار می‌افتد.</string>
+    <string name="ak_bulk_deleted">%1$d کلید حذف شد</string>
     <string name="ps_readonly">نقشِ شما این تنظیمات را می‌بیند ولی نمی‌تواند تغییرشان بدهد.</string>
     <string name="settings_err_var_key">کلیدِ متغیر فقط A-Z، ۰-۹ و _ و با حرف شروع می‌شود.</string>
     <string name="settings_err_var_dup">دو متغیر کلیدِ یکسان دارند.</string>
@@ -1978,6 +1988,10 @@
     <string name="node_filter_all_cores">همه‌ی کورها</string>
     <string name="node_select">انتخاب</string>
     <string name="node_selected_fmt">%1$d انتخاب شده</string>
+    <string name="infra_bulk_affected_fmt">اثرپذیر: %1$s</string>
+    <string name="infra_bulk_more_fmt"> … و %1$d مورد دیگر</string>
+    <string name="infra_filter_host_state">وضعیت هاست</string>
+    <string name="infra_section_set_fmt">%1$d مورد تنظیم شده</string>
     <string name="node_bulk_confirm">این عملیات روی %1$d نود انتخاب‌شده اعمال می‌شود.</string>
     <string name="node_bulk_success">عملیات گروهی انجام شد</string>
     <string name="node_stats">آمار</string>

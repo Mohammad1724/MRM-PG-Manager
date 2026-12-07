@@ -135,4 +135,22 @@ class AdminsRolesApiTest {
         )
         assertTrue(PanelApi.admins(session).single().isDisabled)
     }
+
+    @Test fun `bulk admins post ids to the panel bulk endpoint and return its count`() = runBlocking {
+        server.enqueue(MockResponse().setBody("""{"admins":["ops"],"count":1}"""))
+        val count = PanelApi.bulkAdmins(session, "disable", listOf(2, 2))
+        assertEquals(1, count)
+        val request = server.takeRequest()
+        assertEquals("/api/admins/bulk/disable", request.path)
+        assertEquals("""{"ids":[2]}""", request.body.readUtf8())
+    }
+
+    @Test fun `bulk role delete has no panel endpoint and deletes one by one`() = runBlocking {
+        server.enqueue(MockResponse().setResponseCode(204))
+        server.enqueue(MockResponse().setResponseCode(204))
+        val count = PanelApi.bulkDeleteAdminRoles(session, listOf(7, 8))
+        assertEquals(2, count)
+        assertEquals("/api/admin-roles/7", server.takeRequest().path)
+        assertEquals("/api/admin-roles/8", server.takeRequest().path)
+    }
 }

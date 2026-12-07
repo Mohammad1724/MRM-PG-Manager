@@ -194,6 +194,10 @@ class PanelSettingsScreenTest {
         }
         // با کشِ تازه نباید اصلاً درخواستی رفته باشد (قاعدهٔ «یک بار در ۲۰ ثانیه»).
         assertEquals("کشِ تازه نباید بازخوانی راه بیندازد", 0, server.requestCount)
+        // یک فوترِ ذخیره برای هر تب (مرحله ۳ج) — چهار تب، چهار «ذخیره»؛
+        // قبلاً اشتراک و اعلان‌ها هرکدام دو فوتر داشتند.
+        assertEquals(4, count(str(R.string.ps_save)))
+        assertEquals(4, count(str(R.string.ps_revert)))
     }
 
     @Test fun switching_tabs_preserves_unsaved_subscription_draft() {

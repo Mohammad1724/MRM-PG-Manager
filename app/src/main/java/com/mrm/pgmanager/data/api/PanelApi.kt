@@ -1514,6 +1514,25 @@ object PanelApi {
         parseAdmin(executeJsonForBody(request))
     }
 
+    /**
+     * عملیاتِ گروهیِ ادمین‌ها — `POST /api/admins/bulk/{delete|reset|disable|enable}`
+     * با بدنهٔ `{"ids":[…]}` (مجوزها per-action در پنل: delete→`admins.delete`،
+     * reset→`admins.reset_usage`، disable/enable→`admins.update`). پاسخ
+     * `{admins, count}` است؛ در enable/disable شمارش فقط تغییرکرده‌هاست، پس
+     * همان برگردانده می‌شود تا پیامِ UI دقیق باشد.
+     */
+    suspend fun bulkAdmins(session: Session, action: String, ids: List<Int>): Int =
+        withContext(Dispatchers.IO) {
+            require(action in setOf("delete", "reset", "disable", "enable")) { "Unknown bulk admin action" }
+            require(ids.isNotEmpty()) { "No admins selected" }
+            val body = JSONObject().put("ids", org.json.JSONArray(ids.distinct()))
+            val response = executeJsonForBody(
+                requestBuilder(session, "${session.baseUrl}/api/admins/bulk/$action")
+                    .post(body.toString().toRequestBody(jsonType)).build()
+            )
+            if (response.isNull("count")) ids.distinct().size else response.optInt("count", ids.distinct().size)
+        }
+
     /** حذفِ ادمین — `DELETE /api/admins/{username}` (۲۰۴؛ مجوزِ `admins:delete`). */
     suspend fun deleteAdmin(session: Session, username: String) = withContext(Dispatchers.IO) {
         val request = requestBuilder(session, "${session.baseUrl}/api/admins/$username").delete().build()
@@ -1627,6 +1646,26 @@ object PanelApi {
                 error("Delete role failed: ${response.code} $details".trim())
             }
         }
+    }
+
+    /**
+     * حذفِ گروهیِ نقش‌ها — پنل برای نقش‌ها اندپوینتِ bulk ندارد
+     * (`app/routers/admin_role.py` فقط حذفِ تکی دارد)، پس حذف‌ها پشتِ سرِ هم
+     * با همان `DELETE /api/admin-roles/{id}` انجام می‌شوند. شکستِ یک نقش
+     * (مثلاً در حالِ استفاده) بقیه را متوقف نمی‌کند؛ در پایان اولین خطا
+     * پرتاب می‌شود تا UI هم خطا را بگوید هم فهرست را تازه کند.
+     */
+    suspend fun bulkDeleteAdminRoles(session: Session, ids: List<Int>): Int {
+        require(ids.isNotEmpty()) { "No roles selected" }
+        var deleted = 0
+        var firstFailure: Throwable? = null
+        for (id in ids.distinct()) {
+            runCatching { deleteAdminRole(session, id) }
+                .onSuccess { deleted++ }
+                .onFailure { if (firstFailure == null) firstFailure = it }
+        }
+        firstFailure?.let { throw it }
+        return deleted
     }
 
     /**
@@ -2970,6 +3009,23 @@ object PanelApi {
                 )
             )
         }
+
+    /**
+     * حذفِ گروهیِ کلیدها — `POST /api/api_keys/bulk/delete` با بدنهٔ
+     * `{"ids":[…]}` (مجوزِ `api_keys.delete`؛ پاسخ `{api_keys, count}`).
+     * همان الگوی حذفِ گروهیِ کورها؛ شمارشِ برگشتیِ پنل ملاکِ پیامِ موفقیت است.
+     */
+    suspend fun bulkDeleteApiKeys(session: Session, ids: List<Int>): Int = withContext(Dispatchers.IO) {
+        require(ids.isNotEmpty()) { "No API keys selected" }
+        val body = JSONObject().put("ids", org.json.JSONArray(ids.distinct())).toString().toRequestBody(jsonType)
+        val request = requestBuilder(session, "${session.baseUrl}/api/api_keys/bulk/delete")
+            .post(oneShot(body)).build()
+        try {
+            executeJsonForBody(request).optInt("count", ids.distinct().size)
+        } catch (_: java.io.IOException) {
+            throw ApiKeyWriteUnconfirmedException()
+        }
+    }
 
     /** حذفِ کلید — `DELETE /api/api_key/{id}` (پاسخ ۲۰۴). */
     suspend fun deleteApiKey(session: Session, keyId: Int) = withContext(Dispatchers.IO) {

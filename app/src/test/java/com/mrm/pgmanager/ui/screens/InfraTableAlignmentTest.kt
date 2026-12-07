@@ -95,6 +95,32 @@ class InfraTableAlignmentTest {
     }
 
     @Test
+    fun columnsStayAlignedWithGripAndSelectionSlots() {
+        // سرتیتر همان خانه‌های دستگیره/انتخابِ ردیف را رزرو می‌کند؛ قبلاً
+        // عنوان‌ها نسبت به ردیف‌های انتخاب‌پذیر/درگ‌پذیر جابه‌جا بودند.
+        val slots = InfraSlots(grip = true, selection = true)
+        rule.setContent {
+            Column {
+                InfraTableHeader(columns, slots)
+                InfraTableRow(
+                    columns, name = "CF1", cells = listOf("a1.ir:443", "2053", "6"),
+                    dot = Color.Green, selected = true, onToggleSelect = {},
+                    dragHandle = { ReorderGripHandle() }, slots = slots
+                )
+                InfraTableRow(
+                    columns, name = "CF2", cells = listOf("b2.ir:443", "2053", "7"),
+                    dot = Color.Red, selected = false, onToggleSelect = {},
+                    dragHandle = null, slots = slots
+                )
+            }
+        }
+        assertEquals("لبهٔ ستونِ نام با اسلات‌ها", left("Name"), left("CF1"), 0.6f)
+        assertEquals("لبهٔ ستونِ نام بدونِ دستگیرهٔ فعال", left("Name"), left("CF2"), 0.6f)
+        assertEquals("لبهٔ ستونِ آدرس با اسلات‌ها", left("Address"), left("a1.ir:443"), 0.6f)
+        assertEquals("لبهٔ ستونِ آدرس ردیفِ دوم", left("Address"), left("b2.ir:443"), 0.6f)
+    }
+
+    @Test
     fun missingCellsBecomeDashes_notCrashes() {
         rule.setContent { InfraTableRow(columns, name = "solo", cells = listOf("only-one")) }
         rule.onNodeWithText("only-one").assertExists()

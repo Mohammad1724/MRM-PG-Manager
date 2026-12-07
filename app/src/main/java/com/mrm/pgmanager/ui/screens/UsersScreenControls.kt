@@ -23,7 +23,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
-import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
@@ -58,7 +57,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.res.stringResource
-import com.mrm.pgmanager.ui.designsystem.AppDialog
 import com.mrm.pgmanager.R
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -414,51 +412,6 @@ internal fun FilterAndControlBar(
         OptionPickerDialog(title = stringResource(R.string.sort), onDismiss = { showSortSheet = false }) {
             listOf(stringResource(R.string.name) to UserSort.NAME, stringResource(R.string.usage_sort) to UserSort.USAGE, stringResource(R.string.expiry) to UserSort.EXPIRY, stringResource(R.string.created) to UserSort.CREATED, stringResource(R.string.us_sort_last_online) to UserSort.LAST_ONLINE).forEach { (label, s) ->
                 PickerOptionRow(label = label, selected = currentSort == s) { onSortChange(s); showSortSheet = false }
-            }
-        }
-    }
-}
-
-/**
- * دیالوگِ انتخابِ تک‌گزینه‌ایِ مشترکِ فیلتر/مرتب‌سازی/گروه — یکدست‌سازیِ
- * ۲۰۲۶-۱۲-۰۶: هر سه قبلاً قالبِ جدا داشتند (دو دیالوگِ کارتیِ بلند و یک منوی
- * Material)؛ حالا هر سه همین قاب و همین ردیف را دارند.
- */
-@Composable
-private fun OptionPickerDialog(
-    title: String,
-    onDismiss: () -> Unit,
-    content: @Composable ColumnScope.() -> Unit
-) {
-    val theme = LocalThemeState.current
-    AppDialog(onDismissRequest = onDismiss) {
-        Column(
-            Modifier.fillMaxWidth().clip(DsRadius.Xxl).background(theme.cardSurfaceColor)
-                .border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Xxl)
-                .padding(DsSpacing.Lg).verticalScroll(rememberScrollState()).selectableGroup(),
-            verticalArrangement = Arrangement.spacedBy(DsSpacing.Xs)
-        ) {
-            Text(title, fontSize = DsFont.Base, fontWeight = FontWeight.Bold, color = theme.inkColor, modifier = Modifier.padding(bottom = DsSpacing.Xs))
-            content()
-        }
-    }
-}
-
-/** ردیفِ گزینه در [OptionPickerDialog]: فشردهٔ ۴۰dp؛ انتخاب‌شده با سطحِ لهجه و تیکِ پایانی. */
-@Composable
-private fun PickerOptionRow(label: String, selected: Boolean, onClick: () -> Unit) {
-    val theme = LocalThemeState.current
-    Box(
-        Modifier.fillMaxWidth().heightIn(min = 40.dp).clip(DsRadius.Sm)
-            .primarySurface(theme, selected, DsRadius.Sm, idle = theme.searchBgColor, idleBorder = theme.borderColor)
-            .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
-            .padding(horizontal = DsSpacing.FieldHorizontal),
-        contentAlignment = Alignment.CenterStart
-    ) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text(label, fontSize = DsFont.Body, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium, color = if (selected) theme.onPrimary else theme.inkColor, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-            if (selected) {
-                RoundedAppIcon(AppIcon.Check, tint = theme.onPrimary, size = 14.dp, modifier = Modifier.padding(start = DsSpacing.Sm))
             }
         }
     }

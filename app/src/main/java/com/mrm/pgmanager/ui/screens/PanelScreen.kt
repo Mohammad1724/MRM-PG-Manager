@@ -28,8 +28,11 @@ import com.mrm.pgmanager.ui.components.AppIcon
 import com.mrm.pgmanager.ui.components.LocalEmbeddedInShell
 import com.mrm.pgmanager.ui.components.LocalPageActive
 import com.mrm.pgmanager.ui.components.PGScreenHeader
+import com.mrm.pgmanager.ui.components.MrmEmptyState
 import com.mrm.pgmanager.ui.components.PGTabBar
+import com.mrm.pgmanager.ui.designsystem.DsComponent
 import com.mrm.pgmanager.ui.designsystem.DsSpacing
+import com.mrm.pgmanager.ui.designsystem.MrmBusyIndicator
 import com.mrm.pgmanager.ui.designsystem.MotionPrefs
 import com.mrm.pgmanager.ui.theme.LocalThemeState
 import kotlinx.coroutines.launch
@@ -65,25 +68,33 @@ fun PanelScreen(
     onNavigationLockChange: (Boolean) -> Unit = {}
 ) {
     val theme = LocalThemeState.current
+    val context = androidx.compose.ui.platform.LocalContext.current
     val scope = rememberCoroutineScope()
     val mainPageActive = LocalPageActive.current
 
-    // همان ترتیب و همان گیتِ مجوزِ کارت‌های قبلی. زیرساخت گیتِ ورودی ندارد
-    // (تب‌هایش خودشان گیت می‌شوند)؛ بقیه فقط با مجوزِ خواندنِ خودشان می‌آیند.
+    // همان ترتیب و همان گیتِ مجوزِ کارت‌های قبلی؛ هر ورودی فقط با مجوزِ
+    // خواندنِ خودش می‌آید. زیرساخت هم گیت دارد (مرحله ۳د، تنها ورودیِ
+    // بی‌گیت بود): دست‌کم یکی از خواندن‌های تب‌هایش — نود/کور/هاست/قالبِ
+    // کلاینت (وایِرگارد روی cores.read است).
+    val canReadInfra = AdminAccess.can("nodes", "read") || AdminAccess.can("cores", "read") ||
+        AdminAccess.can("hosts", "read") || AdminAccess.can("client_templates", "read")
     val entries = buildList {
         if (session != null) {
-            add(PanelEntry("infra", AppIcon.Storage, R.string.infra_settings_entry_title))
+            if (canReadInfra) {
+                add(PanelEntry("infra", AppIcon.Server, R.string.infra_settings_entry_title))
+            }
             if (AdminAccess.can("settings", "read")) {
-                add(PanelEntry("settings", AppIcon.Settings, R.string.panel_settings_entry_title))
+                // Tune، نه چرخ‌دنده: چرخ‌دنده مالِ تنظیماتِ خودِ اپ در سربرگ است.
+                add(PanelEntry("settings", AppIcon.Tune, R.string.panel_settings_entry_title))
             }
             if (AdminAccess.can("api_keys", "read")) {
-                add(PanelEntry("api_keys", AppIcon.Lock, R.string.ak_entry_title))
+                add(PanelEntry("api_keys", AppIcon.Key, R.string.ak_entry_title))
             }
             if (AdminAccess.can("admins", "read")) {
                 add(PanelEntry("admins", AppIcon.Users, R.string.ar_entry_title))
             }
             if (AdminAccess.can("nodes", "logs")) {
-                add(PanelEntry("logs", AppIcon.DenseList, R.string.nl_entry_title))
+                add(PanelEntry("logs", AppIcon.Terminal, R.string.nl_entry_title))
             }
         }
     }
@@ -155,16 +166,33 @@ fun PanelScreen(
             )
         }
 
-        if (entries.isNotEmpty()) {
+        if (entries.isEmpty()) {
+            // بدونِ نشست یا بدونِ هیچ مجوزی صفحهٔ خالیِ بی‌توضیح نمی‌ماند؛
+            // تا مجوزها معلوم نشده‌اند فقط نشانگرِ بارگذاری است.
+            Box(
+                Modifier.fillMaxWidth().weight(1f).padding(horizontal = DsSpacing.Screen)
+            ) {
+                if (accessResolved) MrmEmptyState(
+                    title = stringResource(R.string.err_forbidden_panel),
+                    subtitle = stringResource(R.string.common_forbidden_hint),
+                    icon = AppIcon.Lock
+                ) else Box(Modifier.fillMaxSize(), contentAlignment = androidx.compose.ui.Alignment.Center) {
+                    MrmBusyIndicator(color = theme.accentPrimary, size = DsComponent.SpinnerLarge)
+                }
+            }
+        } else {
             Box(Modifier.fillMaxWidth().padding(horizontal = DsSpacing.Screen)) {
                 PGTabBar(
                     labels = entries.map { stringResource(it.titleRes) },
                     icons = entries.map { it.icon },
                     selectedIndex = pagerState.currentPage.coerceIn(entries.indices),
                     onSelect = { index ->
-                        if (!navigationLocked) scope.launch {
+                        if (!navigationLocked) {
+                            com.mrm.pgmanager.utils.Haptics.tick(context)
+                            scope.launch {
                             if (MotionPrefs.reduceMotion) pagerState.scrollToPage(index)
                             else pagerState.animateScrollToPage(index)
+                            }
                         }
                     },
                     singleRow = true

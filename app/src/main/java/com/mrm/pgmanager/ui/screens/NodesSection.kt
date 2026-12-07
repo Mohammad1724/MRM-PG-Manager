@@ -1,17 +1,15 @@
 package com.mrm.pgmanager.ui.screens
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -23,11 +21,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.mrm.pgmanager.R
@@ -44,13 +42,18 @@ import com.mrm.pgmanager.ui.components.MrmEmptyState
 import com.mrm.pgmanager.ui.components.MrmErrorState
 import com.mrm.pgmanager.ui.components.PGFilterChip
 import com.mrm.pgmanager.ui.components.PGSearchBar
+import com.mrm.pgmanager.ui.components.OptionPickerDialog
+import com.mrm.pgmanager.ui.components.PGPrimaryButton
 import com.mrm.pgmanager.ui.components.PGSecondaryButton
-import com.mrm.pgmanager.ui.designsystem.DsBorder
+import com.mrm.pgmanager.ui.components.PGWrapRow
+import com.mrm.pgmanager.ui.components.PickerOptionRow
+import com.mrm.pgmanager.ui.components.RoundedAppIcon
 import com.mrm.pgmanager.ui.designsystem.DsFont
 import com.mrm.pgmanager.ui.designsystem.DsRadius
 import com.mrm.pgmanager.ui.designsystem.DsSemantic
 import com.mrm.pgmanager.ui.designsystem.DsSpacing
-import com.mrm.pgmanager.ui.designsystem.MrmBusyIndicator
+import com.mrm.pgmanager.ui.designsystem.listIntro
+import com.mrm.pgmanager.ui.designsystem.rememberListIntro
 import com.mrm.pgmanager.ui.dialogs.ConfirmActionDialog
 import com.mrm.pgmanager.ui.theme.LocalThemeState
 import com.mrm.pgmanager.utils.ApiErrorKind
@@ -109,6 +112,7 @@ private fun NodesSectionContent(session: Session) {
     var reconnectAllConfirm by remember(session) { mutableStateOf(false) }
     var reconnectAllBusy by remember(session) { mutableStateOf(false) }
     var loadRequest by remember(session) { mutableStateOf(0L) }
+    var refreshing by remember(session) { mutableStateOf(false) }
     val savedMessage = stringResource(R.string.node_saved)
     val createdMessage = stringResource(R.string.node_created)
     val deletedMessage = stringResource(R.string.node_deleted)
@@ -157,6 +161,7 @@ private fun NodesSectionContent(session: Session) {
 
     suspend fun load() {
         val request = ++loadRequest
+        if (nodes.isNotEmpty()) refreshing = true
         if (!canRead) {
             nodes = emptyList(); loading = false; loadError = null
             loadCores()
@@ -179,7 +184,10 @@ private fun NodesSectionContent(session: Session) {
                 loadError = ApiErrorMapper.friendly(context, error)
             }
         } finally {
-            if (request == loadRequest) loading = false
+            if (request == loadRequest) {
+                loading = false
+                refreshing = false
+            }
         }
         loadCores()
     }
@@ -310,14 +318,26 @@ private fun NodesSectionContent(session: Session) {
         if (toast != null) { kotlinx.coroutines.delay(2200); toast = null }
     }
 
-    val filtered = remember(nodes, query, statusFilters, coreFilter) {
+    val filtered = remember(nodes, query, statusFilters, coreFilter, cores) {
         val q = query.trim()
         nodes.filter { node ->
-            (q.isEmpty() || node.name.contains(q, true) || node.address.contains(q, true)) &&
+            (q.isEmpty() || node.name.contains(q, true) || node.address.contains(q, true) ||
+                node.status.contains(q, true) ||
+                cores.firstOrNull { it.id == node.coreConfigId }?.name?.contains(q, true) == true) &&
                 (statusFilters.isEmpty() || node.status in statusFilters) &&
                 (coreFilter == null || node.coreConfigId == coreFilter)
         }
     }
+
+    // انتخاب فقط روی ردیف‌های دیده‌شده می‌ماند: فیلتر/حذف، انتخابِ پنهان جا نمی‌گذارد.
+    LaunchedEffect(filtered) {
+        val visible = filtered.map { it.id }.toSet()
+        if (!visible.containsAll(selectedIds)) selectedIds = selectedIds intersect visible
+    }
+    val nodeSlots = InfraSlots(
+        grip = canUpdate && com.mrm.pgmanager.data.PanelSupport.supportsNodeOrder,
+        selection = canUpdate || canDelete || canReconnect || canUpdateCore
+    )
 
     // جابه‌جاییِ نودها با درگ از دستگیرهٔ ردیف (جایگزینِ دیالوگِ ترتیب)؛
     // فقط وقتی فهرست فیلتر نشده — قاعدهٔ خودِ پنل.
@@ -348,18 +368,27 @@ private fun NodesSectionContent(session: Session) {
             }
         }
     )
-    InfraScrollableContent(listTag = "infra_nodes_list", header = {
+    val intro = if (filtered.isNotEmpty()) rememberListIntro() else null
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+    val readableRows = maxWidth < 560.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)
+    InfraScrollableContent(
+        listTag = "infra_nodes_list",
+        refreshing = refreshing,
+        onRefresh = if (canRead) ({ scope.launch { load() } }) else null,
+        header = {
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(DsSpacing.Mid)) {
             InfraSectionHeader(
                 title = stringResource(R.string.nodes), subtitle = stringResource(R.string.node_management_hint),
                 count = if (canRead) nodes.size else null,
                 onRefresh = { if (canRead) scope.launch { loading = nodes.isEmpty(); load() } },
+                refreshing = refreshing,
                 onAdd = if (canCreate && action == null) ({ state.open(session, null) }) else null,
                 addLabel = stringResource(R.string.node_create_title)
             )
             if (canRead && canReconnect && nodes.isNotEmpty()) {
-                PGSecondaryButton(
-                    stringResource(R.string.nodes_reconnect_all),
+                InfraUtilityButton(
+                    label = stringResource(R.string.nodes_reconnect_all),
+                    icon = AppIcon.Refresh,
                     onClick = { reconnectAllConfirm = true },
                     enabled = !reconnectAllBusy && action == null
                 )
@@ -379,29 +408,37 @@ private fun NodesSectionContent(session: Session) {
                     onCoreFilter = { coreFilter = it }
                 )
             }
-            if (canRead && filtered.isNotEmpty()) InfraTableHeader(NODE_COLUMNS)
+            if (canRead && filtered.isNotEmpty() && !readableRows) InfraTableHeader(NODE_COLUMNS, nodeSlots)
         }
     }, overlay = {
             androidx.compose.animation.AnimatedVisibility(
                 visible = canRead && selectedIds.isNotEmpty(),
                 modifier = Modifier.align(Alignment.TopCenter)
-                    .padding(horizontal = DsSpacing.Screen, vertical = DsSpacing.Xs),
+                    .padding(horizontal = DsSpacing.Screen, vertical = 64.dp),
                 enter = androidx.compose.animation.fadeIn() +
                     androidx.compose.animation.slideInVertically { -it / 2 },
                 exit = androidx.compose.animation.fadeOut() +
                     androidx.compose.animation.slideOutVertically { -it / 2 }
             ) {
-                InfraBulkPopup(
+                InfraBulkBar(
                     count = selectedIds.size,
                     busy = bulkBusy,
+                    allSelected = filtered.isNotEmpty() && filtered.all { it.id in selectedIds },
+                    onSelectAllToggle = {
+                        selectedIds = if (filtered.isNotEmpty() && filtered.all { it.id in selectedIds }) {
+                            emptySet()
+                        } else {
+                            filtered.map { it.id }.toSet()
+                        }
+                    },
                     onClose = { selectedIds = emptySet() },
                     actions = buildList {
-                        if (canUpdate) add(InfraBulkAction(stringResource(R.string.node_enable)) { bulkConfirm = "enable" })
-                        if (canUpdate) add(InfraBulkAction(stringResource(R.string.node_disable)) { bulkConfirm = "disable" })
-                        if (canReconnect) add(InfraBulkAction(stringResource(R.string.node_reconnect)) { bulkConfirm = "reconnect" })
-                        if (canUpdate) add(InfraBulkAction(stringResource(R.string.node_reset_usage)) { bulkConfirm = "reset" })
-                        if (canUpdateCore && nodes.any { it.id in selectedIds && it.isConnected }) add(InfraBulkAction(stringResource(R.string.node_update_software)) { bulkConfirm = "update" })
-                        if (canDelete) add(InfraBulkAction(stringResource(R.string.node_delete), danger = true) { bulkConfirm = "delete" })
+                        if (canUpdate) add(InfraBulkAction(stringResource(R.string.node_enable), AppIcon.Check, stringResource(R.string.cc_enable)) { bulkConfirm = "enable" })
+                        if (canUpdate) add(InfraBulkAction(stringResource(R.string.node_disable), AppIcon.Pause, stringResource(R.string.cc_disable)) { bulkConfirm = "disable" })
+                        if (canReconnect) add(InfraBulkAction(stringResource(R.string.node_reconnect), AppIcon.Refresh, stringResource(R.string.node_reconnect)) { bulkConfirm = "reconnect" })
+                        if (canUpdate) add(InfraBulkAction(stringResource(R.string.node_reset_usage), AppIcon.Reset, stringResource(R.string.cc_reset_data)) { bulkConfirm = "reset" })
+                        if (canUpdateCore && nodes.any { it.id in selectedIds && it.isConnected }) add(InfraBulkAction(stringResource(R.string.node_update_software), AppIcon.Download, stringResource(R.string.node_update_software)) { bulkConfirm = "update" })
+                        if (canDelete) add(InfraBulkAction(stringResource(R.string.node_delete), AppIcon.Delete, stringResource(R.string.cc_delete), danger = true) { bulkConfirm = "delete" })
                     }
                 )
             }
@@ -410,7 +447,7 @@ private fun NodesSectionContent(session: Session) {
         when {
             accessState == com.mrm.pgmanager.data.AdminAccessState.Unknown ||
                 accessState == com.mrm.pgmanager.data.AdminAccessState.Loading -> item(key = "node_access_loading") {
-                InfraSkeletonRows()
+                InfraSkeletonRows(slots = nodeSlots)
             }
             !canRead -> item(key = "node_permission") {
                 MrmEmptyState(
@@ -420,13 +457,19 @@ private fun NodesSectionContent(session: Session) {
                 )
             }
             loading && nodes.isEmpty() -> item(key = "node_loading") {
-                InfraSkeletonRows()
+                InfraSkeletonRows(slots = nodeSlots)
             }
             loadError != null && nodes.isEmpty() -> item(key = "node_error") {
                 MrmErrorState(onRetry = { scope.launch { loading = true; load() } }, message = loadError)
             }
             nodes.isEmpty() -> item(key = "node_empty") {
-                MrmEmptyState(title = stringResource(R.string.node_empty), subtitle = stringResource(R.string.node_empty_hint), icon = AppIcon.Storage)
+                MrmEmptyState(title = stringResource(R.string.node_empty), subtitle = stringResource(R.string.node_empty_hint), icon = AppIcon.Storage) {
+                    if (canCreate && action == null) PGPrimaryButton(
+                        stringResource(R.string.node_create_title),
+                        onClick = { state.open(session, null) },
+                        icon = AppIcon.Add
+                    )
+                }
             }
             filtered.isEmpty() -> item(key = "node_no_results") {
                 MrmEmptyState(title = stringResource(R.string.no_results), subtitle = stringResource(R.string.no_results_hint), icon = AppIcon.Search) {
@@ -435,7 +478,7 @@ private fun NodesSectionContent(session: Session) {
                     })
                 }
             }
-            else -> itemsIndexed(filtered, key = { _, item -> item.id }) { _, node ->
+            else -> itemsIndexed(filtered, key = { _, item -> item.id }) { index, node ->
                 val status = when (node.status) {
                     "connected" -> stringResource(R.string.node_status_connected)
                     "connecting" -> stringResource(R.string.node_status_connecting)
@@ -445,21 +488,7 @@ private fun NodesSectionContent(session: Session) {
                     else -> node.status.ifBlank { "—" }
                 }
                 val onEdit: (() -> Unit)? = if (canUpdate && action == null) ({ state.open(session, node.id)?.let(::loadEditor) }) else null
-                InfraTableRow(
-                    columns = NODE_COLUMNS, name = node.name, cells = listOf(node.address.ifBlank { "—" }, status),
-                    modifier = dragReorder.itemModifier(node.id),
-                    dragHandle = if (reorderActive) {
-                        { ReorderGripHandle(dragReorder.handleModifier(node.id)) }
-                    } else null,
-                    dot = if (node.isConnected) DsSemantic.Success else if (node.status == "error") DsSemantic.Danger else null,
-                    muted = node.isDisabled,
-                    busy = action?.nodeId == node.id || togglingId == node.id,
-                    footer = { NodeVersionUsageFooter(node) },
-                    selected = node.id in selectedIds,
-                    onToggleSelect = if (canUpdate || canDelete || canReconnect || canUpdateCore) ({
-                        selectedIds = if (node.id in selectedIds) selectedIds - node.id else selectedIds + node.id
-                    }) else null,
-                    actions = buildList {
+                val rowActions = buildList {
                         if (onEdit != null) add(InfraRowAction(R.string.qa_edit) { onEdit() })
                         if (canUpdate && action == null) {
                             add(InfraRowAction(if (node.isDisabled) R.string.node_enable else R.string.node_disable) { toggleNode(node) })
@@ -478,10 +507,54 @@ private fun NodesSectionContent(session: Session) {
                             add(InfraRowAction(R.string.node_update_geofiles) { maintenance = node to NodeAction.UPDATE_GEOFILES })
                         }
                         if (canDelete && action == null) add(InfraRowAction(R.string.node_delete, danger = true) { deleting = node })
-                    }, onEdit = onEdit
-                )
+                    }
+                val grip: (@Composable () -> Unit)? = if (reorderActive) {
+                    {
+                        ReorderGripHandle(
+                            dragReorder.handleModifier(node.id),
+                            onMoveUp = { dragReorder.moveBy(node.id, -1) },
+                            onMoveDown = { dragReorder.moveBy(node.id, 1) }
+                        )
+                    }
+                } else null
+                val toggleSelect: (() -> Unit)? = if (nodeSlots.selection) ({
+                    selectedIds = if (node.id in selectedIds) selectedIds - node.id else selectedIds + node.id
+                }) else null
+                val dotColor = if (node.isConnected) DsSemantic.Success
+                    else if (node.status == "error") DsSemantic.Danger else null
+                Box(Modifier.animateItem().listIntro(requireNotNull(intro), index).then(dragReorder.itemModifier(node.id))) {
+                    if (readableRows) {
+                        InfraReadableRow(
+                            name = node.name,
+                            lines = listOf(
+                                InfraInfoLine(stringResource(R.string.node_address), node.address.ifBlank { "—" }),
+                                InfraInfoLine(stringResource(R.string.node_status), status, technical = false)
+                            ),
+                            dot = dotColor, muted = node.isDisabled,
+                            busy = action?.nodeId == node.id || togglingId == node.id,
+                            actions = rowActions, onEdit = onEdit,
+                            selected = node.id in selectedIds, onToggleSelect = toggleSelect,
+                            dragHandle = grip, slots = nodeSlots,
+                            footer = { NodeVersionUsageFooter(node) }
+                        )
+                    } else {
+                        InfraTableRow(
+                            columns = NODE_COLUMNS, name = node.name,
+                            cells = listOf(node.address.ifBlank { "—" }, status),
+                            dragHandle = grip,
+                            dot = dotColor,
+                            muted = node.isDisabled,
+                            busy = action?.nodeId == node.id || togglingId == node.id,
+                            footer = { NodeVersionUsageFooter(node) },
+                            selected = node.id in selectedIds,
+                            onToggleSelect = toggleSelect,
+                            actions = rowActions, onEdit = onEdit, slots = nodeSlots
+                        )
+                    }
+                }
             }
         }
+    }
     }
 
     active?.takeIf { if (it.nodeId == null) canCreate else canRead && canUpdate }?.let { editor ->
@@ -610,10 +683,11 @@ private fun NodesSectionContent(session: Session) {
         }
         ConfirmActionDialog(
             title = stringResource(labelRes),
-            message = if (actionName == "update") {
+            message = (if (actionName == "update") {
                 val connected = nodes.count { it.id in selectedIds && it.isConnected }
                 stringResource(R.string.node_bulk_update_confirm, connected, selectedIds.size - connected)
-            } else stringResource(R.string.node_bulk_confirm, selectedIds.size),
+            } else stringResource(R.string.node_bulk_confirm, selectedIds.size)) +
+                infraBulkPreview(nodes.filter { it.id in selectedIds }.map { it.name }),
             confirmLabel = stringResource(labelRes), danger = actionName == "delete" || actionName == "reset",
             onDismiss = { bulkConfirm = null },
             onConfirm = { bulkConfirm = null; runBulk(actionName) }
@@ -665,12 +739,36 @@ private fun NodeVersionUsageFooter(node: PanelNode) {
                 if (node.dataLimit > 0) append(" / ").append(com.mrm.pgmanager.utils.formatBytes(node.dataLimit))
                 if (lifetime > 0) append("  ·  ").append(stringResource(R.string.node_lifetime)).append(" ")
                     .append(com.mrm.pgmanager.utils.formatBytes(lifetime))
+            }
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)
+            ) {
+                androidx.compose.material3.Text(
+                    usageText, fontSize = DsFont.Small, color = theme.mutedColor,
+                    style = androidx.compose.ui.text.TextStyle(
+                        textDirection = androidx.compose.ui.text.style.TextDirection.Ltr
+                    )
+                )
                 if (node.uplink > 0 || node.downlink > 0) {
-                    append("  ·  ↑ ").append(com.mrm.pgmanager.utils.formatBytes(node.uplink))
-                    append("  ↓ ").append(com.mrm.pgmanager.utils.formatBytes(node.downlink))
+                    RoundedAppIcon(AppIcon.Upload, tint = theme.mutedColor, size = 12.dp)
+                    androidx.compose.material3.Text(
+                        com.mrm.pgmanager.utils.formatBytes(node.uplink),
+                        fontSize = DsFont.Small, color = theme.mutedColor,
+                        style = androidx.compose.ui.text.TextStyle(
+                            textDirection = androidx.compose.ui.text.style.TextDirection.Ltr
+                        )
+                    )
+                    RoundedAppIcon(AppIcon.Download, tint = theme.mutedColor, size = 12.dp)
+                    androidx.compose.material3.Text(
+                        com.mrm.pgmanager.utils.formatBytes(node.downlink),
+                        fontSize = DsFont.Small, color = theme.mutedColor,
+                        style = androidx.compose.ui.text.TextStyle(
+                            textDirection = androidx.compose.ui.text.style.TextDirection.Ltr
+                        )
+                    )
                 }
             }
-            androidx.compose.material3.Text(usageText, fontSize = DsFont.Small, color = theme.mutedColor)
         }
     }
 }
@@ -691,10 +789,10 @@ private fun NodeFilterRow(
         "disabled" to R.string.disabled,
         "limited" to R.string.limited
     )
-    androidx.compose.foundation.layout.Row(
-        Modifier.fillMaxWidth().horizontalScroll(androidx.compose.foundation.rememberScrollState()),
-        horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm),
-        verticalAlignment = Alignment.CenterVertically
+    PGWrapRow(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalGap = DsSpacing.Sm,
+        verticalGap = DsSpacing.Xxs
     ) {
         statuses.forEach { (value, labelRes) ->
             PGFilterChip(
@@ -704,23 +802,26 @@ private fun NodeFilterRow(
             )
         }
         if (cores.isNotEmpty()) {
-            var menuOpen by remember { mutableStateOf(false) }
-            Box {
-                PGFilterChip(
-                    label = coreFilter?.let { id -> cores.firstOrNull { it.id == id }?.name } ?: stringResource(R.string.node_filter_all_cores),
-                    selected = coreFilter != null,
-                    onClick = { menuOpen = true }
-                )
-                com.mrm.pgmanager.ui.designsystem.AppDropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                    androidx.compose.material3.DropdownMenuItem(
-                        text = { androidx.compose.material3.Text(stringResource(R.string.node_filter_all_cores), fontSize = DsFont.Body) },
-                        onClick = { menuOpen = false; onCoreFilter(null) }
-                    )
+            var pickerOpen by remember { mutableStateOf(false) }
+            PGFilterChip(
+                label = coreFilter?.let { id -> cores.firstOrNull { it.id == id }?.name }
+                    ?: stringResource(R.string.node_filter_all_cores),
+                selected = coreFilter != null,
+                onClick = { pickerOpen = true }
+            )
+            if (pickerOpen) {
+                OptionPickerDialog(
+                    title = stringResource(R.string.node_filter_all_cores),
+                    onDismiss = { pickerOpen = false }
+                ) {
+                    PickerOptionRow(
+                        label = stringResource(R.string.node_filter_all_cores),
+                        selected = coreFilter == null
+                    ) { pickerOpen = false; onCoreFilter(null) }
                     cores.forEach { core ->
-                        androidx.compose.material3.DropdownMenuItem(
-                            text = { androidx.compose.material3.Text(core.name, fontSize = DsFont.Body) },
-                            onClick = { menuOpen = false; onCoreFilter(core.id) }
-                        )
+                        PickerOptionRow(label = core.name, selected = coreFilter == core.id) {
+                            pickerOpen = false; onCoreFilter(core.id)
+                        }
                     }
                 }
             }

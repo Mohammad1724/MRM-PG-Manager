@@ -17,6 +17,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.selection.toggleable
@@ -29,6 +31,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -51,10 +54,11 @@ import androidx.compose.ui.unit.sp
 import com.mrm.pgmanager.R
 import com.mrm.pgmanager.ui.components.AppIcon
 import com.mrm.pgmanager.ui.components.PGChoiceDialogFrame
-import com.mrm.pgmanager.ui.components.PGChoiceOption
+import com.mrm.pgmanager.ui.components.OptionPickerDialog
+import com.mrm.pgmanager.ui.components.PickerOptionRow
+import com.mrm.pgmanager.ui.components.PGSearchBar
 import com.mrm.pgmanager.ui.components.PGFormInput
 import com.mrm.pgmanager.ui.components.PGPrimaryButton
-import com.mrm.pgmanager.ui.components.PGSingleChoiceDialog
 import com.mrm.pgmanager.ui.components.PGStartAlign
 import com.mrm.pgmanager.ui.components.PGSecondaryButton
 import com.mrm.pgmanager.ui.components.RoundedAppIcon
@@ -62,11 +66,48 @@ import com.mrm.pgmanager.ui.designsystem.DsBorder
 import com.mrm.pgmanager.ui.designsystem.DsComponent
 import com.mrm.pgmanager.ui.designsystem.DsFont
 import com.mrm.pgmanager.ui.designsystem.DsRadius
+import com.mrm.pgmanager.ui.designsystem.DsSemantic
 import com.mrm.pgmanager.ui.designsystem.DsSpacing
 import com.mrm.pgmanager.ui.designsystem.pgFieldSurface
 import com.mrm.pgmanager.ui.theme.LocalThemeState
 
 internal data class HostEditorChoice(val value: String, val label: String)
+
+/** کلیدِ فیلدِ خطادارِ اعتبارسنجی — فیلدِ مربوط برچسبش قرمز می‌شود، بخشِ
+ * پیشرفتهٔ دربرگیرنده‌اش خودکار باز می‌شود و فیلد به دید اسکرول می‌شود. */
+internal val LocalHostEditorErrorField = staticCompositionLocalOf<String?> { null }
+
+/** بخشِ پیشرفتهٔ دربرگیرندهٔ هر کلیدِ فیلد، بر اساسِ تگِ بخش. */
+private fun hostSectionContainsField(tag: String, field: String): Boolean = when (tag) {
+    "network" -> field in setOf("host", "path", "random_user_agent", "http_headers")
+    "security" -> field.startsWith("ech.") || field in setOf(
+        "sni", "alpn", "fingerprint", "cipher_suites", "allowinsecure",
+        "use_sni_as_host", "pinned_peer_cert_sha256", "verify_peer_cert_by_name"
+    )
+    "ech" -> field.startsWith("ech.")
+    "transport" -> field.startsWith("transport_settings.") ||
+        field in setOf("tcp_request_headers", "tcp_response_headers")
+    "transport_tcp" -> field.startsWith("transport_settings.tcp_settings.") ||
+        field in setOf("tcp_request_headers", "tcp_response_headers")
+    "transport_tcp_request" -> field == "tcp_request_headers" ||
+        field.startsWith("transport_settings.tcp_settings.request.")
+    "transport_tcp_response" -> field == "tcp_response_headers" ||
+        field.startsWith("transport_settings.tcp_settings.response.")
+    "transport_xhttp" -> field.startsWith("transport_settings.xhttp_settings.")
+    "transport_grpc" -> field.startsWith("transport_settings.grpc_settings.")
+    "transport_kcp" -> field.startsWith("transport_settings.kcp_settings.")
+    "transport_websocket" -> field.startsWith("transport_settings.websocket_settings.")
+    "transport_masque" -> field.startsWith("transport_settings.masque_settings.") ||
+        field.startsWith("transport_settings.xdrive_settings.")
+    "transport_xdrive" -> field.startsWith("transport_settings.xdrive_settings.")
+    "camouflage" -> field.startsWith("fragment_settings.") ||
+        field in setOf("noise_settings.xray", "final_mask_settings")
+    "final_mask" -> field == "final_mask_settings"
+    "mux" -> field.startsWith("mux_settings.")
+    "routing" -> field == "vless_route"
+    "wireguard" -> field.startsWith("wireguard_overrides.")
+    else -> false
+}
 
 /** Compact visual surface with a full-sized accessible touch target. */
 @Composable
@@ -100,6 +141,7 @@ internal fun HostEditorSmallIconButton(
     }
 }
 
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 internal fun HostEditorTextField(
     label: String,
@@ -114,10 +156,25 @@ internal fun HostEditorTextField(
     help: String? = null,
     variablesHelp: Boolean = false,
     customVariables: Boolean = false,
+    error: String? = null,
     modifier: Modifier = Modifier.fillMaxWidth()
 ) {
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(DsSpacing.Xs)) {
-        HostEditorLabel(label, tag, help, variablesHelp, customVariables)
+    val errorField = LocalHostEditorErrorField.current
+    val fieldError = error ?: if (errorField != null && tag == "host_editor_field_$errorField") {
+        stringResource(R.string.host_editor_invalid_field, label)
+    } else null
+    val bringIntoView = remember { BringIntoViewRequester() }
+    LaunchedEffect(fieldError) {
+        if (fieldError != null) bringIntoView.bringIntoView()
+    }
+    Column(
+        modifier.bringIntoViewRequester(bringIntoView),
+        verticalArrangement = Arrangement.spacedBy(DsSpacing.Xs)
+    ) {
+        HostEditorLabel(
+            label, tag, help, variablesHelp, customVariables,
+            color = if (fieldError != null) DsSemantic.Danger else null
+        )
         PGFormInput(
             value = value,
             onValueChange = onChange,
@@ -136,9 +193,11 @@ internal fun HostEditorTextField(
             ),
             modifier = if (tag.isNotEmpty()) Modifier.testTag(tag) else Modifier
         )
+        if (fieldError != null) InfraFieldError(fieldError)
     }
 }
 
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 internal fun HostEditorPickerField(
     label: String,
@@ -148,13 +207,24 @@ internal fun HostEditorPickerField(
     expanded: Boolean? = null,
     help: String? = null,
     labelColor: Color? = null,
+    error: String? = null,
     modifier: Modifier = Modifier.fillMaxWidth(),
     onClick: () -> Unit
 ) {
     val theme = LocalThemeState.current
     val expandedState = expanded?.let { stringResource(if (it) R.string.host_editor_expanded else R.string.host_editor_collapsed) }
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(DsSpacing.Xs)) {
-        HostEditorLabel(label, tag, help, color = labelColor)
+    val bringIntoView = remember { BringIntoViewRequester() }
+    LaunchedEffect(error) {
+        if (error != null) bringIntoView.bringIntoView()
+    }
+    Column(
+        modifier.bringIntoViewRequester(bringIntoView),
+        verticalArrangement = Arrangement.spacedBy(DsSpacing.Xs)
+    ) {
+        HostEditorLabel(
+            label, tag, help,
+            color = if (error != null) DsSemantic.Danger else labelColor
+        )
         Row(
             Modifier.fillMaxWidth().heightIn(min = DsComponent.Field).pgFieldSurface(theme)
                 .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
@@ -170,6 +240,7 @@ internal fun HostEditorPickerField(
                 color = if (enabled) theme.inkColor else theme.mutedColor, textAlign = PGStartAlign())
             RoundedAppIcon(AppIcon.ChevronDown, tint = theme.mutedColor, size = 18.dp)
         }
+        if (error != null) InfraFieldError(error)
     }
 }
 
@@ -192,6 +263,8 @@ internal fun <T> HostOptionsFeedback(
     }
 }
 
+/** انتخابگرِ تک‌گزینه‌ایِ ویرایشگرِ هاست — روی OptionPickerDialog مشترک
+ * (یکدست‌سازی ۳ب) با جست‌وجو برای فهرست‌های بلندِ اینباند/قالب. */
 @Composable
 internal fun HostEditorOptionsDialog(
     title: String,
@@ -201,15 +274,36 @@ internal fun HostEditorOptionsDialog(
     onDismiss: () -> Unit,
     onSelect: (String) -> Unit
 ) {
-    PGSingleChoiceDialog(
+    val theme = LocalThemeState.current
+    var query by rememberSaveable(title) { mutableStateOf("") }
+    val filtered = choices.distinctBy { it.value }
+        .filter { it.label.contains(query.trim(), ignoreCase = true) }
+    OptionPickerDialog(
         title = title,
-        searchLabel = searchLabel,
-        choices = choices.map { PGChoiceOption(it.value, it.label) },
-        selected = selected,
         onDismiss = onDismiss,
-        onSelect = onSelect,
-        tag = "host_editor_picker"
-    )
+        emptyState = if (filtered.isEmpty()) {
+            {
+                Text(
+                    stringResource(R.string.no_results),
+                    fontSize = DsFont.BodyLg, color = theme.mutedColor,
+                    modifier = Modifier.padding(DsSpacing.Md)
+                )
+            }
+        } else null
+    ) {
+        PGSearchBar(query = query, onQueryChange = { query = it }, placeholder = searchLabel)
+        filtered.forEach { choice ->
+            PickerOptionRow(
+                label = choice.label,
+                selected = choice.value == selected,
+                modifier = Modifier.testTag("host_editor_picker_option_${choice.value}")
+            ) { onSelect(choice.value) }
+        }
+        PGSecondaryButton(
+            stringResource(R.string.cancel), onClick = onDismiss,
+            modifier = Modifier.fillMaxWidth().testTag("host_editor_picker_cancel")
+        )
+    }
 }
 
 @Composable
@@ -312,13 +406,20 @@ internal fun HostEditorSection(
     tag: String,
     enabled: Boolean,
     summary: String? = null,
+    icon: AppIcon? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
     val theme = LocalThemeState.current
     var expanded by rememberSaveable(tag) { mutableStateOf(false) }
+    // خطای اعتبارسنجیِ داخلِ این بخش، بخش را خودش باز می‌کند تا فیلد دیده شود.
+    val errorField = LocalHostEditorErrorField.current
+    LaunchedEffect(errorField) {
+        if (errorField != null && hostSectionContainsField(tag, errorField)) expanded = true
+    }
     val state = stringResource(if (expanded) R.string.host_editor_expanded else R.string.host_editor_collapsed)
     Column(
         Modifier.fillMaxWidth().clip(DsRadius.Lg)
+            .background(if (icon != null) theme.searchBgColor.copy(alpha = 0.5f) else Color.Transparent)
             .border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Lg)
     ) {
         Row(
@@ -329,18 +430,34 @@ internal fun HostEditorSection(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md)
         ) {
-            Text(title, Modifier.weight(1f), fontSize = DsFont.Base, fontWeight = FontWeight.Bold, color = theme.inkColor)
-            if (summary != null) {
+            if (icon != null) {
+                Box(
+                    Modifier.size(32.dp).clip(DsRadius.Md)
+                        .background(theme.accentPrimary.copy(alpha = 0.12f)),
+                    contentAlignment = Alignment.Center
+                ) {
+                    RoundedAppIcon(icon, tint = theme.accentPrimary, size = 16.dp)
+                }
+            }
+            Text(
+                title,
+                Modifier.weight(1f, fill = summary == null || expanded),
+                fontSize = DsFont.Base, fontWeight = FontWeight.Bold, color = theme.inkColor,
+                maxLines = 1, overflow = TextOverflow.Ellipsis
+            )
+            if (summary != null && !expanded) {
                 Text(
                     summary, fontSize = DsFont.Caption, color = theme.mutedColor,
-                    maxLines = 1, overflow = TextOverflow.Ellipsis
+                    maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false)
                 )
             }
             RoundedAppIcon(if (expanded) AppIcon.ChevronUp else AppIcon.ChevronDown, tint = theme.mutedColor, size = 18.dp)
         }
         if (expanded) Column(
-            Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, bottom = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp), content = content
+            Modifier.fillMaxWidth()
+                .padding(start = DsSpacing.Lg, end = DsSpacing.Lg, bottom = DsSpacing.Lg),
+            verticalArrangement = Arrangement.spacedBy(DsSpacing.Mid), content = content
         )
     }
 }

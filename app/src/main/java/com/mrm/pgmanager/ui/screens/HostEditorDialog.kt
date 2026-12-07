@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.SheetValue
@@ -43,7 +42,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
-import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -54,20 +52,20 @@ import com.mrm.pgmanager.R
 import com.mrm.pgmanager.data.api.HostCustomVariable
 import com.mrm.pgmanager.data.api.HostXrayTemplate
 import com.mrm.pgmanager.data.api.PanelApi
-import com.mrm.pgmanager.data.model.HostSecurity
 import com.mrm.pgmanager.data.model.HostValidation
 import com.mrm.pgmanager.data.model.PanelHost
 import com.mrm.pgmanager.data.model.Session
 import com.mrm.pgmanager.ui.components.AppIcon
-import com.mrm.pgmanager.ui.components.PGPrimaryButton
-import com.mrm.pgmanager.ui.components.PGSecondaryButton
+import com.mrm.pgmanager.ui.designsystem.DsBorder
 import com.mrm.pgmanager.ui.designsystem.DsFont
 import com.mrm.pgmanager.ui.designsystem.DsRadius
 import com.mrm.pgmanager.ui.designsystem.AppModalBottomSheet
 import com.mrm.pgmanager.ui.designsystem.rememberAppSheetState
 import com.mrm.pgmanager.ui.designsystem.DsSemantic
+import com.mrm.pgmanager.ui.designsystem.DsSpacing
 import com.mrm.pgmanager.ui.designsystem.WcagContrast
 import com.mrm.pgmanager.ui.dialogs.ConfirmActionDialog
+import com.mrm.pgmanager.ui.dialogs.SettingsCard
 import com.mrm.pgmanager.ui.dialogs.SettingsSwitchRow
 import com.mrm.pgmanager.ui.dialogs.paneTitle
 import com.mrm.pgmanager.ui.theme.LiquidGlassTheme
@@ -234,8 +232,19 @@ internal fun HostEditorContent(
         else -> null
     }
     val displayedError = error ?: validationMessage
+    // فیلدِ خطادار برای نشانه‌گذاریِ کنارِ خودِ فیلد و بازشدنِ بخشش.
+    val errorField = validation?.field ?: when (validation?.code) {
+        HostValidation.ERR_REMARK -> "remark"
+        HostValidation.ERR_ADDRESS -> "address"
+        HostValidation.ERR_PORT -> "port"
+        "inbound" -> "inbound"
+        else -> null
+    }
 
-    CompositionLocalProvider(LocalHostCustomVariables provides customVariables) {
+    CompositionLocalProvider(
+        LocalHostCustomVariables provides customVariables,
+        LocalHostEditorErrorField provides errorField
+    ) {
         AppModalBottomSheet(
             onDismissRequest = ::requestDismiss,
             sheetState = sheetState,
@@ -262,43 +271,43 @@ internal fun HostEditorContent(
                     val footerHeight = with(LocalDensity.current) { footerHeightPx.toDp() }
                     val maxErrorHeight = (maxHeight - 96.dp).coerceIn(0.dp, 80.dp)
                     Column(Modifier.fillMaxSize()) {
-                        Row(
-                            Modifier.fillMaxWidth().heightIn(min = 56.dp).padding(horizontal = 16.dp, vertical = 4.dp)
-                                .testTag("host_editor_header"),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Text(
-                                title, modifier = Modifier.weight(1f).semantics { heading() },
-                                fontSize = DsFont.Title, fontWeight = FontWeight.Bold, color = theme.inkColor
-                            )
-                            HostEditorSmallIconButton(
-                                icon = AppIcon.Close, label = stringResource(R.string.cd_close), enabled = !saving,
-                                tag = "host_editor_close", onClick = ::requestDismiss
-                            )
-                        }
+                        InfraEditorHeader(
+                            icon = AppIcon.Link,
+                            title = title,
+                            subtitle = stringResource(R.string.hosts_subtitle),
+                            onClose = ::requestDismiss,
+                            closeEnabled = !saving,
+                            closeTag = "host_editor_close",
+                            modifier = Modifier.testTag("host_editor_header")
+                        )
+                        Box(
+                            Modifier.fillMaxWidth().height(DsBorder.Hairline)
+                                .background(theme.borderColor)
+                        )
                         Column(
                             Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())
-                                .testTag("host_editor_scroll").padding(horizontal = 16.dp, vertical = 12.dp),
-                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                                .testTag("host_editor_scroll")
+                                .padding(horizontal = DsSpacing.Xl, vertical = DsSpacing.Lg),
+                            verticalArrangement = Arrangement.spacedBy(DsSpacing.Md)
                         ) {
-                            Text(
-                                stringResource(R.string.host_editor_basics),
-                                fontWeight = FontWeight.Bold, fontSize = DsFont.BaseLg, color = theme.inkColor,
-                                modifier = Modifier.semantics { heading() }
-                            )
+                            SettingsCard(
+                                title = stringResource(R.string.host_editor_basics),
+                                icon = AppIcon.Link
+                            ) {
                             HostEditorTextField(
                                 label = stringResource(R.string.host_remark),
                                 hint = stringResource(R.string.host_remark_hint),
                                 value = draft.remark, onChange = { update(draft.copy(remark = it)) },
-                                enabled = !saving, tag = "host_editor_remark", variablesHelp = true, customVariables = true
+                                enabled = !saving, tag = "host_editor_remark", variablesHelp = true, customVariables = true,
+                                error = if (errorField == "remark") validationMessage else null
                             )
                             HostEditorTextField(
                                 label = stringResource(R.string.host_address),
                                 hint = stringResource(R.string.host_editor_comma_list),
                                 value = draft.addressesText, onChange = { update(draft.copy(addressesText = it)) },
                                 enabled = !saving, singleLine = false, tag = "host_editor_addresses", technical = true,
-                                variablesHelp = true, customVariables = true
+                                variablesHelp = true, customVariables = true,
+                                error = if (errorField == "address") validationMessage else null
                             )
                             HostEditorTextField(
                                 label = stringResource(R.string.host_port),
@@ -306,14 +315,16 @@ internal fun HostEditorContent(
                                 value = draft.portText,
                                 onChange = { update(draft.copy(portText = com.mrm.pgmanager.utils.normalizePersianDigits(it))) },
                                 enabled = !saving, keyboardType = KeyboardType.Number, tag = "host_editor_port", technical = true,
-                                help = stringResource(R.string.host_editor_help_port)
+                                help = stringResource(R.string.host_editor_help_port),
+                                error = if (errorField == "port") validationMessage else null
                             )
                             HostEditorTextField(
                                 label = stringResource(R.string.col_priority),
                                 hint = stringResource(R.string.host_editor_priority_default),
                                 value = draft.field("priority"),
                                 onChange = { update(draft.withField("priority", com.mrm.pgmanager.utils.normalizePersianDigits(it))) },
-                                enabled = !saving, keyboardType = KeyboardType.Ascii, tag = "host_editor_priority", technical = true
+                                enabled = !saving, keyboardType = KeyboardType.Ascii, tag = "host_editor_priority", technical = true,
+                                error = if (errorField == "priority") validationMessage else null
                             )
                             Text(stringResource(R.string.host_editor_priority_hint), fontSize = DsFont.Body, color = theme.mutedColor)
 
@@ -321,7 +332,8 @@ internal fun HostEditorContent(
                             HostEditorPickerField(
                                 label = stringResource(R.string.host_inbound), value = inboundLabel,
                                 enabled = !saving && inbounds is HostOptions.Ready,
-                                tag = "host_editor_inbound", onClick = { showInboundPicker = true }
+                                tag = "host_editor_inbound", onClick = { showInboundPicker = true },
+                                error = if (errorField == "inbound") validationMessage else null
                             )
                             HostOptionsFeedback(inbounds, onRetryInbounds, enabled = !saving) {
                                 if (it.isEmpty()) Text(stringResource(R.string.host_no_inbounds), fontSize = DsFont.Body, color = theme.mutedColor)
@@ -366,6 +378,7 @@ internal fun HostEditorContent(
                                 checked = !draft.disabled, enabled = !saving,
                                 onChange = { update(draft.copy(disabled = !it)) }
                             )
+                            }
                             HostEditorAdvancedSections(draft = draft, enabled = !saving, onChange = ::update)
                             Text(
                                 stringResource(R.string.host_editor_partial_advanced),
@@ -381,32 +394,28 @@ internal fun HostEditorContent(
                         displayedError?.let {
                             Text(
                                 it, modifier = Modifier.fillMaxWidth().heightIn(max = maxErrorHeight)
-                                    .verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 4.dp)
+                                    .verticalScroll(rememberScrollState())
+                                    .padding(horizontal = DsSpacing.Xl, vertical = DsSpacing.Xs)
                                     .semantics { liveRegion = LiveRegionMode.Polite }.testTag("host_editor_error"),
                                 fontSize = DsFont.Body,
                                 color = Color(WcagContrast.forTextOn(DsSemantic.Danger.toArgb(), theme.dialogBgColor.toArgb())),
                                 fontWeight = FontWeight.SemiBold
                             )
                         }
-                        Row(
-                            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)
-                                .testTag("host_editor_actions"),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            com.mrm.pgmanager.ui.components.PGTextButton(
-                                stringResource(R.string.cancel), onClick = ::requestDismiss,
-                                modifier = Modifier.weight(1f).testTag("host_editor_cancel"), enabled = !saving
-                            )
-                            PGPrimaryButton(
-                                stringResource(R.string.host_editor_save),
-                                onClick = {
-                                    attempted = true
-                                    if (draft.validation(initial) == null) onSave()
-                                },
-                                modifier = Modifier.weight(1f).testTag("host_editor_save"),
-                                icon = null, enabled = !saving && (isCreate || dirty), loading = saving
-                            )
-                        }
+                        InfraEditorFooter(
+                            cancelLabel = stringResource(R.string.cancel),
+                            saveLabel = stringResource(R.string.host_editor_save),
+                            onCancel = ::requestDismiss,
+                            onSave = {
+                                attempted = true
+                                if (draft.validation(initial) == null) onSave()
+                            },
+                            saveEnabled = isCreate || dirty,
+                            saving = saving,
+                            cancelTag = "host_editor_cancel",
+                            saveTag = "host_editor_save",
+                            modifier = Modifier.testTag("host_editor_actions")
+                        )
                     }
                 }
             }

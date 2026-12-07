@@ -16,17 +16,26 @@ import androidx.compose.runtime.staticCompositionLocalOf
  */
 internal class SettingsDraftRegistry {
     private val entries = mutableStateMapOf<Any, Boolean>()
+    private val tabEntries = mutableStateMapOf<String, Boolean>()
     val isDirty: Boolean get() = entries.values.any { it }
-    fun update(key: Any, dirty: Boolean) { entries[key] = dirty }
-    fun remove(key: Any) { entries.remove(key) }
+    /** تب‌هایی که پیش‌نویسِ ذخیره‌نشده دارند — نقطهٔ روی برچسبِ تب از این می‌خواند. */
+    val dirtyTabs: Set<String> get() = tabEntries.filterValues { it }.keys
+    fun update(key: Any, dirty: Boolean, tab: String? = null) {
+        entries[key] = dirty
+        if (tab != null) tabEntries[tab] = dirty
+    }
+    fun remove(key: Any, tab: String? = null) {
+        entries.remove(key)
+        if (tab != null) tabEntries.remove(tab)
+    }
 }
 
 internal val LocalSettingsDrafts = staticCompositionLocalOf<SettingsDraftRegistry?> { null }
 
 @Composable
-internal fun TrackSettingsDraft(dirty: Boolean) {
+internal fun TrackSettingsDraft(dirty: Boolean, tab: String? = null) {
     val registry = LocalSettingsDrafts.current ?: return
     val key = remember { Any() }
-    SideEffect { registry.update(key, dirty) }
-    DisposableEffect(registry, key) { onDispose { registry.remove(key) } }
+    SideEffect { registry.update(key, dirty, tab) }
+    DisposableEffect(registry, key, tab) { onDispose { registry.remove(key, tab) } }
 }

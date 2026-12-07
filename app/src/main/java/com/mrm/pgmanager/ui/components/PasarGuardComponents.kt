@@ -20,7 +20,6 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -546,14 +545,14 @@ fun PGFilterChip(
  * هدر در هدفِ لمسیِ ۴۸dp — جایگزینِ دایرهٔ ۴۸تاییِ جزئیاتِ کاربر و مربع‌های پراکنده.
  */
 @Composable
-fun PGCloseButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
+fun PGCloseButton(onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
     val theme = LocalThemeState.current
     val interaction = remember { MutableInteractionSource() }
     val label = stringResource(R.string.cd_close)
     Box(
         modifier.size(DsComponent.MinTouchTarget)
             .semantics { contentDescription = label }
-            .clickable(interactionSource = interaction, indication = null, onClick = onClick)
+            .clickable(interactionSource = interaction, indication = null, enabled = enabled, onClick = onClick)
             .pressScale(0.92f),
         contentAlignment = Alignment.Center
     ) {
@@ -563,7 +562,11 @@ fun PGCloseButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
                 .indication(interaction, LocalIndication.current),
             contentAlignment = Alignment.Center
         ) {
-            RoundedAppIcon(AppIcon.Close, tint = theme.mutedColor, size = 16.dp)
+            RoundedAppIcon(
+                AppIcon.Close,
+                tint = if (enabled) theme.mutedColor else theme.mutedColor.copy(alpha = 0.5f),
+                size = 16.dp
+            )
         }
     }
 }

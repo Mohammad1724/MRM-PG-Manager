@@ -1,18 +1,15 @@
 package com.mrm.pgmanager.ui.screens
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.material3.Text
@@ -26,15 +23,8 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.mrm.pgmanager.R
 import com.mrm.pgmanager.data.AdminAccess
 import com.mrm.pgmanager.data.api.PanelApi
@@ -48,20 +38,19 @@ import com.mrm.pgmanager.data.model.Session
 import com.mrm.pgmanager.ui.components.AppIcon
 import com.mrm.pgmanager.ui.components.PGPageHeader
 import com.mrm.pgmanager.ui.components.PGTabBar
+import com.mrm.pgmanager.ui.components.MrmEmptyState
 import com.mrm.pgmanager.ui.components.MrmErrorState
-import com.mrm.pgmanager.ui.components.RoundedAppIcon
 import com.mrm.pgmanager.ui.designsystem.DsBorder
-import com.mrm.pgmanager.ui.designsystem.DsRadius
+import com.mrm.pgmanager.ui.designsystem.DsComponent
+import com.mrm.pgmanager.ui.designsystem.DsFont
+import com.mrm.pgmanager.ui.feedback.AppFeedback
 import com.mrm.pgmanager.ui.designsystem.DsSpacing
-import com.mrm.pgmanager.ui.designsystem.pressScale
 import com.mrm.pgmanager.ui.designsystem.MrmBusyIndicator
 import com.mrm.pgmanager.ui.theme.LocalThemeState
-import com.mrm.pgmanager.ui.theme.primarySurface
 import com.mrm.pgmanager.utils.ApiErrorKind
 import com.mrm.pgmanager.utils.ApiErrorMapper
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 
@@ -87,7 +76,6 @@ fun PanelSettingsScreen(
     var loadError by remember(session, canRead) { mutableStateOf<String?>(null) }
     var loadRequest by remember(session) { mutableStateOf(0L) }
     var banner by remember(session, canRead) { mutableStateOf<String?>(null) }
-    var toast by remember(session, canRead) { mutableStateOf<String?>(null) }
     var saving by remember(session, canRead) { mutableStateOf(false) }
 
     val canEdit = canRead && AdminAccess.canFor(session, "settings", "update")
@@ -186,46 +174,50 @@ fun PanelSettingsScreen(
             load()
         }
     }
-    LaunchedEffect(toast) {
-        if (toast != null) {
-            delay(2200)
-            toast = null
-        }
-    }
-
-    /** Only the submitted section gets a new baseline; unrelated drafts stay mounted. */
-    fun persist(section: String, call: suspend () -> PanelSettings) {
-        if (saving || !AdminAccess.canFor(session, "settings", "update")) return
+    /**
+     * بخش‌های کثیفِ یک تب به‌ترتیب ذخیره می‌شوند (یک فوتر برای هر تب)؛ فقط
+     * همان بخش‌هایی که واقعاً عوض شده‌اند در فهرست‌اند. بازخورد روی همهٔ
+     * صفحه شناور است (AppFeedback) تا از تهِ تبِ بلند هم دیده شود.
+     */
+    fun persistAll(calls: List<Pair<String, suspend () -> PanelSettings>>) {
+        if (saving || calls.isEmpty() || !AdminAccess.canFor(session, "settings", "update")) return
         saving = true
         focusManager.clearFocus()
         scope.launch {
             try {
-                val fresh = call()
-                currentCoroutineContext().ensureActive()
+                for ((section, call) in calls) {
+                    val fresh = call()
+                    currentCoroutineContext().ensureActive()
+                    if (AdminAccess.canFor(session, "settings", "read")) {
+                        settings = settings?.withSavedSection(fresh, section) ?: fresh
+                        PanelCache.put(cacheKey, fresh)
+                    }
+                }
                 if (AdminAccess.canFor(session, "settings", "read")) {
-                    settings = settings?.withSavedSection(fresh, section) ?: fresh
-                    PanelCache.put(cacheKey, fresh)
                     banner = null
-                    toast = savedMessage
+                    AppFeedback.success(savedMessage)
                 }
             } catch (error: CancellationException) {
                 throw error
             } catch (error: Exception) {
                 currentCoroutineContext().ensureActive()
                 if (AdminAccess.canFor(session, "settings", "read")) {
-                    banner = when (error) {
+                    AppFeedback.error(when (error) {
                         is SettingsEditConflictException -> context.getString(R.string.ps_edit_conflict)
                         is SettingsMaskedSecretException -> context.getString(R.string.ps_masked_secret)
                         is SettingsUnavailableException -> context.getString(R.string.ps_section_unavailable)
                         is SettingsWriteUnconfirmedException -> context.getString(R.string.ps_write_unconfirmed)
                         else -> ApiErrorMapper.friendly(context, error)
-                    }
+                    })
                 }
             } finally {
                 saving = false
             }
         }
     }
+
+    fun persist(section: String, call: suspend () -> PanelSettings) =
+        persistAll(listOf(section to call))
 
     val embedded = com.mrm.pgmanager.ui.components.LocalEmbeddedInShell.current
     Column(
@@ -254,7 +246,10 @@ fun PanelSettingsScreen(
 
         // ── تب‌ها
         PGTabBar(
-            labels = tabs.map { stringResource(it) },
+            // نقطهٔ کثیف روی برچسبِ تبی که پیش‌نویسِ ذخیره‌نشده دارد.
+            labels = tabIds.mapIndexed { index, id ->
+                stringResource(tabs[index]) + if (id in drafts.dirtyTabs) " •" else ""
+            },
             selectedIndex = pagerState.currentPage.coerceIn(tabs.indices),
             onSelect = { index ->
                 if (!saving) {
@@ -269,23 +264,36 @@ fun PanelSettingsScreen(
             singleRow = true
         )
 
-        if (saving) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)) {
-                MrmBusyIndicator(color = theme.accentPrimary, size = 18.dp, strokeWidth = 2.dp)
-                Text(stringResource(R.string.ux_saving), color = theme.mutedColor)
+        if (drafts.isDirty && !saving) {
+            Text(
+                stringResource(R.string.ps_refresh_dirty_hint),
+                fontSize = DsFont.Caption, color = theme.mutedColor
+            )
+        }
+        // جای ردیفِ «در حال ذخیره» همیشه رزرو است تا محتوا نپرد.
+        Box(Modifier.fillMaxWidth().height(DsSpacing.Xxxl), contentAlignment = Alignment.CenterStart) {
+            if (saving) Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)
+            ) {
+                MrmBusyIndicator(color = theme.accentPrimary, size = DsComponent.SpinnerSmall, strokeWidth = DsBorder.SpinnerStroke)
+                Text(stringResource(R.string.ux_saving), fontSize = DsFont.Body, color = theme.mutedColor)
             }
         }
-        if (toast != null) InfraBanner(text = toast.orEmpty(), success = true)
         banner?.let { InfraBanner(text = it, success = false) { banner = null } }
 
         Box(Modifier.fillMaxWidth().weight(1f)) {
             val current = settings
             when {
-                !canRead -> Text(stringResource(R.string.err_forbidden_panel), color = theme.mutedColor)
+                !canRead -> MrmEmptyState(
+                    title = stringResource(R.string.err_forbidden_panel),
+                    subtitle = stringResource(R.string.common_forbidden_hint),
+                    icon = AppIcon.Lock
+                )
                 loading && current == null -> Box(
-                    Modifier.fillMaxWidth().heightIn(min = 160.dp),
+                    Modifier.fillMaxWidth().heightIn(min = DsComponent.LoadingBoxMin),
                     contentAlignment = Alignment.Center
-                ) { MrmBusyIndicator(color = theme.accentPrimary, size = 40.dp, strokeWidth = 2.5.dp) }
+                ) { MrmBusyIndicator(color = theme.accentPrimary, size = DsComponent.SpinnerLarge, strokeWidth = DsBorder.SpinnerStroke) }
 
                 loadError != null && current == null -> MrmErrorState(
                     onRetry = { scope.launch { loading = true; load() } },
@@ -309,26 +317,37 @@ fun PanelSettingsScreen(
                         section = current.general,
                         canEdit = canEdit && !saving,
                         saving = saving,
-                        onSave = { draft -> persist("general") { PanelApi.savePanelGeneral(session, current.general, draft) } },
-                        runtime = current.runtime,
-                        onSaveRuntime = { base, draft ->
-                            persist("runtime") { PanelApi.savePanelRuntime(session, base, draft) }
-                        }
+                        onSave = { generalDraft, runtimePair ->
+                            persistAll(buildList {
+                                if (generalDraft != null) add("general" to suspend {
+                                    PanelApi.savePanelGeneral(session, current.general, generalDraft)
+                                })
+                                if (runtimePair != null) add("runtime" to suspend {
+                                    PanelApi.savePanelRuntime(session, runtimePair.first, runtimePair.second)
+                                })
+                            })
+                        },
+                        runtime = current.runtime
                     )
                     "subscription" -> SubscriptionSettingsTab(
                         section = current.subscription,
                         canEdit = canEdit && !saving,
                         saving = saving,
-                        onSave = { draft -> persist("subscription") { PanelApi.savePanelSubscription(session, current.subscription, draft) } },
+                        onSave = { subDraft, vars ->
+                            persistAll(buildList {
+                                if (subDraft != null) add("subscription" to suspend {
+                                    PanelApi.savePanelSubscription(session, current.subscription, subDraft)
+                                })
+                                if (vars != null) add("variables" to suspend {
+                                    PanelApi.savePanelGeneral(
+                                        session, current.general,
+                                        current.general.copy(customVariables = vars)
+                                    )
+                                })
+                            })
+                        },
                         variables = current.general.customVariables,
-                        onSaveVariables = { vars ->
-                            persist("variables") {
-                                PanelApi.savePanelGeneral(
-                                    session, current.general,
-                                    current.general.copy(customVariables = vars)
-                                )
-                            }
-                        }
+                        hasVariables = true
                     )
                     "hwid" -> HwidSettingsTab(
                         section = current.hwid,
@@ -340,11 +359,17 @@ fun PanelSettingsScreen(
                         section = current.notifications,
                         canEdit = canEdit && !saving,
                         saving = saving,
-                        onSave = { draft -> persist("notifications") { PanelApi.savePanelNotifications(session, current.notifications, draft) } },
-                        enableSection = current.notificationEnable,
-                        onSaveEnable = { draft ->
-                            persist("notificationEnable") { PanelApi.savePanelNotificationEnable(session, current.notificationEnable, draft) }
-                        }
+                        onSave = { notifDraft, enableDraft ->
+                            persistAll(buildList {
+                                if (notifDraft != null) add("notifications" to suspend {
+                                    PanelApi.savePanelNotifications(session, current.notifications, notifDraft)
+                                })
+                                if (enableDraft != null) add("notificationEnable" to suspend {
+                                    PanelApi.savePanelNotificationEnable(session, current.notificationEnable, enableDraft)
+                                })
+                            })
+                        },
+                        enableSection = current.notificationEnable
                     )
                     "telegram" -> current.telegramBot?.let { bot ->
                         TelegramBotSettingsTab(

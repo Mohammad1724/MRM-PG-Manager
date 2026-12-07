@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -28,6 +27,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.mrm.pgmanager.ui.designsystem.DsFont
@@ -54,6 +54,7 @@ import com.mrm.pgmanager.ui.designsystem.DsAnim
 import com.mrm.pgmanager.ui.designsystem.DsBorder
 import com.mrm.pgmanager.ui.designsystem.pressScale
 import com.mrm.pgmanager.ui.designsystem.pgFieldSurface
+import com.mrm.pgmanager.ui.designsystem.DsComponent
 import com.mrm.pgmanager.ui.designsystem.DsRadius
 
 /** رنگ خاکستریِ واضح برای کادرِ کاشی‌ها (تمایز بهتر در حالت روشن/تیره). */
@@ -204,7 +205,11 @@ fun SegmentedControl(
 
 /** کارت استاندارد هر بخش تنظیمات؛ همان surface خنثی + border ظریفِ کارت‌های داشبورد.
  *  با `collapsible` سربرگ کلیک‌خور می‌شود و محتوا تا می‌خورد — برای تب‌های
- *  بلندِ تنظیمات (اشتراک‌ها، اعلان‌ها) که اسکرولشان تمامی نداشت. */
+ *  بلندِ تنظیمات (اشتراک‌ها، اعلان‌ها) که اسکرولشان تمامی نداشت.
+ *  شعاع و پدینگ از توکن‌های استاندارد کارت است (DsRadius.Lg / DsSpacing.Card)
+ *  تا با بقیهٔ کارت‌های اپ (VSectionCard و…) یک زبان داشته باشد؛ سربرگِ تاشو
+ *  دست‌کم ۴۸dp قد لمسی دارد و در حالتِ بسته، [collapsedSummary] (اگر داده شود)
+ *  مثل DetailsSectionCard پیش از شورون و هم‌تراز با انتهای ردیف دیده می‌شود. */
 @Composable
 fun SettingsCard(
     title: String,
@@ -212,20 +217,26 @@ fun SettingsCard(
     accent: Color? = null,
     collapsible: Boolean = false,
     initiallyExpanded: Boolean = true,
+    collapsedSummary: String? = null,
     content: @Composable () -> Unit
 ) {
     val theme = LocalThemeState.current
     val ac = accent ?: theme.accentPrimary
     var expanded by remember { mutableStateOf(initiallyExpanded) }
     Column(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp))
+        Modifier.fillMaxWidth().clip(DsRadius.Lg)
             .background(theme.cardSurfaceColor)
-            .border(BorderStroke(DsBorder.Hairline, theme.borderColor), RoundedCornerShape(20.dp))
-            .padding(DsSpacing.Xl),
+            .border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Lg)
+            .padding(DsSpacing.Card),
         verticalArrangement = Arrangement.spacedBy(DsSpacing.Lg)
     ) {
         Row(
-            Modifier.then(if (collapsible) Modifier.fillMaxWidth().clickable { expanded = !expanded } else Modifier),
+            Modifier.then(
+                if (collapsible) Modifier.fillMaxWidth()
+                    .heightIn(min = DsComponent.MinTouchTarget)
+                    .clickable { expanded = !expanded }
+                else Modifier
+            ),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DsSpacing.Mid)
         ) {
             Box(Modifier.size(32.dp).clip(DsRadius.Md).background(ac.copy(.12f)), contentAlignment = Alignment.Center) {
@@ -233,7 +244,15 @@ fun SettingsCard(
             }
             Text(title, fontSize = DsFont.Base, fontWeight = FontWeight.ExtraBold, color = theme.inkColor)
             if (collapsible) {
-                Spacer(Modifier.weight(1f))
+                if (!expanded && collapsedSummary != null) {
+                    Text(
+                        collapsedSummary, fontSize = DsFont.Caption, color = theme.mutedColor,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.End,
+                        modifier = Modifier.weight(1f)
+                    )
+                } else {
+                    Spacer(Modifier.weight(1f))
+                }
                 RoundedAppIcon(if (expanded) AppIcon.ChevronUp else AppIcon.ChevronDown, tint = theme.mutedColor, size = 18.dp)
             }
         }
@@ -423,12 +442,15 @@ private const val CHIP_SELECTOR_VISIBLE_LIMIT = 11
  * `values` چیزی که به پنل می‌رود (برای inbound tag مقدارِ تهی = «خودکار»).
  * حداکثر [CHIP_SELECTOR_VISIBLE_LIMIT] چیپ دیده می‌شود و اگر انتخابِ فعلی بیرونِ
  * این حد باشد جای آخرین چیپ را می‌گیرد، پس وضعیتِ انتخاب‌شده هرگز پنهان نمی‌ماند.
+ * با `enabled = false` (فرمِ فقط‌خواندنی) چیپ‌ها کم‌نور و بدونِ کلیک و
+ * سمنتیکِ انتخاب‌اند؛ صدا‌کننده لازم نیست لمس‌ها را خودش ببلعد.
  */
 @Composable
 fun ChipSelector(
     values: List<String>,
     labels: List<String>,
     selected: String?,
+    enabled: Boolean = true,
     onSelect: (String) -> Unit
 ) {
     // قبلاً یک Row + horizontalScroll بود: چیپِ آخر نصفه در نیمه بریده می‌شد و هیچ
@@ -444,11 +466,12 @@ fun ChipSelector(
         else -> (0 until CHIP_SELECTOR_VISIBLE_LIMIT).toList()
     }
     val hiddenCount = values.size - visible.size
-    PGWrapRow(modifier = Modifier.selectableGroup(), horizontalGap = DsSpacing.Sm, verticalGap = DsSpacing.Xs) {
+    PGWrapRow(modifier = if (enabled) Modifier.selectableGroup() else Modifier, horizontalGap = DsSpacing.Sm, verticalGap = DsSpacing.Xs) {
         visible.forEach { i ->
             ChipSelectorItem(
                 label = labels.getOrElse(i) { values[i] },
                 active = values[i] == selected,
+                enabled = enabled,
                 onClick = { onSelect(values[i]) }
             )
         }
@@ -458,6 +481,7 @@ fun ChipSelector(
                 active = false,
                 emphasized = true,
                 isOption = false,
+                enabled = enabled,
                 onClick = { expanded = true }
             )
         }
@@ -466,19 +490,27 @@ fun ChipSelector(
                 label = stringResource(R.string.chip_show_less),
                 active = false,
                 isOption = false,
+                enabled = enabled,
                 onClick = { expanded = false }
             )
         }
     }
 }
 
-/** A selectable chip; expansion actions remain ordinary buttons. */
+/**
+ * A selectable chip; expansion actions remain ordinary buttons.
+ * When [enabled] is false (read-only form) the chip is dimmed and carries no
+ * click/selectable semantics at all — it is plain text for TalkBack, not a
+ * dead radio button. The form-wide LocalFormEnabled gate still applies on
+ * top when enabled.
+ */
 @Composable
 private fun ChipSelectorItem(
     label: String,
     active: Boolean,
     emphasized: Boolean = false,
     isOption: Boolean = true,
+    enabled: Boolean = true,
     onClick: () -> Unit
 ) {
     val theme = LocalThemeState.current
@@ -488,7 +520,9 @@ private fun ChipSelectorItem(
         else -> theme.mutedColor
     }
     Box(
-        Modifier.heightIn(min = 48.dp).clip(DsRadius.Sm)
+        Modifier.heightIn(min = 48.dp)
+            .graphicsLayer { alpha = if (enabled) 1f else com.mrm.pgmanager.ui.designsystem.DsGlass.DisabledAlpha }
+            .clip(DsRadius.Sm)
             .background(
                 if (active) theme.accentPrimary.copy(0.16f)
                 else if (emphasized) theme.accentPrimary.copy(0.08f)
@@ -504,8 +538,11 @@ private fun ChipSelectorItem(
                 DsRadius.Sm
             )
             .then(
-                if (isOption) Modifier.selectable(selected = active, enabled = com.mrm.pgmanager.ui.components.LocalFormEnabled.current, role = Role.RadioButton, onClick = onClick)
-                else Modifier.clickable(enabled = com.mrm.pgmanager.ui.components.LocalFormEnabled.current, onClick = onClick)
+                when {
+                    !enabled -> Modifier
+                    isOption -> Modifier.selectable(selected = active, enabled = com.mrm.pgmanager.ui.components.LocalFormEnabled.current, role = Role.RadioButton, onClick = onClick)
+                    else -> Modifier.clickable(enabled = com.mrm.pgmanager.ui.components.LocalFormEnabled.current, onClick = onClick)
+                }
             )
             .padding(horizontal = DsSpacing.Mid, vertical = DsSpacing.Md),
         contentAlignment = Alignment.CenterStart
