@@ -2,8 +2,10 @@ package com.mrm.pgmanager.ui.components
 
 import androidx.activity.OnBackPressedDispatcher
 import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -160,5 +162,63 @@ class EditorPageHostTest {
             .assertWidthIsEqualTo(48.dp).performClick()
         rule.runOnIdle { assertEquals(LayoutDirection.Rtl, pageDirection); assertFalse(open) }
         rule.onNodeWithTag("editor_page_surface").assertDoesNotExist()
+    }
+
+    @Test fun `one back tap closes editor and covered base clickable does not steal it`() {
+        var open by mutableStateOf(true)
+        var baseClicks = 0
+        render {
+            EditorPageHost {
+                // Clickable in the covered base tree overlapping the editor's
+                // back-button position (pager pages/tab bars sit there in
+                // production). It must not consume the editor's tap.
+                Box(Modifier.size(160.dp).testTag("base_button").clickable { baseClicks++ })
+                if (open) AppEditorPage(onBack = { open = false }) {
+                    PGBackButton(onClick = { open = false }, modifier = Modifier.testTag("back"))
+                }
+            }
+        }
+        rule.onNodeWithTag("back").performClick()
+        rule.runOnIdle { assertFalse(open); assertEquals(0, baseClicks) }
+        rule.onNodeWithTag("editor_page_surface").assertDoesNotExist()
+    }
+
+    @Test fun `one back tap on nested editor closes only the child`() {
+        var parent by mutableStateOf(true)
+        var child by mutableStateOf(true)
+        render {
+            EditorPageHost {
+                if (parent) AppEditorPage(onBack = { parent = false }) {
+                    PGBackButton(onClick = { parent = false }, modifier = Modifier.testTag("parent_back"))
+                    Text("Parent", Modifier.testTag("parent"))
+                    if (child) AppEditorPage(onBack = { child = false }) {
+                        PGBackButton(onClick = { child = false }, modifier = Modifier.testTag("child_back"))
+                        Text("Child", Modifier.testTag("child"))
+                    }
+                }
+            }
+        }
+        rule.onNodeWithTag("child_back").performClick()
+        rule.runOnIdle { assertFalse(child); assertTrue(parent) }
+        rule.onNodeWithTag("parent").assertIsDisplayed()
+        rule.onNodeWithTag("parent_back").performClick()
+        rule.runOnIdle { assertFalse(parent) }
+    }
+
+    @Test fun `one back tap on dirty editor opens discard dialog`() {
+        var open by mutableStateOf(true)
+        var discard by mutableStateOf(false)
+        render {
+            EditorPageHost {
+                Box(Modifier.size(160.dp).clickable { })
+                if (open) AppEditorPage(onBack = { discard = true }) {
+                    PGBackButton(onClick = { discard = true }, modifier = Modifier.testTag("back"))
+                    if (discard) Text("Discard changes?", Modifier.testTag("discard_dialog"))
+                }
+            }
+        }
+        rule.onNodeWithTag("back").performClick()
+        rule.runOnIdle { assertTrue(discard); assertTrue(open) }
+        rule.onNodeWithTag("discard_dialog").assertIsDisplayed()
     }
 }

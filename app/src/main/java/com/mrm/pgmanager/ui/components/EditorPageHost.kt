@@ -51,6 +51,9 @@ private class EditorPageRegistry {
 
 private val LocalEditorPages = staticCompositionLocalOf<EditorPageRegistry?> { null }
 
+/** Covered layers are translated this far (px) so hit testing misses them. */
+private const val COVERED_OFFSCREEN_PX = 100_000f
+
 /**
  * Activity-tree pages, NOT dialog windows or full-height bottom sheets.
  * The base tree and covered pages stay composed so list positions, drafts and
@@ -79,7 +82,18 @@ internal fun EditorPageHost(onOpenChange: (Boolean) -> Unit = {}, content: @Comp
             Box(Modifier.fillMaxSize()
                 .focusProperties { enter = { if (covered) FocusRequester.Cancel else FocusRequester.Default } }
                 .focusGroup()
-                .graphicsLayer { alpha = if (covered) 0f else 1f }
+                // alpha=0 alone does NOT remove a layer from hit testing:
+                // covered clickables (pager pages, tab bars, selection bars
+                // under the editor) still receive taps and, in the Main
+                // pointer pass, consume the up event before the top page's
+                // own buttons see it — the editor back button then needs
+                // repeated taps until nothing clickable remains underneath.
+                // Translating the covered layer far offscreen keeps it
+                // composed (state/drafts survive) but out of hit testing.
+                .graphicsLayer {
+                    alpha = if (covered) 0f else 1f
+                    translationX = if (covered) COVERED_OFFSCREEN_PX else 0f
+                }
                 .then(if (covered) Modifier.semantics { invisibleToUser() } else Modifier)) {
                 content()
             }
@@ -95,7 +109,14 @@ internal fun EditorPageHost(onOpenChange: (Boolean) -> Unit = {}, content: @Comp
                             Box(Modifier.fillMaxSize().zIndex(index + 1f)
                                 .focusProperties { enter = { if (top) FocusRequester.Default else FocusRequester.Cancel } }
                                 .focusGroup()
-                                .graphicsLayer { alpha = if (top) 1f else 0f }
+                                // Same hit-test exclusion as the covered base
+                                // tree: a parent editor's back button sits at
+                                // the exact spot of the child's and would
+                                // otherwise steal its taps.
+                                .graphicsLayer {
+                                    alpha = if (top) 1f else 0f
+                                    translationX = if (top) 0f else COVERED_OFFSCREEN_PX
+                                }
                                 .then(if (!top) Modifier.semantics { invisibleToUser() } else Modifier)
                                 // Own blank-space hits too, without intercepting
                                 // a child's scroll/selection in the Main pass.
