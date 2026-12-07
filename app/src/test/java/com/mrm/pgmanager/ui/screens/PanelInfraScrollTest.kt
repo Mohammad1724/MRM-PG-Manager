@@ -36,6 +36,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.mrm.pgmanager.R
+import com.mrm.pgmanager.ui.components.LocalEmbeddedInShell
 import com.mrm.pgmanager.data.AdminAccess
 import com.mrm.pgmanager.data.api.PanelApi
 import com.mrm.pgmanager.data.cache.PanelCache
@@ -117,13 +118,15 @@ class PanelInfraScrollTest {
         width: Dp = 320.dp,
         height: Dp = 640.dp,
         direction: LayoutDirection = LayoutDirection.Ltr,
-        fontScale: Float = 1f
+        fontScale: Float = 1f,
+        embedded: Boolean = false
     ) {
         rule.setContent {
             val density = LocalDensity.current
             CompositionLocalProvider(
                 LocalDensity provides Density(density.density, fontScale),
-                LocalLayoutDirection provides direction
+                LocalLayoutDirection provides direction,
+                LocalEmbeddedInShell provides embedded
             ) {
                 Box(Modifier.size(width, height)) {
                     PanelInfraScreen(target, onBack = { backs++ })
@@ -168,6 +171,34 @@ class PanelInfraScrollTest {
         rule.onNodeWithTag("infra_page_header", useUnmergedTree = true).assertIsDisplayed()
         rule.onNodeWithTag("infra_scrollable_tabs", useUnmergedTree = true).assertExists()
         rule.onNodeWithContentDescription(str(searchLabel)).assertExists()
+    }
+
+    @Test fun `single node details use the card gutter instead of reserved reorder space`() {
+        PanelCache.put(PanelCache.nodesKey(session), listOf(
+            PanelNode(id = 1, name = "Only node", address = "node.example.test", status = "connected")
+        ))
+        render(embedded = true)
+        val card = rule.onNodeWithTag("node_card_1").fetchSemanticsNode().boundsInRoot
+        val address = rule.onNodeWithTag("node_address_1_label", useUnmergedTree = true)
+            .fetchSemanticsNode().boundsInRoot
+        assertTrue("Details should begin at the card gutter, not after empty controls", address.left - card.left < card.width * 0.08f)
+    }
+
+    @Test fun `core scan is an explicit full size tool above the search field`() {
+        render(embedded = true)
+        rule.onNodeWithTag("pg_tab_visual_1", useUnmergedTree = true).performClick()
+        rule.onNodeWithTag("core_reality_scan_action")
+            .assertIsDisplayed().assertHeightIsAtLeast(48.dp)
+        val tool = rule.onNodeWithTag("core_reality_scan_action").fetchSemanticsNode().boundsInRoot
+        val search = rule.onNodeWithContentDescription(str(R.string.search_cores)).fetchSemanticsNode().boundsInRoot
+        assertTrue("Reality Scan is a section tool, not a stray link after search", tool.bottom <= search.top)
+    }
+
+    @Test fun `embedded infrastructure omits the duplicate page header but keeps its tabs`() {
+        render(embedded = true)
+        rule.onNodeWithTag("infra_page_header", useUnmergedTree = true).assertDoesNotExist()
+        rule.onNodeWithTag("infra_scrollable_tabs", useUnmergedTree = true).assertIsDisplayed()
+        rule.onNodeWithContentDescription(str(R.string.node_search)).assertExists()
     }
 
     @Test fun `all three tabs keep the page header and tab bar fixed while section controls scroll away`() {
@@ -233,6 +264,7 @@ class PanelInfraScrollTest {
     @Test fun `template type filter remains interactive inside the scrolling header`() {
         render()
         openTemplates()
+        rule.onNodeWithTag("template_filters_toggle").performClick()
         rule.onNodeWithTag("infra_template_filter_${ClientTemplateType.XRAY}", useUnmergedTree = true).performClick()
         rule.onNodeWithTag("infra_templates_list").performScrollToIndex(1)
         rule.onNodeWithText("Template 1").assertExists()

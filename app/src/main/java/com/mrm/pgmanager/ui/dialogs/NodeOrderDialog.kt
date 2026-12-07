@@ -141,7 +141,7 @@ fun NodeOrderEntry(onClick: () -> Unit) {
     val label = stringResource(R.string.st_node_order)
     Row(
         Modifier
-            .heightIn(min = 40.dp)
+            .heightIn(min = 48.dp)
             .clip(DsRadius.Sm)
             .clickable(onClick = onClick)
             .pressScale(0.96f)

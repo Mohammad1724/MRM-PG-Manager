@@ -164,6 +164,10 @@ internal class UsersUiState(val scope: CoroutineScope) {
  class Cell(var value: Float); val scrollOffset = Cell(0f)
  val serverMode get() = currentFilter.serverSide
  var editorSaving = false; var editorError: String? = null; var editorWriteUnconfirmed = false
+ var editorCommitVersion = 0L
+ var actionsInFlight = 0
+ val actionBusy: Boolean get() = actionsInFlight > 0
+ val hwidCountMemory = mutableMapOf<Long, Int>()
  var createUser = true; var selectedUser: PanelUser? = null
  var onEditorCommitted: (Long?) -> Unit = {}
  var onSessionExpired: () -> Unit = {}
@@ -174,6 +178,7 @@ internal class UsersUiState(val scope: CoroutineScope) {
 '''
 methods = ['changeScope', 'cancelWaitingAction', 'saveEditor', 'buildQuery', 'loadPage', 'loadMore', 'runAction']
 probe += state[state.index('    fun isDefaultView('):state.index('    fun buildQuery(')]
+probe += block(state, '    private fun preserveHwidCounts(')
 probe += '\n'.join(block(state, '    fun ' + name + '(') for name in methods)
 probe += '\ncompanion object {\n' + block(state, '        fun processUsers(') + '\n}\n}\n'
 files += [write('UsersProbe.kt', probe)]

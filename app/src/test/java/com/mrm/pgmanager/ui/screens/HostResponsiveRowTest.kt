@@ -170,7 +170,14 @@ class HostResponsiveRowTest {
         assertLabelsFit()
         assertValueFits("host_readable_address")
         assertValueFits("host_readable_inbound")
-        assertTrue("A representative host card should fit within 120 dp", bounds("host_readable_row").height <= 120f * density)
+        // Readable metadata is now 13sp/20sp rather than 11sp/16sp. Keep an
+        // explicit compactness bound AND assert the new readable type size.
+        assertTrue("A readable host card should fit within 144 dp", bounds("host_readable_row").height <= 144f * density)
+        val layouts = mutableListOf<TextLayoutResult>()
+        rule.onNodeWithTag("host_readable_address", useUnmergedTree = true).fetchSemanticsNode()
+            .config[SemanticsActions.GetTextLayoutResult].action?.invoke(layouts)
+        assertTrue(layouts.isNotEmpty())
+        assertEquals(13f, layouts.first().layoutInput.style.fontSize.value, 0.01f)
         rule.onNodeWithTag("host_readable_name", useUnmergedTree = true).performTouchInput { click(center) }
         rule.runOnIdle { assertEquals(1, edits) }
     }

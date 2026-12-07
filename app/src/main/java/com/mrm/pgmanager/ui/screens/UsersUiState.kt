@@ -66,12 +66,15 @@ internal class UsersUiState(
     private var queryClock: java.time.Instant = java.time.Instant.now()
     private var activeQuery: com.mrm.pgmanager.data.model.UserQuery? = null
     var pageError by mutableStateOf<String?>(null)
+    private var actionsInFlight by mutableStateOf(0)
+    val actionBusy: Boolean get() = actionsInFlight > 0
     var waitingAction by mutableStateOf(false)
     var waitingLabel by mutableStateOf("")
     var editorSaving by mutableStateOf(false)
     var editorError by mutableStateOf<String?>(null)
     var editorWriteUnconfirmed by mutableStateOf(false)
     var onEditorCommitted: (Long?) -> Unit = {}
+    var editorCommitVersion by mutableStateOf(0L)
 
     /** Clear the selection when its visible scope changes; previews and export share that scope. */
     fun changeScope() {
@@ -86,15 +89,19 @@ internal class UsersUiState(
     fun saveEditor(action: suspend () -> Unit) {
         if (editorSaving || editorWriteUnconfirmed) return
         editorSaving = true; editorError = null
+        val editedUser = selectedUser
         scope.launch {
             try {
                 if (store.read() != session) return@launch
                 action()
                 currentCoroutineContext().ensureActive()
                 if (store.read() != session) return@launch
-                onEditorCommitted(selectedUser?.id)
+                onEditorCommitted(editedUser?.id)
                 editorWriteUnconfirmed = false
-                createUser = false; selectedUser = null
+                createUser = false
+                // A successful edit returns to this user's quick details, not
+                // the list. The details owner refreshes on the commit version.
+                editorCommitVersion++
                 com.mrm.pgmanager.ui.feedback.AppFeedback.success(context.getString(R.string.action_done))
                 load(resetHeader = false, silent = true)
             } catch (e: CancellationException) { throw e }
@@ -628,7 +635,8 @@ internal class UsersUiState(
         runAction(
             notification = notification,
             undo = undo,
-            rollback = { restoreRows(snapshot) }
+            rollback = { restoreRows(snapshot) },
+            selectionToClear = ids
         ) { action() }
     }
 
@@ -651,9 +659,11 @@ internal class UsersUiState(
          * حذف کرده به لیست برمی‌گشت و کاربر فکر می‌کرد حذف نشده.
          */
         rollback: (() -> Unit)? = null,
+        selectionToClear: Set<Long> = emptySet(),
         action: suspend () -> Unit
     ) {
-        scope.launch {
+        actionsInFlight++
+        val job = scope.launch {
             currentCoroutineContext().ensureActive()
             if (store.read() != session) { rollback?.invoke(); return@launch }
             if (!com.mrm.pgmanager.utils.NetworkStatus.isOnline(context)) {
@@ -721,6 +731,7 @@ internal class UsersUiState(
                                 undo = undo,
                                 successMessage = successMessage,
                                 rollback = rollback,
+                                selectionToClear = selectionToClear,
                                 action = action
                             ) }
                         } else null,
@@ -729,6 +740,7 @@ internal class UsersUiState(
                 }
             }.onSuccess {
                 if (store.read() != session) return@launch
+                selectedUserIds = selectedUserIds - selectionToClear
                 // بازخوردِ در‌جا (اسنک + لمس) فوری است؛ اعلانِ سیستمی فقط وقتی
                 // خودِ کاربر در تنظیمات فعالش کرده باشد می‌رود (تنظیمات ← رویدادها).
                 com.mrm.pgmanager.utils.Haptics.confirm(context)
@@ -756,6 +768,7 @@ internal class UsersUiState(
                 load(resetHeader = false, silent = true)
             }
         }
+        job.invokeOnCompletion { actionsInFlight = (actionsInFlight - 1).coerceAtLeast(0) }
     }
 
     fun exportFileName(format: String) = "mrm-users-selected-" + java.text.SimpleDateFormat("yyyyMMdd-HHmm", java.util.Locale.US).format(java.util.Date()) + ".$format"

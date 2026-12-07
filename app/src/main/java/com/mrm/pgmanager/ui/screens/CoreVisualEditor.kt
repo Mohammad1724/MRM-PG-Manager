@@ -54,10 +54,7 @@ import com.mrm.pgmanager.ui.dialogs.CheckboxIcon
 import com.mrm.pgmanager.ui.dialogs.ConfirmActionDialog
 import com.mrm.pgmanager.ui.dialogs.PGSwitch
 import com.mrm.pgmanager.ui.dialogs.SettingsSwitchRow
-import androidx.compose.material3.SheetValue
-import com.mrm.pgmanager.ui.designsystem.AppModalBottomSheet
 import com.mrm.pgmanager.ui.designsystem.DsBorder
-import com.mrm.pgmanager.ui.designsystem.rememberAppSheetState
 import com.mrm.pgmanager.ui.designsystem.DsFont
 import com.mrm.pgmanager.ui.designsystem.DsRadius
 import com.mrm.pgmanager.ui.designsystem.DsSemantic
@@ -286,7 +283,6 @@ private data class VisualPicker(
     /** برچسبِ نمایشیِ هر مقدار (مثل برچسب‌های دوستانهٔ انتخاب‌گرِ پروتکلِ اوتباندِ پنل)؛ نبودن = خودِ مقدار. */
     val labels: Map<String, String> = emptyMap()
 )
-
 
 
 @Composable
@@ -974,7 +970,7 @@ private fun VOutlinedButton(
     val theme = LocalThemeState.current
     val contentColor = if (danger) DsSemantic.Danger else theme.inkColor
     Box(
-        modifier.heightIn(min = 40.dp)
+        modifier.heightIn(min = 48.dp)
             .clip(DsRadius.Lg)
             .background(if (danger) DsSemantic.Danger.copy(alpha = 0.08f) else theme.searchBgColor)
             .border(
@@ -5341,7 +5337,7 @@ private fun CoreItemRow(
         Modifier.fillMaxWidth().clip(DsRadius.Lg).background(theme.cardSurfaceColor)
             .border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Lg)
             .clickable(enabled = enabled) { onClick() }
-            .heightIn(min = 44.dp)
+            .heightIn(min = 48.dp)
             .padding(horizontal = DsSpacing.Card, vertical = DsSpacing.Sm),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)
@@ -5363,20 +5359,20 @@ private fun CoreItemRow(
                 androidx.compose.material3.DropdownMenuItem(
                     text = { Text(stringResource(R.string.ce_edit), fontSize = DsFont.Body, color = theme.inkColor) },
                     onClick = { menuOpen = false; onClick() },
-                    modifier = Modifier.heightIn(min = 40.dp)
+                    modifier = Modifier.heightIn(min = 48.dp)
                 )
                 if (onDuplicate != null) {
                     androidx.compose.material3.DropdownMenuItem(
                         text = { Text(stringResource(R.string.ce_duplicate), fontSize = DsFont.Body, color = theme.inkColor) },
                         onClick = { menuOpen = false; onDuplicate() },
-                        modifier = Modifier.heightIn(min = 40.dp)
+                        modifier = Modifier.heightIn(min = 48.dp)
                     )
                 }
                 if (onDelete != null) {
                     androidx.compose.material3.DropdownMenuItem(
                         text = { Text(stringResource(R.string.core_visual_delete_item), fontSize = DsFont.Body, color = com.mrm.pgmanager.ui.designsystem.DsSemantic.Danger) },
                         onClick = { menuOpen = false; onDelete() },
-                        modifier = Modifier.heightIn(min = 40.dp)
+                        modifier = Modifier.heightIn(min = 48.dp)
                     )
                 }
             }
@@ -5431,15 +5427,7 @@ private fun CoreItemEditorPage(
     }
 }
 
-/**
- * میزبانِ ویرایشِ اینباند: شیتِ استانداردِ متریال به جای صفحهٔ تمام‌صفحه —
- * سقفِ ارتفاع و اسکرولِ داخلیِ خودِ شیت مشکلِ سرریزِ پنجره‌های دیالوگ را
- * ندارد. بستن با درگ/بک وقتی فرم تغییر کرده با confirmValueChange وتو
- * می‌شود و به همان گفت‌وگوی دورریختنِ ویرایشگرِ کور می‌رسد؛ اسکریم و × و
- * «اعمال» هم از همان مسیرِ محافظ‌دارِ قبلی (onClose) می‌روند، پس نتیجهٔ
- * هر مسیر دقیقاً مثلِ صفحهٔ قبلی است. فوتر یک ردیف است: حذفِ آیتم (با
- * تأیید) + اعمال. بقیهٔ ویرایشگرهای آیتم روی همان صفحهٔ قبلی می‌مانند.
- */
+/** Inbound editing is an activity page, consistent with other Core item editors. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun CoreInboundEditorSheet(
@@ -5457,36 +5445,9 @@ internal fun CoreInboundEditorSheet(
     val title = stringResource(R.string.ce_edit_inbound)
     var picker by remember { mutableStateOf<VisualPicker?>(null) }
     var deleteConfirm by remember { mutableStateOf(false) }
-    val sheetState = rememberAppSheetState(
-        confirmValueChange = { target ->
-            if (target != SheetValue.Hidden) {
-                true
-            } else if (isDirty()) {
-                onDirtyDismiss()
-                false
-            } else {
-                true
-            }
-        }
-    )
-    AppModalBottomSheet(
-        onDismissRequest = onClose,
-        sheetState = sheetState,
-        containerColor = theme.dialogBgColor,
-        contentColor = theme.inkColor,
-        tonalElevation = 0.dp,
-        shape = DsRadius.SheetTop,
-        dragHandle = {
-            Box(
-                Modifier.fillMaxWidth().padding(top = DsSpacing.Mid, bottom = DsSpacing.Sm),
-                contentAlignment = Alignment.Center
-            ) {
-                Box(Modifier.width(36.dp).height(4.dp).clip(DsRadius.Full).background(theme.borderColor))
-            }
-        }
-    ) {
+    com.mrm.pgmanager.ui.components.AppEditorPage(onBack = { if (enabled) { if (isDirty()) onDirtyDismiss() else onClose() } }) {
         Column(
-            Modifier.fillMaxWidth().heightIn(max = 720.dp)
+            Modifier.fillMaxSize()
                 .navigationBarsPadding().imePadding()
                 .testTag("core_inbound_window")
                 .semantics { paneTitle = title }
@@ -5509,8 +5470,8 @@ internal fun CoreInboundEditorSheet(
                     )
                 }
                 HostEditorSmallIconButton(
-                    icon = AppIcon.Close, label = stringResource(R.string.cd_close),
-                    enabled = true, tag = "core_inbound_close", onClick = onClose
+                    icon = AppIcon.Prev, label = stringResource(R.string.cd_back),
+                    enabled = enabled, tag = "core_inbound_close", onClick = onClose
                 )
             }
             Box(Modifier.fillMaxWidth().height(DsBorder.Hairline).background(theme.borderColor))

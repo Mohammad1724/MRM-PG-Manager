@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -19,7 +18,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.SheetValue
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -28,7 +26,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -59,8 +56,6 @@ import com.mrm.pgmanager.ui.components.AppIcon
 import com.mrm.pgmanager.ui.designsystem.DsBorder
 import com.mrm.pgmanager.ui.designsystem.DsFont
 import com.mrm.pgmanager.ui.designsystem.DsRadius
-import com.mrm.pgmanager.ui.designsystem.AppModalBottomSheet
-import com.mrm.pgmanager.ui.designsystem.rememberAppSheetState
 import com.mrm.pgmanager.ui.designsystem.DsSemantic
 import com.mrm.pgmanager.ui.designsystem.DsSpacing
 import com.mrm.pgmanager.ui.designsystem.WcagContrast
@@ -72,7 +67,6 @@ import com.mrm.pgmanager.ui.theme.LiquidGlassTheme
 import com.mrm.pgmanager.ui.theme.LocalThemeState
 import com.mrm.pgmanager.utils.ApiErrorMapper
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.launch
 
 internal sealed interface HostOptions<out T> {
     data object Loading : HostOptions<Nothing>
@@ -90,7 +84,8 @@ internal fun HostEditorDialog(
     error: String?,
     onDraftChange: (HostDraft) -> Unit,
     onDismiss: () -> Unit,
-    onSave: () -> Unit
+    onSave: () -> Unit,
+    blocked: Boolean = false
 ) {
     val context = LocalContext.current
     var inboundAttempt by remember(session) { mutableIntStateOf(0) }
@@ -149,7 +144,7 @@ internal fun HostEditorDialog(
             }
         },
         onDismiss = onDismiss,
-        onSave = onSave
+        onSave = onSave, blocked = blocked
     )
 }
 
@@ -168,7 +163,8 @@ internal fun HostEditorContent(
     onRetryTemplates: () -> Unit,
     customVariables: HostCustomVariablesAccess? = null,
     onDismiss: () -> Unit,
-    onSave: () -> Unit
+    onSave: () -> Unit,
+    blocked: Boolean = false
 ) {
     val theme = LocalThemeState.current
     val isCreate = initial.id == 0
@@ -182,24 +178,13 @@ internal fun HostEditorContent(
     val currentDirty by rememberUpdatedState(dirty)
     val currentSaving by rememberUpdatedState(saving)
     val currentOnDismiss by rememberUpdatedState(onDismiss)
-    val scope = rememberCoroutineScope()
-    val sheetState = rememberAppSheetState { target ->
-        when {
-            target != SheetValue.Hidden -> true
-            currentSaving -> false
-            currentDirty -> { discardConfirmation = true; false }
-            else -> true
-        }
-    }
 
     fun update(value: HostDraft) {
-        onDraftChange(value)
+        if (!saving && !blocked) onDraftChange(value)
     }
     fun requestDismiss() {
         if (currentSaving || currentDirty) {
             if (currentDirty && !currentSaving) discardConfirmation = true
-            // The draft or saving state can change during a hide animation.
-            if (!sheetState.isVisible) scope.launch { sheetState.show() }
         } else {
             currentOnDismiss()
         }
@@ -243,35 +228,22 @@ internal fun HostEditorContent(
 
     CompositionLocalProvider(
         LocalHostCustomVariables provides customVariables,
-        LocalHostEditorErrorField provides errorField
+        LocalHostEditorErrorField provides errorField,
+        com.mrm.pgmanager.ui.components.LocalFormEnabled provides (!saving && !blocked)
     ) {
-        AppModalBottomSheet(
-            onDismissRequest = ::requestDismiss,
-            sheetState = sheetState,
-            containerColor = theme.dialogBgColor,
-            contentColor = theme.inkColor,
-            tonalElevation = 0.dp,
-            shape = DsRadius.SheetTop,
-            dragHandle = {
-                Box(
-                    Modifier.fillMaxWidth().heightIn(min = 24.dp).testTag("host_editor_drag_handle"),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Box(Modifier.size(width = 36.dp, height = 4.dp).background(theme.mutedColor.copy(alpha = 0.35f), DsRadius.Full))
-                }
-            }
-        ) {
+        com.mrm.pgmanager.ui.components.AppEditorPage(onBack = ::requestDismiss) {
             LiquidGlassTheme(themeState = theme, drawBackground = false) {
                 BoxWithConstraints(
-                    Modifier.fillMaxWidth().heightIn(max = 800.dp).fillMaxHeight(0.94f)
+                    Modifier.fillMaxSize()
                         .navigationBarsPadding().imePadding().paneTitle(title).testTag("host_editor_window")
                 ) {
-                    // Measure actions separately so a short IME viewport cannot push them below the sheet.
+                    // Measure actions separately so a short IME viewport cannot push them below the page viewport.
                     var footerHeightPx by remember { mutableIntStateOf(0) }
                     val footerHeight = with(LocalDensity.current) { footerHeightPx.toDp() }
                     val maxErrorHeight = (maxHeight - 96.dp).coerceIn(0.dp, 80.dp)
                     Column(Modifier.fillMaxSize()) {
                         InfraEditorHeader(
+                            page = true,
                             icon = AppIcon.Link,
                             title = title,
                             subtitle = stringResource(R.string.hosts_subtitle),
@@ -392,15 +364,7 @@ internal fun HostEditorContent(
                             .onSizeChanged { footerHeightPx = it.height }.testTag("host_editor_footer")
                     ) {
                         displayedError?.let {
-                            Text(
-                                it, modifier = Modifier.fillMaxWidth().heightIn(max = maxErrorHeight)
-                                    .verticalScroll(rememberScrollState())
-                                    .padding(horizontal = DsSpacing.Xl, vertical = DsSpacing.Xs)
-                                    .semantics { liveRegion = LiveRegionMode.Polite }.testTag("host_editor_error"),
-                                fontSize = DsFont.Body,
-                                color = Color(WcagContrast.forTextOn(DsSemantic.Danger.toArgb(), theme.dialogBgColor.toArgb())),
-                                fontWeight = FontWeight.SemiBold
-                            )
+                            InfraEditorError(it, modifier = Modifier.testTag("host_editor_error"), maxHeight = maxErrorHeight)
                         }
                         InfraEditorFooter(
                             cancelLabel = stringResource(R.string.cancel),
@@ -410,7 +374,7 @@ internal fun HostEditorContent(
                                 attempted = true
                                 if (draft.validation(initial) == null) onSave()
                             },
-                            saveEnabled = isCreate || dirty,
+                            saveEnabled = (isCreate || dirty) && !blocked,
                             saving = saving,
                             cancelTag = "host_editor_cancel",
                             saveTag = "host_editor_save",

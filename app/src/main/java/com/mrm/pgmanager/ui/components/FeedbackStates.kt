@@ -182,7 +182,7 @@ private fun AppSnackbarSurface(
             val action = event.onAction
             Box(
                 Modifier
-                    .heightIn(min = 36.dp)
+                    .heightIn(min = 48.dp)
                     .clip(DsRadius.Sm)
                     .clickable { onDismiss(); action() }
                     .padding(horizontal = DsSpacing.Md),
@@ -198,7 +198,7 @@ private fun AppSnackbarSurface(
         }
         Box(
             Modifier.padding(2.dp)
-                .size(36.dp)
+                .size(48.dp)
                 .clip(DsRadius.Sm)
                 .clickable { onDismiss() }
                 .semantics { contentDescription = dismissDesc }

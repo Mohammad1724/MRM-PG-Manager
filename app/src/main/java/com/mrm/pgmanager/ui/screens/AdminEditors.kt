@@ -85,12 +85,14 @@ import org.json.JSONObject
 // ─── اسکلتِ مشترکِ صفحهٔ ویرایش ───
 
 @Composable
-private fun EditorPageScaffold(
+internal fun EditorPageScaffold(
     title: String,
     subtitle: String,
+    icon: AppIcon = AppIcon.Edit,
     onBack: () -> Unit,
     saving: Boolean,
     deleting: Boolean = false,
+    blocked: Boolean = false,
     saveLabel: String,
     onSave: () -> Unit,
     // حذف در فوتر است (کپسولِ خطرِ دورخطی)، نه دکمهٔ خنثیِ تمام‌عرضِ تهِ اسکرول.
@@ -106,53 +108,36 @@ private fun EditorPageScaffold(
     // mechanism the other editors use) stop accepting edits that the
     // in-flight request would silently drop or race.
     val busy = saving || deleting
-    val embedded = com.mrm.pgmanager.ui.components.LocalEmbeddedInShell.current
-    Column(
-        Modifier.fillMaxSize().background(theme.backgroundColor)
-            .then(if (embedded) Modifier else Modifier.statusBarsPadding().navigationBarsPadding())
-            .imePadding()
-            .padding(
-                start = DsSpacing.Screen, end = DsSpacing.Screen,
-                top = if (embedded) DsSpacing.Mid else DsSpacing.Screen, bottom = DsSpacing.Mid
-            ),
-        verticalArrangement = Arrangement.spacedBy(DsSpacing.Mid)
-    ) {
-        PGPageHeader(title = title, subtitle = subtitle, onBack = onBack)
-        error?.let { InfraBanner(text = it, success = false) { onDismissError() } }
-        CompositionLocalProvider(LocalFormEnabled provides !busy) {
-            Column(
-                Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(DsSpacing.Md),
-                content = content
-            )
-        }
-        // فوترِ استانداردِ ویرایشگرها (مرحله ۳د): لغوِ شبحی ۰٫۳۵ / ذخیرهٔ
-        // اصلی ۰٫۶۵؛ حذف، اگر هست، کپسولِ خطرِ دورخطی بالای همان ردیف است
-        // تا وزن‌های لغو/ذخیره دست نخورند.
-        Column(verticalArrangement = Arrangement.spacedBy(DsSpacing.Md)) {
-            if (deleteLabel != null && onDelete != null) {
-                Row(Modifier.fillMaxWidth()) {
-                    PGDangerButton(
-                        text = deleteLabel,
-                        onClick = onDelete,
-                        icon = AppIcon.Delete, enabled = !busy, loading = deleting
-                    )
-                }
+    com.mrm.pgmanager.ui.components.AppEditorPage(onBack = onBack) {
+        Column(
+            Modifier.fillMaxSize().background(theme.backgroundColor)
+                .imePadding(),
+            verticalArrangement = Arrangement.spacedBy(DsSpacing.Mid)
+        ) {
+            InfraEditorHeader(icon = icon, title = title, subtitle = subtitle,
+                page = true, onClose = onBack, closeEnabled = !busy)
+            CompositionLocalProvider(LocalFormEnabled provides (!busy && !blocked)) {
+                Column(
+                    Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState())
+                        .padding(horizontal = DsSpacing.Xl, vertical = DsSpacing.Lg),
+                    verticalArrangement = Arrangement.spacedBy(DsSpacing.Md),
+                    content = content
+                )
             }
-            Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                PGTextButton(
-                    text = stringResource(R.string.cancel), onClick = onBack,
-                    enabled = !busy, modifier = Modifier.weight(0.35f)
-                )
-                PGPrimaryButton(
-                    text = saveLabel,
-                    onClick = onSave, enabled = !busy, loading = saving,
-                    modifier = Modifier.weight(0.65f)
-                )
+            // فوترِ استانداردِ ویرایشگرها (مرحله ۳د): لغوِ شبحی ۰٫۳۵ / ذخیرهٔ
+            // اصلی ۰٫۶۵؛ حذف، اگر هست، کپسولِ خطرِ دورخطی بالای همان ردیف است
+            // تا وزن‌های لغو/ذخیره دست نخورند.
+            Column(Modifier.fillMaxWidth()) {
+                error?.let { InfraEditorError(it) }
+                if (deleteLabel != null && onDelete != null) {
+                    Row(Modifier.fillMaxWidth().padding(horizontal = DsSpacing.Xl)) {
+                        PGDangerButton(text = deleteLabel, onClick = onDelete,
+                            icon = AppIcon.Delete, enabled = !busy && !blocked, loading = deleting)
+                    }
+                }
+                InfraEditorFooter(cancelLabel = stringResource(R.string.cancel), saveLabel = saveLabel,
+                    onCancel = onBack, onSave = onSave, saveEnabled = !blocked,
+                    saving = saving, busy = busy)
             }
         }
     }
@@ -194,26 +179,32 @@ fun AdminEditorPage(
     onDeleted: (String) -> Unit
 ) {
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
+    val memory: SessionMemory = androidx.lifecycle.viewmodel.compose.viewModel()
+    val draftKey = "panel-admin-editor:${initial?.id ?: "new"}"
+    val editorMemory = memory.bucket(draftKey)
+    val scope = editorMemory.scope
+    val closeEditor: () -> Unit = { memory.forget(draftKey); onBack() }
+    val reportSaved: (String) -> Unit = { message -> memory.forget(draftKey); onSaved(message) }
+    val reportDeleted: (String) -> Unit = { message -> memory.forget(draftKey); onDeleted(message) }
     val isCreate = initial == null
 
-    var username by remember { mutableStateOf(initial?.username.orEmpty()) }
-    var password by remember { mutableStateOf("") }
-    var passwordConfirm by remember { mutableStateOf("") }
-    var roleId by remember { mutableStateOf(initial?.roleId ?: roles.firstOrNull()?.id) }
-    var active by remember { mutableStateOf(initial?.isDisabled != true) }
-    var dataLimitText by remember {
+    var username by editorMemory.retain("username") { mutableStateOf(initial?.username.orEmpty()) }
+    var password by editorMemory.retain("password") { mutableStateOf("") }
+    var passwordConfirm by editorMemory.retain("passwordConfirm") { mutableStateOf("") }
+    var roleId by editorMemory.retain("roleId") { mutableStateOf(initial?.roleId ?: roles.firstOrNull()?.id) }
+    var active by editorMemory.retain("active") { mutableStateOf(initial?.isDisabled != true) }
+    var dataLimitText by editorMemory.retain("dataLimitText") {
         mutableStateOf(initial?.dataLimit?.let { UserEditorFields.formatDataLimit(it) }.orEmpty())
     }
-    var telegramText by remember { mutableStateOf(initial?.telegramId?.toString().orEmpty()) }
-    var discord by remember { mutableStateOf(initial?.discordWebhook.orEmpty()) }
-    var profileTitle by remember { mutableStateOf(initial?.profileTitle.orEmpty()) }
-    var supportUrl by remember { mutableStateOf(initial?.supportUrl.orEmpty()) }
-    var subDomain by remember { mutableStateOf(initial?.subDomain.orEmpty()) }
-    var subTemplate by remember { mutableStateOf(initial?.subTemplate.orEmpty()) }
-    var note by remember { mutableStateOf(initial?.note.orEmpty()) }
+    var telegramText by editorMemory.retain("telegramText") { mutableStateOf(initial?.telegramId?.toString().orEmpty()) }
+    var discord by editorMemory.retain("discord") { mutableStateOf(initial?.discordWebhook.orEmpty()) }
+    var profileTitle by editorMemory.retain("profileTitle") { mutableStateOf(initial?.profileTitle.orEmpty()) }
+    var supportUrl by editorMemory.retain("supportUrl") { mutableStateOf(initial?.supportUrl.orEmpty()) }
+    var subDomain by editorMemory.retain("subDomain") { mutableStateOf(initial?.subDomain.orEmpty()) }
+    var subTemplate by editorMemory.retain("subTemplate") { mutableStateOf(initial?.subTemplate.orEmpty()) }
+    var note by editorMemory.retain("note") { mutableStateOf(initial?.note.orEmpty()) }
     // ردیف‌های متغیر سفارشی با آیتم خامِ پنل، تا کلید ناشناختهٔ داخل آیتم بماند.
-    var customVarRows by remember {
+    var customVarRows by editorMemory.retain("customVarRows") {
         val rawItems = initial?.rawJson?.let {
             runCatching {
                 JSONObject(it).optJSONArray("custom_variables")?.let { arr ->
@@ -231,7 +222,7 @@ fun AdminEditorPage(
             }
         )
     }
-    var notifToggles by remember {
+    var notifToggles by editorMemory.retain("notifToggles") {
         mutableStateOf(initial?.notificationEnable ?: AdminNotificationToggles())
     }
     // بازنویسی‌های دسترسی: همان تبدیل‌های ویرایشگر نقش (GB برای حجم، روز برای زمان).
@@ -240,26 +231,27 @@ fun AdminEditorPage(
         if (seconds == null) "" else Math.round(seconds / 86400.0).toString()
     fun ovGbOf(bytes: Long?): String =
         if (bytes == null) "" else UserEditorFields.formatDataLimit(bytes)
-    var ovMaxUsersText by remember { mutableStateOf(ov?.maxUsers?.toString().orEmpty()) }
-    var ovDlMinText by remember { mutableStateOf(ovGbOf(ov?.dataLimitMin)) }
-    var ovDlMaxText by remember { mutableStateOf(ovGbOf(ov?.dataLimitMax)) }
-    var ovExpMinText by remember { mutableStateOf(ovDaysOf(ov?.expireMin)) }
-    var ovExpMaxText by remember { mutableStateOf(ovDaysOf(ov?.expireMax)) }
-    var ovHwidMinText by remember { mutableStateOf(ov?.minHwidPerUser?.toString().orEmpty()) }
-    var ovHwidMaxText by remember { mutableStateOf(ov?.maxHwidPerUser?.toString().orEmpty()) }
-    var ovHoldMinText by remember { mutableStateOf(ovDaysOf(ov?.onHoldTimeoutMin)) }
-    var ovHoldMaxText by remember { mutableStateOf(ovDaysOf(ov?.onHoldTimeoutMax)) }
+    var ovMaxUsersText by editorMemory.retain("ovMaxUsersText") { mutableStateOf(ov?.maxUsers?.toString().orEmpty()) }
+    var ovDlMinText by editorMemory.retain("ovDlMinText") { mutableStateOf(ovGbOf(ov?.dataLimitMin)) }
+    var ovDlMaxText by editorMemory.retain("ovDlMaxText") { mutableStateOf(ovGbOf(ov?.dataLimitMax)) }
+    var ovExpMinText by editorMemory.retain("ovExpMinText") { mutableStateOf(ovDaysOf(ov?.expireMin)) }
+    var ovExpMaxText by editorMemory.retain("ovExpMaxText") { mutableStateOf(ovDaysOf(ov?.expireMax)) }
+    var ovHwidMinText by editorMemory.retain("ovHwidMinText") { mutableStateOf(ov?.minHwidPerUser?.toString().orEmpty()) }
+    var ovHwidMaxText by editorMemory.retain("ovHwidMaxText") { mutableStateOf(ov?.maxHwidPerUser?.toString().orEmpty()) }
+    var ovHoldMinText by editorMemory.retain("ovHoldMinText") { mutableStateOf(ovDaysOf(ov?.onHoldTimeoutMin)) }
+    var ovHoldMaxText by editorMemory.retain("ovHoldMaxText") { mutableStateOf(ovDaysOf(ov?.onHoldTimeoutMax)) }
 
-    var rolePickerOpen by remember { mutableStateOf(false) }
-    var saving by remember { mutableStateOf(false) }
-    var deleting by remember { mutableStateOf(false) }
+    var rolePickerOpen by editorMemory.retain("rolePickerOpen") { mutableStateOf(false) }
+    var writeBlocked by editorMemory.retain("writeBlocked") { mutableStateOf(false) }
+    var saving by editorMemory.retain("saving") { mutableStateOf(false) }
+    var deleting by editorMemory.retain("deleting") { mutableStateOf(false) }
     val busy = saving || deleting
-    var error by remember { mutableStateOf<String?>(null) }
-    var confirmDelete by remember { mutableStateOf(false) }
-    var confirmDiscard by remember { mutableStateOf(false) }
+    var error by editorMemory.retain("error") { mutableStateOf<String?>(null) }
+    var confirmDelete by editorMemory.retain("confirmDelete") { mutableStateOf(false) }
+    var confirmDiscard by editorMemory.retain("confirmDiscard") { mutableStateOf(false) }
     // اعتبارسنجیِ هر فیلد جدا (مرحله ۳د): کلیدِ فیلدهای نامعتبر، تا برچسبِ
     // همان فیلد قرمز و خطایش زیرش بیاید — نه یک بنرِ کلیِ بالای فرم.
-    var fieldErrors by remember { mutableStateOf(emptySet<String>()) }
+    var fieldErrors by editorMemory.retain("fieldErrors") { mutableStateOf(emptySet<String>()) }
 
     val snapshot = listOf(
         username, password, passwordConfirm, roleId, active, dataLimitText, telegramText,
@@ -268,15 +260,11 @@ fun AdminEditorPage(
         ovMaxUsersText, ovDlMinText, ovDlMaxText, ovExpMinText, ovExpMaxText,
         ovHwidMinText, ovHwidMaxText, ovHoldMinText, ovHoldMaxText
     ).joinToString("|")
-    val initialSnapshot = remember { snapshot }
+    val initialSnapshot = editorMemory.retain("initialSnapshot") { snapshot }
     val dirty = snapshot != initialSnapshot
     val guardedBack: () -> Unit = {
-        if (!saving && !deleting) { if (dirty) confirmDiscard = true else onBack() }
+        if (!saving && !deleting) { if (dirty) confirmDiscard = true else closeEditor() }
     }
-    androidx.activity.compose.BackHandler(
-        enabled = com.mrm.pgmanager.ui.components.LocalPageActive.current,
-        onBack = guardedBack
-    )
 
     val canDelete = !isCreate && initial?.isOwner != true &&
         initial?.username != AdminAccess.current?.username &&
@@ -292,6 +280,7 @@ fun AdminEditorPage(
     }
 
     fun save() {
+        if (busy || writeBlocked) return
         // بازنویسی‌های دسترسی: خالی = ارث‌بری از نقش؛ وگرنه عدد نامنفی درست
         // (همان قواعد ویرایشگر نقش؛ منفی همان‌جا رد می‌شود).
         val ovErrors = mutableSetOf<String>()
@@ -408,13 +397,15 @@ fun AdminEditorPage(
                 if (isCreate) PanelApi.createAdmin(session, body)
                 else PanelApi.modifyAdmin(session, initial!!.username, body)
             }.onSuccess {
-                onSaved(
+                reportSaved(
                     context.getString(
                         if (isCreate) R.string.ar_admin_created else R.string.ar_admin_updated,
                         username.trim()
                     )
                 )
             }.onFailure {
+                if (it is kotlinx.coroutines.CancellationException) throw it
+                writeBlocked = ApiErrorMapper.kindOf(it) == com.mrm.pgmanager.utils.ApiErrorKind.WRITE_UNCONFIRMED
                 saving = false
                 error = ApiErrorMapper.friendly(context, it)
             }
@@ -426,7 +417,7 @@ fun AdminEditorPage(
         subtitle = stringResource(R.string.ar_subtitle),
         onBack = guardedBack,
         saving = saving,
-        deleting = deleting,
+        deleting = deleting, blocked = writeBlocked,
         // ساخت با همان عبارتِ ساختِ موجود، نه «Save changes».
         saveLabel = stringResource(if (isCreate) R.string.ar_add_admin else R.string.ue_save),
         onSave = ::save,
@@ -858,8 +849,10 @@ fun AdminEditorPage(
                 deleting = true
                 scope.launch {
                     runCatching { PanelApi.deleteAdmin(session, initial.username) }
-                        .onSuccess { onDeleted(context.getString(R.string.ar_admin_deleted, initial.username)) }
+                        .onSuccess { reportDeleted(context.getString(R.string.ar_admin_deleted, initial.username)) }
                         .onFailure {
+                            if (it is kotlinx.coroutines.CancellationException) throw it
+                            writeBlocked = ApiErrorMapper.kindOf(it) == com.mrm.pgmanager.utils.ApiErrorKind.WRITE_UNCONFIRMED
                             deleting = false
                             error = ApiErrorMapper.friendly(context, it)
                         }
@@ -875,7 +868,7 @@ fun AdminEditorPage(
             confirmLabel = stringResource(R.string.ue_discard_confirm),
             danger = true,
             onDismiss = { confirmDiscard = false },
-            onConfirm = { confirmDiscard = false; onBack() }
+            onConfirm = { if (!busy) { confirmDiscard = false; closeEditor() } }
         )
     }
 }
@@ -1039,7 +1032,13 @@ fun RoleEditorPage(
     onDeleted: (String) -> Unit
 ) {
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
+    val memory: SessionMemory = androidx.lifecycle.viewmodel.compose.viewModel()
+    val draftKey = "panel-role-editor:${initial?.id ?: "new"}"
+    val editorMemory = memory.bucket(draftKey)
+    val scope = editorMemory.scope
+    val closeEditor: () -> Unit = { memory.forget(draftKey); onBack() }
+    val reportSaved: (String) -> Unit = { message -> memory.forget(draftKey); onSaved(message) }
+    val reportDeleted: (String) -> Unit = { message -> memory.forget(draftKey); onDeleted(message) }
     val isCreate = initial == null
     val lim = initial?.limits
     fun daysOf(seconds: Long?): String =
@@ -1047,46 +1046,46 @@ fun RoleEditorPage(
     fun gbOf(bytes: Long?): String =
         if (bytes == null) "" else UserEditorFields.formatDataLimit(bytes)
 
-    var name by remember { mutableStateOf(initial?.name.orEmpty()) }
-    var maxUsersText by remember { mutableStateOf(lim?.maxUsers?.toString().orEmpty()) }
-    var dlMinText by remember { mutableStateOf(gbOf(lim?.dataLimitMin)) }
-    var dlMaxText by remember { mutableStateOf(gbOf(lim?.dataLimitMax)) }
-    var expMinText by remember { mutableStateOf(daysOf(lim?.expireMin)) }
-    var expMaxText by remember { mutableStateOf(daysOf(lim?.expireMax)) }
-    var hwidMinText by remember { mutableStateOf(lim?.minHwidPerUser?.toString().orEmpty()) }
-    var hwidMaxText by remember { mutableStateOf(lim?.maxHwidPerUser?.toString().orEmpty()) }
-    var holdMinText by remember { mutableStateOf(daysOf(lim?.onHoldTimeoutMin)) }
-    var holdMaxText by remember { mutableStateOf(daysOf(lim?.onHoldTimeoutMax)) }
-    var featReset by remember { mutableStateOf(initial?.features?.canUseResetStrategy ?: true) }
-    var featNext by remember { mutableStateOf(initial?.features?.canUseNextPlan ?: true) }
-    var requireTemplate by remember { mutableStateOf(initial?.access?.requireTemplate ?: false) }
-    var templateIds by remember { mutableStateOf(initial?.access?.allowedTemplateIds?.toSet() ?: emptySet()) }
-    var groupIds by remember { mutableStateOf(initial?.access?.allowedGroupIds?.toSet() ?: emptySet()) }
-    var hwidMode by remember { mutableStateOf(initial?.hwid?.mode ?: "use_global") }
-    var hwidEnabled by remember { mutableStateOf(initial?.hwid?.enabled ?: true) }
-    var hwidForced by remember { mutableStateOf(initial?.hwid?.forced ?: false) }
-    var hwidRequireManual by remember { mutableStateOf(initial?.hwid?.requireHwidForManualSub ?: false) }
-    var hwidFallbackText by remember { mutableStateOf(initial?.hwid?.fallbackLimit?.toString().orEmpty()) }
-    var hwidLimMinText by remember { mutableStateOf(initial?.hwid?.minLimit?.toString().orEmpty()) }
-    var hwidLimMaxText by remember { mutableStateOf(initial?.hwid?.maxLimit?.toString().orEmpty()) }
-    var disabledWhenLimited by remember { mutableStateOf(initial?.disabledWhenLimited ?: false) }
-    var disconnectLimited by remember { mutableStateOf(initial?.disconnectUsersWhenLimited ?: true) }
-    var disconnectDisabled by remember { mutableStateOf(initial?.disconnectUsersWhenDisabled ?: true) }
-    var perms by remember { mutableStateOf(initial?.permissions ?: emptyMap()) }
+    var name by editorMemory.retain("name") { mutableStateOf(initial?.name.orEmpty()) }
+    var maxUsersText by editorMemory.retain("maxUsersText") { mutableStateOf(lim?.maxUsers?.toString().orEmpty()) }
+    var dlMinText by editorMemory.retain("dlMinText") { mutableStateOf(gbOf(lim?.dataLimitMin)) }
+    var dlMaxText by editorMemory.retain("dlMaxText") { mutableStateOf(gbOf(lim?.dataLimitMax)) }
+    var expMinText by editorMemory.retain("expMinText") { mutableStateOf(daysOf(lim?.expireMin)) }
+    var expMaxText by editorMemory.retain("expMaxText") { mutableStateOf(daysOf(lim?.expireMax)) }
+    var hwidMinText by editorMemory.retain("hwidMinText") { mutableStateOf(lim?.minHwidPerUser?.toString().orEmpty()) }
+    var hwidMaxText by editorMemory.retain("hwidMaxText") { mutableStateOf(lim?.maxHwidPerUser?.toString().orEmpty()) }
+    var holdMinText by editorMemory.retain("holdMinText") { mutableStateOf(daysOf(lim?.onHoldTimeoutMin)) }
+    var holdMaxText by editorMemory.retain("holdMaxText") { mutableStateOf(daysOf(lim?.onHoldTimeoutMax)) }
+    var featReset by editorMemory.retain("featReset") { mutableStateOf(initial?.features?.canUseResetStrategy ?: true) }
+    var featNext by editorMemory.retain("featNext") { mutableStateOf(initial?.features?.canUseNextPlan ?: true) }
+    var requireTemplate by editorMemory.retain("requireTemplate") { mutableStateOf(initial?.access?.requireTemplate ?: false) }
+    var templateIds by editorMemory.retain("templateIds") { mutableStateOf(initial?.access?.allowedTemplateIds?.toSet() ?: emptySet()) }
+    var groupIds by editorMemory.retain("groupIds") { mutableStateOf(initial?.access?.allowedGroupIds?.toSet() ?: emptySet()) }
+    var hwidMode by editorMemory.retain("hwidMode") { mutableStateOf(initial?.hwid?.mode ?: "use_global") }
+    var hwidEnabled by editorMemory.retain("hwidEnabled") { mutableStateOf(initial?.hwid?.enabled ?: true) }
+    var hwidForced by editorMemory.retain("hwidForced") { mutableStateOf(initial?.hwid?.forced ?: false) }
+    var hwidRequireManual by editorMemory.retain("hwidRequireManual") { mutableStateOf(initial?.hwid?.requireHwidForManualSub ?: false) }
+    var hwidFallbackText by editorMemory.retain("hwidFallbackText") { mutableStateOf(initial?.hwid?.fallbackLimit?.toString().orEmpty()) }
+    var hwidLimMinText by editorMemory.retain("hwidLimMinText") { mutableStateOf(initial?.hwid?.minLimit?.toString().orEmpty()) }
+    var hwidLimMaxText by editorMemory.retain("hwidLimMaxText") { mutableStateOf(initial?.hwid?.maxLimit?.toString().orEmpty()) }
+    var disabledWhenLimited by editorMemory.retain("disabledWhenLimited") { mutableStateOf(initial?.disabledWhenLimited ?: false) }
+    var disconnectLimited by editorMemory.retain("disconnectLimited") { mutableStateOf(initial?.disconnectUsersWhenLimited ?: true) }
+    var disconnectDisabled by editorMemory.retain("disconnectDisabled") { mutableStateOf(initial?.disconnectUsersWhenDisabled ?: true) }
+    var perms by editorMemory.retain("perms") { mutableStateOf(initial?.permissions ?: emptyMap()) }
 
-    var templates by remember { mutableStateOf<List<UserTemplateItem>>(emptyList()) }
-    var groups by remember { mutableStateOf<List<Group>>(emptyList()) }
+    var templates by editorMemory.retain("templates") { mutableStateOf<List<UserTemplateItem>>(emptyList()) }
+    var groups by editorMemory.retain("groups") { mutableStateOf<List<Group>>(emptyList()) }
     // Load failures used to be swallowed, so "no permission", "load failed"
     // and "genuinely none" all looked like an empty list and existing
     // selections were invisible. Each list now carries its own state;
     // templateIds/groupIds are never touched by a failed load, so saving
     // still preserves the prior selections.
-    var templatesLoading by remember { mutableStateOf(true) }
-    var templatesError by remember { mutableStateOf<String?>(null) }
-    var templatesNoPermission by remember { mutableStateOf(false) }
-    var groupsLoading by remember { mutableStateOf(true) }
-    var groupsError by remember { mutableStateOf<String?>(null) }
-    var groupsNoPermission by remember { mutableStateOf(false) }
+    var templatesLoading by editorMemory.retain("templatesLoading") { mutableStateOf(true) }
+    var templatesError by editorMemory.retain("templatesError") { mutableStateOf<String?>(null) }
+    var templatesNoPermission by editorMemory.retain("templatesNoPermission") { mutableStateOf(false) }
+    var groupsLoading by editorMemory.retain("groupsLoading") { mutableStateOf(true) }
+    var groupsError by editorMemory.retain("groupsError") { mutableStateOf<String?>(null) }
+    var groupsNoPermission by editorMemory.retain("groupsNoPermission") { mutableStateOf(false) }
 
     suspend fun loadTemplates() {
         templatesLoading = true
@@ -1113,13 +1112,14 @@ fun RoleEditorPage(
         launch { loadGroups() }
     }
 
-    var saving by remember { mutableStateOf(false) }
-    var deleting by remember { mutableStateOf(false) }
+    var writeBlocked by editorMemory.retain("writeBlocked") { mutableStateOf(false) }
+    var saving by editorMemory.retain("saving") { mutableStateOf(false) }
+    var deleting by editorMemory.retain("deleting") { mutableStateOf(false) }
     val busy = saving || deleting
-    var error by remember { mutableStateOf<String?>(null) }
-    var confirmDelete by remember { mutableStateOf(false) }
-    var confirmDiscard by remember { mutableStateOf(false) }
-    var fieldErrors by remember { mutableStateOf(emptySet<String>()) }
+    var error by editorMemory.retain("error") { mutableStateOf<String?>(null) }
+    var confirmDelete by editorMemory.retain("confirmDelete") { mutableStateOf(false) }
+    var confirmDiscard by editorMemory.retain("confirmDiscard") { mutableStateOf(false) }
+    var fieldErrors by editorMemory.retain("fieldErrors") { mutableStateOf(emptySet<String>()) }
 
     val snapshot = listOf(
         name, maxUsersText, dlMinText, dlMaxText, expMinText, expMaxText, hwidMinText, hwidMaxText,
@@ -1127,15 +1127,11 @@ fun RoleEditorPage(
         hwidMode, hwidEnabled, hwidForced, hwidRequireManual, hwidFallbackText, hwidLimMinText,
         hwidLimMaxText, disabledWhenLimited, disconnectLimited, disconnectDisabled, perms
     ).joinToString("|")
-    val initialSnapshot = remember { snapshot }
+    val initialSnapshot = editorMemory.retain("initialSnapshot") { snapshot }
     val dirty = snapshot != initialSnapshot
     val guardedBack: () -> Unit = {
-        if (!saving && !deleting) { if (dirty) confirmDiscard = true else onBack() }
+        if (!saving && !deleting) { if (dirty) confirmDiscard = true else closeEditor() }
     }
-    androidx.activity.compose.BackHandler(
-        enabled = com.mrm.pgmanager.ui.components.LocalPageActive.current,
-        onBack = guardedBack
-    )
 
     // The panel payload carries no built-in flag (AdminRoleResponse is
     // id/is_owner/...); built-ins are ids 1..3 in both the backend
@@ -1153,6 +1149,7 @@ fun RoleEditorPage(
     }
 
     fun save() {
+        if (busy || writeBlocked) return
         // اعتبارسنجیِ هر فیلد جدا: خالی = «بدونِ سقف»، وگرنه عددِ نامنفیِ
         // درست (کفِ صفر؛ منفی همان‌جا رد می‌شود، نه با رفت‌وبرگشتِ پنل).
         val errors = mutableSetOf<String>()
@@ -1276,13 +1273,15 @@ fun RoleEditorPage(
                 if (isCreate) PanelApi.createAdminRole(session, root)
                 else PanelApi.modifyAdminRole(session, initial!!.id, root)
             }.onSuccess {
-                onSaved(
+                reportSaved(
                     context.getString(
                         if (isCreate) R.string.ar_role_created else R.string.ar_role_updated,
                         name.trim()
                     )
                 )
             }.onFailure {
+                if (it is kotlinx.coroutines.CancellationException) throw it
+                writeBlocked = ApiErrorMapper.kindOf(it) == com.mrm.pgmanager.utils.ApiErrorKind.WRITE_UNCONFIRMED
                 saving = false
                 error = ApiErrorMapper.friendly(context, it)
             }
@@ -1294,7 +1293,7 @@ fun RoleEditorPage(
         subtitle = stringResource(R.string.ar_subtitle),
         onBack = guardedBack,
         saving = saving,
-        deleting = deleting,
+        deleting = deleting, blocked = writeBlocked,
         saveLabel = stringResource(if (isCreate) R.string.ar_add_role else R.string.ue_save),
         onSave = ::save,
         deleteLabel = if (canDelete) stringResource(R.string.ar_role_delete) else null,
@@ -1640,8 +1639,10 @@ fun RoleEditorPage(
                 deleting = true
                 scope.launch {
                     runCatching { PanelApi.deleteAdminRole(session, initial.id) }
-                        .onSuccess { onDeleted(context.getString(R.string.ar_role_deleted, initial.name)) }
+                        .onSuccess { reportDeleted(context.getString(R.string.ar_role_deleted, initial.name)) }
                         .onFailure {
+                            if (it is kotlinx.coroutines.CancellationException) throw it
+                            writeBlocked = ApiErrorMapper.kindOf(it) == com.mrm.pgmanager.utils.ApiErrorKind.WRITE_UNCONFIRMED
                             deleting = false
                             error = ApiErrorMapper.friendly(context, it)
                         }
@@ -1657,7 +1658,7 @@ fun RoleEditorPage(
             confirmLabel = stringResource(R.string.ue_discard_confirm),
             danger = true,
             onDismiss = { confirmDiscard = false },
-            onConfirm = { confirmDiscard = false; onBack() }
+            onConfirm = { if (!busy) { confirmDiscard = false; closeEditor() } }
         )
     }
 }

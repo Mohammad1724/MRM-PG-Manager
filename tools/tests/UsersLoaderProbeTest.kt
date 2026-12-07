@@ -95,4 +95,27 @@ class UsersLoaderProbeTest {
             assertFalse(ui.waitingAction); assertEquals(0, writes)
         }
     }
+    @Test fun `bulk selection remains until a successful write and busy ends on completion`() = runBlocking {
+        probe { ui ->
+            val finish = CompletableDeferred<Unit>()
+            ui.selectedUserIds = setOf(1L, 2L, 3L)
+            ui.runAction(selectionToClear = setOf(1L, 2L)) { finish.await() }
+            assertTrue(ui.actionBusy)
+            assertEquals(setOf(1L, 2L, 3L), ui.selectedUserIds)
+            finish.complete(Unit); yield()
+            assertFalse(ui.actionBusy)
+            assertEquals(setOf(3L), ui.selectedUserIds)
+        }
+    }
+    @Test fun `failed or cancelled bulk write keeps selection and releases busy gate`() = runBlocking {
+        probe { ui ->
+            ui.selectedUserIds = setOf(1L, 2L)
+            ui.runAction(selectionToClear = setOf(1L, 2L)) { throw IOException("failure") }
+            assertFalse(ui.actionBusy)
+            assertEquals(setOf(1L, 2L), ui.selectedUserIds)
+            ui.runAction(selectionToClear = setOf(1L, 2L)) { throw CancellationException("cancelled") }
+            assertFalse(ui.actionBusy)
+            assertEquals(setOf(1L, 2L), ui.selectedUserIds)
+        }
+    }
 }

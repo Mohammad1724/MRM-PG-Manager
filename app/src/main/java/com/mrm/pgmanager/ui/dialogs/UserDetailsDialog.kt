@@ -225,12 +225,15 @@ fun UserDetailsDialog(
      * ورقهٔ جزئیات فقط دو دستگاهِ اول را نشان می‌داد و راهی برای دیدنِ بقیه
      * نداشت، پس کاربرِ با پنج دستگاه عملاً قابلِ مدیریت نبود.
      */
-    onManageDevices: (() -> Unit)? = null
+    onManageDevices: (() -> Unit)? = null,
+    suspended: Boolean = false,
+    refreshKey: Long = 0L
 ) {
     val theme = LocalThemeState.current
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val memory: com.mrm.pgmanager.ui.screens.SessionMemory = androidx.lifecycle.viewmodel.compose.viewModel()
+    val detailsScrollState = rememberScrollState()
     val detailDraft = memory.bucket("details:${user.id}")
     var currentUser by detailDraft.retain("currentUser") { mutableStateOf(user) }
     var editOpen by detailDraft.retain("editOpen") { mutableStateOf(false) }
@@ -274,7 +277,8 @@ fun UserDetailsDialog(
             onlineIpsLoading = false
         }
     }
-    LaunchedEffect(user.id, session) {
+    val openedAtVersion = remember(user.id) { refreshKey }
+    LaunchedEffect(user.id, session, refreshKey) {
         reloadDevices()
         if (session != null) runCatching { PanelApi.userSubUpdates(session, currentUser.id, limit = 5) }.onSuccess { subUpdates = it }
         if (user.isOnline) loadOnlineIps()
@@ -283,8 +287,23 @@ fun UserDetailsDialog(
         if (session != null) {
             runCatching { PanelApi.user(session, user) }.onSuccess { fresh ->
                 if (fresh != currentUser) { currentUser = fresh; onRefreshed?.invoke(fresh) }
+            }.onFailure {
+                if (it is kotlinx.coroutines.CancellationException) throw it
+                if (refreshKey != openedAtVersion) {
+                    com.mrm.pgmanager.ui.feedback.AppFeedback.error(
+                        context.getString(R.string.editor_saved_refresh_failed)
+                    )
+                }
             }
         }
+    }
+
+    // The page keeps this details owner composed while managing devices.
+    // Refresh the read-only preview when returning, without stacking windows.
+    var wasSuspended by remember { mutableStateOf(false) }
+    LaunchedEffect(suspended) {
+        if (wasSuspended && !suspended) reloadDevices()
+        wasSuspended = suspended
     }
 
     val copiedMsg = stringResource(R.string.ud_copied)
@@ -325,7 +344,7 @@ fun UserDetailsDialog(
 
     // تا وقتی ویرایشگر باز است، ورقهٔ جزئیات پنهان می‌شود تا در مسیر
     // «کارت ← جزئیات ← ویرایش» همیشه حداکثر یک لایه باز باشد (معیار UX).
-    if (!editOpen) {
+    if (!editOpen && !suspended && !templatePickerOpen && !notesSheetOpen && !qrOpen) {
     val sheetState = rememberAppSheetState()
     AppModalBottomSheet(
         onDismissRequest = onDismiss, sheetState = sheetState,
@@ -361,7 +380,7 @@ fun UserDetailsDialog(
                 Box(Modifier.fillMaxWidth().height(DsBorder.Hairline).background(theme.borderColor))
 
                 Column(
-                    Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(horizontal = DsSpacing.Lg).padding(top = DsSpacing.Lg, bottom = DsSpacing.Mid),
+                    Modifier.weight(1f, fill = false).verticalScroll(detailsScrollState).padding(horizontal = DsSpacing.Lg).padding(top = DsSpacing.Lg, bottom = DsSpacing.Mid),
                     verticalArrangement = Arrangement.spacedBy(DsSpacing.Mid), horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     // دایره کوچک‌تر
@@ -391,7 +410,7 @@ fun UserDetailsDialog(
 
                     if (!currentUser.note.isNullOrBlank()) {
                         Row(
-                            Modifier.heightIn(min = 40.dp).fillMaxWidth().clip(DsRadius.Md).clickable { notesSheetOpen = true }.background(theme.accentPrimary.copy(0.06f)).border(BorderStroke(DsBorder.Hairline, theme.accentPrimary.copy(0.12f)), DsRadius.Md)
+                            Modifier.heightIn(min = 48.dp).fillMaxWidth().clip(DsRadius.Md).clickable { notesSheetOpen = true }.background(theme.accentPrimary.copy(0.06f)).border(BorderStroke(DsBorder.Hairline, theme.accentPrimary.copy(0.12f)), DsRadius.Md)
                                 .pressScale(0.98f).padding(horizontal = DsSpacing.Mid, vertical = DsSpacing.Md),
                             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md)
                         ) {
@@ -457,7 +476,7 @@ fun UserDetailsDialog(
                                         else -> stringResource(R.string.ud_devices_count, devices.size, limit)
                                     }
                                     Text(deviceCountLabel, fontSize = DsFont.Caption, fontWeight = FontWeight.Bold, color = theme.inkColor, modifier = Modifier.weight(1f))
-                                    if (onManageDevices != null) Box(Modifier.heightIn(min = 40.dp).clip(DsRadius.Full).clickable { onManageDevices() }.background(theme.accentPrimary.copy(0.10f)).border(BorderStroke(DsBorder.Hairline, theme.accentPrimary.copy(0.26f)), DsRadius.Full).pressScale(0.95f).padding(horizontal = DsSpacing.Md), contentAlignment = Alignment.Center) { Text(stringResource(R.string.ud_devices_manage), fontSize = DsFont.Caption, fontWeight = FontWeight.Bold, color = theme.accentPrimary) }
+                                    if (onManageDevices != null) Box(Modifier.heightIn(min = 48.dp).clip(DsRadius.Full).clickable { onManageDevices() }.background(theme.accentPrimary.copy(0.10f)).border(BorderStroke(DsBorder.Hairline, theme.accentPrimary.copy(0.26f)), DsRadius.Full).pressScale(0.95f).padding(horizontal = DsSpacing.Md), contentAlignment = Alignment.Center) { Text(stringResource(R.string.ud_devices_manage), fontSize = DsFont.Caption, fontWeight = FontWeight.Bold, color = theme.accentPrimary) }
                                 }
                                 if (devices.isEmpty()) Text(stringResource(R.string.ud_devices_empty), fontSize = DsFont.Caption, color = theme.mutedColor)
                                 devices.take(3).forEach { d ->
@@ -489,7 +508,7 @@ fun UserDetailsDialog(
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)) {
                                 RoundedAppIcon(AppIcon.Template, tint = theme.accentPrimary, size = 11.dp)
                                 Text(stringResource(R.string.ud_next_plan), fontSize = DsFont.Caption, fontWeight = FontWeight.Bold, color = theme.inkColor, modifier = Modifier.weight(1f))
-                                if (session != null) Box(Modifier.heightIn(min = 40.dp).clip(DsRadius.Full).clickable(enabled = !nextPlanBusy && !nextPlanUnconfirmed && canEdit) { nextPlanConfirm = true }.background(theme.primaryBrush).border(BorderStroke(1.dp, theme.primaryEdge), DsRadius.Full).pressScale(0.95f).padding(horizontal = DsSpacing.Md, vertical = DsSpacing.Xs)) { Text(stringResource(if (nextPlanBusy) R.string.login_step_connecting else R.string.ud_next_plan_activate), fontSize = DsFont.Caption, fontWeight = FontWeight.Bold, color = theme.onPrimary) }
+                                if (session != null) Box(Modifier.heightIn(min = 48.dp).clip(DsRadius.Full).clickable(enabled = !nextPlanBusy && !nextPlanUnconfirmed && canEdit) { nextPlanConfirm = true }.background(theme.primaryBrush).border(BorderStroke(1.dp, theme.primaryEdge), DsRadius.Full).pressScale(0.95f).padding(horizontal = DsSpacing.Md, vertical = DsSpacing.Xs)) { Text(stringResource(if (nextPlanBusy) R.string.login_step_connecting else R.string.ud_next_plan_activate), fontSize = DsFont.Caption, fontWeight = FontWeight.Bold, color = theme.onPrimary) }
                             }
                             if (nextPlanUnconfirmed) Text(stringResource(R.string.err_write_unconfirmed), color = GlassRed)
                             Text("${np.dataLimit?.let { formatBytes(it) } ?: unlimitedLabel} · ${(np.expireSeconds ?: 0L) / 86400L}d", fontSize = DsFont.Caption, color = theme.mutedColor)
@@ -523,7 +542,7 @@ fun UserDetailsDialog(
         BulkApplyTemplateDialog(templates = availableTemplates, selectedCount = 1, onDismiss = { if (!editorSaving) templatePickerOpen = false }, onApply = { id, note -> onApplyTemplate?.invoke(id, note) }, isLoading = templatesLoading, loadFailed = templatesFailed, saving = editorSaving, saveError = editorError, saveBlocked = editorSaveBlocked, draftKey = "apply-template:${user.id}")
     }
     if (editOpen) UserEditorDialog(initial = currentUser, onDismiss = { editOpen = false }, onSave = onSave, onApplyTemplateToUser = onApplyTemplate, onRevoked = { updated -> currentUser = updated }, session = session, saving = editorSaving, saveError = editorError, saveBlocked = editorSaveBlocked)
-    if (notesSheetOpen) NotesSheetDialog(note = currentUser.note.orEmpty(), onDismiss = { notesSheetOpen = false }, onEdit = { notesSheetOpen = false; editOpen = true })
+    if (notesSheetOpen) NotesSheetDialog(note = currentUser.note.orEmpty(), canEdit = canEdit, onDismiss = { notesSheetOpen = false }, onEdit = { notesSheetOpen = false; editOpen = true })
     if (qrOpen) SubscriptionQrDialog(user = currentUser, onDismiss = { qrOpen = false })
     if (usageConfirm) ConfirmActionDialog(title = stringResource(R.string.ud_reset_data_title), message = stringResource(R.string.ud_reset_data_msg), onDismiss = { usageConfirm = false }, onConfirm = { usageConfirm = false; currentUser = currentUser.copy(usedTraffic = 0L); onResetUsage() })
     if (nextPlanConfirm && session != null) ConfirmActionDialog(
@@ -562,7 +581,7 @@ fun UserDetailsDialog(
 
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
-private fun NotesSheetDialog(note: String, onDismiss: () -> Unit, onEdit: () -> Unit) {
+private fun NotesSheetDialog(note: String, canEdit: Boolean, onDismiss: () -> Unit, onEdit: () -> Unit) {
     val theme = LocalThemeState.current
     val context = LocalContext.current
     val copiedMsg = stringResource(R.string.ud_note_copied)
@@ -577,7 +596,7 @@ private fun NotesSheetDialog(note: String, onDismiss: () -> Unit, onEdit: () -> 
             Row(Modifier.fillMaxWidth().padding(horizontal = DsSpacing.Xl, vertical = DsSpacing.Md), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DsSpacing.Mid)) {
                 Box(Modifier.size(32.dp).clip(DsRadius.Md).background(theme.accentPrimary.copy(0.12f)), contentAlignment = Alignment.Center) { RoundedAppIcon(AppIcon.Note, tint = theme.accentPrimary, size = 16.dp) }
                 Text(stringResource(R.string.ud_note_sheet_title), fontSize = DsFont.Base, fontWeight = FontWeight.ExtraBold, color = theme.inkColor, modifier = Modifier.weight(1f))
-                Box(Modifier.padding(4.dp).size(32.dp).clip(DsRadius.Full).clickable(onClick = onDismiss).background(theme.searchBgColor).pressScale(0.9f), contentAlignment = Alignment.Center) { Text("×", fontSize = DsFont.Title, fontWeight = FontWeight.Bold, color = theme.mutedColor) }
+                Box(Modifier.size(48.dp).clip(DsRadius.Full).clickable(onClick = onDismiss).background(theme.searchBgColor).pressScale(0.9f), contentAlignment = Alignment.Center) { Text("×", fontSize = DsFont.Title, fontWeight = FontWeight.Bold, color = theme.mutedColor) }
             }
             Box(Modifier.fillMaxWidth().height(DsBorder.Hairline).background(theme.borderColor))
             Column(Modifier.fillMaxWidth().heightIn(max = 420.dp).verticalScroll(rememberScrollState()).padding(horizontal = DsSpacing.Xl, vertical = DsSpacing.Screen), verticalArrangement = Arrangement.spacedBy(DsSpacing.Lg)) {
@@ -595,7 +614,7 @@ private fun NotesSheetDialog(note: String, onDismiss: () -> Unit, onEdit: () -> 
                     icon = AppIcon.Copy
                 )
                 PGPrimaryButton(
-                    text = stringResource(R.string.ud_note_edit),
+                    text = stringResource(R.string.ud_note_edit), enabled = canEdit,
                     onClick = { onDismiss(); onEdit() },
                     modifier = Modifier.weight(1f),
                     icon = AppIcon.Edit
@@ -658,7 +677,7 @@ internal fun OnlineIpsCard(
                 fontSize = DsFont.Caption, fontWeight = FontWeight.Bold, color = theme.inkColor, modifier = Modifier.weight(1f)
             )
             Box(
-                Modifier.heightIn(min = 32.dp).clip(DsRadius.Full).clickable(enabled = !loading) { onCheck() }
+                Modifier.heightIn(min = 48.dp).clip(DsRadius.Full).clickable(enabled = !loading) { onCheck() }
                     .background(theme.accentPrimary.copy(0.10f)).pressScale(0.95f)
                     .padding(horizontal = DsSpacing.Md, vertical = DsSpacing.Xs),
                 contentAlignment = Alignment.Center

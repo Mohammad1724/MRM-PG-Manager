@@ -234,6 +234,7 @@ internal fun LuxuryGridCard(
     user: PanelUser,
     selected: Boolean = false,
     onSelectToggle: () -> Unit = {},
+    selectionEnabled: Boolean = true,
     onClick: () -> Unit,
     onShareSubscription: (PanelUser) -> Unit = {},
     onLongClick: (PanelUser) -> Unit = {},
@@ -259,7 +260,7 @@ internal fun LuxuryGridCard(
     ) {
         Column(Modifier.padding(DsSpacing.Mid), verticalArrangement = Arrangement.spacedBy(DsSpacing.Md)) {
             Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md), modifier = Modifier.fillMaxWidth()) {
-                CheckboxIcon(selected = selected, onToggle = onSelectToggle)
+                CheckboxIcon(selected = selected, onToggle = onSelectToggle, enabled = selectionEnabled)
                 Column(modifier = Modifier.weight(1f)) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DsSpacing.Xs)) {
                         MrmText(
@@ -440,7 +441,7 @@ internal fun IconRowAction(icon: AppIcon, modifier: Modifier = Modifier, content
 @Composable
 internal fun IconGridAction(icon: AppIcon, contentDesc: String, onClick: () -> Unit) {
     val theme = LocalThemeState.current
-    Box(Modifier.size(40.dp).clip(DsRadius.Sm).background(theme.searchBgColor).border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Sm).clickable(role = Role.Button, onClick = onClick), contentAlignment = Alignment.Center) {
+    Box(Modifier.size(48.dp).clip(DsRadius.Sm).background(theme.searchBgColor).border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Sm).clickable(role = Role.Button, onClick = onClick), contentAlignment = Alignment.Center) {
         RoundedAppIcon(icon, contentDescription = contentDesc, tint = theme.inkColor, size = 16.dp)
     }
 }
@@ -451,6 +452,7 @@ internal fun LuxuryCompactRow(
     user: PanelUser,
     selected: Boolean = false,
     onSelectToggle: () -> Unit = {},
+    selectionEnabled: Boolean = true,
     onClick: () -> Unit,
     onShareSubscription: (PanelUser) -> Unit = {},
     onLongClick: (PanelUser) -> Unit = {},
@@ -480,7 +482,7 @@ internal fun LuxuryCompactRow(
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(DsSpacing.Mid)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md)) {
-                CheckboxIcon(selected = selected, onToggle = onSelectToggle)
+                CheckboxIcon(selected = selected, onToggle = onSelectToggle, enabled = selectionEnabled)
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(DsSpacing.Xxs)) {
                     MrmText(
                         user.username,
@@ -536,6 +538,7 @@ internal fun LuxuryMicroRow(
     user: PanelUser,
     selected: Boolean = false,
     onSelectToggle: () -> Unit = {},
+    selectionEnabled: Boolean = true,
     onClick: () -> Unit,
     onShareSubscription: (PanelUser) -> Unit = {},
     onLongClick: (PanelUser) -> Unit = {},
@@ -557,7 +560,7 @@ internal fun LuxuryMicroRow(
             .padding(horizontal = DsSpacing.Card, vertical = DsSpacing.Card)
     ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)) {
-            CheckboxIcon(selected = selected, onToggle = onSelectToggle)
+            CheckboxIcon(selected = selected, onToggle = onSelectToggle, enabled = selectionEnabled)
             // عرضِ نام انعطاف‌پذیر است (قبلاً ۹۶dp ثابت = فضای خالیِ بی‌دلیل)؛ ستونِ مصرف عرضِ ثابتِ MICRO_USAGE_WIDTH دارد.
             Column(Modifier.weight(1f).testTag("micro_name"), verticalArrangement = Arrangement.spacedBy(DsSpacing.Xxs)) {
                 MrmText(user.username, fontSize = DsFont.Body, fontWeight = FontWeight.Normal, maxLines = 1, overflow = TextOverflow.Ellipsis, isTechnical = true)

@@ -421,14 +421,13 @@ internal fun UsersScreenDialogs(
                             val amount = normalized.toDoubleOrNull()
                             ui.bulkAmountKind = null
                             if (amount == null || amount == 0.0) return@PGPrimaryButton
-                            ui.selectedUserIds = emptySet()
                             // معکوسِ دقیق همان عدد: +۳۰ روز ⇄ −۳۰ روز (و همین برای حجم).
                             // وصلهٔ فوری هم **همان معیارِ پنل** را دارد (سنجیده شد):
                             //  • زمان: فقط کاربری که تاریخِ انقضا دارد جابه‌جا می‌شود.
                             //  • حجم: فقط کاربری که سقفش صفر نیست.
                             // پس عددی که کاربر روی ردیف می‌بیند با «N از M» دیالوگ یکی است.
                             ui.runOptimistic(
-                                ids = ids,
+                                ids = ids, applyPreview = false,
                                 undo = {
                                     if (kind == "days") PanelApi.bulkAddDays(session, ids, -amount.toInt())
                                     else PanelApi.bulkAddData(session, ids, -amount)
@@ -461,8 +460,7 @@ internal fun UsersScreenDialogs(
             onDismiss = { ui.bulkRevokeConfirm = false },
             onConfirm = {
                 ui.bulkRevokeConfirm = false
-                ui.selectedUserIds = emptySet()
-                ui.runAction { PanelApi.bulkRevokeSubs(session, ids) }
+                ui.runAction(selectionToClear = ids) { PanelApi.bulkRevokeSubs(session, ids) }
             }
         )
     }
@@ -524,17 +522,17 @@ internal fun UsersScreenDialogs(
                 }
                 ui.groupOptions.forEach { g ->
                     Box(
-                        Modifier.fillMaxWidth().heightIn(min = 40.dp).clip(DsRadius.Sm)
+                        Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(DsRadius.Sm)
                             .background(theme.searchBgColor)
                             .border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Sm)
                             .pressScale(0.98f)
                             .clickable {
                                 ui.bulkGroupPicker = false
-                                ui.selectedUserIds = emptySet()
                                 val add = ui.bulkGroupAdd
                                 // پیامِ نتیجه بعد از پاسخِ واقعیِ پنل می‌آید (successMessage)،
                                 // نه پیش از آن — وگرنه در خطا دو پیامِ متناقض پشت سر هم دیده می‌شد.
                                 ui.runAction(
+                                    selectionToClear = ids,
                                     successMessage = context.getString(
                                         if (add) R.string.us_bulk_group_added else R.string.us_bulk_group_removed,
                                         ids.size
@@ -576,9 +574,8 @@ internal fun UsersScreenDialogs(
             onDismiss = { ui.showBulkTemplateDialog = false },
             onApply = { templateId, note ->
                 val ids = ui.selectedUserIds.toSet()
-                ui.selectedUserIds = emptySet()
                 ui.showBulkTemplateDialog = false
-                ui.runAction { PanelApi.bulkApplyTemplate(session, ids, templateId, note) }
+                ui.runAction(selectionToClear = ids) { PanelApi.bulkApplyTemplate(session, ids, templateId, note) }
             },
             isLoading = templatesLoading,
             loadFailed = templatesFailed
@@ -669,7 +666,7 @@ internal fun UsersScreenDialogs(
     ui.selectedUser?.let { user ->
         val dInfo = ui.debtorFor(user)
         UserDetailsDialog(
-            user = user,
+            user = user, suspended = ui.devicesUser != null, refreshKey = ui.editorCommitVersion,
             editorSaving = ui.editorSaving, editorError = ui.editorError, editorSaveBlocked = ui.editorWriteUnconfirmed,
             onDismiss = { if (!ui.editorSaving) { ui.editorError = null; ui.editorWriteUnconfirmed = false; ui.selectedUser = null } },
             onSave = { limitGb, expireShamsi ->
@@ -724,7 +721,10 @@ internal fun UsersScreenDialogs(
                 if (ui.clearDebt(user, dInfo)) ui.selectedUser = null
             },
             // دادهٔ تازهٔ ورقه به ردیفِ پشتش هم می‌رسد (فاز ۶.۲: وصلهٔ ردیف، نه رفرشِ کلِ لیست).
-            onRefreshed = { fresh -> ui.patchRows(setOf(fresh.id)) { fresh } },
+            onRefreshed = { fresh ->
+                ui.patchRows(setOf(fresh.id)) { fresh }
+                if (ui.selectedUser?.id == fresh.id) ui.selectedUser = fresh
+            },
             canResetUsage = com.mrm.pgmanager.data.AdminAccess.can("users", "reset_usage"),
             canToggle = com.mrm.pgmanager.data.AdminAccess.can("users", "update"),
             canEdit = com.mrm.pgmanager.data.AdminAccess.can("users", "update"),

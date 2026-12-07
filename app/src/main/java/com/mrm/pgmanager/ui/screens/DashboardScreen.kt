@@ -281,6 +281,7 @@ fun DashboardScreen(
 
             // ── سربرگِ مشترکِ همهٔ صفحه‌ها
             PGScreenHeader(
+        compact = true,
                 title = stringResource(R.string.dashboard),
                 subtitle = stringResource(R.string.dashboard_subtitle),
                 refreshing = manualRefreshing,

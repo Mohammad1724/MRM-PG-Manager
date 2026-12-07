@@ -147,7 +147,9 @@ internal fun UsersScreen(
         ui.onEditorCommitted = { id ->
             memory.forget("editor:${id ?: "new"}")
             if (id != null) {
-                memory.forget("details:$id")
+                val details = memory.bucket("details:$id")
+                details.retain("editOpen") { mutableStateOf(false) }.value = false
+                details.retain("templatePickerOpen") { mutableStateOf(false) }.value = false
                 memory.forget("apply-template:$id")
             }
         }
@@ -406,7 +408,7 @@ internal fun UsersScreen(
                             icon = if (noMatches) AppIcon.Search else AppIcon.Users
                         ) {
                             if (noMatches) {
-                                com.mrm.pgmanager.ui.components.PGSecondaryButton(stringResource(R.string.clear_filter), onClick = { ui.changeScope(); ui.query = ""; ui.currentFilter = com.mrm.pgmanager.data.model.UserFilter.ALL; ui.groupFilterId = null; ui.ownerFilter = null }, modifier = Modifier.height(36.dp))
+                                com.mrm.pgmanager.ui.components.PGSecondaryButton(stringResource(R.string.clear_filter), onClick = { ui.changeScope(); ui.query = ""; ui.currentFilter = com.mrm.pgmanager.data.model.UserFilter.ALL; ui.groupFilterId = null; ui.ownerFilter = null }, modifier = Modifier.heightIn(min = 48.dp))
                             }
                             if (com.mrm.pgmanager.data.AdminAccess.can("users", "create")) com.mrm.pgmanager.ui.components.PGPrimaryButton(stringResource(R.string.create_user), onClick = { ui.createUser = true }, icon = AppIcon.UserAdd)
                         }
@@ -421,7 +423,7 @@ internal fun UsersScreen(
                                 if (index >= processedUsers.lastIndex - 4) {
                                     LaunchedEffect(index, processedUsers.size) { if (ui.pageError == null) ui.loadMore() }
                                 }
-                                Box(Modifier.animateItem().listIntro(listIntro, index)) { LuxuryGridCard(user, selected = ui.selectedUserIds.contains(user.id), onSelectToggle = { ui.selectedUserIds = if (ui.selectedUserIds.contains(user.id)) ui.selectedUserIds - user.id else ui.selectedUserIds + user.id }, onClick = { ui.selectedUser = user }, onShareSubscription = { ui.qrWithFetch(it) }, onLongClick = { ui.quickActionUser = user }, onMore = { ui.quickActionUser = user }, debtorInfo = ui.debtorFor(user)) }
+                                Box(Modifier.animateItem().listIntro(listIntro, index)) { LuxuryGridCard(user, selected = ui.selectedUserIds.contains(user.id), selectionEnabled = !ui.actionBusy, onSelectToggle = { if (!ui.actionBusy) ui.selectedUserIds = if (ui.selectedUserIds.contains(user.id)) ui.selectedUserIds - user.id else ui.selectedUserIds + user.id }, onClick = { ui.selectedUser = user }, onShareSubscription = { ui.qrWithFetch(it) }, onLongClick = { ui.quickActionUser = user }, onMore = { ui.quickActionUser = user }, debtorInfo = ui.debtorFor(user)) }
                             }
                             if (ui.pageError != null) {
                                 item {
@@ -444,7 +446,7 @@ internal fun UsersScreen(
                                 if (index >= processedUsers.lastIndex - 4) {
                                     LaunchedEffect(index, processedUsers.size) { if (ui.pageError == null) ui.loadMore() }
                                 }
-                                Box(Modifier.animateItem().listIntro(listIntro, index)) { LuxuryCompactRow(user, selected = ui.selectedUserIds.contains(user.id), onSelectToggle = { ui.selectedUserIds = if (ui.selectedUserIds.contains(user.id)) ui.selectedUserIds - user.id else ui.selectedUserIds + user.id }, onClick = { ui.selectedUser = user }, onShareSubscription = { ui.qrWithFetch(it) }, onLongClick = { ui.quickActionUser = user }, onMore = { ui.quickActionUser = user }, debtorInfo = ui.debtorFor(user)) }
+                                Box(Modifier.animateItem().listIntro(listIntro, index)) { LuxuryCompactRow(user, selected = ui.selectedUserIds.contains(user.id), selectionEnabled = !ui.actionBusy, onSelectToggle = { if (!ui.actionBusy) ui.selectedUserIds = if (ui.selectedUserIds.contains(user.id)) ui.selectedUserIds - user.id else ui.selectedUserIds + user.id }, onClick = { ui.selectedUser = user }, onShareSubscription = { ui.qrWithFetch(it) }, onLongClick = { ui.quickActionUser = user }, onMore = { ui.quickActionUser = user }, debtorInfo = ui.debtorFor(user)) }
                             }
                             if (ui.pageError != null) {
                                 item {
@@ -467,7 +469,7 @@ internal fun UsersScreen(
                                 if (index >= processedUsers.lastIndex - 4) {
                                     LaunchedEffect(index, processedUsers.size) { if (ui.pageError == null) ui.loadMore() }
                                 }
-                                Box(Modifier.animateItem().listIntro(listIntro, index)) { LuxuryMicroRow(user, selected = ui.selectedUserIds.contains(user.id), onSelectToggle = { ui.selectedUserIds = if (ui.selectedUserIds.contains(user.id)) ui.selectedUserIds - user.id else ui.selectedUserIds + user.id }, onClick = { ui.selectedUser = user }, onShareSubscription = { ui.qrWithFetch(it) }, onLongClick = { ui.quickActionUser = user }, onMore = { ui.quickActionUser = user }, debtorInfo = ui.debtorFor(user)) }
+                                Box(Modifier.animateItem().listIntro(listIntro, index)) { LuxuryMicroRow(user, selected = ui.selectedUserIds.contains(user.id), selectionEnabled = !ui.actionBusy, onSelectToggle = { if (!ui.actionBusy) ui.selectedUserIds = if (ui.selectedUserIds.contains(user.id)) ui.selectedUserIds - user.id else ui.selectedUserIds + user.id }, onClick = { ui.selectedUser = user }, onShareSubscription = { ui.qrWithFetch(it) }, onLongClick = { ui.quickActionUser = user }, onMore = { ui.quickActionUser = user }, debtorInfo = ui.debtorFor(user)) }
                             }
                             if (ui.pageError != null) {
                                 item {
@@ -595,7 +597,7 @@ internal fun UsersScreen(
                     // `/api/users/expired` در پنل فقط با دامنهٔ «همهٔ کاربران» مجاز است (require_scope_all).
                     if (ui.currentFilter == UserFilter.EXPIRED && com.mrm.pgmanager.data.AdminAccess.scopeAll("users", "read") && com.mrm.pgmanager.data.AdminAccess.scopeAll("users", "delete")) {
                         Row(
-                            Modifier.heightIn(min = 40.dp).fillMaxWidth().padding(top = DsSpacing.Md).clip(DsRadius.Sm).clickable {
+                            Modifier.heightIn(min = 48.dp).fillMaxWidth().padding(top = DsSpacing.Md).clip(DsRadius.Sm).clickable {
                                     scope.launch {
                                         val names = runCatching { PanelApi.cleanupCandidates(session) }.getOrDefault(emptyList())
                                         if (names.isEmpty()) {
@@ -619,7 +621,7 @@ internal fun UsersScreen(
                         // می‌شود؛ روی پنلِ قدیمی پنل با ۴۲۲ پاسخ می‌داد.
                         if (com.mrm.pgmanager.data.PanelSupport.supportsInactiveCleanup) {
                             Row(
-                                Modifier.heightIn(min = 40.dp).fillMaxWidth().padding(top = DsSpacing.Sm).clip(DsRadius.Sm)
+                                Modifier.heightIn(min = 48.dp).fillMaxWidth().padding(top = DsSpacing.Sm).clip(DsRadius.Sm)
                                     .clickable { ui.inactiveCleanupOpen = true }
                                     .background(GlassAmber.copy(0.10f))
                                     .border(BorderStroke(DsBorder.Hairline, GlassAmber.copy(0.26f)), DsRadius.Sm)
@@ -663,14 +665,10 @@ internal fun UsersScreen(
                     }
                 }
             }
-            androidx.compose.animation.AnimatedVisibility(
-                visible = ui.selectedUserIds.isNotEmpty(),
-                modifier = Modifier.align(Alignment.TopCenter).padding(top = 64.dp),
-                enter = com.mrm.pgmanager.ui.designsystem.DsTransition.bannerEnter,
-                exit = com.mrm.pgmanager.ui.designsystem.DsTransition.bannerExit
-            ) {
+            com.mrm.pgmanager.ui.components.SelectionBarOverlay(visible = ui.selectedUserIds.isNotEmpty()) {
                     BulkActionsBar(
                         selectedCount = ui.selectedUserIds.size,
+                        busy = ui.actionBusy || ui.waitingAction,
                         onClear = { ui.selectedUserIds = emptySet() },
                         allSelected = processedUsers.isNotEmpty() && processedUsers.all { it.id in ui.selectedUserIds },
                         onSelectAll = {
@@ -695,13 +693,13 @@ internal fun UsersScreen(
                             }
                         },
                         onExport = { ui.exportChooserOpen = true },
-                        onDelete = { val ids = ui.selectedUserIds.toSet(); ui.selectedUserIds = emptySet(); ui.pendingBulk = PendingBulk(title = context.getString(R.string.us_bulk_delete_title, ids.size), message = context.getString(R.string.us_bulk_delete_msg) + bulkDeletePreviewText(context, processedUsers.filter { it.id in ids }), confirmLabel = context.getString(R.string.us_delete), danger = true, confirmWord = if (ids.size >= 5) context.getString(R.string.us_confirm_delete_word) else null, action = {
+                        onDelete = { val ids = ui.selectedUserIds.toSet(); ui.pendingBulk = PendingBulk(title = context.getString(R.string.us_bulk_delete_title, ids.size), message = context.getString(R.string.us_bulk_delete_msg) + bulkDeletePreviewText(context, processedUsers.filter { it.id in ids }), confirmLabel = context.getString(R.string.us_delete), danger = true, confirmWord = if (ids.size >= 5) context.getString(R.string.us_confirm_delete_word) else null, action = {
                             // Keep rows until server reconciliation; deletion has no safe optimistic inverse.
-                            ui.runAction(notification = context.getString(R.string.us_n_bulk_delete) to context.getString(R.string.us_n_bulk_delete_body, ids.size)) { PanelApi.bulkDeleteUsers(session, ids) }
+                            ui.runAction(selectionToClear = ids, notification = context.getString(R.string.us_n_bulk_delete) to context.getString(R.string.us_n_bulk_delete_body, ids.size)) { PanelApi.bulkDeleteUsers(session, ids) }
                         }) },
-                        onResetUsage = { val ids = ui.selectedUserIds.toSet(); ui.selectedUserIds = emptySet(); ui.pendingBulk = PendingBulk(title = context.getString(R.string.us_bulk_reset_title, ids.size), message = context.getString(R.string.us_bulk_reset_msg) + bulkResetPreviewText(context, processedUsers.filter { it.id in ids }), confirmLabel = context.getString(R.string.us_confirm), action = { ui.runOptimistic(ids = ids, notification = context.getString(R.string.us_n_bulk_reset) to context.getString(R.string.us_n_bulk_reset_body, ids.size), patch = { row -> row.copy(usedTraffic = 0L) }) { PanelApi.bulkResetUsersUsage(session, ids) } }) },
-                        onDisable = { val ids = ui.selectedUserIds.toSet(); ui.selectedUserIds = emptySet(); ui.pendingBulk = PendingBulk(title = context.getString(R.string.us_bulk_disable_title, ids.size), message = context.getString(R.string.us_bulk_disable_msg) + bulkDisablePreviewText(context, processedUsers.filter { it.id in ids }), confirmLabel = context.getString(R.string.us_confirm), action = { ui.runOptimistic(ids = ids, notification = context.getString(R.string.us_n_bulk_disable) to context.getString(R.string.us_n_bulk_disable_body, ids.size), undo = null, patch = { row -> row.copy(status = "disabled") }) { PanelApi.bulkDisableUsers(session, ids) } }) },
-                        onEnable = { val ids = ui.selectedUserIds.toSet(); ui.selectedUserIds = emptySet(); ui.pendingBulk = PendingBulk(title = context.getString(R.string.us_bulk_enable_title, ids.size), message = context.getString(R.string.us_bulk_enable_msg) + bulkEnablePreviewText(context, processedUsers.filter { it.id in ids }), confirmLabel = context.getString(R.string.us_confirm), action = { ui.runOptimistic(ids = ids, notification = context.getString(R.string.us_n_bulk_enable) to context.getString(R.string.us_n_bulk_enable_body, ids.size), undo = null, patch = { row -> row.copy(status = "active") }) { PanelApi.bulkEnableUsers(session, ids) } }) },
+                        onResetUsage = { val ids = ui.selectedUserIds.toSet(); ui.pendingBulk = PendingBulk(title = context.getString(R.string.us_bulk_reset_title, ids.size), message = context.getString(R.string.us_bulk_reset_msg) + bulkResetPreviewText(context, processedUsers.filter { it.id in ids }), confirmLabel = context.getString(R.string.us_confirm), action = { ui.runOptimistic(ids = ids, applyPreview = false, notification = context.getString(R.string.us_n_bulk_reset) to context.getString(R.string.us_n_bulk_reset_body, ids.size), patch = { row -> row.copy(usedTraffic = 0L) }) { PanelApi.bulkResetUsersUsage(session, ids) } }) },
+                        onDisable = { val ids = ui.selectedUserIds.toSet(); ui.pendingBulk = PendingBulk(title = context.getString(R.string.us_bulk_disable_title, ids.size), message = context.getString(R.string.us_bulk_disable_msg) + bulkDisablePreviewText(context, processedUsers.filter { it.id in ids }), confirmLabel = context.getString(R.string.us_confirm), action = { ui.runOptimistic(ids = ids, applyPreview = false, notification = context.getString(R.string.us_n_bulk_disable) to context.getString(R.string.us_n_bulk_disable_body, ids.size), undo = null, patch = { row -> row.copy(status = "disabled") }) { PanelApi.bulkDisableUsers(session, ids) } }) },
+                        onEnable = { val ids = ui.selectedUserIds.toSet(); ui.pendingBulk = PendingBulk(title = context.getString(R.string.us_bulk_enable_title, ids.size), message = context.getString(R.string.us_bulk_enable_msg) + bulkEnablePreviewText(context, processedUsers.filter { it.id in ids }), confirmLabel = context.getString(R.string.us_confirm), action = { ui.runOptimistic(ids = ids, applyPreview = false, notification = context.getString(R.string.us_n_bulk_enable) to context.getString(R.string.us_n_bulk_enable_body, ids.size), undo = null, patch = { row -> row.copy(status = "active") }) { PanelApi.bulkEnableUsers(session, ids) } }) },
                         onApplyTemplate = {
                             ui.showBulkTemplateDialog = true
                         },

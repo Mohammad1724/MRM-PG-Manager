@@ -189,7 +189,7 @@ internal fun ConnectionSection(
                     }
                 } else {
                     Box(
-                        Modifier.heightIn(min = 40.dp).clip(DsRadius.Sm).clickable {
+                        Modifier.heightIn(min = 48.dp).clip(DsRadius.Sm).clickable {
                             store.setActive(acc); accounts = store.readAccounts(); onSwitchAccount(acc)
                         }.background(GlassGreen.copy(.16f)).padding(horizontal = DsSpacing.Md, vertical = DsSpacing.Xs)
                     ) {
@@ -199,7 +199,7 @@ internal fun ConnectionSection(
                         )
                     }
                     Box(
-                        Modifier.padding(DsSpacing.Md).size(24.dp).clip(DsRadius.Sm).clickable {
+                        Modifier.size(48.dp).clip(DsRadius.Sm).clickable {
                             store.removeAccount(acc.baseUrl, acc.username); accounts = store.readAccounts()
                         }.background(GlassRed.copy(.12f)),
                         contentAlignment = Alignment.Center
@@ -636,7 +636,7 @@ internal fun BackupSection(
         Text(stringResource(R.string.set_bk_folder_desc), fontSize = DsFont.Caption, color = theme.mutedColor)
         val pickLabel = stringResource(R.string.set_bk_pick_folder)
         Box(
-            Modifier.fillMaxWidth().height(44.dp).clip(DsRadius.Lg)
+            Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(DsRadius.Lg)
                 .background(theme.searchBgColor)
                 .border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Lg)
                 .clickable { pickBackupDir.launch(null) }
@@ -661,7 +661,7 @@ internal fun BackupSection(
         }
         if (backupFolderUri != null) {
             Box(
-                Modifier.padding(vertical = DsSpacing.Xs).fillMaxWidth().height(32.dp).clip(DsRadius.Sm).clickable {
+                Modifier.padding(vertical = DsSpacing.Xs).fillMaxWidth().heightIn(min = 48.dp).clip(DsRadius.Sm).clickable {
                         store.saveBackupUri(null)
                         backupFolderUri = null
                         backupEnabled = false

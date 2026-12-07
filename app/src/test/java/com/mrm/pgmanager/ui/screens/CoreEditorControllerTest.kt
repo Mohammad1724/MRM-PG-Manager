@@ -72,4 +72,17 @@ class CoreEditorControllerTest {
         assertEquals(9, state.active?.initial?.id)
         assertTrue(state.notice == null)
     }
+    @Test fun `unconfirmed save blocks edits and duplicate writes but permits leaving`() {
+        val state = CoreEditorState()
+        state.open(account, core)
+        val original = requireNotNull(state.active)
+        state.beginSave(original.requestId)
+        state.failSave(original.requestId, "Unconfirmed", blocked = true)
+        assertTrue(requireNotNull(state.active).blocked)
+        assertNull(state.beginSave(original.requestId))
+        state.update(original.requestId, original.draft.copy(name = "Must not change"))
+        assertEquals(original.draft, state.active?.draft)
+        state.dismiss(original.requestId)
+        assertNull(state.active)
+    }
 }

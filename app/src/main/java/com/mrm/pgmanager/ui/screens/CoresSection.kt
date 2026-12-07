@@ -6,6 +6,8 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.platform.testTag
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.runtime.Composable
@@ -242,10 +244,9 @@ private fun CoresSectionContent(
         header = {
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(DsSpacing.Mid)) {
                 InfraSectionHeader(
-                    title = stringResource(R.string.cores_title),
-                    subtitle = stringResource(R.string.cores_subtitle),
-                    count = if (canRead) cores.size else null,
-                    onRefresh = { if (canRead) scope.launch { loading = cores.isEmpty(); load() } },
+                    title = if (canRead) stringResource(R.string.infra_inventory_count, cores.size) else stringResource(R.string.cores_title),
+                    subtitle = "", count = null, alignActionsToEnd = true,
+                    onRefresh = if (canRead) ({ scope.launch { loading = cores.isEmpty(); load() } }) else null,
                     refreshing = refreshing,
                     onAdd = if (canCreate) ({ editor.openCreate(session, newCoreSeed()) }) else null,
                     addLabel = stringResource(R.string.core_create_title)
@@ -253,19 +254,20 @@ private fun CoresSectionContent(
                 if (toast != null) InfraBanner(text = toast.orEmpty(), success = true)
                 banner?.let { InfraBanner(text = it, success = false) { banner = null } }
                 if (cores.isNotEmpty()) loadError?.let { InfraBanner(text = it, success = false) { loadError = null } }
+                // اسکنِ Reality وقتی کوری نیست/خطاست معنایی ندارد — پنهان، نه غیرفعالِ تمام‌عرض.
+                if (canRead && cores.isNotEmpty() && loadError == null) {
+                    PGSecondaryButton(
+                        text = stringResource(R.string.core_reality_scan),
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("core_reality_scan_action"),
+                        icon = AppIcon.Search,
+                        onClick = { scanOpen = true },
+                        enabled = busyId == null
+                    )
+                }
                 if (cores.isNotEmpty()) {
                     PGSearchBar(
                         query = query, onQueryChange = { query = it },
                         placeholder = stringResource(R.string.search_cores)
-                    )
-                }
-                // اسکنِ Reality وقتی کوری نیست/خطاست معنایی ندارد — پنهان، نه غیرفعالِ تمام‌عرض.
-                if (canRead && cores.isNotEmpty() && loadError == null) {
-                    InfraUtilityButton(
-                        label = stringResource(R.string.core_reality_scan),
-                        icon = AppIcon.Search,
-                        onClick = { scanOpen = true },
-                        enabled = busyId == null
                     )
                 }
                 if (cores.isNotEmpty() && filtered.isNotEmpty() && !readableRows) {
@@ -274,15 +276,7 @@ private fun CoresSectionContent(
             }
         },
         overlay = {
-            androidx.compose.animation.AnimatedVisibility(
-                visible = selectedIds.isNotEmpty(),
-                modifier = Modifier.align(Alignment.TopCenter)
-                    .padding(horizontal = DsSpacing.Screen, vertical = 64.dp),
-                enter = androidx.compose.animation.fadeIn() +
-                    androidx.compose.animation.slideInVertically { -it / 2 },
-                exit = androidx.compose.animation.fadeOut() +
-                    androidx.compose.animation.slideOutVertically { -it / 2 }
-            ) {
+            com.mrm.pgmanager.ui.components.SelectionBarOverlay(visible = selectedIds.isNotEmpty()) {
                 val selectable = filtered.filter { it.id > 1 }
                 InfraBulkBar(
                     count = selectedIds.size,
@@ -477,7 +471,7 @@ private fun CoresSectionContent(
 
 /** یک ردیفِ کور: نام، نوع، ترتیب و تعدادِ تگ‌های استثنا/فالبک. */
 @Composable
-private fun CoreRow(
+internal fun CoreRow(
     core: PanelCore,
     busy: Boolean,
     onEdit: (() -> Unit)?,
@@ -514,7 +508,10 @@ private fun CoreRow(
             ),
             busy = busy, actions = rowActions, onEdit = onEdit,
             selected = selected, onToggleSelect = onToggleSelect,
-            dragHandle = dragHandle, slots = slots
+            dragHandle = dragHandle, slots = slots,
+            fullWidthDetails = true, rowTag = "core_readable_row", nameTag = "core_readable_name",
+            // Core configs have no live connection status. Never imply one.
+            dot = null
         )
         return
     }

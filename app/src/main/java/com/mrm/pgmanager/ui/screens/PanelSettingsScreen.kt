@@ -234,7 +234,8 @@ fun PanelSettingsScreen(
         PGPageHeader(
             title = stringResource(R.string.panel_settings_title),
             subtitle = stringResource(R.string.panel_settings_subtitle),
-            onBack = requestBack
+            onBack = if (embedded) null else requestBack,
+            compact = true
         ) {
             if (canRead) InfraIconButton(
                 icon = AppIcon.Refresh,
@@ -258,7 +259,7 @@ fun PanelSettingsScreen(
                     navigateToTab(index)
                 }
             },
-            singleRow = true
+            compact = true, singleRow = true
         )
 
         if (drafts.isDirty && !saving) {

@@ -64,46 +64,45 @@ internal fun CoreConfigPageFrame(
     val theme = LocalThemeState.current
     // مثلِ صفحهٔ اصلیِ ویرایشگر: روییِ داخلِ درختِ اکتیویتی، نه پنجرهٔ
     // دیالوگ — پنجره‌های تمام‌صفحه فوتر را زیرِ لبهٔ نمایش می‌انداختند.
-    androidx.activity.compose.BackHandler(
-        enabled = com.mrm.pgmanager.ui.components.LocalPageActive.current
-    ) { onClose() }
-    Box(
-        Modifier.fillMaxSize().background(theme.dialogBgColor)
-            .statusBarsPadding().navigationBarsPadding()
-            .imePadding().testTag(windowTag)
-    ) {
-            Column(Modifier.fillMaxSize()) {
-                // سربرگِ تخت عینِ دیالوگِ پنل: عنوان + زیرعنوان + بستن، بدونِ
-                // سطحِ کارتی/حاشیه — قابِ کارتی حسِ «شیتِ کشویی» می‌داد و کاربر
-                // سعی می‌کرد صفحه را با کشیدن ببندد (بازبینیِ مرحلهٔ ۱).
-                Row(
-                    Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = DsSpacing.Sm),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Column(Modifier.weight(1f)) {
-                        Text(
-                            title, Modifier.semantics { heading() },
-                            fontSize = DsFont.Title, fontWeight = FontWeight.Bold, color = theme.inkColor
-                        )
-                        if (subtitle != null) {
-                            Text(subtitle, fontSize = DsFont.Body, color = theme.mutedColor)
+    com.mrm.pgmanager.ui.components.AppEditorPage(onBack = onClose) {
+        Box(
+            Modifier.fillMaxSize().background(theme.dialogBgColor)
+                .statusBarsPadding().navigationBarsPadding()
+                .imePadding().testTag(windowTag)
+        ) {
+                Column(Modifier.fillMaxSize()) {
+                    // سربرگِ تخت عینِ دیالوگِ پنل: عنوان + زیرعنوان + بستن، بدونِ
+                    // سطحِ کارتی/حاشیه — قابِ کارتی حسِ «شیتِ کشویی» می‌داد و کاربر
+                    // سعی می‌کرد صفحه را با کشیدن ببندد (بازبینیِ مرحلهٔ ۱).
+                    Row(
+                        Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = DsSpacing.Sm),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text(
+                                title, Modifier.semantics { heading() },
+                                fontSize = DsFont.Title, fontWeight = FontWeight.Bold, color = theme.inkColor
+                            )
+                            if (subtitle != null) {
+                                Text(subtitle, fontSize = DsFont.Body, color = theme.mutedColor)
+                            }
                         }
+                        HostEditorSmallIconButton(
+                            icon = AppIcon.Prev, label = stringResource(R.string.cd_back),
+                            enabled = true, tag = closeTag, onClick = onClose
+                        )
                     }
-                    HostEditorSmallIconButton(
-                        icon = AppIcon.Close, label = stringResource(R.string.cd_close),
-                        enabled = true, tag = closeTag, onClick = onClose
-                    )
+                    Box(Modifier.weight(1f).fillMaxWidth()) { content() }
+                    Box(Modifier.fillMaxWidth().height(DsBorder.Hairline).background(theme.borderColor))
+                    Row(
+                        Modifier.fillMaxWidth().background(theme.dialogBgColor)
+                            .padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) { footer() }
                 }
-                Box(Modifier.weight(1f).fillMaxWidth()) { content() }
-                Box(Modifier.fillMaxWidth().height(DsBorder.Hairline).background(theme.borderColor))
-                Row(
-                    Modifier.fillMaxWidth().background(theme.dialogBgColor)
-                        .padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 12.dp),
-                    horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md),
-                    verticalAlignment = Alignment.CenterVertically
-                ) { footer() }
-            }
+        }
     }
 }
 
@@ -145,6 +144,11 @@ internal fun CoreConfigJsonPage(
 ) {
     val theme = LocalThemeState.current
     var text by remember { mutableStateOf(configJson) }
+    val initialText = remember { configJson }
+    var discardConfirm by remember { mutableStateOf(false) }
+    val guardedClose: () -> Unit = {
+        if (enabled) { if (text != initialText) discardConfirm = true else onClose() }
+    }
     val valid = remember(text) { coreJsonValid(text) }
     val lineCount = remember(text) { if (text.isEmpty()) 0 else text.count { it == '\n' } + 1 }
     CoreConfigPageFrame(
@@ -152,10 +156,10 @@ internal fun CoreConfigJsonPage(
         subtitle = coreName,
         windowTag = "core_json_window",
         closeTag = "core_json_close",
-        onClose = onClose,
+        onClose = guardedClose,
         footer = {
             com.mrm.pgmanager.ui.components.PGTextButton(
-                stringResource(R.string.cancel), onClick = onClose,
+                stringResource(R.string.cancel), onClick = guardedClose,
                 modifier = Modifier.weight(0.35f).testTag("core_json_cancel"), enabled = enabled
             )
             PGPrimaryButton(
@@ -213,4 +217,15 @@ internal fun CoreConfigJsonPage(
             }
         }
     }
+    if (discardConfirm) {
+        com.mrm.pgmanager.ui.dialogs.ConfirmActionDialog(
+            title = stringResource(R.string.host_editor_discard_title),
+            message = stringResource(R.string.core_editor_discard_message),
+            confirmLabel = stringResource(R.string.host_editor_discard),
+            danger = true,
+            onDismiss = { discardConfirm = false },
+            onConfirm = { if (enabled) { discardConfirm = false; onClose() } }
+        )
+    }
+
 }

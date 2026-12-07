@@ -5,7 +5,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
@@ -25,9 +24,6 @@ import androidx.compose.ui.text.input.KeyboardType
 import com.mrm.pgmanager.R
 import com.mrm.pgmanager.data.model.ApiKeyQuota
 import com.mrm.pgmanager.data.model.PanelApiKey
-import com.mrm.pgmanager.ui.components.PGPrimaryButton
-import com.mrm.pgmanager.ui.components.PGTextButton
-import androidx.compose.ui.Alignment
 import com.mrm.pgmanager.ui.designsystem.AppDialog
 import com.mrm.pgmanager.ui.designsystem.DsBorder
 import com.mrm.pgmanager.ui.designsystem.DsFont
@@ -42,18 +38,22 @@ import com.mrm.pgmanager.ui.theme.LocalThemeState
 internal fun ApiKeyQuotaDialog(
     key: PanelApiKey,
     onDismiss: () -> Unit,
-    onSave: (ApiKeyQuota, (String) -> Unit) -> Unit
+    onSave: (ApiKeyQuota, (String, Boolean) -> Unit) -> Unit
 ) {
     val theme = LocalThemeState.current
     var limit by remember(key) { mutableStateOf(key.maxRequests?.toString().orEmpty()) }
     var deleteOnLimit by remember(key) { mutableStateOf(key.deleteOnLimit == true) }
     var busy by remember(key) { mutableStateOf(false) }
+    var writeBlocked by remember(key) { mutableStateOf(false) }
     var error by remember(key) { mutableStateOf<String?>(null) }
     var pending by remember(key) { mutableStateOf<ApiKeyQuota?>(null) }
     val invalid = stringResource(R.string.ak_quota_invalid)
     val dirty = limit != key.maxRequests?.toString().orEmpty() || deleteOnLimit != (key.deleteOnLimit == true)
 
     AppDialog(onDismissRequest = { if (!busy) onDismiss() }) {
+        androidx.compose.runtime.CompositionLocalProvider(
+            com.mrm.pgmanager.ui.components.LocalFormEnabled provides (!busy && !writeBlocked)
+        ) {
         Column(
             Modifier.fillMaxWidth().clip(DsRadius.Xxl).background(theme.dialogBgColor)
                 .border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Xxl)
@@ -72,21 +72,23 @@ internal fun ApiKeyQuotaDialog(
             Text(stringResource(R.string.ak_quota_hint), fontSize = DsFont.Small, color = theme.mutedColor)
             SettingsSwitchRow(title = stringResource(R.string.ak_delete_on_limit),
                 subtitle = stringResource(R.string.ak_delete_on_limit_hint), checked = deleteOnLimit,
-                enabled = !busy, onChange = { deleteOnLimit = it })
+                enabled = !busy && !writeBlocked, onChange = { deleteOnLimit = it })
             error?.let { InfraBanner(text = it, success = false) }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md),
-                verticalAlignment = Alignment.CenterVertically) {
-                PGTextButton(text = stringResource(R.string.cd_close), onClick = onDismiss,
-                    enabled = !busy, modifier = Modifier.weight(0.35f))
-                PGPrimaryButton(text = stringResource(R.string.ps_save), modifier = Modifier.weight(0.65f),
-                    enabled = dirty && !busy, loading = busy, onClick = {
-                        val parsed = limit.toLongOrNull()
-                        val quota = ApiKeyQuota(parsed, deleteOnLimit)
-                        if ((limit.isNotBlank() && parsed == null) || !quota.isValid(key.maxRequests)) error = invalid
-                        else pending = quota
-                    })
-            }
+            InfraEditorFooter(
+                cancelLabel = stringResource(R.string.cd_close),
+                saveLabel = stringResource(R.string.ps_save),
+                onCancel = onDismiss,
+                onSave = {
+                    val parsed = limit.toLongOrNull()
+                    val quota = ApiKeyQuota(parsed, deleteOnLimit)
+                    if ((limit.isNotBlank() && parsed == null) || !quota.isValid(key.maxRequests)) error = invalid
+                    else pending = quota
+                },
+                saveEnabled = dirty && !writeBlocked,
+                saving = busy
+            )
         }
+    }
     }
     pending?.let { quota ->
         ConfirmActionDialog(
@@ -98,7 +100,7 @@ internal fun ApiKeyQuotaDialog(
             onConfirm = {
                 pending = null
                 busy = true
-                onSave(quota) { message -> busy = false; error = message }
+                onSave(quota) { message, blocked -> busy = false; writeBlocked = blocked; error = message }
             }
         )
     }

@@ -1046,12 +1046,12 @@
     <string name="err_forbidden_detail_fmt">دسترسی کافی نیست: %1$s</string>
 
     <!-- ── زیرساختِ پنل (فاز ۲): هاست‌ها / کورها / قالب‌های کلاینت ── -->
-    <string name="infra_title">گره‌ها</string>
-    <string name="infra_subtitle">هاست‌ها، پیکربندی‌های هسته و قالب‌های کلاینت</string>
+    <string name="infra_title">زیرساخت</string>
+    <string name="infra_subtitle">نودها، پیکربندی کور، وایرگارد، هاست‌ها و قالب‌های کلاینت</string>
     <string name="infra_tab_hosts">هاست‌ها</string>
     <string name="infra_tab_cores">هسته‌ها</string>
     <string name="infra_tab_templates">قالب‌های کلاینت</string>
-    <string name="infra_settings_entry_title">گره‌ها</string>
+    <string name="infra_settings_entry_title">زیرساخت</string>
     <string name="infra_settings_entry_desc">هاست‌ها، پیکربندی‌های هسته و قالب‌های کلاینت — همان چیزی که لینک اشتراک از آن ساخته می‌شود</string>
 
     <!-- تنظیماتِ پنل (فاز ۵) -->
@@ -1489,7 +1489,7 @@
 
     <string name="hosts_title">هاست‌ها</string>
     <string name="hosts_subtitle">آدرس‌ها و امنیتی که پشتِ لینکِ اشتراک است</string>
-    <string name="hosts_vars_hint">آدرس‌هایی که ‎{…}‎ دارند متغیرِ پنل‌اند — پنل هنگامِ ساختِ اشتراک، آن‌ها را برای هر کاربر جایگزین می‌کند (مثلِ تاریخِ انقضا یا سقفِ حجم).</string>
+    <string name="hosts_vars_hint">پنل هنگام ساخت اشتراک، متغیرهای {…} در آدرس را برای هر کاربر جایگزین می‌کند.</string>
     <string name="add_host">افزودن هاست</string>
     <string name="create_host">افزودن هاست</string>
     <string name="edit_host">ویرایش هاست</string>
@@ -2701,4 +2701,27 @@
     <string name="ar_permission_overrides">بازنویسی‌های دسترسی</string>
     <string name="ar_permission_overrides_hint">برای ارث‌بری محدودیت‌ها از نقش انتخاب‌شده، خالی بگذارید. برای غیرفعال‌سازی ۰ بگذارید.</string>
     <string name="host_bulk_delete_title">حذف هاست‌های انتخاب‌شده</string>
+    <string name="infra_inventory_count">تعداد: %1$d</string>
+    <string name="node_traffic_used">مصرف ترافیک</string>
+    <string name="node_filter_all_statuses">همهٔ وضعیت‌ها</string>
+    <string name="node_filter_core_label">کور: %1$s</string>
+
+    <string name="node_filter_core_unknown">کور شمارهٔ %1$d</string>
+
+    <string name="infra_value_yes">بله</string>
+    <string name="infra_value_no">خیر</string>
+    <string name="infra_filters_summary">فیلترها · %1$d فعال</string>
+    <string name="infra_filters_hide">بستن فیلترها</string>
+    <string name="infra_filter_any">همه</string>
+    <string name="infra_inbound_selection">اینباندها · %1$d انتخاب‌شده</string>
+    <string name="infra_search_inbounds">جست‌وجوی اینباند</string>
+    <string name="infra_more_options">نمایش %1$d مورد دیگر</string>
+    <string name="editor_saved_refresh_failed">ذخیره انجام شد، اما دریافت جزئیات تازه ناموفق بود. برای تازه‌سازی، جزئیات را ببندید و دوباره باز کنید؛ دوباره ذخیره نکنید.</string>
+    <string name="cd_clear_selection">لغو انتخاب</string>
+    <string name="infra_filters_expanded">بستن فیلترها (%1$d)</string>
+    <string name="settings_connection_hint">اتصال به پنل و حساب‌های ذخیره‌شده</string>
+    <string name="settings_monitoring_hint">تنظیمات اعلان‌ها و پایش</string>
+    <string name="settings_users_hint">پیش‌فرض‌های فرم و تنظیمات مدیریت کاربران</string>
+    <string name="settings_data_hint">پشتیبان‌گیری، بازیابی و داده‌های محلی</string>
+    <string name="settings_security_hint">قفل برنامه و امنیت حساب</string>
 </resources>

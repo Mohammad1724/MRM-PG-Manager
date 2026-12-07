@@ -107,4 +107,17 @@ class HostEditorStateTest {
         assertNull(state.active?.error)
     }
 
+    @Test fun `unconfirmed save blocks edits and duplicate writes but permits leaving`() {
+        val state = HostEditorState()
+        state.open(account, host)
+        val original = requireNotNull(state.active)
+        state.beginSave(original.requestId)
+        state.failSave(original.requestId, "Unconfirmed", blocked = true)
+        assertTrue(requireNotNull(state.active).blocked)
+        assertNull(state.beginSave(original.requestId))
+        state.update(original.requestId, original.draft.copy(remark = "Must not change"))
+        assertEquals(original.draft, state.active?.draft)
+        state.dismiss(original.requestId)
+        assertNull(state.active)
+    }
 }

@@ -8,6 +8,8 @@ users = read('ui/screens/UsersScreen.kt')
 state = read('ui/screens/UsersUiState.kt')
 dialogs = read('ui/screens/UsersScreenDialogs.kt')
 editor = read('ui/dialogs/UserEditorDialog.kt')
+pages = read('ui/components/EditorPageHost.kt')
+details = read('ui/dialogs/UserDetailsDialog.kt')
 bulk = read('ui/dialogs/BulkCreateUsersDialog.kt')
 settings = read('ui/screens/PanelSettingsScreen.kt')
 advanced = read('ui/screens/SettingsSectionsAdvanced.kt')
@@ -18,7 +20,7 @@ contracts = {
  'all three pagination layouts show an explicit Retry footer': users.count('if (ui.pageError != null)') == 3 and users.count('onClick = { ui.loadMore() }') == 3,
  'pending wait has a persistent cancel and target description': 'if (ui.waitingAction)' in users and 'ui.cancelWaitingAction()' in users and 'ui.waitingLabel' in users,
  'create and edit use a saving state and retain the form on failure': dialogs.count('ui.saveEditor {') >= 4 and 'saving = ui.editorSaving' in dialogs and 'editorSaving = ui.editorSaving' in dialogs,
- 'editor prevents dismissal while saving': 'SheetValue.Hidden || !saving' in editor and 'if (!saving)' in editor,
+ 'editor page routes Back through the saving and dirty guard': 'AppEditorPage(onBack = requestDismiss)' in editor and 'val requestDismiss: () -> Unit = { if (!saving)' in editor and 'if (isDirty) discardConfirm = true else dismissDraft()' in editor,
  'unconfirmed editor writes cannot be blindly retried': 'editorSaving || editorWriteUnconfirmed' in state and '!saveBlocked' in editor,
  'server random names have no fake client preview controls': 'if (!useTemplate || pattern.sequential)' in bulk and 'ux_server_random_names' in bulk,
  'both duration forms validate and offer visible unlimited control': all('FormDuration.isValidDays(days)' in text and 'R.string.us_filter_no_expire' in text for text in [editor, bulk]),
@@ -30,7 +32,34 @@ contracts = {
  'automatic backup needs durable destination access and fails visibly otherwise': 'backupDestinationReady(context, backupFolderUri)' in advanced and 'R.string.ux_backup_not_ready' in read('work/BackupWorker.kt'),
  'all user notification producers include non-secret account identity and user id': all('targetSession = session' in line and 'targetUserId =' in line for p in root.rglob('*.kt') if p.name != 'NotificationHelper.kt' for line in p.read_text().splitlines() if 'targetUsername =' in line),
  'notification consumer resolves immutable id instead of username search': 'PanelApi.user(session, PanelUser(link.userId' in users and 'link.belongsTo(session)' in users,
+ 'long editors are activity pages rather than sheet or dialog windows': all('AppEditorPage(' in read(path) and 'AppModalBottomSheet(' not in read(path) and 'AppDialog(' not in read(path) for path in ['ui/dialogs/UserEditorDialog.kt', 'ui/dialogs/UserDevicesDialog.kt', 'ui/screens/HostEditorDialog.kt', 'ui/screens/NodeEditorDialog.kt', 'ui/screens/ClientTemplatesSection.kt', 'ui/screens/CoreVisualEditor.kt']),
+ 'covered shell stays composed but is not drawn or accessible': 'alpha = if (covered) 0f else 1f' in pages and 'Modifier.semantics { invisibleToUser() }' in pages and 'registry.entries.lastOrNull()?.back?.value?.invoke()' in pages,
+ 'page registration cleans up and inherits caller locals': 'CompositionLocalProvider(entry.context.value)' in pages and 'onDispose { registry.entries.remove(entry) }' in pages,
+ 'user details suspend during subflows and retain scroll position': '!editOpen && !suspended && !templatePickerOpen && !notesSheetOpen && !qrOpen' in details and 'verticalScroll(detailsScrollState)' in details,
+ 'successful user edit returns to refreshed details without dropping selection': 'editorCommitVersion++' in state and 'createUser = false; selectedUser = null' not in state and 'LaunchedEffect(user.id, session, refreshKey)' in details and 'R.string.editor_saved_refresh_failed' in details,
  'retained drafts do not use Bundle or disk persistence': all(token not in read('ui/screens/SessionMemory.kt') for token in ['SavedStateHandle(', 'Bundle(', 'File(', 'SharedPreferences(']),
+ 'Users and infrastructure use the same selection capsule': all('SelectionActionsBar(' in read(path) for path in ['ui/components/CommonComponents.kt', 'ui/screens/InfraComponents.kt']),
+ 'all bulk inventories share the Users overlay placement': all('SelectionBarOverlay(' in read('ui/screens/' + name + '.kt') for name in ['UsersScreen', 'NodesSection', 'HostsSection', 'CoresSection', 'ClientTemplatesSection', 'AdminsRolesScreen', 'ApiKeysScreen']),
+ 'selection actions preserve minimum targets and narrow-screen overflow': all(token in read('ui/components/SelectionActionsBar.kt') for token in ['heightIn(min = 48.dp)', 'actions.drop(capacity)', 'enabled = !busy', 'liveRegion = LiveRegionMode.Polite']),
+ 'admin role and key selections prune to the filtered eligible records': all(token in read('ui/screens/AdminsRolesScreen.kt') for token in ['filteredAdmins.filter { adminSelectable(it) }', 'filteredRoles.filter { roleSelectable(it) }']) and 'filtered.map { it.id }.toSet()' in read('ui/screens/ApiKeysScreen.kt'),
+ 'retained inventories reject out-of-order and revoked loader results': all('request == loadRequest &&' in read('ui/screens/' + name + '.kt') and 'AdminAccess.canFor(session,' in read('ui/screens/' + name + '.kt') for name in ['AdminsRolesScreen', 'HostsSection', 'ClientTemplatesSection']),
+ 'template and key creation lock the whole form during writes': all('LocalFormEnabled provides (!' in read('ui/screens/' + name + '.kt') and 'writeBlocked' in read('ui/screens/' + name + '.kt') for name in ['ClientTemplatesSection', 'ApiKeysScreen']),
+ 'root navigation and queued panel requests respect editor locks': 'editorPageOpen' in read('MainActivity.kt') and 'if (entries.isEmpty() || !accessResolved || navigationLocked) return@LaunchedEffect' in read('ui/screens/PanelScreen.kt'),
+ 'WireGuard has the inventory refresh gesture and busy state': all(token in read('ui/screens/InfraReadSections.kt') for token in ['refreshing = refreshing', 'onRefresh = if (allowed)', 'liveAllowed']),
+ 'host and core block duplicate uncertain writes': all('current.saving || current.blocked' in read('ui/screens/' + name + '.kt') for name in ['HostEditorState', 'CoreEditorController']),
+
+ 'group and user-template inventories use shared scrolling toolbar and no FAB': all('InfraScrollableContent(' in read('ui/screens/' + name + '.kt') and 'InfraSectionHeader(' in read('ui/screens/' + name + '.kt') and 'PGFAB(' not in read('ui/screens/' + name + '.kt') for name in ['GroupsScreen', 'TemplatesScreen']),
+ 'group and user-template editors retain drafts and guard dirty Back': all('EditorPageScaffold(' in read('ui/screens/' + name + '.kt') and 'editorMemory.retain("baseline")' in read('ui/screens/' + name + '.kt') and 'if (snapshot != baseline) confirmDiscard = true' in read('ui/screens/' + name + '.kt') and 'AppDialog(' not in read('ui/screens/' + name + '.kt') for name in ['GroupsScreen', 'TemplatesScreen']),
+ 'user bulk confirmations preserve selection until successful completion': 'ui.selectedUserIds = emptySet(); ui.pendingBulk' not in users and 'selectedUserIds = selectedUserIds - selectionToClear' in state and 'busy = ui.actionBusy || ui.waitingAction' in users,
+ 'quota gates every form field and reports permission loss back to the form': 'LocalFormEnabled provides (!busy && !writeBlocked)' in read('ui/screens/ApiKeyQuotaDialog.kt') and 'onError(context.getString(R.string.err_forbidden_panel), false)' in read('ui/screens/ApiKeysScreen.kt'),
+ 'long inventory editor footers share one cancel-save layout': all('InfraEditorFooter(' in read('ui/screens/' + name + '.kt') for name in ['AdminEditors', 'NodeEditorDialog', 'CoreEditorDialog', 'HostEditorDialog', 'ClientTemplatesSection', 'ApiKeysScreen']),
+ 'long editor errors are bounded and accessible': all('InfraEditorError(' in read('ui/screens/' + name + '.kt') for name in ['AdminEditors', 'NodeEditorDialog', 'CoreEditorDialog', 'HostEditorDialog']) and 'heightIn(max = maxHeight)' in read('ui/screens/InfraComponents.kt'),
+ 'user editor labels use the common form hierarchy': 'com.mrm.pgmanager.ui.screens.InfraFieldLabel(text)' in editor and 'fontSize = 11.5.sp' not in read('ui/dialogs/BulkApplyTemplateDialog.kt'),
+ 'settings subtitle follows the section rather than always describing appearance': all('SettingsSection.' + section + ' ->' in read('ui/screens/SettingsScreen.kt') for section in ['CONNECTION', 'APPEARANCE', 'MONITORING', 'USERS', 'DATA', 'SECURITY']),
+ 'group and template feedback uses common inventory banners': all('InfraBanner(it, success = true)' in read('ui/screens/' + name + '.kt') and 'InfraBanner(it, success = false)' in read('ui/screens/' + name + '.kt') and 'Text("×"' not in read('ui/screens/' + name + '.kt') for name in ['GroupsScreen', 'TemplatesScreen']),
+ 'group and template loaders guard generations permissions and cancellation': all('request == loadRequest &&' in read('ui/screens/' + name + '.kt') and 'catch (error: kotlinx.coroutines.CancellationException)' in read('ui/screens/' + name + '.kt') and 'currentCoroutineContext().ensureActive()' in read('ui/screens/' + name + '.kt') for name in ['GroupsScreen', 'TemplatesScreen']),
+ 'unreadable infrastructure inventories hide header refresh rather than offering a no-op': all('onRefresh = { if (canRead)' not in read('ui/screens/' + name + '.kt') and 'onRefresh = if (canRead)' in read('ui/screens/' + name + '.kt') for name in ['NodesSection', 'HostsSection', 'CoresSection', 'ClientTemplatesSection', 'ApiKeysScreen']),
+
 }
 for name, ok in contracts.items():
     print(('PASS' if ok else 'FAIL') + ': ' + name)

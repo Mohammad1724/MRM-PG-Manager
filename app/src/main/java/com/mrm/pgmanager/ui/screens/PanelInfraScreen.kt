@@ -56,6 +56,13 @@ fun PanelInfraScreen(
     val editorModel: CoreEditorViewModel = androidx.lifecycle.viewmodel.compose.viewModel()
     val editor = editorModel.state
     val editorSnapshot by editor.snapshot.collectAsState()
+    val nodeModel: NodeEditorViewModel = androidx.lifecycle.viewmodel.compose.viewModel()
+    val nodeSnapshot by nodeModel.state.snapshot.collectAsState()
+    val hostModel: HostEditorViewModel = androidx.lifecycle.viewmodel.compose.viewModel()
+    val hostSnapshot by hostModel.state.snapshot.collectAsState()
+    val memory: SessionMemory = androidx.lifecycle.viewmodel.compose.viewModel()
+    val templateMemory = memory.bucket("panel-client-templates")
+    val templateTarget by templateMemory.retain("editing") { mutableStateOf<com.mrm.pgmanager.data.model.ClientTemplate?>(null) }
     val accessState = com.mrm.pgmanager.data.AdminAccess.state
     val canReadCores = com.mrm.pgmanager.data.AdminAccess.can("cores", "read")
     val canCreateCore = canReadCores && com.mrm.pgmanager.data.AdminAccess.can("cores", "create")
@@ -63,7 +70,7 @@ fun PanelInfraScreen(
     // ایندکسِ تب با rememberSaveable نگه داشته می‌شود تا با چرخشِ صفحه یا
     // بازسازیِ activity (تغییرِ زبان) کاربر به تبِ اول برنگردد؛ پیجر از همان
     // ایندکس شروع می‌کند و صفحهٔ تثبیت‌شده را در آن می‌نویسد.
-    var tab by rememberSaveable { mutableStateOf(0) }
+    var selectedTabId by rememberSaveable { mutableStateOf("nodes") }
     // پرش از جزئیاتِ یک اینباند به ویرایشگرِ کورش: تبِ کورها باز می‌شود و
     // CoresSection به‌محضِ آماده‌شدنِ فهرست، ویرایشگرِ همان کور را باز می‌کند.
     var pendingCoreEditId by remember { mutableStateOf<Int?>(null) }
@@ -72,28 +79,50 @@ fun PanelInfraScreen(
     // دو تبِ اضافهٔ اپ (Hosts و Client Templates) بعد از آن‌ها. تبِ Inbounds
     // حذف شد (۲۰۲۶-۱۱-۳۰، دستورِ کاربر): اینباندها داخلِ خودِ ویرایشگرِ کورن،
     // عینِ پنل.
-    val tabs = listOf(
-        R.string.infra_tab_nodes,
-        R.string.infra_tab_cores,
-        R.string.infra_tab_wireguard,
-        R.string.infra_tab_hosts,
-        R.string.infra_tab_templates
-    )
+    val tabs = buildList {
+        if (com.mrm.pgmanager.data.AdminAccess.can("nodes", "read")) add("nodes" to R.string.infra_tab_nodes)
+        if (canReadCores) {
+            add("cores" to R.string.infra_tab_cores)
+            add("wireguard" to R.string.infra_tab_wireguard)
+        }
+        if (com.mrm.pgmanager.data.AdminAccess.can("hosts", "read")) add("hosts" to R.string.infra_tab_hosts)
+        if (com.mrm.pgmanager.data.AdminAccess.can("client_templates", "read")) add("templates" to R.string.infra_tab_templates)
+    }
+    val tabIds = tabs.map { it.first }
     val pagerState = androidx.compose.foundation.pager.rememberPagerState(
-        initialPage = tab.coerceIn(tabs.indices)
+        initialPage = tabIds.indexOf(selectedTabId).coerceAtLeast(0)
     ) { tabs.size }
-    LaunchedEffect(pagerState.settledPage) { tab = pagerState.settledPage }
-    // دیپ‌لینکِ ویرایشِ کور: پیجر به صفحهٔ Core Configs می‌لغزد.
-    LaunchedEffect(pendingCoreEditId) {
-        if (pendingCoreEditId != null && pagerState.currentPage != 1) {
-            if (MotionPrefs.reduceMotion) pagerState.scrollToPage(1)
-            else pagerState.animateScrollToPage(1)
+    LaunchedEffect(tabIds) {
+        if (tabIds.isNotEmpty()) {
+            val destination = tabIds.indexOf(selectedTabId).coerceAtLeast(0)
+            pagerState.scrollToPage(destination)
+            selectedTabId = tabIds[destination]
+        }
+    }
+    LaunchedEffect(pagerState.settledPage) {
+        tabIds.getOrNull(pagerState.settledPage)?.let { selectedTabId = it }
+    }
+    LaunchedEffect(pendingCoreEditId, tabIds) {
+        val destination = tabIds.indexOf("cores")
+        if (pendingCoreEditId != null && destination >= 0 && pagerState.currentPage != destination) {
+            if (MotionPrefs.reduceMotion) pagerState.scrollToPage(destination)
+            else pagerState.animateScrollToPage(destination)
         }
     }
     // ویرایشگرِ درختیِ کور روی صفحه‌هاست: تا باز است، سوایپ نباید صفحهٔ زیرش
     // را جابه‌جا کند (نه پیجرِ تب‌ها، نه پیجرِ ورودی‌های شل).
-    val editorOpen = editorSnapshot.active?.takeIf { it.session == session }
+    val coreEditorOpen = editorSnapshot.active?.takeIf { it.session == session }
         ?.takeIf { if (it.initial.id == 0) canCreateCore else canUpdateCore } != null
+    val editorOpen = coreEditorOpen || nodeSnapshot.active?.let {
+        it.session == session && com.mrm.pgmanager.data.AdminAccess.can("nodes", "read") &&
+            com.mrm.pgmanager.data.AdminAccess.can("nodes", if (it.nodeId == null) "create" else "update")
+    } == true || hostSnapshot.active?.let {
+        it.session == session && com.mrm.pgmanager.data.AdminAccess.can("hosts", "read") &&
+            com.mrm.pgmanager.data.AdminAccess.can("hosts", if (it.initial.id == 0) "create" else "update")
+    } == true || templateTarget?.let {
+        com.mrm.pgmanager.data.AdminAccess.can("client_templates", "read") &&
+            com.mrm.pgmanager.data.AdminAccess.can("client_templates", if (it.id == 0) "create" else "update")
+    } == true
     val navigateToTab = com.mrm.pgmanager.ui.components.rememberTabPagerNavigation(pagerState, !editorOpen)
     LaunchedEffect(editorOpen) { onModalOpenChange(editorOpen) }
     DisposableEffect(Unit) { onDispose { onModalOpenChange(false) } }
@@ -105,7 +134,7 @@ fun PanelInfraScreen(
         Modifier.fillMaxSize().background(theme.backgroundColor)
             .then(if (embedded) Modifier else Modifier.statusBarsPadding().navigationBarsPadding())
     ) {
-        Box(
+        if (!embedded) Box(
             Modifier.fillMaxWidth().padding(
                 start = DsSpacing.Screen, end = DsSpacing.Screen,
                 top = if (embedded) DsSpacing.Mid else DsSpacing.Md
@@ -127,7 +156,7 @@ fun PanelInfraScreen(
             )
         ) {
             PGTabBar(
-                labels = tabs.map { stringResource(it) },
+                labels = tabs.map { stringResource(it.second) },
                 selectedIndex = pagerState.currentPage,
                 onSelect = { index ->
                     navigateToTab(index)
@@ -142,21 +171,21 @@ fun PanelInfraScreen(
             modifier = Modifier.fillMaxWidth().weight(1f),
             beyondViewportPageCount = 1,
             userScrollEnabled = !editorOpen,
-            key = { it }
+            key = { tabIds[it] }
         ) { page ->
             CompositionLocalProvider(
                 LocalPageActive provides (shellPageActive && pagerState.settledPage == page)
             ) {
-                when (page) {
-                    0 -> NodesSection(session)
-                    1 -> CoresSection(
+                when (tabIds.getOrNull(page)) {
+                    "nodes" -> NodesSection(session)
+                    "cores" -> CoresSection(
                         session,
                         pendingEditCoreId = pendingCoreEditId,
                         onPendingEditConsumed = { pendingCoreEditId = null }
                     )
-                    2 -> WireGuardSection(session)
-                    3 -> HostsSection(session)
-                    else -> ClientTemplatesSection(session)
+                    "wireguard" -> WireGuardSection(session)
+                    "hosts" -> HostsSection(session)
+                    "templates" -> ClientTemplatesSection(session)
                 }
             }
         }
@@ -177,7 +206,7 @@ fun PanelInfraScreen(
         CoreEditorDialog(
             initial = target,
             draft = current.draft,
-            saving = current.saving,
+            saving = current.saving, blocked = current.blocked,
             error = current.error,
             availableTags = availableTags,
             tagsLoading = tagsLoading,
@@ -219,7 +248,8 @@ fun PanelInfraScreen(
                                 appContext.getString(R.string.core_edit_rejected)
                             else -> com.mrm.pgmanager.utils.ApiErrorMapper.friendly(appContext, e)
                         }
-                        editor.failSave(operation.requestId, message)
+                        editor.failSave(operation.requestId, message,
+                            blocked = com.mrm.pgmanager.utils.ApiErrorMapper.kindOf(e) == com.mrm.pgmanager.utils.ApiErrorKind.WRITE_UNCONFIRMED)
                     }
                 }
             }
