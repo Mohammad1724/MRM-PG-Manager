@@ -632,7 +632,7 @@ internal fun hostRowActions(
 
 /** برچسبِ فارسی/انگلیسیِ `security` — مقدارِ خامِ پنل نگاشت می‌شود. */
 @Composable
-private fun securityLabel(value: String): String = when (value) {
+internal fun securityLabel(value: String): String = when (value) {
     HostSecurity.NONE -> stringResource(R.string.host_security_none)
     HostSecurity.TLS -> stringResource(R.string.host_security_tls)
     else -> stringResource(R.string.host_security_inbound_default)
