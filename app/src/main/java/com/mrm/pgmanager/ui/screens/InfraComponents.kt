@@ -629,6 +629,7 @@ internal fun InfraTableHeader(columns: List<InfraColumn>, slots: InfraSlots = In
 private fun InfraLeadingCells(
     slots: InfraSlots,
     dot: Color?,
+    dotDescription: String?,
     selected: Boolean?,
     onToggleSelect: (() -> Unit)?,
     dragHandle: (@Composable () -> Unit)?
@@ -653,7 +654,14 @@ private fun InfraLeadingCells(
                 Box(Modifier.width(30.dp))
             }
         }
-        Box(Modifier.size(InfraDotSlot), contentAlignment = Alignment.Center) {
+        Box(
+            Modifier.size(InfraDotSlot).then(
+                if (dot != null && dotDescription != null) {
+                    Modifier.semantics { contentDescription = dotDescription }
+                } else Modifier
+            ),
+            contentAlignment = Alignment.Center
+        ) {
             if (dot != null) Box(Modifier.size(7.dp).clip(DsRadius.Full).background(dot))
         }
     }
@@ -723,6 +731,7 @@ internal fun InfraTableRow(
     name: String,
     cells: List<String>,
     dot: Color? = null,
+    dotDescription: String? = null,
     muted: Boolean = false,
     busy: Boolean = false,
     actions: List<InfraRowAction> = emptyList(),
@@ -754,7 +763,7 @@ internal fun InfraTableRow(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)
         ) {
-            InfraLeadingCells(effectiveSlots, dot, selected, onToggleSelect, dragHandle)
+            InfraLeadingCells(effectiveSlots, dot, dotDescription, selected, onToggleSelect, dragHandle)
             Text(
                 name,
                 fontSize = DsFont.BodyLg,
@@ -809,6 +818,7 @@ internal fun InfraReadableRow(
     name: String,
     lines: List<InfraInfoLine>,
     dot: Color? = null,
+    dotDescription: String? = null,
     muted: Boolean = false,
     busy: Boolean = false,
     actions: List<InfraRowAction> = emptyList(),
@@ -839,7 +849,7 @@ internal fun InfraReadableRow(
             Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)
         ) {
-            InfraLeadingCells(effectiveSlots, dot, selected, onToggleSelect, dragHandle)
+            InfraLeadingCells(effectiveSlots, dot, dotDescription, selected, onToggleSelect, dragHandle)
             Text(
                 name,
                 modifier = Modifier.weight(1f)

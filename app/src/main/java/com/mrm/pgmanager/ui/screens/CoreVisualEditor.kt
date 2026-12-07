@@ -5405,11 +5405,11 @@ private fun CoreItemEditorPage(
         footer = {
             VFooterDeleteButton(
                 stringResource(R.string.core_visual_delete_item), onClick = { deleteConfirm = true },
-                modifier = Modifier.weight(1f)
+                modifier = Modifier.weight(0.35f)
             )
             com.mrm.pgmanager.ui.components.PGPrimaryButton(
                 stringResource(R.string.action_done), onClick = onClose,
-                modifier = Modifier.weight(1f), icon = null, adorned = false
+                modifier = Modifier.weight(0.65f), icon = null, adorned = false
             )
         }
     ) {
@@ -5487,7 +5487,7 @@ internal fun CoreInboundEditorSheet(
     ) {
         Column(
             Modifier.fillMaxWidth().heightIn(max = 720.dp)
-                .navigationBarsPadding().imePadding().padding(bottom = DsSpacing.Md)
+                .navigationBarsPadding().imePadding()
                 .testTag("core_inbound_window")
                 .semantics { paneTitle = title }
         ) {
@@ -5515,24 +5515,26 @@ internal fun CoreInboundEditorSheet(
             }
             Box(Modifier.fillMaxWidth().height(DsBorder.Hairline).background(theme.borderColor))
             Column(
-                Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState())
+                Modifier.weight(1f).verticalScroll(rememberScrollState())
                     .padding(horizontal = 16.dp, vertical = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(DsSpacing.Md)
             ) {
                 InboundItemEditor(item = item, enabled = enabled, onEdit = onEdit, openPicker = { picker = it }, picker = picker, onOpenScan = onOpenScan)
             }
+            Box(Modifier.fillMaxWidth().height(DsBorder.Hairline).background(theme.borderColor))
             Row(
-                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+                Modifier.fillMaxWidth().background(theme.dialogBgColor)
+                    .padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 12.dp),
                 horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 VFooterDeleteButton(
                     stringResource(R.string.core_visual_delete_item), onClick = { deleteConfirm = true },
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier.weight(0.35f)
                 )
                 com.mrm.pgmanager.ui.components.PGPrimaryButton(
                     stringResource(R.string.action_apply), onClick = onClose,
-                    modifier = Modifier.weight(1f), icon = null, adorned = false
+                    modifier = Modifier.weight(0.65f), icon = null, adorned = false
                 )
             }
         }

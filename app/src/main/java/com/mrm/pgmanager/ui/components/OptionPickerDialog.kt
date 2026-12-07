@@ -24,7 +24,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.mrm.pgmanager.ui.designsystem.AppDialog
 import com.mrm.pgmanager.ui.designsystem.DsBorder
 import com.mrm.pgmanager.ui.designsystem.DsFont
 import com.mrm.pgmanager.ui.designsystem.DsRadius
@@ -51,7 +50,7 @@ internal fun OptionPickerDialog(
     content: @Composable ColumnScope.() -> Unit
 ) {
     val theme = LocalThemeState.current
-    AppDialog(onDismissRequest = onDismiss) {
+    LocalChoiceWindow.current.Show(onDismiss = onDismiss) {
         Column(
             Modifier.fillMaxWidth().clip(DsRadius.Xxl).background(theme.cardSurfaceColor)
                 .border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Xxl)

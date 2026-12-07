@@ -635,6 +635,9 @@ internal fun HostRow(
                 )
             },
             dot = if (host.isDisabled) theme.mutedColor else DsSemantic.Success,
+            dotDescription = stringResource(
+                if (host.isDisabled) R.string.host_disabled_badge else R.string.active
+            ),
             muted = host.isDisabled, busy = busy, actions = actions, onEdit = onEdit,
             selected = selected, onToggleSelect = onToggleSelect, dragHandle = dragHandle,
             slots = slots, nameTag = "host_readable_name", rowTag = "host_readable_row"
@@ -645,6 +648,9 @@ internal fun HostRow(
             name = host.remark,
             cells = listOf(address, inbound, priority),
             dot = if (host.isDisabled) theme.mutedColor else DsSemantic.Success,
+            dotDescription = stringResource(
+                if (host.isDisabled) R.string.host_disabled_badge else R.string.active
+            ),
             muted = host.isDisabled,
             busy = busy,
             actions = actions,

@@ -530,7 +530,8 @@ private fun NodesSectionContent(session: Session) {
                                 InfraInfoLine(stringResource(R.string.node_address), node.address.ifBlank { "—" }),
                                 InfraInfoLine(stringResource(R.string.node_status), status, technical = false)
                             ),
-                            dot = dotColor, muted = node.isDisabled,
+                            dot = dotColor, dotDescription = if (dotColor != null) status else null,
+                            muted = node.isDisabled,
                             busy = action?.nodeId == node.id || togglingId == node.id,
                             actions = rowActions, onEdit = onEdit,
                             selected = node.id in selectedIds, onToggleSelect = toggleSelect,
@@ -543,6 +544,7 @@ private fun NodesSectionContent(session: Session) {
                             cells = listOf(node.address.ifBlank { "—" }, status),
                             dragHandle = grip,
                             dot = dotColor,
+                            dotDescription = if (dotColor != null) status else null,
                             muted = node.isDisabled,
                             busy = action?.nodeId == node.id || togglingId == node.id,
                             footer = { NodeVersionUsageFooter(node) },

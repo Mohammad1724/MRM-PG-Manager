@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -37,6 +38,7 @@ import com.mrm.pgmanager.R
 import com.mrm.pgmanager.ui.components.AppIcon
 import com.mrm.pgmanager.ui.components.PGPrimaryButton
 import com.mrm.pgmanager.ui.components.PGSecondaryButton
+import com.mrm.pgmanager.ui.designsystem.DsBorder
 import com.mrm.pgmanager.ui.designsystem.DsFont
 import com.mrm.pgmanager.ui.designsystem.DsRadius
 import com.mrm.pgmanager.ui.designsystem.DsSemantic
@@ -94,9 +96,12 @@ internal fun CoreConfigPageFrame(
                     )
                 }
                 Box(Modifier.weight(1f).fillMaxWidth()) { content() }
+                Box(Modifier.fillMaxWidth().height(DsBorder.Hairline).background(theme.borderColor))
                 Row(
-                    Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    Modifier.fillMaxWidth().background(theme.dialogBgColor)
+                        .padding(start = 16.dp, end = 16.dp, top = 10.dp, bottom = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md),
+                    verticalAlignment = Alignment.CenterVertically
                 ) { footer() }
             }
     }
@@ -151,12 +156,12 @@ internal fun CoreConfigJsonPage(
         footer = {
             com.mrm.pgmanager.ui.components.PGTextButton(
                 stringResource(R.string.cancel), onClick = onClose,
-                modifier = Modifier.weight(1f).testTag("core_json_cancel"), enabled = enabled
+                modifier = Modifier.weight(0.35f).testTag("core_json_cancel"), enabled = enabled
             )
             PGPrimaryButton(
                 stringResource(R.string.action_done),
                 onClick = { onApply(text); onClose() },
-                modifier = Modifier.weight(1f).testTag("core_json_done"),
+                modifier = Modifier.weight(0.65f).testTag("core_json_done"),
                 icon = null, adorned = false, enabled = enabled
             )
         }
