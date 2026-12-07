@@ -604,10 +604,10 @@ fun AdminsRolesScreen(
         ConfirmActionDialog(
             title = stringResource(
                 when (action) {
-                    "delete" -> R.string.cc_delete
-                    "enable" -> R.string.cc_enable
-                    "disable" -> R.string.cc_disable
-                    else -> R.string.cc_reset_data
+                    "delete" -> R.string.ar_bulk_delete_admins_title
+                    "enable" -> R.string.ar_bulk_enable_admins_title
+                    "disable" -> R.string.ar_bulk_disable_admins_title
+                    else -> R.string.ar_bulk_reset_admins_title
                 }
             ),
             message = stringResource(
@@ -639,7 +639,7 @@ fun AdminsRolesScreen(
     if (bulkRoleConfirm) {
         val names = roles.filter { it.id in selectedRoleIds }.map { it.name }
         ConfirmActionDialog(
-            title = stringResource(R.string.cc_delete),
+            title = stringResource(R.string.ar_bulk_delete_roles_title),
             message = stringResource(R.string.ar_bulk_delete_roles_msg, names.size) +
                 infraBulkPreview(names),
             confirmLabel = stringResource(R.string.cc_delete),
@@ -716,7 +716,7 @@ private fun AdminRow(
         ) {
             AdminStat(
                 value = admin.totalUsers.toString(),
-                label = stringResource(R.string.users),
+                label = stringResource(R.string.ar_total_users),
                 modifier = Modifier.weight(1f)
             )
             AdminStat(
@@ -783,7 +783,7 @@ private fun AdminDetailsDialog(admin: PanelAdmin, onDismiss: () -> Unit) {
                     SettingsInfoRow(stringResource(R.string.ar_admin_role), admin.roleName)
                 }
                 SettingsInfoRow(stringResource(R.string.ar_admin_status), statusText)
-                SettingsInfoRow(stringResource(R.string.users), admin.totalUsers.toString())
+                SettingsInfoRow(stringResource(R.string.ar_total_users), admin.totalUsers.toString())
                 SettingsInfoRow(stringResource(R.string.usage), formatBytes(admin.usedTraffic))
                 SettingsInfoRow(
                     stringResource(R.string.ar_admin_data_limit),
@@ -919,7 +919,7 @@ private fun RoleDetailsDialog(
                             actions.keys.sortedBy { actionLabelOrder(it) }.forEach { action ->
                                 val own = actions[action] == PermissionScope.OWN
                                 PGBadge(
-                                    text = actionLabelText(context, action) +
+                                    text = actionLabelText(context, resource, action) +
                                         if (own) " · " + context.getString(R.string.ar_scope_own) else "",
                                     color = if (own) DsSemantic.Warning else theme.accentPrimary
                                 )
@@ -972,6 +972,28 @@ internal fun resourceLabelText(context: android.content.Context, resource: Strin
 
 internal fun actionLabelText(context: android.content.Context, action: String): String =
     actionLabelRes(action)?.let { context.getString(it) } ?: action
+
+/** برچسبِ اختصاصیِ پنل برای (منبع، اکشن)؛ نبودنش یعنی برچسبِ عمومیِ همان اکشن. */
+internal fun actionLabelText(context: android.content.Context, resource: String, action: String): String {
+    val specific = when (resource to action) {
+        "users" to "reset_usage" -> R.string.ar_act_users_reset_usage
+        "users" to "set_owner" -> R.string.ar_act_users_set_owner
+        "admins" to "reset_usage" -> R.string.ar_act_admins_reset_usage
+        "nodes" to "logs" -> R.string.ar_act_nodes_logs
+        "nodes" to "reconnect" -> R.string.ar_act_nodes_reconnect
+        "nodes" to "stats" -> R.string.ar_act_nodes_stats
+        "nodes" to "update_core" -> R.string.ar_act_nodes_update_core
+        "settings" to "read" -> R.string.ar_act_settings_read
+        "settings" to "read_general" -> R.string.ar_act_settings_read_general
+        "settings" to "update" -> R.string.ar_act_settings_update
+        "system" to "read" -> R.string.ar_act_system_read
+        "system" to "update" -> R.string.ar_act_system_update
+        "hwids" to "read" -> R.string.ar_act_hwids_read
+        "hwids" to "update" -> R.string.ar_act_hwids_update
+        else -> null
+    }
+    return specific?.let { context.getString(it) } ?: actionLabelText(context, action)
+}
 
 internal fun resourceLabelOrder(resource: String): Int {
     val known = listOf(

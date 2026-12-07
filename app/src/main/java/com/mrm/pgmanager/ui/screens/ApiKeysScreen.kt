@@ -423,7 +423,7 @@ fun ApiKeysScreen(session: Session, onBack: (() -> Unit)?) {
     // ── چرخش
     rotating?.let { target ->
         ConfirmActionDialog(
-            title = stringResource(R.string.ak_rotate),
+            title = stringResource(R.string.ak_revoke_title),
             message = stringResource(R.string.ak_rotate_confirm, target.name),
             confirmLabel = stringResource(R.string.ak_rotate),
             onDismiss = { rotating = null },
@@ -488,7 +488,7 @@ fun ApiKeysScreen(session: Session, onBack: (() -> Unit)?) {
     // ── حذفِ گروهی
     if (bulkDeleting) {
         ConfirmActionDialog(
-            title = stringResource(R.string.ak_delete),
+            title = stringResource(R.string.ak_bulk_delete_title),
             message = stringResource(R.string.ak_bulk_delete_confirm, selectedIds.size) +
                 infraBulkPreview(keys.filter { it.id in selectedIds }.map { it.name }),
             confirmLabel = stringResource(R.string.ak_delete),

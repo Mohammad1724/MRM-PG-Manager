@@ -141,7 +141,17 @@ data class PanelAdmin(
     val note: String = "",
     val profileTitle: String = "",
     val supportUrl: String = "",
-    val subDomain: String = ""
+    val subDomain: String = "",
+    /** `sub_template` — مسیر قالب صفحهٔ اشتراکِ کاربران این ادمین؛ خالی یعنی قالب سراسری. */
+    val subTemplate: String = "",
+    /** `custom_variables` — بازنویسی متغیرهای سفارشی سراسری برای کاربران این ادمین. */
+    val customVariables: List<PanelCustomVariable> = emptyList(),
+    /** `notification_enable` — هفت پرچم اعلان کاربر (`UserNotificationEnable`). */
+    val notificationEnable: AdminNotificationToggles = AdminNotificationToggles(),
+    /** `permission_overrides` — سقف‌های اختصاصی ادمین روی محدودیت‌های نقش. */
+    val permissionOverrides: PanelRoleLimits = PanelRoleLimits(),
+    /** JSON خامِ ادمین — ویرایشگر از همین شروع می‌کند تا کلیدهای ناشناخته دست نخورند. */
+    val rawJson: String? = null
 )
 
 /**

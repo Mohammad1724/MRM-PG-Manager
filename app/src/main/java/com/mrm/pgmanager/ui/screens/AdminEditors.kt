@@ -34,9 +34,14 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import com.mrm.pgmanager.R
 import com.mrm.pgmanager.data.AdminAccess
 import com.mrm.pgmanager.data.api.PanelApi
+import com.mrm.pgmanager.data.model.AdminCustomVariableRow
+import com.mrm.pgmanager.data.model.AdminEditorFields
+import com.mrm.pgmanager.data.model.AdminNotificationToggles
 import com.mrm.pgmanager.data.model.Group
 import com.mrm.pgmanager.data.model.PanelAdmin
 import com.mrm.pgmanager.data.model.PanelAdminRole
+import com.mrm.pgmanager.data.model.PanelCustomVariable
+import com.mrm.pgmanager.data.model.PanelRoleLimits
 import com.mrm.pgmanager.data.model.PermissionScope
 import com.mrm.pgmanager.data.model.Session
 import com.mrm.pgmanager.data.model.UserEditorFields
@@ -47,6 +52,7 @@ import com.mrm.pgmanager.ui.components.PGFormInput
 import com.mrm.pgmanager.ui.components.PGPageHeader
 import com.mrm.pgmanager.ui.components.PGDangerButton
 import com.mrm.pgmanager.ui.components.PGPrimaryButton
+import com.mrm.pgmanager.ui.components.PGSecondaryButton
 import com.mrm.pgmanager.ui.components.PGSegmentedControl
 import com.mrm.pgmanager.ui.components.PGTextButton
 import com.mrm.pgmanager.ui.designsystem.DsFont
@@ -193,6 +199,7 @@ fun AdminEditorPage(
 
     var username by remember { mutableStateOf(initial?.username.orEmpty()) }
     var password by remember { mutableStateOf("") }
+    var passwordConfirm by remember { mutableStateOf("") }
     var roleId by remember { mutableStateOf(initial?.roleId ?: roles.firstOrNull()?.id) }
     var active by remember { mutableStateOf(initial?.isDisabled != true) }
     var dataLimitText by remember {
@@ -203,7 +210,45 @@ fun AdminEditorPage(
     var profileTitle by remember { mutableStateOf(initial?.profileTitle.orEmpty()) }
     var supportUrl by remember { mutableStateOf(initial?.supportUrl.orEmpty()) }
     var subDomain by remember { mutableStateOf(initial?.subDomain.orEmpty()) }
+    var subTemplate by remember { mutableStateOf(initial?.subTemplate.orEmpty()) }
     var note by remember { mutableStateOf(initial?.note.orEmpty()) }
+    // ردیف‌های متغیر سفارشی با آیتم خامِ پنل، تا کلید ناشناختهٔ داخل آیتم بماند.
+    var customVarRows by remember {
+        val rawItems = initial?.rawJson?.let {
+            runCatching {
+                JSONObject(it).optJSONArray("custom_variables")?.let { arr ->
+                    List(arr.length()) { i -> arr.optJSONObject(i)?.toString() }
+                }
+            }.getOrNull()
+        }
+        mutableStateOf(
+            initial?.customVariables.orEmpty().mapIndexed { index, variable ->
+                AdminCustomVariableRow(
+                    key = variable.key,
+                    value = variable.value,
+                    rawJson = rawItems?.getOrNull(index)
+                )
+            }
+        )
+    }
+    var notifToggles by remember {
+        mutableStateOf(initial?.notificationEnable ?: AdminNotificationToggles())
+    }
+    // بازنویسی‌های دسترسی: همان تبدیل‌های ویرایشگر نقش (GB برای حجم، روز برای زمان).
+    val ov = initial?.permissionOverrides
+    fun ovDaysOf(seconds: Long?): String =
+        if (seconds == null) "" else Math.round(seconds / 86400.0).toString()
+    fun ovGbOf(bytes: Long?): String =
+        if (bytes == null) "" else UserEditorFields.formatDataLimit(bytes)
+    var ovMaxUsersText by remember { mutableStateOf(ov?.maxUsers?.toString().orEmpty()) }
+    var ovDlMinText by remember { mutableStateOf(ovGbOf(ov?.dataLimitMin)) }
+    var ovDlMaxText by remember { mutableStateOf(ovGbOf(ov?.dataLimitMax)) }
+    var ovExpMinText by remember { mutableStateOf(ovDaysOf(ov?.expireMin)) }
+    var ovExpMaxText by remember { mutableStateOf(ovDaysOf(ov?.expireMax)) }
+    var ovHwidMinText by remember { mutableStateOf(ov?.minHwidPerUser?.toString().orEmpty()) }
+    var ovHwidMaxText by remember { mutableStateOf(ov?.maxHwidPerUser?.toString().orEmpty()) }
+    var ovHoldMinText by remember { mutableStateOf(ovDaysOf(ov?.onHoldTimeoutMin)) }
+    var ovHoldMaxText by remember { mutableStateOf(ovDaysOf(ov?.onHoldTimeoutMax)) }
 
     var rolePickerOpen by remember { mutableStateOf(false) }
     var saving by remember { mutableStateOf(false) }
@@ -217,8 +262,11 @@ fun AdminEditorPage(
     var fieldErrors by remember { mutableStateOf(emptySet<String>()) }
 
     val snapshot = listOf(
-        username, password, roleId, active, dataLimitText, telegramText,
-        discord, profileTitle, supportUrl, subDomain, note
+        username, password, passwordConfirm, roleId, active, dataLimitText, telegramText,
+        discord, profileTitle, supportUrl, subDomain, subTemplate, note,
+        customVarRows, notifToggles,
+        ovMaxUsersText, ovDlMinText, ovDlMaxText, ovExpMinText, ovExpMaxText,
+        ovHwidMinText, ovHwidMaxText, ovHoldMinText, ovHoldMaxText
     ).joinToString("|")
     val initialSnapshot = remember { snapshot }
     val dirty = snapshot != initialSnapshot
@@ -244,9 +292,52 @@ fun AdminEditorPage(
     }
 
     fun save() {
+        // بازنویسی‌های دسترسی: خالی = ارث‌بری از نقش؛ وگرنه عدد نامنفی درست
+        // (همان قواعد ویرایشگر نقش؛ منفی همان‌جا رد می‌شود).
+        val ovErrors = mutableSetOf<String>()
+        fun ovOptInt(text: String, key: String): Int? {
+            val t = text.trim()
+            if (t.isEmpty()) return null
+            val v = t.toIntOrNull()
+            if (v == null || v < 0) ovErrors += key
+            return v
+        }
+        fun ovOptLong(text: String, days: Boolean, key: String): Long? {
+            val t = text.trim()
+            if (t.isEmpty()) return null
+            return if (days) {
+                val d = t.toLongOrNull()
+                if (d == null || d < 0L) {
+                    ovErrors += key
+                    null
+                } else d * 86_400L
+            } else {
+                val b = UserEditorFields.parseDataLimit(t)
+                if (b == null) ovErrors += key
+                b
+            }
+        }
+        val overrides = PanelRoleLimits(
+            maxUsers = ovOptInt(ovMaxUsersText, "ovMaxUsers"),
+            dataLimitMin = ovOptLong(ovDlMinText, days = false, key = "ovDlMin"),
+            dataLimitMax = ovOptLong(ovDlMaxText, days = false, key = "ovDlMax"),
+            expireMin = ovOptLong(ovExpMinText, days = true, key = "ovExpMin"),
+            expireMax = ovOptLong(ovExpMaxText, days = true, key = "ovExpMax"),
+            minHwidPerUser = ovOptInt(ovHwidMinText, "ovHwidMin"),
+            maxHwidPerUser = ovOptInt(ovHwidMaxText, "ovHwidMax"),
+            onHoldTimeoutMin = ovOptLong(ovHoldMinText, days = true, key = "ovHoldMin"),
+            onHoldTimeoutMax = ovOptLong(ovHoldMaxText, days = true, key = "ovHoldMax")
+        )
         val errors = buildSet {
             if (isCreate && username.isBlank()) add("username")
             if ((isCreate || password.isNotBlank()) && password.length < 12) add("password")
+            if (AdminEditorFields.passwordConfirmRequired(isCreate, password) &&
+                !AdminEditorFields.passwordConfirmMatches(password, passwordConfirm)
+            ) add("passwordConfirm")
+            if (AdminEditorFields.customVariablesError(customVarRows) != null) {
+                add("customVariables")
+            }
+            addAll(ovErrors)
             if (roleId == null) add("role")
             // عددِ منفی همان‌جا رد می‌شود (کفِ صفر)، نه با رفت‌وبرگشتِ پنل.
             if (dataLimitText.isNotBlank() && UserEditorFields.parseDataLimit(dataLimitText.trim()) == null) {
@@ -300,6 +391,16 @@ fun AdminEditorPage(
         putStr("support_url", supportUrl)
         putStr("sub_domain", subDomain)
         putStr("note", note)
+        // چهار فیلد مرحله ۴؛ قراردادشان (رشتهٔ خالی برای پاک‌کردن مسیر قالب،
+        // آبجکت کامل اعلان/بازنویسی، حفظ کلید ناشناخته) در AdminEditorFields است.
+        AdminEditorFields.applyExtras(
+            body = body,
+            subTemplate = subTemplate,
+            customVariables = customVarRows,
+            notifications = notifToggles,
+            permissionOverrides = overrides,
+            initialRawJson = initial?.rawJson
+        )
 
         saving = true
         scope.launch {
@@ -372,6 +473,27 @@ fun AdminEditorPage(
                     stringResource(R.string.ar_admin_password_hint),
                     fontSize = DsFont.Caption, color = LocalThemeState.current.mutedColor
                 )
+            }
+            Column(verticalArrangement = Arrangement.spacedBy(DsSpacing.Xs)) {
+                InfraFieldLabel(
+                    stringResource(R.string.ar_admin_password_confirm),
+                    color = if ("passwordConfirm" in fieldErrors) DsSemantic.Danger else null
+                )
+                PGFormInput(
+                    value = passwordConfirm,
+                    onValueChange = {
+                        passwordConfirm = it
+                        fieldErrors = fieldErrors - "passwordConfirm"
+                    },
+                    label = stringResource(R.string.ar_admin_password_confirm),
+                    placeholder = "",
+                    enabled = !busy,
+                    visualTransformation = PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password)
+                )
+                if ("passwordConfirm" in fieldErrors) {
+                    InfraFieldError(stringResource(R.string.ar_password_mismatch))
+                }
             }
             // قفل‌های سمتِ پنل (app/operation/admin.py): نقشِ ادمینِ مالک عوض
             // نمی‌شود و نمی‌شود حسابِ خودت را غیرفعال کرد — پنل هر دو را ۴۰۳
@@ -449,8 +571,243 @@ fun AdminEditorPage(
                 value = subDomain, onChange = { subDomain = it }, enabled = !busy, technical = true
             )
             HostEditorTextField(
+                label = stringResource(R.string.ar_admin_sub_template),
+                value = subTemplate, onChange = { subTemplate = it }, enabled = !busy,
+                technical = true
+            )
+            HostEditorTextField(
                 label = stringResource(R.string.ar_admin_note),
                 value = note, onChange = { note = it }, enabled = !busy, singleLine = false
+            )
+        }
+        }
+        // متغیرهای سفارشی ادمین؛ خطای هر کلید زیر همان فیلد می‌آید (تکراری/درونی/قالب).
+        key("customVariables" in fieldErrors) {
+        SettingsCard(
+            title = stringResource(R.string.ar_custom_variables_title), icon = AppIcon.ListRows,
+            collapsible = true,
+            initiallyExpanded = "customVariables" in fieldErrors,
+            collapsedSummary = customVarRows.count { it.key.isNotBlank() }.toString()
+        ) {
+            MrmText(
+                stringResource(R.string.ar_custom_variables_desc),
+                fontSize = DsFont.Caption, color = LocalThemeState.current.mutedColor
+            )
+            if (customVarRows.isEmpty()) {
+                MrmText(
+                    stringResource(R.string.ar_custom_variables_empty),
+                    fontSize = DsFont.Small, color = LocalThemeState.current.mutedColor
+                )
+            }
+            customVarRows.forEachIndexed { index, row ->
+                val normalized = row.normalizedKey()
+                val rowError = when {
+                    normalized.isEmpty() -> null
+                    customVarRows.count { it.normalizedKey() == normalized } > 1 ->
+                        stringResource(R.string.ar_custom_var_duplicate)
+                    normalized in PanelCustomVariable.BUILTIN_KEYS ->
+                        stringResource(R.string.ar_custom_var_builtin)
+                    AdminEditorFields.customVariablesError(listOf(row)) != null ->
+                        stringResource(R.string.settings_err_var_key)
+                    else -> null
+                }
+                HostEditorTextField(
+                    label = stringResource(R.string.ps_var_key),
+                    value = row.key,
+                    onChange = { value ->
+                        customVarRows = customVarRows.toMutableList().also {
+                            it[index] = row.copy(key = value)
+                        }
+                        fieldErrors = fieldErrors - "customVariables"
+                    },
+                    enabled = !busy, technical = true, error = rowError
+                )
+                HostEditorTextField(
+                    label = stringResource(R.string.ps_var_value),
+                    value = row.value,
+                    onChange = { value ->
+                        customVarRows = customVarRows.toMutableList().also {
+                            it[index] = row.copy(value = value)
+                        }
+                    },
+                    enabled = !busy, technical = true
+                )
+                Row(Modifier.fillMaxWidth()) {
+                    PGTextButton(
+                        text = stringResource(R.string.ps_var_delete),
+                        onClick = {
+                            customVarRows = customVarRows.filterIndexed { i, _ -> i != index }
+                            fieldErrors = fieldErrors - "customVariables"
+                        },
+                        enabled = !busy, danger = true
+                    )
+                }
+            }
+            PGSecondaryButton(
+                text = stringResource(R.string.ar_custom_var_add),
+                icon = AppIcon.Add,
+                onClick = {
+                    // کلید بعدی مثل داشبورد: CUSTOM_<n> یکتا.
+                    var n = customVarRows.size + 1
+                    while (customVarRows.any { it.normalizedKey() == "CUSTOM_$n" }) n++
+                    customVarRows = customVarRows + AdminCustomVariableRow(key = "CUSTOM_$n")
+                },
+                enabled = !busy,
+                modifier = Modifier.fillMaxWidth()
+            )
+        }
+        }
+        // اعلان‌های کاربر این ادمین؛ خلاصهٔ کارت شمار روشن‌هاست (مثل پنل: n/7).
+        SettingsCard(
+            title = stringResource(R.string.ar_notifications_title), icon = AppIcon.Bell,
+            collapsible = true, initiallyExpanded = false,
+            collapsedSummary = "${notifToggles.enabledCount}/7"
+        ) {
+            SettingsSwitchRow(
+                title = stringResource(R.string.ar_notifications_toggle_all),
+                checked = notifToggles.enabledCount == 7,
+                enabled = !busy,
+                onChange = { all ->
+                    notifToggles = AdminNotificationToggles(
+                        create = all, modify = all, delete = all, statusChange = all,
+                        resetDataUsage = all, dataResetByNext = all,
+                        subscriptionRevoked = all
+                    )
+                }
+            )
+            SettingsSwitchRow(
+                title = stringResource(R.string.ar_notif_create),
+                checked = notifToggles.create, enabled = !busy,
+                onChange = { notifToggles = notifToggles.copy(create = it) }
+            )
+            SettingsSwitchRow(
+                title = stringResource(R.string.ar_notif_modify),
+                checked = notifToggles.modify, enabled = !busy,
+                onChange = { notifToggles = notifToggles.copy(modify = it) }
+            )
+            SettingsSwitchRow(
+                title = stringResource(R.string.ar_notif_delete),
+                checked = notifToggles.delete, enabled = !busy,
+                onChange = { notifToggles = notifToggles.copy(delete = it) }
+            )
+            SettingsSwitchRow(
+                title = stringResource(R.string.ar_notif_status_change),
+                checked = notifToggles.statusChange, enabled = !busy,
+                onChange = { notifToggles = notifToggles.copy(statusChange = it) }
+            )
+            SettingsSwitchRow(
+                title = stringResource(R.string.ar_notif_reset_data_usage),
+                checked = notifToggles.resetDataUsage, enabled = !busy,
+                onChange = { notifToggles = notifToggles.copy(resetDataUsage = it) }
+            )
+            SettingsSwitchRow(
+                title = stringResource(R.string.ar_notif_data_reset_by_next),
+                checked = notifToggles.dataResetByNext, enabled = !busy,
+                onChange = { notifToggles = notifToggles.copy(dataResetByNext = it) }
+            )
+            SettingsSwitchRow(
+                title = stringResource(R.string.ar_notif_subscription_revoked),
+                checked = notifToggles.subscriptionRevoked, enabled = !busy,
+                onChange = { notifToggles = notifToggles.copy(subscriptionRevoked = it) }
+            )
+        }
+        // بازنویسی‌های دسترسی؛ برچسب‌ها همان برچسب‌های سقف نقش‌اند.
+        key(fieldErrors.any { it.startsWith("ov") }) {
+        SettingsCard(
+            title = stringResource(R.string.ar_permission_overrides), icon = AppIcon.Tune,
+            collapsible = true,
+            initiallyExpanded = fieldErrors.any { it.startsWith("ov") },
+            collapsedSummary = listOf(
+                ovMaxUsersText, ovDlMinText, ovDlMaxText, ovExpMinText, ovExpMaxText,
+                ovHwidMinText, ovHwidMaxText, ovHoldMinText, ovHoldMaxText
+            ).count { it.isNotBlank() }.toString()
+        ) {
+            MrmText(
+                stringResource(R.string.ar_permission_overrides_hint),
+                fontSize = DsFont.Caption, color = LocalThemeState.current.mutedColor
+            )
+            HostEditorTextField(
+                label = stringResource(R.string.ar_role_limit_max_users),
+                value = ovMaxUsersText,
+                onChange = { ovMaxUsersText = it; fieldErrors = fieldErrors - "ovMaxUsers" },
+                enabled = !busy, keyboardType = KeyboardType.Number,
+                error = if ("ovMaxUsers" in fieldErrors) {
+                    stringResource(R.string.ar_invalid_number)
+                } else null
+            )
+            HostEditorTextField(
+                label = stringResource(R.string.ar_role_limit_dl_min),
+                value = ovDlMinText,
+                onChange = { ovDlMinText = it; fieldErrors = fieldErrors - "ovDlMin" },
+                enabled = !busy, keyboardType = KeyboardType.Decimal,
+                hint = stringResource(R.string.ar_admin_data_limit_hint),
+                error = if ("ovDlMin" in fieldErrors) {
+                    stringResource(R.string.ar_invalid_number)
+                } else null
+            )
+            HostEditorTextField(
+                label = stringResource(R.string.ar_role_limit_dl_max),
+                value = ovDlMaxText,
+                onChange = { ovDlMaxText = it; fieldErrors = fieldErrors - "ovDlMax" },
+                enabled = !busy, keyboardType = KeyboardType.Decimal,
+                hint = stringResource(R.string.ar_admin_data_limit_hint),
+                error = if ("ovDlMax" in fieldErrors) {
+                    stringResource(R.string.ar_invalid_number)
+                } else null
+            )
+            HostEditorTextField(
+                label = stringResource(R.string.ar_role_limit_exp_min),
+                value = ovExpMinText,
+                onChange = { ovExpMinText = it; fieldErrors = fieldErrors - "ovExpMin" },
+                enabled = !busy, keyboardType = KeyboardType.Number,
+                error = if ("ovExpMin" in fieldErrors) {
+                    stringResource(R.string.ar_invalid_number)
+                } else null
+            )
+            HostEditorTextField(
+                label = stringResource(R.string.ar_role_limit_exp_max),
+                value = ovExpMaxText,
+                onChange = { ovExpMaxText = it; fieldErrors = fieldErrors - "ovExpMax" },
+                enabled = !busy, keyboardType = KeyboardType.Number,
+                error = if ("ovExpMax" in fieldErrors) {
+                    stringResource(R.string.ar_invalid_number)
+                } else null
+            )
+            HostEditorTextField(
+                label = stringResource(R.string.ar_role_limit_hwid_min),
+                value = ovHwidMinText,
+                onChange = { ovHwidMinText = it; fieldErrors = fieldErrors - "ovHwidMin" },
+                enabled = !busy, keyboardType = KeyboardType.Number,
+                error = if ("ovHwidMin" in fieldErrors) {
+                    stringResource(R.string.ar_invalid_number)
+                } else null
+            )
+            HostEditorTextField(
+                label = stringResource(R.string.ar_role_limit_hwid_max),
+                value = ovHwidMaxText,
+                onChange = { ovHwidMaxText = it; fieldErrors = fieldErrors - "ovHwidMax" },
+                enabled = !busy, keyboardType = KeyboardType.Number,
+                error = if ("ovHwidMax" in fieldErrors) {
+                    stringResource(R.string.ar_invalid_number)
+                } else null
+            )
+            HostEditorTextField(
+                label = stringResource(R.string.ar_role_limit_hold_min),
+                value = ovHoldMinText,
+                onChange = { ovHoldMinText = it; fieldErrors = fieldErrors - "ovHoldMin" },
+                enabled = !busy, keyboardType = KeyboardType.Number,
+                error = if ("ovHoldMin" in fieldErrors) {
+                    stringResource(R.string.ar_invalid_number)
+                } else null
+            )
+            HostEditorTextField(
+                label = stringResource(R.string.ar_role_limit_hold_max),
+                value = ovHoldMaxText,
+                onChange = { ovHoldMaxText = it; fieldErrors = fieldErrors - "ovHoldMax" },
+                enabled = !busy, keyboardType = KeyboardType.Number,
+                error = if ("ovHoldMax" in fieldErrors) {
+                    stringResource(R.string.ar_invalid_number)
+                } else null
             )
         }
         }
@@ -976,9 +1333,17 @@ fun RoleEditorPage(
                     fontSize = DsFont.BodyLg, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
                     color = LocalThemeState.current.inkColor
                 )
+                // عینِ پنل: پیشوندِ منبع فقط وقتی می‌آید که در گروه، یک اکشن
+                // برای چند منبع تکرار شده باشد؛ وگرنه عنوانِ گروه کافی است.
+                val showResourcePrefix = group.actions.any { a ->
+                    group.actions.any { b -> b !== a && b.action == a.action && b.resource != a.resource }
+                }
                 group.actions.forEach { pa ->
                     val state = perms[pa.resource]?.get(pa.action) ?: PermissionScope.NONE
-                    val title = resourceLabelText(context, pa.resource) + " · " + actionLabelText(context, pa.action)
+                    val actionLabel = actionLabelText(context, pa.resource, pa.action)
+                    val title = if (showResourcePrefix) {
+                        resourceLabelText(context, pa.resource) + " - " + actionLabel
+                    } else actionLabel
                     if (pa.scoped) {
                         Column(verticalArrangement = Arrangement.spacedBy(DsSpacing.Xs)) {
                             MrmText(title, fontSize = DsFont.Body, color = LocalThemeState.current.inkColor)

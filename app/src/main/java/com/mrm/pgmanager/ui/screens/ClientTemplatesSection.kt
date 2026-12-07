@@ -119,6 +119,7 @@ internal fun ClientTemplatesSection(session: Session) {
     var selectedIds by remember(session) { mutableStateOf<Set<Int>>(emptySet()) }
     var bulkConfirm by remember(session) { mutableStateOf(false) }
     var bulkBusy by remember(session) { mutableStateOf(false) }
+    var busyId by remember(session) { mutableStateOf<Int?>(null) }
     var refreshing by remember(session) { mutableStateOf(false) }
 
     val msgCreated = stringResource(R.string.ct_created)
@@ -323,11 +324,30 @@ internal fun ClientTemplatesSection(session: Session) {
                 Box(Modifier.animateItem().listIntro(requireNotNull(intro), index)) {
                     ClientTemplateRow(
                         template = template,
+                        busy = busyId == template.id,
                         selected = template.id in selectedIds,
                         onToggleSelect = if (canDelete && !template.isSystem) ({
                             selectedIds = if (template.id in selectedIds) selectedIds - template.id else selectedIds + template.id
                         }) else null,
                         onEdit = if (canUpdate) ({ editing = template }) else null,
+                        // پنل تکثیر را فقط برای قالب غیرسیستمی نشان می‌دهد.
+                        onDuplicate = if (canCreate && !template.isSystem && busyId == null) ({
+                            busyId = template.id
+                            scope.launch {
+                                runCatching {
+                                    PanelApi.duplicateClientTemplate(session, template)
+                                }.onSuccess {
+                                    toast = context.getString(
+                                        R.string.ct_duplicate_success, template.name
+                                    )
+                                    load()
+                                }.onFailure {
+                                    banner = com.mrm.pgmanager.utils.ApiErrorMapper
+                                        .friendly(context, it)
+                                }
+                                busyId = null
+                            }
+                        }) else null,
                         onDelete = if (canDelete && !template.isSystem) ({ deleting = template }) else null,
                         readable = readableRows,
                         slots = templateSlots
@@ -416,6 +436,8 @@ private fun ClientTemplateRow(
     template: ClientTemplate,
     onEdit: (() -> Unit)?,
     onDelete: (() -> Unit)?,
+    onDuplicate: (() -> Unit)? = null,
+    busy: Boolean = false,
     selected: Boolean = false,
     onToggleSelect: (() -> Unit)? = null,
     readable: Boolean = false,
@@ -427,6 +449,7 @@ private fun ClientTemplateRow(
     )
     val rowActions = buildList {
         if (onEdit != null) add(InfraRowAction(R.string.qa_edit) { onEdit() })
+        if (onDuplicate != null) add(InfraRowAction(R.string.ct_duplicate) { onDuplicate() })
         if (onDelete != null) add(InfraRowAction(R.string.delete_ct, danger = true) { onDelete() })
     }
     if (readable) {
@@ -442,7 +465,7 @@ private fun ClientTemplateRow(
                     flags.joinToString(" · ").ifEmpty { "—" }, technical = false
                 )
             ),
-            actions = rowActions, onEdit = onEdit,
+            busy = busy, actions = rowActions, onEdit = onEdit,
             selected = selected, onToggleSelect = onToggleSelect, slots = slots
         )
         return
@@ -455,6 +478,7 @@ private fun ClientTemplateRow(
             flags.joinToString(" · ").ifEmpty { "—" }
         ),
         dot = null,
+        busy = busy,
         actions = rowActions,
         onEdit = onEdit,
         selected = selected,

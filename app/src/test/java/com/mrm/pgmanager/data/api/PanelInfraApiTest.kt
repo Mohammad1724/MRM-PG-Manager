@@ -573,7 +573,7 @@ class PanelInfraApiTest {
         val req = server.takeRequest()
         val body = JSONObject(req.body.readUtf8())
         assertEquals("POST", req.method)
-        assertEquals("/api/client_templates", req.path)
+        assertEquals("/api/client_template", req.path)
         assertEquals("mine", body.getString("name"))
         assertEquals("singbox_subscription", body.getString("template_type"))
         assertEquals("{ \"outbounds\": [] }", body.getString("content"))
@@ -592,7 +592,7 @@ class PanelInfraApiTest {
         val req = server.takeRequest()
         val body = JSONObject(req.body.readUtf8())
         assertEquals("PUT", req.method)
-        assertEquals("/api/client_templates/8", req.path)
+        assertEquals("/api/client_template/8", req.path)
         // نوع عمداً فرستاده نمی‌شود: پنل در PUT آن را نمی‌پذیرد.
         assertFalse(body.has("template_type"))
         assertFalse(body.has("name"))
@@ -604,7 +604,7 @@ class PanelInfraApiTest {
         PanelApi.deleteClientTemplate(session, 8)
         val req = server.takeRequest()
         assertEquals("DELETE", req.method)
-        assertEquals("/api/client_templates/8", req.path)
+        assertEquals("/api/client_template/8", req.path)
     }
 
     /**

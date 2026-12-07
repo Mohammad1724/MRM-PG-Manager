@@ -440,7 +440,7 @@ private fun CoresSectionContent(
 
     if (bulkConfirm && canDelete && selectedIds.any { it > 1 }) {
         ConfirmActionDialog(
-            title = stringResource(R.string.delete_core),
+            title = stringResource(R.string.core_bulk_delete_title),
             message = stringResource(R.string.core_bulk_confirm, selectedIds.count { it > 1 }) +
                 infraBulkPreview(cores.filter { it.id in selectedIds }.map { it.name }),
             confirmLabel = stringResource(R.string.delete_core),

@@ -8,8 +8,10 @@ import com.mrm.pgmanager.data.model.CountMetric
 import com.mrm.pgmanager.data.model.Group
 import com.mrm.pgmanager.data.model.GroupDetail
 import com.mrm.pgmanager.data.model.AdminRoleList
+import com.mrm.pgmanager.data.model.AdminNotificationToggles
 import com.mrm.pgmanager.data.model.PanelAdmin
 import com.mrm.pgmanager.data.model.PanelAdminRole
+import com.mrm.pgmanager.data.model.PanelCustomVariable
 import com.mrm.pgmanager.data.model.PanelRoleAccess
 import com.mrm.pgmanager.data.model.PanelRoleFeatures
 import com.mrm.pgmanager.data.model.PanelRoleHwid
@@ -1476,25 +1478,50 @@ object PanelApi {
     }
 
     /** یک آبجکتِ `AdminDetails` پنل → مدلِ اپ (فهرست و پاسخِ ساخت/ویرایش هر دو از همین رد می‌شوند). */
-    private fun parseAdmin(a: JSONObject): PanelAdmin = PanelAdmin(
-        id = a.optInt("id"),
-        username = a.optString("username"),
-        totalUsers = a.optInt("total_users", 0),
-        usedTraffic = a.optLong("used_traffic", 0L),
-        dataLimit = if (a.isNull("data_limit")) null else a.optLong("data_limit").takeIf { it > 0L },
-        status = a.optString("status", "active"),
-        isOwner = a.optJSONObject("role")?.optBoolean("is_owner", false) ?: false,
-        roleName = a.optJSONObject("role")?.optString("name").orEmpty(),
-        isDisabled = a.optBoolean("is_disabled", false) || a.optString("status") == "disabled",
-        isLimited = a.optBoolean("is_limited", false) || a.optString("status") == "limited",
-        roleId = a.optJSONObject("role")?.let { if (it.isNull("id")) null else it.optInt("id") },
-        telegramId = if (a.isNull("telegram_id")) null else a.optLong("telegram_id"),
-        discordWebhook = a.optString("discord_webhook").orEmpty(),
-        note = a.optString("note").orEmpty(),
-        profileTitle = a.optString("profile_title").orEmpty(),
-        supportUrl = a.optString("support_url").orEmpty(),
-        subDomain = a.optString("sub_domain").orEmpty()
-    )
+    private fun parseAdmin(a: JSONObject): PanelAdmin {
+        val overrides = a.optJSONObject("permission_overrides")
+        fun nullableInt(key: String): Int? =
+            if (overrides == null || overrides.isNull(key)) null else overrides.optInt(key)
+        fun nullableLong(key: String): Long? =
+            if (overrides == null || overrides.isNull(key)) null else overrides.optLong(key)
+        return PanelAdmin(
+            id = a.optInt("id"),
+            username = a.optString("username"),
+            totalUsers = a.optInt("total_users", 0),
+            usedTraffic = a.optLong("used_traffic", 0L),
+            dataLimit = if (a.isNull("data_limit")) null else a.optLong("data_limit").takeIf { it > 0L },
+            status = a.optString("status", "active"),
+            isOwner = a.optJSONObject("role")?.optBoolean("is_owner", false) ?: false,
+            roleName = a.optJSONObject("role")?.optString("name").orEmpty(),
+            isDisabled = a.optBoolean("is_disabled", false) || a.optString("status") == "disabled",
+            isLimited = a.optBoolean("is_limited", false) || a.optString("status") == "limited",
+            roleId = a.optJSONObject("role")?.let { if (it.isNull("id")) null else it.optInt("id") },
+            telegramId = if (a.isNull("telegram_id")) null else a.optLong("telegram_id"),
+            discordWebhook = a.optString("discord_webhook").orEmpty(),
+            note = a.optString("note").orEmpty(),
+            profileTitle = a.optString("profile_title").orEmpty(),
+            supportUrl = a.optString("support_url").orEmpty(),
+            subDomain = a.optString("sub_domain").orEmpty(),
+            // `optString` برای JSON null رشتهٔ «null» می‌دهد؛ مسیر قالب نباید آن شود.
+            subTemplate = a.opt("sub_template") as? String ?: "",
+            customVariables = PanelCustomVariable.listFrom(a.optJSONArray("custom_variables")),
+            notificationEnable = AdminNotificationToggles.fromJson(
+                a.optJSONObject("notification_enable")
+            ),
+            permissionOverrides = PanelRoleLimits(
+                maxUsers = nullableInt("max_users"),
+                dataLimitMin = nullableLong("data_limit_min"),
+                dataLimitMax = nullableLong("data_limit_max"),
+                expireMin = nullableLong("expire_min"),
+                expireMax = nullableLong("expire_max"),
+                minHwidPerUser = nullableInt("min_hwid_per_user"),
+                maxHwidPerUser = nullableInt("max_hwid_per_user"),
+                onHoldTimeoutMin = nullableLong("on_hold_timeout_min"),
+                onHoldTimeoutMax = nullableLong("on_hold_timeout_max")
+            ),
+            rawJson = a.toString()
+        )
+    }
 
     /**
      * ساختِ ادمین — `POST /api/admins` (۲۰۱؛ مجوزِ `admins:create`).
@@ -2461,6 +2488,29 @@ object PanelApi {
     }
 
     /**
+     * تکثیرِ هاست — پنل اندپوینتِ duplicate ندارد؛ داشبورد (`hosts-list.tsx`)
+     * با همان `POST /api/host/` (مجوزِ `hosts.create`) یک کپی می‌سازد:
+     * remark با پسوندِ « (copy)» و priority یکی بیشتر از بیشینهٔ فهرست.
+     * بدنه از تازه‌ترین خوانشِ خودِ هاست شروع می‌شود تا هیچ فیلدی (از جمله
+     * کلیدهای ناشناختهٔ نسخه‌های تازه‌تر) در کپی گم نشود؛ فقط `id` برداشته
+     * و remark/priority عوض می‌شوند.
+     */
+    suspend fun duplicateHost(session: Session, host: PanelHost, maxPriority: Int): PanelHost =
+        withContext(Dispatchers.IO) {
+            val latest = host(session, host.id)
+            val body = runCatching { JSONObject(latest.raw) }.getOrElse { JSONObject() }
+            require(body.length() > 0) { "Invalid host response" }
+            body.remove("id")
+            body.put("remark", "${latest.remark} (copy)")
+            body.put("priority", maxPriority + 1)
+            val response = executeJsonForBody(
+                requestBuilder(session, "${session.baseUrl}/api/host/")
+                    .post(body.toString().toRequestBody(jsonType)).build()
+            )
+            parseHost(response)
+        }
+
+    /**
      * ویرایشِ هاست — `PUT /api/host/{id}` (مجوزِ `hosts.update`).
      *
      * پنل برای PUT **کلِ** بدنهٔ `CreateHost` را می‌خواهد؛ اگر فقط فیلدهای فرم را
@@ -2807,7 +2857,7 @@ object PanelApi {
         }
     }
 
-    /** ساختِ قالبِ کلاینت — `POST /api/client_templates` (مجوزِ `client_templates.create`). */
+    /** ساختِ قالبِ کلاینت — `POST /api/client_template` (مجوزِ `client_templates.create`). */
     suspend fun createClientTemplate(
         session: Session,
         name: String,
@@ -2824,14 +2874,41 @@ object PanelApi {
             .put("is_default", isDefault)
         parseClientTemplate(
             executeJsonForBody(
-                requestBuilder(session, "${session.baseUrl}/api/client_templates")
+                requestBuilder(session, "${session.baseUrl}/api/client_template")
                     .post(body.toString().toRequestBody(jsonType)).build()
             )
         )
     }
 
     /**
-     * ویرایشِ قالبِ کلاینت — `PUT /api/client_templates/{id}` (مجوزِ `client_templates.update`).
+     * تکثیرِ قالبِ کلاینت — پنل اندپوینتِ duplicate ندارد؛ داشبورد
+     * (`client-template-actions-menu.tsx`) با ساختِ تازه کپی می‌کند: نام با
+     * پسوندِ « (copy)»، همان نوع و محتوا، و `is_default=false` (کپی هیچ‌وقت
+     * پیش‌فرض نمی‌شود). مسیرِ ساخت در بک‌اند مفرد است
+     * (`POST /api/client_template`، مجوزِ `client_templates.create`)؛ جمع
+     * فقط برای فهرست و حذفِ گروهی است.
+     */
+    suspend fun duplicateClientTemplate(
+        session: Session,
+        template: ClientTemplate
+    ): ClientTemplate = withContext(Dispatchers.IO) {
+        require(template.name.isNotBlank()) { "Template name cannot be empty" }
+        require(template.content.isNotBlank()) { "Template content cannot be empty" }
+        val body = JSONObject()
+            .put("name", "${template.name} (copy)")
+            .put("template_type", template.templateType)
+            .put("content", template.content)
+            .put("is_default", false)
+        parseClientTemplate(
+            executeJsonForBody(
+                requestBuilder(session, "${session.baseUrl}/api/client_template")
+                    .post(body.toString().toRequestBody(jsonType)).build()
+            )
+        )
+    }
+
+    /**
+     * ویرایشِ قالبِ کلاینت — `PUT /api/client_template/{id}` (مجوزِ `client_templates.update`).
      *
      * `template_type` در پنل تغییرپذیر نیست (`ClientTemplateModify` فقط نام/محتوا/
      * پیش‌فرض را می‌پذیرد)، پس انتخابِ نوع فقط در فرمِ «ساخت» دیده می‌شود.
@@ -2850,16 +2927,16 @@ object PanelApi {
         require(body.length() > 0) { "Nothing to update" }
         parseClientTemplate(
             executeJsonForBody(
-                requestBuilder(session, "${session.baseUrl}/api/client_templates/$templateId")
+                requestBuilder(session, "${session.baseUrl}/api/client_template/$templateId")
                     .put(body.toString().toRequestBody(jsonType)).build()
             )
         )
     }
 
-    /** حذفِ قالبِ کلاینت — `DELETE /api/client_templates/{id}` (پاسخ ۲۰۰/۲۰۴). */
+    /** حذفِ قالبِ کلاینت — `DELETE /api/client_template/{id}` (پاسخ ۲۰۰/۲۰۴). */
     suspend fun deleteClientTemplate(session: Session, templateId: Int) = withContext(Dispatchers.IO) {
         executeJson(
-            requestBuilder(session, "${session.baseUrl}/api/client_templates/$templateId").delete().build()
+            requestBuilder(session, "${session.baseUrl}/api/client_template/$templateId").delete().build()
         )
     }
 

@@ -411,6 +411,26 @@ internal fun HostsSection(session: Session) {
                                     busyId = null
                                 }
                             }) else null,
+                            onDuplicate = if (canCreate && busyId == null) ({
+                                busyId = host.id
+                                scope.launch {
+                                    runCatching {
+                                        PanelApi.duplicateHost(
+                                            session, host,
+                                            hosts.maxOfOrNull { it.priority ?: 0 } ?: 0
+                                        )
+                                    }.onSuccess {
+                                        toast = context.getString(
+                                            R.string.host_duplicate_success, host.remark
+                                        )
+                                        load()
+                                    }.onFailure {
+                                        banner = com.mrm.pgmanager.utils.ApiErrorMapper
+                                            .friendly(context, it)
+                                    }
+                                    busyId = null
+                                }
+                            }) else null,
                             onDelete = if (canDeleteHosts) ({ deleting = host }) else null,
                             dragHandle = if (reorderActive) {
                                 {
@@ -503,8 +523,9 @@ internal fun HostsSection(session: Session) {
             "disable" -> R.string.host_toggle_disable
             else -> R.string.delete_host
         }
+        val titleRes = if (actionName == "delete") R.string.host_bulk_delete_title else labelRes
         ConfirmActionDialog(
-            title = stringResource(labelRes),
+            title = stringResource(titleRes),
             message = stringResource(R.string.host_bulk_confirm, selectedIds.size) +
                 infraBulkPreview(hosts.filter { it.id in selectedIds }.map { it.remark }),
             confirmLabel = stringResource(labelRes),
@@ -587,6 +608,7 @@ internal fun HostRow(
     onEdit: (() -> Unit)?,
     onToggle: (() -> Unit)?,
     onDelete: (() -> Unit)?,
+    onDuplicate: (() -> Unit)? = null,
     selected: Boolean? = null,
     onToggleSelect: (() -> Unit)? = null,
     dragHandle: (@Composable () -> Unit)? = null,
@@ -619,7 +641,7 @@ internal fun HostRow(
     )
     val statuses = host.status.distinct().joinToString("، ") { statusLabels[it] ?: it }
         .takeIf { host.status.isNotEmpty() }
-    val actions = hostRowActions(host, onEdit, onToggle, onDelete)
+    val actions = hostRowActions(host, onEdit, onToggle, onDelete, onDuplicate)
     if (readable) {
         InfraReadableRow(
             name = host.remark,
@@ -667,12 +689,15 @@ internal fun hostRowActions(
     host: PanelHost,
     onEdit: (() -> Unit)?,
     onToggle: (() -> Unit)?,
-    onDelete: (() -> Unit)?
+    onDelete: (() -> Unit)?,
+    onDuplicate: (() -> Unit)? = null
 ): List<InfraRowAction> = buildList {
     if (onEdit != null) add(InfraRowAction(R.string.qa_edit) { onEdit() })
     if (onToggle != null) add(
         InfraRowAction(if (host.isDisabled) R.string.host_toggle_enable else R.string.host_toggle_disable) { onToggle() }
     )
+    // ترتیبِ منوی پنل: ویرایش، فعال/غیرفعال، تکثیر، حذف.
+    if (onDuplicate != null) add(InfraRowAction(R.string.host_duplicate) { onDuplicate() })
     if (onDelete != null) add(InfraRowAction(R.string.delete_host, danger = true) { onDelete() })
 }
 

@@ -683,8 +683,16 @@ private fun NodesSectionContent(session: Session) {
             "reconnect" -> R.string.node_reconnect
             else -> R.string.node_update_software
         }
+        val titleRes = when (actionName) {
+            "delete" -> R.string.node_bulk_delete_title
+            "disable" -> R.string.node_bulk_disable_title
+            "enable" -> R.string.node_bulk_enable_title
+            "reset" -> R.string.node_bulk_reset_title
+            "reconnect" -> R.string.node_bulk_reconnect_title
+            else -> R.string.node_bulk_update_title
+        }
         ConfirmActionDialog(
-            title = stringResource(labelRes),
+            title = stringResource(titleRes),
             message = (if (actionName == "update") {
                 val connected = nodes.count { it.id in selectedIds && it.isConnected }
                 stringResource(R.string.node_bulk_update_confirm, connected, selectedIds.size - connected)
