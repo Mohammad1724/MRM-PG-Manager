@@ -237,6 +237,7 @@ fun PGTabBar(
     icons: List<AppIcon>? = null
 ) {
     val theme = LocalThemeState.current
+    val pageActive = LocalPageActive.current
     // تک‌ردیفه: تب‌ها در یک ردیفِ افقیِ اسکرول‌خور می‌مانند و به ردیفِ دوم
     // نمی‌شکنند (زیرساخت ۶ تب دارد و شکستنِ ۵+۱ هم زشت بود هم جای عمودی می‌گرفت).
     if (singleRow) {
@@ -254,8 +255,10 @@ fun PGTabBar(
                 val selected = index == selectedIndex
                 val interaction = remember { MutableInteractionSource() }
                 val bringIntoView = remember { BringIntoViewRequester() }
-                LaunchedEffect(selected, labels) {
-                    if (selected) bringIntoView.bringIntoView()
+                // Precomposed pager neighbours must not ask ancestor pagers
+                // to reveal them. Only the visible page may reveal its tabs.
+                LaunchedEffect(selected, labels, pageActive) {
+                    if (selected && pageActive) bringIntoView.bringIntoView()
                 }
                 Box(
                     Modifier.bringIntoViewRequester(bringIntoView).heightIn(min = DsComponent.MinTouchTarget).widthIn(min = DsComponent.MinTouchTarget)
@@ -316,8 +319,8 @@ fun PGTabBar(
             val selected = index == selectedIndex
             val bringIntoView = remember { BringIntoViewRequester() }
             // Do not relocate an enclosing list whenever its lazy header re-enters composition.
-            LaunchedEffect(selected, scrollWithParent) {
-                if (selected && !scrollWithParent) bringIntoView.bringIntoView()
+            LaunchedEffect(selected, scrollWithParent, pageActive) {
+                if (selected && pageActive && !scrollWithParent) bringIntoView.bringIntoView()
             }
             val labelContent: @Composable () -> Unit = {
                 Row(

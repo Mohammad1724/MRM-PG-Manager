@@ -131,6 +131,7 @@ fun PanelSettingsScreen(
     val pagerState = androidx.compose.foundation.pager.rememberPagerState(
         initialPage = 0
     ) { tabIds.size }
+    val navigateToTab = com.mrm.pgmanager.ui.components.rememberTabPagerNavigation(pagerState, !saving)
     // پاک‌کردنِ فوکوس هنگامِ تثبیتِ صفحه، مثلِ مسیرِ ضربه روی تب.
     LaunchedEffect(pagerState.settledPage) { focusManager.clearFocus(force = true) }
 
@@ -254,11 +255,7 @@ fun PanelSettingsScreen(
             onSelect = { index ->
                 if (!saving) {
                     focusManager.clearFocus(force = true)
-                    scope.launch {
-                        if (com.mrm.pgmanager.ui.designsystem.MotionPrefs.reduceMotion) {
-                            pagerState.scrollToPage(index)
-                        } else pagerState.animateScrollToPage(index)
-                    }
+                    navigateToTab(index)
                 }
             },
             singleRow = true

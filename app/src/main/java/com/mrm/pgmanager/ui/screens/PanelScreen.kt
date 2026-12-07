@@ -15,11 +15,13 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import com.mrm.pgmanager.ui.components.rememberTabPagerNavigation
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.platform.testTag
 import com.mrm.pgmanager.R
 import com.mrm.pgmanager.data.AdminAccess
 import com.mrm.pgmanager.data.AdminAccessState
@@ -35,6 +37,7 @@ import com.mrm.pgmanager.ui.designsystem.DsSpacing
 import com.mrm.pgmanager.ui.designsystem.MrmBusyIndicator
 import com.mrm.pgmanager.ui.designsystem.MotionPrefs
 import com.mrm.pgmanager.ui.theme.LocalThemeState
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
 
 /**
@@ -42,8 +45,9 @@ import kotlinx.coroutines.launch
  * پنل، کلیدهای API، اپراتورها و نقش‌ها، لاگِ نودها.
  *
  * ورودی‌ها دیگر کارت‌هایی نیستند که صفحهٔ رویی باز کنند: خودشان صفحه‌های یک
- * پیجرند و با سوایپ یا ضربه روی نوارِ تب عوض می‌شوند — همان الگوی تب‌های
- * اصلی و تنظیماتِ اپ. ترتیب، برچسب و آیکونِ تب‌ها همان کارت‌های قبلی است و
+ * پیجرند و با ضربه روی نوارِ تب عوض می‌شوند. سوایپِ محتوا فقط متعلق به
+ * تب‌های داخلی است، نه ورودی‌های شل یا صفحات اصلی اپ.
+ * ترتیب، برچسب و آیکونِ تب‌ها همان کارت‌های قبلی است و
  * فیلترِ مجوز هم همان: ورودیِ بدونِ مجوز اصلاً صفحه نمی‌شود.
  *
  * قفلِ ناوبری: ویرایشگرِ درختیِ باز (کور، ادمین/نقش) یا پیش‌نویسِ
@@ -69,7 +73,6 @@ fun PanelScreen(
 ) {
     val theme = LocalThemeState.current
     val context = androidx.compose.ui.platform.LocalContext.current
-    val scope = rememberCoroutineScope()
     val mainPageActive = LocalPageActive.current
 
     // همان ترتیب و همان گیتِ مجوزِ کارت‌های قبلی؛ هر ورودی فقط با مجوزِ
@@ -106,40 +109,35 @@ fun PanelScreen(
         initialPage = entries.indexOfFirst { it.id == selectedEntryId }.coerceAtLeast(0)
     ) { maxOf(1, entries.size) }
 
-    // صفحهٔ تثبیت‌شده انتخابِ ذخیره‌شده می‌شود؛ تثبیتِ اولیه (قبل از رسیدنِ
-    // مجوزها فقط زیرساخت هست) انتخابِ قبلی را بازنویسی نمی‌کند.
-    var lastSettledPage by remember { mutableStateOf(pagerState.settledPage) }
-    LaunchedEffect(pagerState.settledPage, accessResolved) {
-        if (accessResolved && pagerState.settledPage != lastSettledPage) {
-            entries.getOrNull(pagerState.settledPage)?.let { selectedEntryId = it.id }
+    // Restore only when the available entry IDs change, never on each settled
+    // page. A single coroutine then records idle selections; it cannot race a
+    // second effect trying to scroll back to the previously selected entry.
+    val entryIds = entries.map { it.id }
+    LaunchedEffect(entryIds, accessResolved, entryRequestNonce) {
+        if (entries.isEmpty() || !accessResolved) return@LaunchedEffect
+        val request = entryRequest?.takeIf { entryRequestNonce != 0 }
+        val requestedIndex = entries.indexOfFirst { it.id == request }
+        val restoredIndex = entries.indexOfFirst { it.id == selectedEntryId }
+        val destination = when {
+            requestedIndex >= 0 -> requestedIndex
+            restoredIndex >= 0 -> restoredIndex
+            else -> pagerState.settledPage.coerceIn(entries.indices)
         }
-        lastSettledPage = pagerState.settledPage
-    }
-    // فهرستِ ورودی‌ها با رسیدن/رفتنِ مجوزها عوض می‌شود: روی همان ورودیِ
-    // انتخابی بمان (یا اگر رفت، داخلِ بازهٔ تازه فرود بیا) بدونِ پرشِ اشتباه.
-    LaunchedEffect(entries, pagerState.settledPage) {
-        if (entries.isEmpty() || pagerState.isScrollInProgress) return@LaunchedEffect
-        val index = entries.indexOfFirst { it.id == selectedEntryId }
-        when {
-            index >= 0 && pagerState.currentPage != index -> pagerState.scrollToPage(index)
-            index < 0 && pagerState.currentPage >= entries.size ->
-                pagerState.scrollToPage(entries.lastIndex)
-        }
-    }
-    // دیپ‌لینک: به ورودیِ خواسته‌شده بلغز؛ اگر مجوزش نیست و مجوزها معلوم‌اند،
-    // درخواست دور ریخته می‌شود تا بعداً بی‌ربط فعال نشود.
-    LaunchedEffect(entryRequestNonce, entries, accessResolved) {
-        val request = entryRequest ?: return@LaunchedEffect
-        if (entryRequestNonce == 0) return@LaunchedEffect
-        val index = entries.indexOfFirst { it.id == request }
-        when {
-            index >= 0 -> {
-                selectedEntryId = request
-                if (MotionPrefs.reduceMotion) pagerState.scrollToPage(index)
-                else pagerState.animateScrollToPage(index)
-                onEntryRequestHandled()
+        selectedEntryId = entries[destination].id
+        // A user tab tap may interrupt this movement. Cancel only the child
+        // animation, not the long-lived selection observer below it.
+        launch {
+            if (requestedIndex >= 0 && !MotionPrefs.reduceMotion) {
+                pagerState.animateScrollToPage(destination)
+            } else {
+                pagerState.scrollToPage(destination)
             }
-            accessResolved -> onEntryRequestHandled()
+        }.join()
+        if (request != null) onEntryRequestHandled()
+        snapshotFlow {
+            if (pagerState.isScrollInProgress) null else pagerState.settledPage
+        }.collect { page ->
+            page?.let { entries.getOrNull(it) }?.let { selectedEntryId = it.id }
         }
     }
 
@@ -147,6 +145,7 @@ fun PanelScreen(
     var adminsModal by remember(session) { mutableStateOf(false) }
     var settingsLock by remember(session) { mutableStateOf(false) }
     val navigationLocked = infraModal || adminsModal || settingsLock
+    val navigateToEntry = rememberTabPagerNavigation(pagerState, !navigationLocked)
     LaunchedEffect(navigationLocked) { onNavigationLockChange(navigationLocked) }
     DisposableEffect(Unit) { onDispose { onNavigationLockChange(false) } }
 
@@ -189,22 +188,22 @@ fun PanelScreen(
                     onSelect = { index ->
                         if (!navigationLocked) {
                             com.mrm.pgmanager.utils.Haptics.tick(context)
-                            scope.launch {
-                            if (MotionPrefs.reduceMotion) pagerState.scrollToPage(index)
-                            else pagerState.animateScrollToPage(index)
-                            }
+                            navigateToEntry(index)
                         }
                     },
-                    singleRow = true
+                    singleRow = true,
+                    modifier = Modifier.testTag("panel_entry_tabs")
                 )
             }
 
             androidx.compose.foundation.pager.HorizontalPager(
                 state = pagerState,
                 modifier = Modifier.fillMaxWidth().weight(1f)
-                    .padding(bottom = DsSpacing.NavClearance),
+                    .padding(bottom = DsSpacing.NavClearance).testTag("panel_entry_pager"),
                 beyondViewportPageCount = 1,
-                userScrollEnabled = !navigationLocked,
+                // Shell entries are selected with their tab bar. Only the
+                // innermost tab pager owns body swipes, including at its edges.
+                userScrollEnabled = false,
                 // کلید با نشست گره خورده تا با سوئیچِ حساب، وضعیتِ صفحهٔ حسابِ
                 // قبلی (ویرایشگرِ باز، فیلترها) به حسابِ تازه نیاید.
                 key = { page ->
