@@ -56,7 +56,9 @@ class SelectionActionsBarTest {
         rule.onNodeWithContentDescription(str(R.string.cc_more)).assertIsDisplayed()
     }
 
-    @Test fun `large font on a wide window keeps four actions inline`() {
+    @Test
+    @Config(qualifiers = "w480dp-h800dp")
+    fun `large font on a wide window keeps four actions inline`() {
         rule.setContent {
             val density = LocalDensity.current
             CompositionLocalProvider(LocalDensity provides Density(density.density, 1.5f)) {
