@@ -284,9 +284,14 @@ class HostResponsiveRowTest {
         rule.onNodeWithContentDescription(str(R.string.host_disabled_badge), useUnmergedTree = true).assertExists()
         rule.onNodeWithTag("host_readable_row").assertHasNoClickAction()
         rule.onNodeWithContentDescription(str(R.string.act_more)).assertDoesNotExist()
-        rule.onNodeWithTag("host_readable_address", useUnmergedTree = true).assertTextEquals("—")
-        rule.onNodeWithTag("host_readable_inbound", useUnmergedTree = true).assertTextEquals("—")
-        rule.onNodeWithTag("host_readable_priority", useUnmergedTree = true).assertTextEquals("—")
+        // Empty readable values hide their whole labeled line instead of
+        // showing a "—" placeholder (the wide table still shows "—").
+        listOf("host_readable_address", "host_readable_inbound", "host_readable_priority").forEach { tag ->
+            rule.onNodeWithTag(tag, useUnmergedTree = true).assertDoesNotExist()
+            rule.onNodeWithTag(tag + "_label", useUnmergedTree = true).assertDoesNotExist()
+        }
+        rule.onNodeWithText("—", useUnmergedTree = true).assertDoesNotExist()
+        rule.onNodeWithTag("host_readable_name", useUnmergedTree = true).assertTextEquals("Host A")
     }
 
     @Test fun `busy row retains its content but replaces the action menu`() {

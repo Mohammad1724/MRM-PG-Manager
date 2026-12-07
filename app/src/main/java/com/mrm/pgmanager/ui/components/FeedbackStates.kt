@@ -183,29 +183,39 @@ private fun AppSnackbarSurface(
             Box(
                 Modifier
                     .heightIn(min = 48.dp)
-                    .clip(DsRadius.Sm)
-                    .clickable { onDismiss(); action() }
-                    .padding(horizontal = DsSpacing.Md),
+                    .clickable { onDismiss(); action() },
                 contentAlignment = Alignment.Center
             ) {
-                Text(
-                    event.actionLabel,
-                    fontSize = DsFont.Body,
-                    fontWeight = FontWeight.ExtraBold,
-                    color = LocalThemeState.current.accentTextColor
-                )
+                Box(
+                    Modifier.heightIn(min = 36.dp).clip(DsRadius.Sm)
+                        .background(theme.searchBgColor)
+                        .border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Sm)
+                        .padding(horizontal = DsSpacing.Md),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        event.actionLabel,
+                        fontSize = DsFont.Body,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = LocalThemeState.current.accentTextColor
+                    )
+                }
             }
         }
         Box(
-            Modifier.padding(2.dp)
-                .size(48.dp)
-                .clip(DsRadius.Sm)
+            Modifier.size(48.dp)
                 .clickable { onDismiss() }
-                .semantics { contentDescription = dismissDesc }
-                ,
+                .semantics { contentDescription = dismissDesc },
             contentAlignment = Alignment.Center
         ) {
-            Text("✕", fontSize = DsFont.BodyLg, color = theme.mutedColor)
+            Box(
+                Modifier.size(36.dp).clip(DsRadius.Sm)
+                    .background(theme.searchBgColor)
+                    .border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Sm),
+                contentAlignment = Alignment.Center
+            ) {
+                Text("✕", fontSize = DsFont.BodyLg, color = theme.mutedColor)
+            }
         }
     }
         // راهنمای کشف‌پذیری + متنِ فنی. متنِ فنی برای صفحه‌خوان هم در

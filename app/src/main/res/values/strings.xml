@@ -1047,13 +1047,13 @@
     <string name="err_forbidden_detail_fmt">Not enough permissions: %1$s</string>
 
     <!-- ── زیرساختِ پنل (فاز ۲): هاست‌ها / کورها / قالب‌های کلاینت ── -->
-    <string name="infra_title">Infrastructure</string>
+    <string name="infra_title">Nodes</string>
     <string name="infra_subtitle">Nodes, Core Configs, WireGuard, Hosts and Client Templates</string>
     <string name="infra_tab_hosts">Hosts</string>
     <string name="infra_tab_cores">Core Configs</string>
     <string name="infra_tab_templates">Client Templates</string>
-    <string name="infra_settings_entry_title">Infrastructure</string>
-    <string name="infra_settings_entry_desc">Hosts, Core Configs and Client Templates — what subscription links are built from</string>
+    <string name="infra_settings_entry_title">Nodes</string>
+    <string name="infra_settings_entry_desc">Nodes, Core Configs, WireGuard, Hosts and Client Templates — what subscription links are built from</string>
 
     <!-- تنظیماتِ پنل (فاز ۵) -->
     <string name="panel_settings_title">Settings</string>
@@ -1490,7 +1490,7 @@
 
     <string name="hosts_title">Hosts</string>
     <string name="hosts_subtitle">Addresses and security behind subscription links</string>
-    <string name="hosts_vars_hint">The panel replaces {…} address variables for each user when generating subscriptions.</string>
+    <string name="hosts_vars_hint">Addresses containing {…} are panel variables — the panel replaces them per user (such as expiry date or data limit) when a subscription is generated.</string>
     <string name="add_host">Create Host</string>
     <string name="create_host">Create Host</string>
     <string name="edit_host">Modify Host</string>
@@ -2704,7 +2704,7 @@
     <string name="host_bulk_delete_title">Delete Selected Hosts</string>
     <string name="infra_inventory_count">Total: %1$d</string>
     <string name="node_traffic_used">Traffic used</string>
-    <string name="node_filter_all_statuses">All statuses</string>
+    <string name="node_filter_all_statuses">All Statuses</string>
     <string name="node_filter_core_label">Core: %1$s</string>
 
     <string name="node_filter_core_unknown">Core #%1$d</string>
@@ -2712,8 +2712,7 @@
     <string name="infra_value_yes">Yes</string>
     <string name="infra_value_no">No</string>
     <string name="infra_filters_summary">Filters · %1$d active</string>
-    <string name="infra_filters_hide">Hide filters</string>
-    <string name="infra_filter_any">Any</string>
+    <string name="infra_filter_any">All</string>
     <string name="infra_inbound_selection">Inbounds · %1$d selected</string>
     <string name="infra_search_inbounds">Search inbounds</string>
     <string name="infra_more_options">Show %1$d more</string>
@@ -2725,4 +2724,7 @@
     <string name="settings_users_hint">User form defaults and management preferences</string>
     <string name="settings_data_hint">Backups, restore and local data</string>
     <string name="settings_security_hint">App lock and account security</string>
+    <string name="settings_appearance_hint">Language, theme, text size and accessibility</string>
+    <string name="infra_filters_none">Filters · none active</string>
+    <string name="infra_clear_inbounds">Clear inbounds</string>
 </resources>

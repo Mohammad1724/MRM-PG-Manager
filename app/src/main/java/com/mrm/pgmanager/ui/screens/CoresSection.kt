@@ -16,7 +16,6 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.LocalDensity
@@ -82,7 +81,9 @@ private fun CoresSectionContent(
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val theme = LocalThemeState.current
-    val scope = rememberCoroutineScope()
+    val memory: SessionMemory = viewModel()
+    val sectionMemory = memory.bucket("panel-cores")
+    val scope = sectionMemory.scope
     val editorModel: CoreEditorViewModel = viewModel()
     val editor = editorModel.state
     val editorSnapshot by editor.snapshot.collectAsState()
@@ -91,21 +92,22 @@ private fun CoresSectionContent(
     val coresKey = PanelCache.coresKey(session)
     val accessState = com.mrm.pgmanager.data.AdminAccess.state
     val canRead = com.mrm.pgmanager.data.AdminAccess.can("cores", "read")
-    var cores by remember(session) { mutableStateOf(emptyList<PanelCore>()) }
-    var loading by remember(session) { mutableStateOf(true) }
-    var loadError by remember { mutableStateOf<String?>(null) }
-    var query by remember { mutableStateOf("") }
-    var toast by remember { mutableStateOf<String?>(null) }
-    var banner by remember { mutableStateOf<String?>(null) }
-    var deleting by remember { mutableStateOf<PanelCore?>(null) }
-    var restarting by remember { mutableStateOf<PanelCore?>(null) }
-    var busyId by remember { mutableStateOf<Int?>(null) }
-    var loadRequest by remember { mutableStateOf(0L) }
-    var selectedIds by remember(session) { mutableStateOf<Set<Int>>(emptySet()) }
-    var bulkConfirm by remember(session) { mutableStateOf(false) }
-    var bulkBusy by remember(session) { mutableStateOf(false) }
-    var scanOpen by remember(session) { mutableStateOf(false) }
-    var refreshing by remember(session) { mutableStateOf(false) }
+    var cores by sectionMemory.retain("cores") { mutableStateOf(emptyList<PanelCore>()) }
+    var loading by sectionMemory.retain("loading") { mutableStateOf(true) }
+    var loadError by sectionMemory.retain("loadError") { mutableStateOf<String?>(null) }
+    var query by sectionMemory.retain("query") { mutableStateOf("") }
+    var toast by sectionMemory.retain("toast") { mutableStateOf<String?>(null) }
+    var banner by sectionMemory.retain("banner") { mutableStateOf<String?>(null) }
+    var deleting by sectionMemory.retain("deleting") { mutableStateOf<PanelCore?>(null) }
+    var restarting by sectionMemory.retain("restarting") { mutableStateOf<PanelCore?>(null) }
+    var busyId by sectionMemory.retain("busyId") { mutableStateOf<Int?>(null) }
+    var loadRequest by sectionMemory.retain("loadRequest") { mutableStateOf(0L) }
+    var selectedIds by sectionMemory.retain("selectedIds") { mutableStateOf<Set<Int>>(emptySet()) }
+    var bulkConfirm by sectionMemory.retain("bulkConfirm") { mutableStateOf(false) }
+    var bulkBusy by sectionMemory.retain("bulkBusy") { mutableStateOf(false) }
+    var scanOpen by sectionMemory.retain("scanOpen") { mutableStateOf(false) }
+    var refreshing by sectionMemory.retain("refreshing") { mutableStateOf(false) }
+    var reorderSaving by sectionMemory.retain("reorderSaving") { mutableStateOf(false) }
 
     val msgUpdated = stringResource(R.string.core_updated)
     val msgCreated = stringResource(R.string.core_created)
@@ -123,10 +125,11 @@ private fun CoresSectionContent(
 
     suspend fun load() {
         val request = ++loadRequest
-        if (cores.isNotEmpty()) refreshing = true
+        refreshing = true
         if (!canRead) {
             cores = emptyList()
             loading = false
+            refreshing = false
             loadError = null
             return
         }
@@ -202,7 +205,7 @@ private fun CoresSectionContent(
 
     // جابه‌جاییِ کورها با درگ از دستگیرهٔ ردیف (جایگزینِ دیالوگِ ترتیب)؛
     // فقط وقتی جست‌وجو خالی است تا ایندکس‌ها با فهرستِ کامل یکی بمانند.
-    val reorderActive = canUpdate && cores.size > 1 && query.isBlank() && selectedIds.isEmpty()
+    val reorderActive = canUpdate && cores.size > 1 && query.isBlank() && selectedIds.isEmpty() && !bulkBusy
     val dragReorder = rememberDragReorder()
     dragReorder.bind(
         indexOfKey = { key -> cores.indexOfFirst { it.id == key } },
@@ -211,6 +214,7 @@ private fun CoresSectionContent(
         onMove = { from, to -> cores = cores.toMutableList().also { it.add(to, it.removeAt(from)) } },
         onDrop = {
             val orderedIds = cores.map { it.id }
+            reorderSaving = true
             scope.launch {
                 try {
                     PanelApi.reorderCores(session, orderedIds)
@@ -224,37 +228,49 @@ private fun CoresSectionContent(
                 } finally {
                     PanelCache.invalidate(coresKey)
                     load()
+                    reorderSaving = false
                 }
             }
-        }
+        },
+        locked = reorderSaving
     )
     val canDelete = canRead && com.mrm.pgmanager.data.AdminAccess.can("cores", "delete")
-    LaunchedEffect(filtered) {
-        val visible = filtered.filter { it.id > 1 }.map { it.id }.toSet()
-        if (!visible.containsAll(selectedIds)) selectedIds = selectedIds intersect visible
+    // Prune against the full list, not the search-filtered one.
+    LaunchedEffect(cores, canDelete) {
+        selectedIds = if (canDelete) {
+            selectedIds intersect cores.filter { it.id > 1 }.map { it.id }.toSet()
+        } else emptySet()
     }
     val coreSlots = InfraSlots(grip = canUpdate, selection = canDelete)
 
+    val controlsActive = query.isNotBlank()
+    val showControls = canRead && (cores.isNotEmpty() || controlsActive)
+    val initialLoading = loading && cores.isEmpty()
     val intro = if (filtered.isNotEmpty()) rememberListIntro() else null
     BoxWithConstraints(Modifier.fillMaxSize()) {
     val readableRows = maxWidth < 560.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)
     InfraScrollableContent(
         listTag = "infra_cores_list",
-        refreshing = refreshing,
+        refreshing = refreshing && !initialLoading,
         onRefresh = if (canRead) ({ scope.launch { load() } }) else null,
         header = {
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(DsSpacing.Mid)) {
                 InfraSectionHeader(
-                    title = if (canRead) stringResource(R.string.infra_inventory_count, cores.size) else stringResource(R.string.cores_title),
-                    subtitle = "", count = null, alignActionsToEnd = true,
+                    title = stringResource(R.string.cores_title),
+                    subtitle = stringResource(R.string.cores_subtitle),
+                    count = when {
+                        !canRead || initialLoading || (loadError != null && cores.isEmpty()) -> null
+                        controlsActive -> filtered.size
+                        else -> cores.size
+                    }, alignActionsToEnd = true,
                     onRefresh = if (canRead) ({ scope.launch { loading = cores.isEmpty(); load() } }) else null,
-                    refreshing = refreshing,
-                    onAdd = if (canCreate) ({ editor.openCreate(session, newCoreSeed()) }) else null,
+                    refreshing = refreshing && cores.isNotEmpty(),
+                    onAdd = if (canCreate && !bulkBusy) ({ editor.openCreate(session, newCoreSeed()) }) else null,
                     addLabel = stringResource(R.string.core_create_title)
                 )
-                if (toast != null) InfraBanner(text = toast.orEmpty(), success = true)
-                banner?.let { InfraBanner(text = it, success = false) { banner = null } }
-                if (cores.isNotEmpty()) loadError?.let { InfraBanner(text = it, success = false) { loadError = null } }
+                if (canRead && toast != null) InfraBanner(text = toast.orEmpty(), success = true)
+                if (canRead) banner?.let { InfraBanner(text = it, success = false) { banner = null } }
+                if (canRead && cores.isNotEmpty()) loadError?.let { InfraBanner(text = it, success = false) { loadError = null } }
                 // اسکنِ Reality وقتی کوری نیست/خطاست معنایی ندارد — پنهان، نه غیرفعالِ تمام‌عرض.
                 if (canRead && cores.isNotEmpty() && loadError == null) {
                     PGSecondaryButton(
@@ -265,38 +281,41 @@ private fun CoresSectionContent(
                         enabled = busyId == null
                     )
                 }
-                if (cores.isNotEmpty()) {
+                if (showControls) {
                     PGSearchBar(
                         query = query, onQueryChange = { query = it },
                         placeholder = stringResource(R.string.search_cores)
                     )
                 }
-                if (cores.isNotEmpty() && filtered.isNotEmpty() && !readableRows) {
+                if (canRead && cores.isNotEmpty() && filtered.isNotEmpty() && !readableRows) {
                     InfraTableHeader(CORE_COLUMNS, coreSlots)
                 }
             }
         },
         overlay = {
-            SelectionBarOverlay(visible = selectedIds.isNotEmpty()) {
+            SelectionBarOverlay(visible = canRead && selectedIds.isNotEmpty()) {
                 val selectable = filtered.filter { it.id > 1 }
                 InfraBulkBar(
                     count = selectedIds.size,
                     busy = bulkBusy,
                     allSelected = selectable.isNotEmpty() && selectable.all { it.id in selectedIds },
                     onSelectAllToggle = {
-                        selectedIds = if (selectable.isNotEmpty() && selectable.all { it.id in selectedIds }) {
-                            emptySet()
+                        val visible = selectable.map { it.id }.toSet()
+                        selectedIds = if (visible.isNotEmpty() && visible.all { it in selectedIds }) {
+                            selectedIds - visible
                         } else {
-                            selectable.map { it.id }.toSet()
+                            selectedIds + visible
                         }
                     },
                     onClose = { selectedIds = emptySet() },
-                    actions = listOf(
-                        InfraBulkAction(
-                            stringResource(R.string.delete_core), AppIcon.Delete,
-                            stringResource(R.string.cc_delete), danger = true
-                        ) { bulkConfirm = true }
-                    )
+                    actions = buildList {
+                        if (canDelete) add(
+                            InfraBulkAction(
+                                stringResource(R.string.delete_core), AppIcon.Delete,
+                                stringResource(R.string.cc_delete), danger = true
+                            ) { bulkConfirm = true }
+                        )
+                    }
                 )
             }
         }
@@ -304,7 +323,7 @@ private fun CoresSectionContent(
         when {
             accessState == com.mrm.pgmanager.data.AdminAccessState.Unknown ||
                 accessState == com.mrm.pgmanager.data.AdminAccessState.Loading -> item(key = "cores_access_loading") {
-                InfraSkeletonRows(slots = coreSlots)
+                InfraSkeletonRows(slots = coreSlots, readable = readableRows)
             }
             !canRead -> item(key = "cores_permission") {
                 MrmEmptyState(
@@ -314,10 +333,17 @@ private fun CoresSectionContent(
                 )
             }
             loading && cores.isEmpty() -> item(key = "cores_loading") {
-                InfraSkeletonRows(slots = coreSlots)
+                InfraSkeletonRows(slots = coreSlots, readable = readableRows)
             }
             loadError != null && cores.isEmpty() -> item(key = "cores_error") {
                 MrmErrorState(onRetry = { scope.launch { loading = true; load() } }, message = loadError)
+            }
+            filtered.isEmpty() && controlsActive -> item(key = "cores_no_results") {
+                MrmEmptyState(
+                    title = stringResource(R.string.no_results),
+                    subtitle = stringResource(R.string.no_results_hint),
+                    icon = AppIcon.Search
+                ) { PGSecondaryButton(stringResource(R.string.clear_filter), onClick = { query = "" }) }
             }
             cores.isEmpty() -> item(key = "cores_empty") {
                 MrmEmptyState(
@@ -325,7 +351,7 @@ private fun CoresSectionContent(
                     subtitle = stringResource(R.string.no_cores_hint),
                     icon = AppIcon.Storage
                 ) {
-                    if (canCreate) {
+                    if (canCreate && !bulkBusy) {
                         PGPrimaryButton(
                             stringResource(R.string.core_create_title),
                             onClick = { editor.openCreate(session, newCoreSeed()) },
@@ -335,13 +361,6 @@ private fun CoresSectionContent(
                         PGSecondaryButton(stringResource(R.string.refresh), onClick = { scope.launch { loading = true; load() } })
                     }
                 }
-            }
-            filtered.isEmpty() -> item(key = "cores_no_results") {
-                MrmEmptyState(
-                    title = stringResource(R.string.no_results),
-                    subtitle = stringResource(R.string.no_results_hint),
-                    icon = AppIcon.Search
-                ) { PGSecondaryButton(stringResource(R.string.clear_filter), onClick = { query = "" }) }
             }
             else -> itemsIndexed(filtered, key = { _, core -> core.id }) { index, core ->
                 Box(Modifier.animateItem().listIntro(requireNotNull(intro), index).then(dragReorder.itemModifier(core.id))) {
@@ -366,7 +385,10 @@ private fun CoresSectionContent(
                                 ReorderGripHandle(
                                     dragReorder.handleModifier(core.id),
                                     onMoveUp = { dragReorder.moveBy(core.id, -1) },
-                                    onMoveDown = { dragReorder.moveBy(core.id, 1) }
+                                    onMoveDown = { dragReorder.moveBy(core.id, 1) },
+                                    canMoveUp = dragReorder.canMove(core.id, -1),
+                                    canMoveDown = dragReorder.canMove(core.id, 1),
+                                    enabled = !reorderSaving
                                 )
                             }
                         } else null,
@@ -452,7 +474,8 @@ private fun CoresSectionContent(
                         val count = PanelApi.bulkDeleteCores(session, ids)
                         kotlinx.coroutines.currentCoroutineContext().ensureActive()
                         toast = context.getString(R.string.core_bulk_deleted_fmt, count)
-                        selectedIds = selectedIds - ids.toSet()
+                        // Partial success: keep selection unless all ids acted.
+                        if (count >= ids.size) selectedIds = selectedIds - ids.toSet()
                         load()
                     } catch (e: kotlinx.coroutines.CancellationException) {
                         throw e
@@ -498,18 +521,17 @@ internal fun CoreRow(
     if (readable) {
         InfraReadableRow(
             name = core.name,
-            lines = listOf(
-                InfraInfoLine(stringResource(R.string.col_type), coreTypeLabel(core.type), technical = false),
-                InfraInfoLine(
+            lines = buildList {
+                add(InfraInfoLine(stringResource(R.string.col_type), coreTypeLabel(core.type), technical = false))
+                if (tagCount > 0) add(InfraInfoLine(
                     stringResource(R.string.col_tags),
-                    if (tagCount > 0) stringResource(R.string.core_tags_fmt, tagCount) else "—",
+                    stringResource(R.string.core_tags_fmt, tagCount),
                     technical = false
-                ),
-                InfraInfoLine(
-                    stringResource(R.string.col_sort),
-                    if (core.sortOrder > 0) core.sortOrder.toString() else "—"
-                )
-            ),
+                ))
+                if (core.sortOrder > 0) add(InfraInfoLine(
+                    stringResource(R.string.col_sort), core.sortOrder.toString()
+                ))
+            },
             busy = busy, actions = rowActions, onEdit = onEdit,
             selected = selected, onToggleSelect = onToggleSelect, selectionEnabled = selectionEnabled,
             dragHandle = dragHandle, slots = slots,

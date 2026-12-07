@@ -5,6 +5,9 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
@@ -31,13 +34,22 @@ internal fun InventoryFilterPanel(
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md)) {
             PGSecondaryButton(
-                text = stringResource(if (expanded) R.string.infra_filters_expanded else R.string.infra_filters_summary, activeCount),
+                text = when {
+                    expanded -> stringResource(R.string.infra_filters_expanded, activeCount)
+                    activeCount == 0 -> stringResource(R.string.infra_filters_none)
+                    else -> stringResource(R.string.infra_filters_summary, activeCount)
+                },
                 onClick = { expanded = !expanded }, icon = AppIcon.Tune,
                 modifier = Modifier.weight(1f).heightIn(min = 48.dp).testTag("${tag}_toggle")
             )
             if (activeCount > 0) PGTextButton(stringResource(R.string.clear_filter), onClick = onClear,
                 modifier = Modifier.heightIn(min = 48.dp).testTag("${tag}_clear"))
         }
-        if (expanded) content()
+        // Bounded expanded height: a long filter stack scrolls inside the
+        // panel instead of pushing the whole list off-screen.
+        if (expanded) Box(
+            Modifier.fillMaxWidth().heightIn(max = 480.dp)
+                .verticalScroll(rememberScrollState())
+        ) { content() }
     }
 }

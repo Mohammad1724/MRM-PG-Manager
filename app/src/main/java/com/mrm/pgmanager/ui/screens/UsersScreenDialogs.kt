@@ -375,6 +375,10 @@ internal fun UsersScreenDialogs(
                         stringResource(if (kind == "days") R.string.us_bulk_amount_days else R.string.us_bulk_amount_gb),
                     fontSize = DsFont.Caption, color = theme.mutedColor
                 )
+                Text(
+                    bulkNamesPreviewText(context, ui.selectedUsers()).trim(),
+                    fontSize = DsFont.Caption, color = theme.mutedColor
+                )
                 val preview = ui.bulkPreviewCount
                 when {
                     ui.bulkPreviewLoading -> Text(
@@ -427,7 +431,7 @@ internal fun UsersScreenDialogs(
                             //  • حجم: فقط کاربری که سقفش صفر نیست.
                             // پس عددی که کاربر روی ردیف می‌بیند با «N از M» دیالوگ یکی است.
                             ui.runOptimistic(
-                                ids = ids, applyPreview = false,
+                                ids = ids, bulk = true,
                                 undo = {
                                     if (kind == "days") PanelApi.bulkAddDays(session, ids, -amount.toInt())
                                     else PanelApi.bulkAddData(session, ids, -amount)
@@ -456,11 +460,12 @@ internal fun UsersScreenDialogs(
         val ids = ui.selectedUserIds.toSet()
         ConfirmActionDialog(
             title = stringResource(R.string.us_bulk_revoke_title, ids.size),
-            message = stringResource(R.string.us_bulk_revoke_msg),
+            message = stringResource(R.string.us_bulk_revoke_msg) +
+                bulkNamesPreviewText(context, ui.selectedUsers()),
             onDismiss = { ui.bulkRevokeConfirm = false },
             onConfirm = {
                 ui.bulkRevokeConfirm = false
-                ui.runAction(selectionToClear = ids) { PanelApi.bulkRevokeSubs(session, ids) }
+                ui.runAction(selectionToClear = ids, bulk = true) { PanelApi.bulkRevokeSubs(session, ids) }
             }
         )
     }
@@ -517,6 +522,10 @@ internal fun UsersScreenDialogs(
                     stringResource(R.string.us_bulk_group_title, ids.size) + " · " + stringResource(R.string.us_bulk_group_pick),
                     fontSize = DsFont.Caption, color = theme.mutedColor
                 )
+                Text(
+                    bulkNamesPreviewText(context, ui.selectedUsers()).trim(),
+                    fontSize = DsFont.Caption, color = theme.mutedColor
+                )
                 if (ui.groupOptions.isEmpty()) {
                     Text(stringResource(R.string.ue_no_groups), fontSize = DsFont.Caption, color = theme.mutedColor)
                 }
@@ -532,7 +541,7 @@ internal fun UsersScreenDialogs(
                                 // پیامِ نتیجه بعد از پاسخِ واقعیِ پنل می‌آید (successMessage)،
                                 // نه پیش از آن — وگرنه در خطا دو پیامِ متناقض پشت سر هم دیده می‌شد.
                                 ui.runAction(
-                                    selectionToClear = ids,
+                                    selectionToClear = ids, bulk = true,
                                     successMessage = context.getString(
                                         if (add) R.string.us_bulk_group_added else R.string.us_bulk_group_removed,
                                         ids.size
@@ -575,7 +584,17 @@ internal fun UsersScreenDialogs(
             onApply = { templateId, note ->
                 val ids = ui.selectedUserIds.toSet()
                 ui.showBulkTemplateDialog = false
-                ui.runAction(selectionToClear = ids) { PanelApi.bulkApplyTemplate(session, ids, templateId, note) }
+                ui.pendingBulk = PendingBulk(
+                    title = context.getString(R.string.cc_apply_template),
+                    message = context.getString(R.string.us_bulk_group_title, ids.size) +
+                        bulkNamesPreviewText(context, ui.selectedUsers()),
+                    confirmLabel = context.getString(R.string.us_bulk_apply),
+                    action = {
+                        ui.runAction(selectionToClear = ids, bulk = true) {
+                            PanelApi.bulkApplyTemplate(session, ids, templateId, note)
+                        }
+                    }
+                )
             },
             isLoading = templatesLoading,
             loadFailed = templatesFailed

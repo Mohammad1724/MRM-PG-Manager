@@ -234,11 +234,6 @@ fun UserDevicesDialog(
                     loading = resetting,
                     modifier = Modifier.weight(1f)
                 )
-                PGSecondaryButton(
-                    text = stringResource(R.string.cd_close),
-                    onClick = requestBack, enabled = busyHwid == null && !resetting,
-                    modifier = Modifier.weight(1f)
-                )
             }
         }
     }

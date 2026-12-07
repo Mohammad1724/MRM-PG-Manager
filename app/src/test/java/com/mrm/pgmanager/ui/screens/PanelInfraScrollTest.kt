@@ -349,6 +349,21 @@ class PanelInfraScrollTest {
         rule.onNodeWithText(str(R.string.infra_tab_cores)).assertDoesNotExist()
         rule.onNodeWithText("Core 0").assertDoesNotExist()
         rule.onNodeWithContentDescription(str(R.string.search_cores)).assertDoesNotExist()
+        // Not blank: the access-loading skeleton stands in for the tabs.
+        rule.onNodeWithTag("infra_access_loading", useUnmergedTree = true).assertExists()
+    }
+
+    @Test fun `no read permission shows a permission empty state instead of a blank page`() {
+        runBlocking {
+            AdminAccess.refreshWith(session) {
+                AdminSelf(id = 2, username = session.username, isOwner = false)
+            }
+        }
+        render()
+        rule.onNodeWithTag("infra_access_loading", useUnmergedTree = true).assertDoesNotExist()
+        rule.onNodeWithText(str(R.string.infra_read_permission)).assertExists()
+        rule.onNodeWithText("Core 0").assertDoesNotExist()
+        rule.onNodeWithText("Node 0").assertDoesNotExist()
     }
 
     @Test fun `read-only permissions still hide host and template mutations`() {

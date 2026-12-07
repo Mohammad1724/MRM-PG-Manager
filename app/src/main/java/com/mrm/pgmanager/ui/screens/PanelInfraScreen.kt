@@ -26,7 +26,9 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import com.mrm.pgmanager.R
 import com.mrm.pgmanager.data.model.Session
+import com.mrm.pgmanager.ui.components.AppIcon
 import com.mrm.pgmanager.ui.components.LocalEmbeddedInShell
+import com.mrm.pgmanager.ui.components.MrmEmptyState
 import com.mrm.pgmanager.ui.components.LocalPageActive
 import com.mrm.pgmanager.ui.components.PGPageHeader
 import com.mrm.pgmanager.ui.components.PGTabBar
@@ -148,6 +150,34 @@ fun PanelInfraScreen(
                 compact = true
             )
         }
+        if (tabs.isEmpty()) {
+            // No readable section: never a blank page. While permissions are
+            // unknown the access skeleton stands in; once resolved with no
+            // read granted, an explicit permission empty-state replaces it.
+            Box(
+                Modifier.fillMaxWidth().weight(1f).padding(
+                    start = DsSpacing.Screen, end = DsSpacing.Screen, top = DsSpacing.Mid
+                )
+            ) {
+                if (accessState == com.mrm.pgmanager.data.AdminAccessState.Unknown ||
+                    accessState == com.mrm.pgmanager.data.AdminAccessState.Loading
+                ) {
+                    Box(Modifier.testTag("infra_access_loading")) { InfraSkeletonRows(readable = true) }
+                } else {
+                    MrmEmptyState(
+                        title = stringResource(
+                            if (accessState == com.mrm.pgmanager.data.AdminAccessState.Unavailable)
+                                R.string.access_unavailable_title else R.string.infra_read_permission
+                        ),
+                        subtitle = stringResource(
+                            if (accessState == com.mrm.pgmanager.data.AdminAccessState.Unavailable)
+                                R.string.access_unavailable else R.string.common_forbidden_hint
+                        ),
+                        icon = AppIcon.Lock
+                    )
+                }
+            }
+        } else {
         // نوارِ تب ثابت بالای پیجر می‌نشیند (قبلاً داخلِ اسکرولِ هر بخش بود و
         // با لیست می‌رفت) — مثلِ تنظیماتِ اپ.
         Box(
@@ -188,6 +218,7 @@ fun PanelInfraScreen(
                     "templates" -> ClientTemplatesSection(session)
                 }
             }
+        }
         }
     }
     editorSnapshot.active?.takeIf { it.session == session }

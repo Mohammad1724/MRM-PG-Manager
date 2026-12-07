@@ -3,6 +3,7 @@ package com.mrm.pgmanager.ui.components
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -40,7 +41,10 @@ internal fun WindowFeedbackSurface(content: @Composable () -> Unit) {
                 // Window forms can have several stacked footer actions (copy, share, save,
                 // close). Put feedback below the header, not over any of those footers.
                 // Only the overlay is positioned; sheet content/anchors do not change.
-                AppFeedbackHost(modifier = Modifier.align(Alignment.TopCenter).padding(top = 56.dp).fillMaxWidth(), events = events, windowToken = windowToken)
+                // Below the status bar AND the editor header (48dp target + spacing):
+                // a bare 56dp sat on the header in full-screen editors.
+                AppFeedbackHost(modifier = Modifier.align(Alignment.TopCenter).statusBarsPadding()
+                    .padding(top = 72.dp).fillMaxWidth(), events = events, windowToken = windowToken)
             }
         }
     }

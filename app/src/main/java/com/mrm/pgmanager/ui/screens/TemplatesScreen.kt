@@ -4,6 +4,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -23,6 +24,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -51,10 +53,11 @@ import com.mrm.pgmanager.ui.designsystem.rememberListIntro
 import com.mrm.pgmanager.ui.designsystem.DsSemantic
 import com.mrm.pgmanager.ui.designsystem.DsSpacing
 import com.mrm.pgmanager.ui.designsystem.MrmBusyIndicator
-import com.mrm.pgmanager.ui.dialogs.CheckboxIcon
+import com.mrm.pgmanager.ui.dialogs.CheckboxGlyph
 import com.mrm.pgmanager.ui.dialogs.ChipSelector
 import com.mrm.pgmanager.ui.dialogs.CompactGlassField
 import com.mrm.pgmanager.ui.dialogs.ConfirmActionDialog
+import com.mrm.pgmanager.ui.dialogs.SettingsInfoRow
 import com.mrm.pgmanager.ui.theme.LocalThemeState
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.ensureActive
@@ -124,6 +127,10 @@ fun TemplatesScreen(session: Session, onOpenSettings: () -> Unit = {}) {
     // ویرایشگر: null یعنی بسته. id=0 یعنی «ساخت جدید».
     var editing by sectionMemory.retain("editing") { mutableStateOf<UserTemplateItem?>(null) }
     var deleting by sectionMemory.retain("deleting") { mutableStateOf<UserTemplateItem?>(null) }
+    var detail by sectionMemory.retain("detail") { mutableStateOf<UserTemplateItem?>(null) }
+    // Optional group choices: failure is stored for the editor (where it is
+    // relevant), never bannered permanently over the list.
+    var groupsError by sectionMemory.retain("groupsError") { mutableStateOf<String?>(null) }
 
     var loadRequest by sectionMemory.retain("loadRequest") { mutableStateOf(0L) }
     suspend fun load(silent: Boolean = false) {
@@ -147,14 +154,19 @@ fun TemplatesScreen(session: Session, onOpenSettings: () -> Unit = {}) {
                     val choices = PanelApi.groups(session)
                     kotlinx.coroutines.currentCoroutineContext().ensureActive()
                     if (request == loadRequest && com.mrm.pgmanager.data.AdminAccess.canFor(session, "groups", "read")) {
-                        availableGroups = choices; PanelCache.put(templateGroupsKey, choices)
+                        availableGroups = choices; groupsError = null; PanelCache.put(templateGroupsKey, choices)
                     }
                 } catch (error: kotlinx.coroutines.CancellationException) {
                     throw error
                 } catch (error: Exception) {
-                    if (request == loadRequest) banner = com.mrm.pgmanager.utils.ApiErrorMapper.friendly(context, error)
+                    if (request == loadRequest) {
+                        groupsError = com.mrm.pgmanager.utils.ApiErrorMapper.friendly(context, error)
+                    }
                 }
-            } else availableGroups = emptyList()
+            } else {
+                availableGroups = emptyList()
+                groupsError = context.getString(R.string.ar_groups_no_permission)
+            }
         } catch (error: kotlinx.coroutines.CancellationException) {
             throw error
         } catch (error: Exception) {
@@ -171,8 +183,11 @@ fun TemplatesScreen(session: Session, onOpenSettings: () -> Unit = {}) {
         }
     }
 
-    LaunchedEffect(session, canRead) {
-        if (!canRead || !PanelCache.isFresh(templatesKey)) load(silent = templates.isNotEmpty())
+    val canReadGroups = com.mrm.pgmanager.data.AdminAccess.canFor(session, "groups", "read")
+    LaunchedEffect(session, canRead, canReadGroups) {
+        if (!canRead) detail = null
+        if (!canRead || !PanelCache.isFresh(templatesKey) ||
+            (canReadGroups && groupsError != null)) load(silent = templates.isNotEmpty())
     }
 
     LaunchedEffect(toast) {
@@ -200,8 +215,13 @@ fun TemplatesScreen(session: Session, onOpenSettings: () -> Unit = {}) {
             onRefresh = if (canRead) ({ scope.launch { load(true) } }) else null,
             header = {
                 Column(verticalArrangement = Arrangement.spacedBy(DsSpacing.Mid)) {
-                    InfraSectionHeader(title = stringResource(R.string.infra_inventory_count, templates.size),
-                        subtitle = "", count = null, alignActionsToEnd = true, refreshing = refreshing,
+                    InfraSectionHeader(title = stringResource(R.string.templates_title),
+                        subtitle = stringResource(R.string.templates_subtitle),
+                        count = when {
+                            !canRead || (loading && templates.isEmpty()) -> null
+                            query.isNotBlank() -> filtered.size
+                            else -> templates.size
+                        }, alignActionsToEnd = true, refreshing = refreshing,
                         onRefresh = if (canRead) ({ scope.launch { load(true) } }) else null,
                         onAdd = if (canRead && canCreate) ({ editing = UserTemplateItem(id = 0, name = "") }) else null,
                         addLabel = addTemplateLabel)
@@ -221,23 +241,29 @@ fun TemplatesScreen(session: Session, onOpenSettings: () -> Unit = {}) {
                     MrmErrorState(onRetry = { scope.launch { load() } }, message = loadError)
                 }
                 templates.isEmpty() -> item("empty") { MrmEmptyState(title = stringResource(R.string.no_templates),
-                    subtitle = stringResource(R.string.no_templates_hint), icon = AppIcon.Template) }
+                    subtitle = stringResource(R.string.no_templates_hint), icon = AppIcon.Template) {
+                    if (canCreate) PGPrimaryButton(addTemplateLabel,
+                        onClick = { editing = UserTemplateItem(id = 0, name = "") }, icon = AppIcon.Add)
+                } }
                 filtered.isEmpty() -> item("no_results") { MrmEmptyState(title = stringResource(R.string.no_results),
                     subtitle = stringResource(R.string.no_results_hint), icon = AppIcon.Search) {
                     PGSecondaryButton(stringResource(R.string.clear_filter), onClick = { query = "" })
                 } }
                 else -> itemsIndexed(filtered, key = { _, item -> item.id }) { _, item ->
-                    TemplateRow(template = item, groups = availableGroups, onEdit = { editing = item }, canEdit = canUpdate, onDelete = if (canDelete) ({ deleting = item }) else null)
+                    TemplateRow(template = item, groups = availableGroups, onEdit = { if (canUpdate) editing = item else detail = item }, canEdit = canUpdate, onDelete = if (canDelete) ({ deleting = item }) else null)
                 }
             }
         }
     }
 
     // ── ویرایشگر (ساخت/ویرایش)
-    editing?.takeIf { canRead && if (it.id == 0) canCreate else canUpdate }?.let { target ->
+    // Keep mounted on permission loss (like API keys): save rechecks and
+    // surfaces forbidden instead of vanishing/resurrecting with its draft.
+    editing?.let { target ->
         UserTemplateEditorPage(
             initialSeed = target,
             availableGroups = availableGroups,
+            groupsError = groupsError,
             onDismiss = { memory.forget("user-template-editor:${target.id}"); editing = null },
             onSave = { draft, onResult ->
                 scope.launch {
@@ -267,7 +293,7 @@ fun TemplatesScreen(session: Session, onOpenSettings: () -> Unit = {}) {
     }
 
     // ── تأیید حذف
-    deleting?.takeIf { canRead && canDelete }?.let { target ->
+    deleting?.let { target ->
         ConfirmActionDialog(
             title = stringResource(R.string.delete_template),
             message = stringResource(R.string.delete_template_confirm, target.name),
@@ -275,14 +301,70 @@ fun TemplatesScreen(session: Session, onOpenSettings: () -> Unit = {}) {
             danger = true,
             onDismiss = { deleting = null },
             onConfirm = {
+                deleting = null
                 scope.launch {
+                    if (!com.mrm.pgmanager.data.AdminAccess.canFor(session, "templates", "read") ||
+                        !com.mrm.pgmanager.data.AdminAccess.canFor(session, "templates", "delete")) {
+                        banner = context.getString(R.string.err_forbidden_panel)
+                        return@launch
+                    }
                     runCatching { PanelApi.deleteUserTemplate(session, target.id) }
                         .onSuccess { toast = msgDeleted; load(silent = true) }
                         .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it; banner = com.mrm.pgmanager.utils.ApiErrorMapper.friendly(context, it) }
-                    deleting = null
                 }
             }
         )
+    }
+
+    detail?.let { target ->
+        TemplateDetailsDialog(template = target, groups = availableGroups, onDismiss = { detail = null })
+    }
+}
+
+/** Read-only template details for roles without templates.update. */
+@Composable
+private fun TemplateDetailsDialog(template: UserTemplateItem, groups: List<Group>, onDismiss: () -> Unit) {
+    val theme = LocalThemeState.current
+    val unlimited = stringResource(R.string.tpl_unlimited)
+    val gbLabel = stringResource(R.string.tpl_gb)
+    val daysLabel = stringResource(R.string.tpl_days)
+    AppDialog(onDismissRequest = onDismiss) {
+        Column(
+            Modifier.fillMaxWidth().clip(DsRadius.Xxl).background(theme.dialogBgColor)
+                .border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Xxl)
+                .padding(DsSpacing.Xl),
+            verticalArrangement = Arrangement.spacedBy(DsSpacing.Md)
+        ) {
+            Text(template.name, fontSize = DsFont.BaseLg, fontWeight = FontWeight.ExtraBold,
+                color = theme.inkColor, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            SettingsInfoRow(
+                stringResource(R.string.tpl_data_limit),
+                template.dataLimit?.let { formatGbTrim(it) + " " + gbLabel } ?: unlimited
+            )
+            SettingsInfoRow(
+                stringResource(R.string.tpl_expire_duration),
+                template.expireDuration?.takeIf { it > 0 }
+                    ?.let { (it / SECONDS_PER_DAY).toString() + " " + daysLabel }
+                    ?: unlimited
+            )
+            if (template.groupIds.isNotEmpty()) {
+                SettingsInfoRow(
+                    stringResource(R.string.tpl_groups),
+                    template.groupIds.joinToString(", ") { id ->
+                        groups.firstOrNull { it.id == id }?.name ?: "#$id"
+                    }
+                )
+            }
+            SettingsInfoRow(
+                stringResource(R.string.tpl_initial_status),
+                stringResource(
+                    if (template.status == TemplateOptions.STATUS_ON_HOLD) R.string.tpl_status_on_hold
+                    else R.string.tpl_status_active
+                )
+            )
+            PGSecondaryButton(text = stringResource(R.string.cd_close),
+                onClick = onDismiss, modifier = Modifier.fillMaxWidth())
+        }
     }
 }
 
@@ -317,7 +399,7 @@ private fun TemplateRow(
     Row(
         Modifier.fillMaxWidth().clip(DsRadius.Lg).background(theme.cardSurfaceColor)
             .border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Lg)
-            .clickable(enabled = canEdit) { onEdit() }
+            .clickable { onEdit() }
             .heightIn(min = 48.dp)
             .padding(horizontal = DsSpacing.Card, vertical = DsSpacing.Mid),
         verticalAlignment = Alignment.CenterVertically,
@@ -350,6 +432,7 @@ private fun TemplateRow(
             )
         }
 
+        if (!canEdit) RoundedAppIcon(AppIcon.Next, tint = theme.mutedColor, size = 15.dp)
         if (onDelete != null) Box(
             Modifier.size(48.dp).clip(DsRadius.Sm).clickable { onDelete() }.background(theme.searchBgColor)
                 .semantics { contentDescription = deleteTemplateLabel }
@@ -377,6 +460,7 @@ private fun TemplateRow(
 internal fun UserTemplateEditorPage(
     initialSeed: UserTemplateItem,
     availableGroups: List<Group>,
+    groupsError: String? = null,
     onDismiss: () -> Unit,
     onSave: (UserTemplateItem, (String, Boolean) -> Unit) -> Unit
 ) {
@@ -498,7 +582,7 @@ internal fun UserTemplateEditorPage(
                 }
             }
         },
-        error = errorText, onDismissError = { serverError = null }
+        error = errorText, onDismissError = { serverError = null; touched = false }
     ) {
             Column(
                 Modifier.fillMaxWidth(),
@@ -556,12 +640,19 @@ internal fun UserTemplateEditorPage(
                             PGBadge(stringResource(R.string.selected_count, selectedGroups.size))
                         }
                     }
-                    if (availableGroups.isEmpty()) {
+                    // Selected groups that are not in the loaded list (no
+                    // groups.read, load failed, or deleted) stay visible
+                    // and removable instead of silently riding along.
+                    val invisibleSelected = (selectedGroups - availableGroups.map { it.id }.toSet()).sorted()
+                    if (availableGroups.isEmpty() && invisibleSelected.isEmpty()) {
                         Text(
-                            stringResource(R.string.tpl_no_groups_available),
+                            groupsError ?: stringResource(R.string.tpl_no_groups_available),
                             fontSize = DsFont.Caption, color = theme.mutedColor
                         )
                     } else {
+                        if (groupsError != null) {
+                            Text(groupsError, fontSize = DsFont.Caption, color = theme.mutedColor)
+                        }
                         Column(
                             Modifier.fillMaxWidth().heightIn(max = 150.dp).verticalScroll(rememberScrollState())
                                 .clip(DsRadius.Md).background(theme.searchBgColor)
@@ -571,28 +662,46 @@ internal fun UserTemplateEditorPage(
                             availableGroups.forEach { g ->
                                 val checked = g.id in selectedGroups
                                 Row(
-                                    Modifier.fillMaxWidth()
-                                        .clickable(enabled = !saving && !writeBlocked) {
+                                    Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                                        .toggleable(
+                                            value = checked, enabled = !saving && !writeBlocked,
+                                            role = Role.Checkbox
+                                        ) {
                                             selectedGroups =
-                                                if (checked) selectedGroups - g.id else selectedGroups + g.id
+                                                if (it) selectedGroups + g.id else selectedGroups - g.id
                                             touched = true
                                         }
                                         .padding(horizontal = DsSpacing.Mid),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(DsSpacing.Mid)
                                 ) {
-                                    CheckboxIcon(
-                                        selected = checked,
-                                        onToggle = {
-                                            selectedGroups =
-                                                if (checked) selectedGroups - g.id else selectedGroups + g.id
-                                            touched = true
-                                        }
-                                    )
+                                    CheckboxGlyph(selected = checked)
                                     Text(
                                         g.name, fontSize = DsFont.Body,
                                         color = if (checked) theme.inkColor else theme.mutedColor,
                                         fontWeight = if (checked) FontWeight.SemiBold else FontWeight.Normal,
+                                        maxLines = 1, overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                            invisibleSelected.forEach { id ->
+                                Row(
+                                    Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                                        .toggleable(
+                                            value = true, enabled = !saving && !writeBlocked,
+                                            role = Role.Checkbox
+                                        ) {
+                                            selectedGroups = selectedGroups - id
+                                            touched = true
+                                        }
+                                        .padding(horizontal = DsSpacing.Mid),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(DsSpacing.Mid)
+                                ) {
+                                    CheckboxGlyph(selected = true)
+                                    Text(
+                                        "#$id", fontSize = DsFont.Body, color = theme.inkColor,
+                                        fontWeight = FontWeight.SemiBold,
                                         maxLines = 1, overflow = TextOverflow.Ellipsis
                                     )
                                 }
@@ -604,7 +713,8 @@ internal fun UserTemplateEditorPage(
                 // ── تنظیمات پیشرفته (جمع‌شونده)
                 Row(
                     Modifier.fillMaxWidth().clip(DsRadius.Md)
-                        .clickable(enabled = !saving && !writeBlocked) { showAdvanced = !showAdvanced }
+                        // Viewable while write-blocked: expanding is read-only.
+                        .clickable(enabled = !saving) { showAdvanced = !showAdvanced }
                         .heightIn(min = 48.dp)
                         .padding(vertical = DsSpacing.Xs),
                     verticalAlignment = Alignment.CenterVertically,
@@ -712,23 +822,27 @@ internal fun UserTemplateEditorPage(
 
                     // سوییچ‌ها
                     Row(
-                        Modifier.fillMaxWidth().clip(DsRadius.Md)
-                            .clickable(enabled = !saving && !writeBlocked) { resetUsages = !resetUsages }
-                            .padding(vertical = DsSpacing.Xxs),
+                        Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(DsRadius.Md)
+                            .toggleable(
+                                value = resetUsages, enabled = !saving && !writeBlocked,
+                                role = Role.Checkbox
+                            ) { resetUsages = it },
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(DsSpacing.Mid)
                     ) {
-                        CheckboxIcon(selected = resetUsages, onToggle = { resetUsages = !resetUsages })
+                        CheckboxGlyph(selected = resetUsages)
                         Text(stringResource(R.string.tpl_reset_usages), fontSize = DsFont.Body, color = theme.inkColor)
                     }
                     Row(
-                        Modifier.fillMaxWidth().clip(DsRadius.Md)
-                            .clickable(enabled = !saving && !writeBlocked) { isDisabled = !isDisabled }
-                            .padding(vertical = DsSpacing.Xxs),
+                        Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(DsRadius.Md)
+                            .toggleable(
+                                value = isDisabled, enabled = !saving && !writeBlocked,
+                                role = Role.Checkbox
+                            ) { isDisabled = it },
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(DsSpacing.Mid)
                     ) {
-                        CheckboxIcon(selected = isDisabled, onToggle = { isDisabled = !isDisabled })
+                        CheckboxGlyph(selected = isDisabled)
                         Text(stringResource(R.string.tpl_is_disabled), fontSize = DsFont.Body, color = theme.inkColor)
                     }
                 }

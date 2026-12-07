@@ -113,28 +113,39 @@ fun PanelScreen(
     var adminsModal by remember(session) { mutableStateOf(false) }
     var settingsLock by remember(session) { mutableStateOf(false) }
     val panelMemory: SessionMemory = androidx.lifecycle.viewmodel.compose.viewModel()
-    val apiCreating by panelMemory.bucket("panel-api-keys").retain("creating") { mutableStateOf(false) }
+    var apiCreating by panelMemory.bucket("panel-api-keys").retain("creating") { mutableStateOf(false) }
+    // اگر ورودیِ کلیدهای API (یا مجوزِ ساختش) رفت، پرچمِ retained «در حال ساخت»
+    // نباید قفلِ ناوبری را برای همیشه نگه دارد؛ هیچ صفحه‌ای نیست که پاکش کند.
+    val apiEntryPresent = entries.any { it.id == "api_keys" } && AdminAccess.can("api_keys", "create")
+    LaunchedEffect(apiEntryPresent, accessResolved) {
+        if (accessResolved && !apiEntryPresent && apiCreating) apiCreating = false
+    }
     val navigationLocked = infraModal || adminsModal || settingsLock ||
-        (apiCreating && AdminAccess.can("api_keys", "create"))
+        (apiCreating && apiEntryPresent)
 
     // Restore only when the available entry IDs change, never on each settled
     // page. A single coroutine then records idle selections; it cannot race a
     // second effect trying to scroll back to the previously selected entry.
     val entryIds = entries.map { it.id }
+    // بازیابیِ انتخابِ ذخیره‌شده فقط یک‌بار برای هر مجموعهٔ ورودی؛ بازشدنِ قفل
+    // نباید پیجر را به انتخابِ کهنه برگرداند (snap-back بعد از بستنِ ویرایشگر).
+    var restoredEntryIds by remember { mutableStateOf<List<String>?>(null) }
     LaunchedEffect(entryIds, accessResolved, entryRequestNonce, navigationLocked) {
         if (entries.isEmpty() || !accessResolved || navigationLocked) return@LaunchedEffect
         val request = entryRequest?.takeIf { entryRequestNonce != 0 }
         val requestedIndex = entries.indexOfFirst { it.id == request }
         val restoredIndex = entries.indexOfFirst { it.id == selectedEntryId }
+        val needsRestore = restoredEntryIds != entryIds
         val destination = when {
             requestedIndex >= 0 -> requestedIndex
-            restoredIndex >= 0 -> restoredIndex
+            needsRestore && restoredIndex >= 0 -> restoredIndex
             else -> pagerState.settledPage.coerceIn(entries.indices)
         }
+        restoredEntryIds = entryIds
         selectedEntryId = entries[destination].id
         // A user tab tap may interrupt this movement. Cancel only the child
         // animation, not the long-lived selection observer below it.
-        launch {
+        if (requestedIndex >= 0 || needsRestore) launch {
             if (requestedIndex >= 0 && !MotionPrefs.reduceMotion) {
                 pagerState.animateScrollToPage(destination)
             } else {
@@ -161,11 +172,14 @@ fun PanelScreen(
         Box(Modifier.fillMaxWidth().padding(horizontal = DsSpacing.Screen)) {
             PGScreenHeader(
                 title = stringResource(R.string.acct_open_panel),
-                subtitle = "",
+                subtitle = stringResource(R.string.panel_subtitle),
                 compact = true,
                 modifier = Modifier.testTag("manage_panel_header"),
                 refreshing = false, onRefresh = {}, showRefresh = false,
-                onOpenSettings = onOpenSettings,
+                // چرخ‌دنده راهِ دورزدنِ قفل نیست: با پیش‌نویسِ کثیف/ویرایشگرِ باز
+                // غیرفعال است، مثل تب‌ها و نوارِ پایین.
+                onOpenSettings = { if (!navigationLocked) onOpenSettings() },
+                settingsEnabled = !navigationLocked,
                 settingsLabel = stringResource(R.string.app_settings),
                 refreshLabel = stringResource(R.string.refresh)
             )

@@ -107,20 +107,23 @@ fun SettingsSwitchRow(
 ) {
     val theme = LocalThemeState.current
     val context = androidx.compose.ui.platform.LocalContext.current
+    // Form-wide gate (busy/write-blocked editors provide LocalFormEnabled=false):
+    // a switch must not stay live while every other control is locked.
+    val active = enabled && com.mrm.pgmanager.ui.components.LocalFormEnabled.current
     val stateText = stringResource(if (checked) R.string.a11y_switch_on else R.string.a11y_switch_off)
     Row(
         Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(DsRadius.Lg)
-            .toggleable(value = checked, enabled = enabled, role = Role.Switch, onValueChange = { com.mrm.pgmanager.utils.Haptics.tick(context); onChange(it) })
+            .toggleable(value = checked, enabled = active, role = Role.Switch, onValueChange = { com.mrm.pgmanager.utils.Haptics.tick(context); onChange(it) })
             .semantics { stateDescription = stateText }
             .padding(vertical = DsSpacing.Sm),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(DsSpacing.Mid)
     ) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
-            Text(title, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = if (enabled) theme.inkColor else theme.mutedColor)
+            Text(title, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = if (active) theme.inkColor else theme.mutedColor)
             if (subtitle != null) Text(subtitle, fontSize = DsFont.Caption, color = theme.mutedColor)
         }
-        PGSwitch(checked = checked, enabled = enabled)
+        PGSwitch(checked = checked, enabled = active)
     }
 }
 
@@ -138,10 +141,11 @@ fun SettingsStepper(
     val theme = LocalThemeState.current
     val decreaseLabel = stringResource(R.string.a11y_decrease_value, label)
     val increaseLabel = stringResource(R.string.a11y_increase_value, label)
-    val canDecrease = enabled && value > range.first
-    val canIncrease = enabled && value < range.last
+    val active = enabled && com.mrm.pgmanager.ui.components.LocalFormEnabled.current
+    val canDecrease = active && value > range.first
+    val canIncrease = active && value < range.last
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md)) {
-        Text(label, Modifier.weight(1f), fontSize = DsFont.Body, fontWeight = FontWeight.Bold, color = if (enabled) theme.inkColor else theme.mutedColor)
+        Text(label, Modifier.weight(1f), fontSize = DsFont.Body, fontWeight = FontWeight.Bold, color = if (active) theme.inkColor else theme.mutedColor)
         Box(
             Modifier.size(48.dp).clip(DsRadius.Sm)
                 .background(if (canDecrease) theme.accentPrimary.copy(.18f) else theme.searchBgColor)
@@ -415,15 +419,18 @@ fun CheckboxIcon(selected: Boolean, onToggle: () -> Unit, modifier: Modifier = M
         // می‌رساند (۴۰ محتوا + ۲۴ حاشیهٔ کارت) و ۲۲dp هم عرض می‌خورد.
         // حالا ۶dp → ظرفِ ۳۰dp؛ ظاهرِ مربع همان ۱۸dp (داخلِ CheckboxGlyph) و
         // ناحیهٔ لمس را Compose خودکار تا ۴۸dp گسترش می‌دهد (قفلِ HitAreaTest).
+        // toggleable پیش از padding است تا کلِ ظرفِ ۳۰dp (نه فقط مربعِ ۱۸dp)
+        // هدفِ لمسی/سمنتیک باشد؛ Compose ناحیهٔ لمس را تا ۴۸dp گسترش می‌دهد
+        // ولی چیدمان همان ۳۰dp فشرده می‌ماند (قفلِ MicroRowLayoutTest).
         modifier = modifier
-            .padding(6.dp)
             // گیتِ LocalFormEnabled از خطِ اصلی: وقتی فرم در حالِ ذخیره است،
             // چک‌باکس هم مثلِ بقیهٔ کنترل‌های فرم غیرفعال می‌شود.
             .toggleable(value = selected, enabled = enabled && com.mrm.pgmanager.ui.components.LocalFormEnabled.current, role = Role.Checkbox, onValueChange = {
                 com.mrm.pgmanager.utils.Haptics.tick(context)
                 onToggle()
             })
-            .semantics { contentDescription = if (selected) unselectLabel else selectLabel },
+            .semantics { contentDescription = if (selected) unselectLabel else selectLabel }
+            .padding(6.dp),
         contentAlignment = Alignment.Center
     ) {
         CheckboxGlyph(selected)

@@ -58,6 +58,7 @@ import com.mrm.pgmanager.ui.components.MrmEmptyState
 import com.mrm.pgmanager.ui.components.MrmErrorState
 import com.mrm.pgmanager.ui.components.MrmText
 import com.mrm.pgmanager.ui.components.PGBadge
+import com.mrm.pgmanager.ui.components.PGPrimaryButton
 import com.mrm.pgmanager.ui.components.PGSecondaryButton
 import com.mrm.pgmanager.ui.components.PGTextButton
 import com.mrm.pgmanager.ui.components.PGWrapRow
@@ -120,7 +121,9 @@ fun AdminsRolesScreen(
     val sectionMemory = memory.bucket("panel-admins")
     val scope = sectionMemory.scope
 
-    val canReadRoles = AdminAccess.can("admin_roles", "read")
+    val canReadAdmins = AdminAccess.canFor(session, "admins", "read")
+    val canReadRoles = AdminAccess.canFor(session, "admin_roles", "read")
+    val accessState = AdminAccess.state
     var tab by sectionMemory.retain("tab") { mutableStateOf(0) }
 
     val adminsCacheKey = PanelCache.adminsKey(session)
@@ -157,13 +160,13 @@ fun AdminsRolesScreen(
     var bulkAdminConfirm by sectionMemory.retain("bulkAdminConfirm") { mutableStateOf<String?>(null) }
     var bulkRoleConfirm by sectionMemory.retain("bulkRoleConfirm") { mutableStateOf(false) }
 
-    val canCreateAdmins = AdminAccess.can("admins", "create")
-    val canUpdateAdmins = AdminAccess.can("admins", "update")
-    val canDeleteAdmins = AdminAccess.can("admins", "delete")
-    val canResetAdmins = AdminAccess.can("admins", "reset_usage")
-    val canCreateRoles = AdminAccess.can("admin_roles", "create")
-    val canUpdateRoles = AdminAccess.can("admin_roles", "update")
-    val canDeleteRoles = AdminAccess.can("admin_roles", "delete")
+    val canCreateAdmins = canReadAdmins && AdminAccess.canFor(session, "admins", "create")
+    val canUpdateAdmins = canReadAdmins && AdminAccess.canFor(session, "admins", "update")
+    val canDeleteAdmins = canReadAdmins && AdminAccess.canFor(session, "admins", "delete")
+    val canResetAdmins = canReadAdmins && AdminAccess.canFor(session, "admins", "reset_usage")
+    val canCreateRoles = canReadRoles && AdminAccess.canFor(session, "admin_roles", "create")
+    val canUpdateRoles = canReadRoles && AdminAccess.canFor(session, "admin_roles", "update")
+    val canDeleteRoles = canReadRoles && AdminAccess.canFor(session, "admin_roles", "delete")
     val adminBulkAvailable = canDeleteAdmins || canUpdateAdmins || canResetAdmins
 
     // مالک و حسابِ خودِ کاربر انتخاب‌پذیر نیستند: حذفِ مالک و غیرفعال‌کردنِ
@@ -184,13 +187,15 @@ fun AdminsRolesScreen(
     }
 
     // انتخاب فقط روی ردیف‌های موجود و انتخاب‌پذیر می‌ماند.
-    LaunchedEffect(filteredAdmins, canUpdateAdmins, canDeleteAdmins, canResetAdmins) {
+    // Prune against the full lists, not the search-filtered ones: searching
+    // must not destroy selections outside the current query.
+    LaunchedEffect(admins, canUpdateAdmins, canDeleteAdmins, canResetAdmins) {
         selectedAdminIds = selectedAdminIds intersect
-            filteredAdmins.filter { adminSelectable(it) }.map { it.id }.toSet()
+            admins.filter { adminSelectable(it) }.map { it.id }.toSet()
     }
-    LaunchedEffect(filteredRoles, canDeleteRoles) {
+    LaunchedEffect(roles, canDeleteRoles) {
         selectedRoleIds = selectedRoleIds intersect
-            filteredRoles.filter { roleSelectable(it) }.map { it.id }.toSet()
+            roles.filter { roleSelectable(it) }.map { it.id }.toSet()
     }
 
     var loadRequest by sectionMemory.retain("loadRequest") { mutableStateOf(0L) }
@@ -252,19 +257,44 @@ fun AdminsRolesScreen(
         }
     }
 
-    LaunchedEffect(session, canReadRoles) {
-        if (!canReadRoles) { roles = emptyList(); selectedRoleIds = emptySet(); PanelCache.invalidate(rolesCacheKey) }
-        if (!PanelCache.isFresh(adminsCacheKey) || (canReadRoles && !PanelCache.isFresh(rolesCacheKey))) load()
+    LaunchedEffect(session, canReadAdmins, canReadRoles) {
+        if (!canReadAdmins) {
+            admins = emptyList(); selectedAdminIds = emptySet(); detailAdminId = null
+            adminsError = null; adminsLoading = false; PanelCache.invalidate(adminsCacheKey)
+        }
+        if (!canReadRoles) {
+            roles = emptyList(); selectedRoleIds = emptySet(); detailRoleId = null
+            rolesError = null; rolesLoading = false; PanelCache.invalidate(rolesCacheKey)
+        }
+        if ((canReadAdmins && !PanelCache.isFresh(adminsCacheKey)) ||
+            (canReadRoles && !PanelCache.isFresh(rolesCacheKey))) load()
     }
 
     val editingAdmin = admins.firstOrNull { it.id == editingAdminId }
     val editingRole = roles.firstOrNull { it.id == editingRoleId }
-    // شناسهٔ ویرایشِ کهنه (ردیف دیگر نیست و بارگذاری تمام شده) قفلِ ناوبری را نگه نمی‌دارد.
-    LaunchedEffect(admins, adminsLoading) {
-        if (editingAdminId != null && !adminsLoading && editingAdmin == null) editingAdminId = null
+    // Editor snapshots: if read permission is revoked mid-edit the list is
+    // cleared, but the editor stays mounted (like API keys) with its draft;
+    // saving then surfaces the forbidden error instead of the editor
+    // vanishing and resurrecting when permission returns.
+    var editingAdminSnapshot by sectionMemory.retain("editingAdminSnapshot") { mutableStateOf<PanelAdmin?>(null) }
+    var editingRoleSnapshot by sectionMemory.retain("editingRoleSnapshot") { mutableStateOf<PanelAdminRole?>(null) }
+    LaunchedEffect(editingAdmin) { if (editingAdmin != null) editingAdminSnapshot = editingAdmin }
+    LaunchedEffect(editingRole) { if (editingRole != null) editingRoleSnapshot = editingRole }
+    val editorAdmin = editingAdmin ?: editingAdminSnapshot?.takeIf { it.id == editingAdminId }
+    val editorRole = editingRole ?: editingRoleSnapshot?.takeIf { it.id == editingRoleId }
+    // شناسهٔ ویرایشِ کهنه فقط وقتی پاک می‌شود که بارگذاریِ موفق نبودنش را ثابت
+    // کند (نه هنگامِ قطعِ مجوز/خطا)؛ پیش‌نویسش هم همان‌جا دور ریخته می‌شود.
+    LaunchedEffect(admins, adminsLoading, canReadAdmins, adminsError) {
+        if (editingAdminId != null && canReadAdmins && !adminsLoading && adminsError == null && editingAdmin == null) {
+            memory.forget("panel-admin-editor:$editingAdminId")
+            editingAdminId = null; editingAdminSnapshot = null
+        }
     }
-    LaunchedEffect(roles, rolesLoading) {
-        if (editingRoleId != null && !rolesLoading && editingRole == null) editingRoleId = null
+    LaunchedEffect(roles, rolesLoading, canReadRoles, rolesError) {
+        if (editingRoleId != null && canReadRoles && !rolesLoading && rolesError == null && editingRole == null) {
+            memory.forget("panel-role-editor:$editingRoleId")
+            editingRoleId = null; editingRoleSnapshot = null
+        }
     }
 
     fun runAdminBulk(action: String) {
@@ -277,6 +307,16 @@ fun AdminsRolesScreen(
         val ids = selectedAdminIds.toList()
         bulkBusy = true
         scope.launch {
+            val stillAllowed = AdminAccess.canFor(session, "admins", "read") && when (action) {
+                "delete" -> AdminAccess.canFor(session, "admins", "delete")
+                "reset" -> AdminAccess.canFor(session, "admins", "reset_usage")
+                else -> AdminAccess.canFor(session, "admins", "update")
+            }
+            if (!stillAllowed) {
+                adminsError = context.getString(R.string.err_forbidden_panel)
+                bulkBusy = false
+                return@launch
+            }
             runCatching { PanelApi.bulkAdmins(session, action, ids) }
                 .onSuccess { count ->
                     selectedAdminIds = selectedAdminIds - ids.toSet()
@@ -304,6 +344,12 @@ fun AdminsRolesScreen(
         val ids = selectedRoleIds.toList()
         bulkBusy = true
         scope.launch {
+            if (!AdminAccess.canFor(session, "admin_roles", "read") ||
+                !AdminAccess.canFor(session, "admin_roles", "delete")) {
+                rolesError = context.getString(R.string.err_forbidden_panel)
+                bulkBusy = false
+                return@launch
+            }
             runCatching { PanelApi.bulkDeleteAdminRoles(session, ids) }
                 .onSuccess { count ->
                     selectedRoleIds = selectedRoleIds - ids.toSet()
@@ -336,42 +382,41 @@ fun AdminsRolesScreen(
 
     // ویرایشگرها صفحه‌های درختیِ همین صفحه‌اند؛ تا بازند ناوبریِ شل قفل است
     // تا سوایپ صفحهٔ زیرِ ویرایشگر را جابه‌جا نکند.
-    val editorOpen = (creatingAdmin && canCreateAdmins) || (editingAdmin != null && canUpdateAdmins) ||
-        (creatingRole && canCreateRoles) || (editingRole != null && canUpdateRoles)
+    val editorOpen = creatingAdmin || editorAdmin != null || creatingRole || editorRole != null
     val navigateToTab = com.mrm.pgmanager.ui.components.rememberTabPagerNavigation(pagerState, !editorOpen)
     LaunchedEffect(editorOpen) { onModalOpenChange(editorOpen) }
     DisposableEffect(Unit) { onDispose { onModalOpenChange(false) } }
 
-    if ((creatingAdmin && canCreateAdmins) || (editingAdmin != null && canUpdateAdmins)) {
+    if (creatingAdmin || editorAdmin != null) {
         AdminEditorPage(
             session = session,
-            initial = editingAdmin,
+            initial = editorAdmin,
             roles = roles,
             rolesLoading = rolesLoading,
             rolesError = rolesError,
             canReadRoles = canReadRoles,
-            onBack = { creatingAdmin = false; editingAdminId = null },
+            onBack = { creatingAdmin = false; editingAdminId = null; editingAdminSnapshot = null },
             onSaved = { msg ->
-                creatingAdmin = false; editingAdminId = null; notice = msg
+                creatingAdmin = false; editingAdminId = null; editingAdminSnapshot = null; notice = msg
                 scope.launch { load() }
             },
             onDeleted = { msg ->
-                creatingAdmin = false; editingAdminId = null; notice = msg
+                creatingAdmin = false; editingAdminId = null; editingAdminSnapshot = null; notice = msg
                 scope.launch { load() }
             }
         )
     }
-    if ((creatingRole && canCreateRoles) || (editingRole != null && canUpdateRoles)) {
+    if (creatingRole || editorRole != null) {
         RoleEditorPage(
             session = session,
-            initial = editingRole,
-            onBack = { creatingRole = false; editingRoleId = null },
+            initial = editorRole,
+            onBack = { creatingRole = false; editingRoleId = null; editingRoleSnapshot = null },
             onSaved = { msg ->
-                creatingRole = false; editingRoleId = null; notice = msg
+                creatingRole = false; editingRoleId = null; editingRoleSnapshot = null; notice = msg
                 scope.launch { load() }
             },
             onDeleted = { msg ->
-                creatingRole = false; editingRoleId = null; notice = msg
+                creatingRole = false; editingRoleId = null; editingRoleSnapshot = null; notice = msg
                 scope.launch { load() }
             }
         )
@@ -395,26 +440,41 @@ fun AdminsRolesScreen(
                     InfraScrollableContent(listTag = "panel_admins_list", refreshing = refreshing,
                         onRefresh = { scope.launch { load() } }, header = {
                             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(DsSpacing.Mid)) {
-                                InfraSectionHeader(title = stringResource(R.string.infra_inventory_count, admins.size),
-                                    subtitle = "", count = null, alignActionsToEnd = true,
-                                    onRefresh = { scope.launch { load() } }, refreshing = refreshing,
+                                InfraSectionHeader(title = stringResource(R.string.ar_tab_admins),
+                                    subtitle = stringResource(R.string.ar_subtitle),
+                                    count = when {
+                                        !canReadAdmins || (adminsLoading && admins.isEmpty()) -> null
+                                        adminQuery.isNotBlank() -> filteredAdmins.size
+                                        else -> admins.size
+                                    }, alignActionsToEnd = true,
+                                    onRefresh = if (canReadAdmins) ({ scope.launch { load() } }) else null, refreshing = refreshing,
                                     onAdd = if (canCreateAdmins) ({ creatingAdmin = true }) else null,
                                     addLabel = stringResource(R.string.ar_add_admin))
                                 notice?.let { InfraBanner(it, success = true) { notice = null } }
-                                if (admins.isNotEmpty()) {
+                                if (canReadAdmins && admins.isNotEmpty()) {
                                     PGSearchBar(adminQuery, onQueryChange = { adminQuery = it }, placeholder = stringResource(R.string.search_cd))
                                     adminsError?.let { InfraBanner(it, success = false) { adminsError = null } }
                                 }
                             }
                         }) {
                         when {
+                            accessState == com.mrm.pgmanager.data.AdminAccessState.Unknown ||
+                                accessState == com.mrm.pgmanager.data.AdminAccessState.Loading ->
+                                item("access_loading") { InfraSkeletonRows() }
+                            !canReadAdmins -> item("permission") {
+                                MrmEmptyState(title = stringResource(R.string.err_forbidden_panel),
+                                    subtitle = stringResource(R.string.common_forbidden_hint), icon = AppIcon.Lock)
+                            }
                             adminsLoading && admins.isEmpty() -> item("loading") { InfraSkeletonRows() }
                             adminsError != null && admins.isEmpty() -> item("error") {
                                 MrmErrorState(onRetry = { scope.launch { load() } }, message = adminsError)
                             }
                             admins.isEmpty() -> item("empty") {
                                 MrmEmptyState(title = stringResource(R.string.ar_admins_empty),
-                                    subtitle = stringResource(R.string.ar_admins_empty_hint), icon = AppIcon.Users)
+                                    subtitle = stringResource(R.string.ar_admins_empty_hint), icon = AppIcon.Users) {
+                                    if (canCreateAdmins) PGPrimaryButton(stringResource(R.string.ar_add_admin),
+                                        onClick = { creatingAdmin = true }, icon = AppIcon.Add)
+                                }
                             }
                             filteredAdmins.isEmpty() -> item("no_results") {
                                 MrmEmptyState(title = stringResource(R.string.no_results),
@@ -453,8 +513,8 @@ fun AdminsRolesScreen(
                         val selectable = filteredAdmins.filter { adminSelectable(it) }.map { it.id }.toSet()
                         selectedAdminIds =
                             if (selectable.isNotEmpty() && selectable.all { it in selectedAdminIds }) {
-                                emptySet()
-                            } else selectable
+                                selectedAdminIds - selectable
+                            } else selectedAdminIds + selectable
                     },
                     onClose = { selectedAdminIds = emptySet() },
                     actions = buildList {
@@ -491,9 +551,14 @@ fun AdminsRolesScreen(
                     InfraScrollableContent(listTag = "panel_roles_list", refreshing = refreshing,
                         onRefresh = { scope.launch { load() } }, header = {
                             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(DsSpacing.Mid)) {
-                                InfraSectionHeader(title = stringResource(R.string.infra_inventory_count, roles.size),
-                                    subtitle = "", count = null, alignActionsToEnd = true,
-                                    onRefresh = { scope.launch { load() } }, refreshing = refreshing,
+                                InfraSectionHeader(title = stringResource(R.string.ar_tab_roles),
+                                    subtitle = stringResource(R.string.ar_subtitle),
+                                    count = when {
+                                        !canReadRoles || (rolesLoading && roles.isEmpty()) -> null
+                                        roleQuery.isNotBlank() -> filteredRoles.size
+                                        else -> roles.size
+                                    }, alignActionsToEnd = true,
+                                    onRefresh = if (canReadRoles) ({ scope.launch { load() } }) else null, refreshing = refreshing,
                                     onAdd = if (canCreateRoles) ({ creatingRole = true }) else null,
                                     addLabel = stringResource(R.string.ar_add_role))
                                 notice?.let { InfraBanner(it, success = true) { notice = null } }
@@ -510,7 +575,10 @@ fun AdminsRolesScreen(
                             }
                             roles.isEmpty() -> item("empty") {
                                 MrmEmptyState(title = stringResource(R.string.ar_roles_empty),
-                                    subtitle = stringResource(R.string.ar_roles_empty_hint), icon = AppIcon.Lock)
+                                    subtitle = stringResource(R.string.ar_roles_empty_hint), icon = AppIcon.Lock) {
+                                    if (canCreateRoles) PGPrimaryButton(stringResource(R.string.ar_add_role),
+                                        onClick = { creatingRole = true }, icon = AppIcon.Add)
+                                }
                             }
                             filteredRoles.isEmpty() -> item("no_results") {
                                 MrmEmptyState(title = stringResource(R.string.no_results),
@@ -545,8 +613,8 @@ fun AdminsRolesScreen(
                         val selectable = filteredRoles.filter { roleSelectable(it) }.map { it.id }.toSet()
                         selectedRoleIds =
                             if (selectable.isNotEmpty() && selectable.all { it in selectedRoleIds }) {
-                                emptySet()
-                            } else selectable
+                                selectedRoleIds - selectable
+                            } else selectedRoleIds + selectable
                     },
                     onClose = { selectedRoleIds = emptySet() },
                     actions = listOf(
@@ -855,7 +923,7 @@ private fun RoleDetailsDialog(
     // `context.getString` عمدی است: داخلِ `forEach`/`itemsIndexed` نمی‌شود
     // `stringResource` صدا زد (آن لامبداها @Composable نیستند).
     val context = LocalContext.current
-    val resources = remember(role.id) { role.permissions.keys.sortedBy { resourceLabelOrder(it) } }
+    val resources = remember(role) { role.permissions.keys.sortedBy { resourceLabelOrder(it) } }
 
     AppDialog(onDismissRequest = onDismiss) {
         Column(

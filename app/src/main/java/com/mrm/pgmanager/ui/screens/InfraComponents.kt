@@ -159,6 +159,7 @@ internal fun InfraSectionHeader(
     count: Int?,
     onRefresh: (() -> Unit)?,
     refreshing: Boolean = false,
+    refreshEnabled: Boolean = true,
     onAdd: (() -> Unit)?,
     addLabel: String,
     alignActionsToEnd: Boolean = false
@@ -177,13 +178,13 @@ internal fun InfraSectionHeader(
                 maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = PGStartAlign(),
                 modifier = Modifier.weight(1f, fill = alignActionsToEnd)
             )
-            if (count != null && count > 0) PGBadge("$count")
+            if (count != null) PGBadge("$count")
             if (onRefresh != null) InfraIconButton(
                 icon = AppIcon.Refresh,
                 description = stringResource(R.string.refresh),
                 tint = theme.mutedColor,
                 onClick = onRefresh,
-                enabled = !refreshing,
+                enabled = refreshEnabled && !refreshing,
                 busy = refreshing
             )
             if (onAdd != null) InfraIconButton(
@@ -350,6 +351,15 @@ internal fun InfraEditorHeader(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md)
     ) {
+        // برگشتِ صفحه در لبهٔ شروع است (عینِ PGPageHeader)؛ AppIcon.Prev
+        // AutoMirrored است، پس شورون در RTL/LTR هر دو رو به بیرون/عقب است.
+        // در لبهٔ پایانی شورون رو به داخل اشاره می‌کرد. بستنِ شیت (X) پایانی می‌ماند.
+        if (page) {
+            com.mrm.pgmanager.ui.components.PGBackButton(
+                onClick = onClose, enabled = closeEnabled,
+                modifier = if (closeTag != null) Modifier.testTag(closeTag) else Modifier
+            )
+        }
         Box(
             Modifier.size(28.dp).clip(DsRadius.Sm).background(theme.searchBgColor)
                 .border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Sm),
@@ -368,16 +378,11 @@ internal fun InfraEditorHeader(
                 maxLines = 1, overflow = TextOverflow.Ellipsis
             )
         }
-        if (page) {
-            com.mrm.pgmanager.ui.components.PGBackButton(
+        if (!page) {
+            PGCloseButton(
                 onClick = onClose, enabled = closeEnabled,
                 modifier = if (closeTag != null) Modifier.testTag(closeTag) else Modifier
             )
-        } else {
-        PGCloseButton(
-            onClick = onClose, enabled = closeEnabled,
-            modifier = if (closeTag != null) Modifier.testTag(closeTag) else Modifier
-        )
         }
     }
 }
@@ -586,7 +591,7 @@ private fun InfraLeadingCells(
  * چیدمان را نپراند؛ با «کاهشِ حرکت» ساکن می‌ماند.
  */
 @Composable
-internal fun InfraSkeletonRows(count: Int = 5, slots: InfraSlots = InfraSlots()) {
+internal fun InfraSkeletonRows(count: Int = 5, slots: InfraSlots = InfraSlots(), readable: Boolean = false, detailLines: Int = 3) {
     val theme = LocalThemeState.current
     val infinite = androidx.compose.animation.core.rememberInfiniteTransition(label = "infraSkeleton")
     val shimmerAlpha = if (com.mrm.pgmanager.ui.designsystem.MotionPrefs.reduceMotion) {
@@ -602,36 +607,81 @@ internal fun InfraSkeletonRows(count: Int = 5, slots: InfraSlots = InfraSlots())
         )
     }
     val barColor = theme.searchBgColor
+    @Composable
+    fun Bar(modifier: Modifier, height: androidx.compose.ui.unit.Dp) {
+        Box(modifier.height(height).clip(DsRadius.Xs)
+            .drawBehind { drawRect(barColor.copy(alpha = shimmerAlpha.value)) })
+    }
+    // Leading cells mirror InfraLeadingCells exactly (grip slot, checkbox
+    // square, dot) so the name column does not jump when data lands.
+    @Composable
+    fun Leading() {
+        if (slots.grip) Box(Modifier.width(InfraGripSlot))
+        Row(
+            Modifier.width(infraLeadingWidth(slots)),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)
+        ) {
+            if (slots.selection) Box(
+                Modifier.size(30.dp).clip(DsRadius.Sm)
+                    .drawBehind { drawRect(barColor.copy(alpha = shimmerAlpha.value)) }
+            )
+            Box(Modifier.size(InfraDotSlot), contentAlignment = Alignment.Center) {
+                Box(Modifier.size(7.dp).clip(androidx.compose.foundation.shape.CircleShape)
+                    .drawBehind { drawRect(barColor.copy(alpha = shimmerAlpha.value)) })
+            }
+        }
+    }
     Column(verticalArrangement = Arrangement.spacedBy(DsSpacing.Xs)) {
         repeat(count) {
-            Row(
-                Modifier.fillMaxWidth().clip(DsRadius.Lg).background(theme.cardSurfaceColor)
-                    .border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Lg)
-                    .padding(horizontal = DsSpacing.Card, vertical = DsSpacing.Xxs)
-                    .heightIn(min = 44.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)
-            ) {
-                if (slots.grip) Box(Modifier.width(InfraGripSlot))
-                Box(Modifier.width(infraLeadingWidth(slots)), contentAlignment = Alignment.Center) {
-                    Box(
-                        Modifier.size(7.dp).clip(androidx.compose.foundation.shape.CircleShape)
-                            .drawBehind { drawRect(barColor.copy(alpha = shimmerAlpha.value)) }
-                    )
+            if (readable) {
+                // InfraReadableRow(fullWidthDetails) geometry: Md/Lg card
+                // padding, name row, then labeled detail lines full width.
+                Column(
+                    Modifier.fillMaxWidth().clip(DsRadius.Lg).background(theme.cardSurfaceColor)
+                        .border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Lg)
+                        .padding(start = DsSpacing.Card, end = DsSpacing.Card,
+                            top = DsSpacing.Md, bottom = DsSpacing.Lg),
+                    verticalArrangement = Arrangement.spacedBy(DsSpacing.Xxs)
+                ) {
+                    Row(
+                        Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)
+                    ) {
+                        Leading()
+                        Bar(Modifier.weight(1f).fillMaxWidth(0.55f), 14.dp)
+                        Box(Modifier.size(InfraActionSlot), contentAlignment = Alignment.Center) {
+                            Box(Modifier.size(36.dp).clip(DsRadius.Sm)
+                                .drawBehind { drawRect(barColor.copy(alpha = shimmerAlpha.value)) })
+                        }
+                    }
+                    repeat(detailLines) {
+                        Row(
+                            Modifier.fillMaxWidth().padding(end = DsSpacing.Xs),
+                            horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Bar(Modifier.width(84.dp), 10.dp)
+                            Bar(Modifier.weight(1f).fillMaxWidth(0.6f), 12.dp)
+                        }
+                    }
                 }
-                Box(
-                    Modifier.weight(1f).fillMaxWidth(0.45f).height(12.dp).clip(DsRadius.Xs)
-                        .drawBehind { drawRect(barColor.copy(alpha = shimmerAlpha.value)) }
-                )
-                Box(
-                    Modifier.weight(0.78f).height(10.dp).clip(DsRadius.Xs)
-                        .drawBehind { drawRect(barColor.copy(alpha = shimmerAlpha.value)) }
-                )
-                Box(Modifier.size(InfraActionSlot), contentAlignment = Alignment.Center) {
-                    Box(
-                        Modifier.size(36.dp).clip(DsRadius.Sm)
-                            .drawBehind { drawRect(barColor.copy(alpha = shimmerAlpha.value)) }
-                    )
+            } else {
+                Row(
+                    Modifier.fillMaxWidth().clip(DsRadius.Lg).background(theme.cardSurfaceColor)
+                        .border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Lg)
+                        .padding(horizontal = DsSpacing.Card, vertical = DsSpacing.Xxs)
+                        .heightIn(min = 44.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)
+                ) {
+                    Leading()
+                    Bar(Modifier.weight(1f).fillMaxWidth(0.45f), 12.dp)
+                    Bar(Modifier.weight(0.78f), 10.dp)
+                    Box(Modifier.size(InfraActionSlot), contentAlignment = Alignment.Center) {
+                        Box(Modifier.size(36.dp).clip(DsRadius.Sm)
+                            .drawBehind { drawRect(barColor.copy(alpha = shimmerAlpha.value)) })
+                    }
                 }
             }
         }
@@ -766,21 +816,10 @@ internal fun InfraReadableRow(
             Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)
         ) {
-            if (fullWidthDetails) {
-                dragHandle?.invoke()
-                if (onToggleSelect != null) com.mrm.pgmanager.ui.dialogs.CheckboxIcon(
-                    selected = selected == true, onToggle = onToggleSelect, enabled = selectionEnabled
-                )
-                if (dot != null) Box(
-                    Modifier.size(InfraDotSlot).then(
-                        if (dotDescription != null) Modifier.semantics { contentDescription = dotDescription } else Modifier
-                    ), contentAlignment = Alignment.Center
-                ) {
-                    Box(Modifier.size(7.dp).clip(DsRadius.Full).background(dot))
-                }
-            } else {
-                InfraLeadingCells(effectiveSlots, dot, dotDescription, selected, onToggleSelect, dragHandle, selectionEnabled)
-            }
+            // Fixed leading slots in every variant: grip/checkbox/dot space is
+            // reserved from [slots] (capability, not momentary state), so names
+            // align across rows and never jump when selection/filter toggles.
+            InfraLeadingCells(effectiveSlots, dot, dotDescription, selected, onToggleSelect, dragHandle, selectionEnabled)
             Text(
                 name,
                 modifier = Modifier.weight(1f)
@@ -893,6 +932,9 @@ internal class DragReorderController {
     private var count: () -> Int = { 0 }
     private var onMove: (Int, Int) -> Unit = { _, _ -> }
     private var onDrop: () -> Unit = {}
+    /** True while the drop-save request is in flight; grips stop accepting drags/moves. */
+    var locked by mutableStateOf(false)
+        private set
 
     /** هر بار با لامبداهای تازه صدا زده می‌شود تا فهرستِ جاری خوانده شود. */
     fun bind(
@@ -900,17 +942,26 @@ internal class DragReorderController {
         keyAt: (Int) -> Any,
         count: () -> Int,
         onMove: (Int, Int) -> Unit,
-        onDrop: () -> Unit
+        onDrop: () -> Unit,
+        locked: Boolean = false
     ) {
         this.indexOfKey = indexOfKey
         this.keyAt = keyAt
         this.count = count
         this.onMove = onMove
         this.onDrop = onDrop
+        this.locked = locked
+    }
+
+    fun canMove(key: Any, delta: Int): Boolean {
+        if (locked) return false
+        val from = indexOfKey(key)
+        return from >= 0 && from + delta in 0 until count()
     }
 
     /** جابه‌جاییِ یک‌پله‌ای برای کنش‌های دسترس‌پذیریِ دستگیره (بالا/پایین). */
     fun moveBy(key: Any, delta: Int) {
+        if (locked) return
         val from = indexOfKey(key)
         val to = from + delta
         if (from < 0 || to !in 0 until count()) return
@@ -926,7 +977,7 @@ internal class DragReorderController {
             else Modifier
         )
 
-    fun handleModifier(key: Any): Modifier = Modifier.pointerInput(key) {
+    fun handleModifier(key: Any): Modifier = if (locked) Modifier else Modifier.pointerInput(key) {
         // فقط عمودی: جابه‌جاییِ ردیف ذاتاً عمودی است و کشیدنِ افقی باید به
         // پیجرِ تب‌ها برسد، نه اینکه دستگیره آن را ببلعد.
         detectVerticalDragGestures(
@@ -980,17 +1031,20 @@ internal fun rememberDragReorder(): DragReorderController = remember { DragReord
 internal fun ReorderGripHandle(
     modifier: Modifier = Modifier,
     onMoveUp: (() -> Unit)? = null,
-    onMoveDown: (() -> Unit)? = null
+    onMoveDown: (() -> Unit)? = null,
+    canMoveUp: Boolean = true,
+    canMoveDown: Boolean = true,
+    enabled: Boolean = true
 ) {
     val theme = LocalThemeState.current
     val moveUpLabel = stringResource(R.string.st_node_move_up)
     val moveDownLabel = stringResource(R.string.st_node_move_down)
     Box(
         modifier.size(48.dp).semantics {
-            if (onMoveUp != null || onMoveDown != null) {
+            if (enabled && (onMoveUp != null || onMoveDown != null)) {
                 customActions = buildList {
-                    onMoveUp?.let { add(CustomAccessibilityAction(moveUpLabel) { it(); true }) }
-                    onMoveDown?.let { add(CustomAccessibilityAction(moveDownLabel) { it(); true }) }
+                    if (canMoveUp) onMoveUp?.let { add(CustomAccessibilityAction(moveUpLabel) { it(); true }) }
+                    if (canMoveDown) onMoveDown?.let { add(CustomAccessibilityAction(moveDownLabel) { it(); true }) }
                 }
             }
         },
@@ -999,7 +1053,7 @@ internal fun ReorderGripHandle(
         RoundedAppIcon(
             icon = AppIcon.Menu,
             contentDescription = stringResource(R.string.cd_drag_reorder),
-            tint = theme.mutedColor,
+            tint = if (enabled) theme.mutedColor else theme.mutedColor.copy(alpha = 0.4f),
             size = 18.dp
         )
     }

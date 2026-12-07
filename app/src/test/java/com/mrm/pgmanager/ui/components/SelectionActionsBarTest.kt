@@ -8,10 +8,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.Density
@@ -54,6 +56,20 @@ class SelectionActionsBarTest {
             rule.onNodeWithText(it).assertIsDisplayed()
         }
         rule.onNodeWithContentDescription(str(R.string.cc_more)).assertIsDisplayed()
+        // Every column is a full 48dp target at 360dp: All, the four inline
+        // actions, More and Clear (7 x 48 + 2 x 4 padding = 344).
+        rule.onNodeWithContentDescription(str(R.string.cc_select_all))
+            .assertIsDisplayed().assertWidthIsAtLeast(48.dp)
+        rule.onNodeWithContentDescription("Delete records")
+            .assertIsDisplayed().assertWidthIsAtLeast(48.dp)
+        rule.onNodeWithContentDescription(str(R.string.cd_clear_selection))
+            .assertIsDisplayed().assertWidthIsAtLeast(48.dp)
+        // Short All caption, captioned Clear, localized count label badge.
+        rule.onNodeWithText(str(R.string.all)).assertIsDisplayed()
+        rule.onNodeWithText(str(R.string.cd_clear_selection)).assertIsDisplayed()
+        rule.onNodeWithContentDescription(
+            RuntimeEnvironment.getApplication().getString(R.string.selected_count, 3)
+        ).assertIsDisplayed()
     }
 
     @Test
@@ -99,17 +115,27 @@ class SelectionActionsBarTest {
         rule.runOnIdle { assertEquals(1, all); assertEquals(1, delete); assertEquals(1, clear) }
     }
 
-    @Test fun `busy blocks selection changes and mutations`() {
+    @Test fun `busy blocks mutations but not selection changes`() {
+        var all = 0
+        var clear = 0
         rule.setContent {
             Box(Modifier.width(288.dp)) {
                 SelectionActionsBar(count = 2, allSelected = true, busy = true,
-                    onSelectAll = { error("Must not change busy selection") },
-                    onClear = { error("Must not clear busy selection") },
+                    onSelectAll = { all++ },
+                    onClear = { clear++ },
                     actions = fourActions { error("Must not mutate") })
             }
         }
-        rule.onNodeWithContentDescription(str(R.string.cc_deselect_all)).assertIsNotEnabled()
-        rule.onNodeWithContentDescription(str(R.string.cd_clear_selection)).assertIsNotEnabled()
+        // Mutating actions and More are gated, with a visible spinner...
+        rule.onNodeWithTag("selection_busy").assertIsDisplayed()
+        rule.onNodeWithContentDescription("Enable records").assertIsNotEnabled()
         rule.onNodeWithContentDescription(str(R.string.cc_more)).assertIsNotEnabled()
+        // ...but All/None and Clear stay live so an offline-queued action
+        // cannot freeze the selection.
+        rule.onNodeWithContentDescription(str(R.string.cc_deselect_all))
+            .assertIsEnabled().performClick()
+        rule.onNodeWithContentDescription(str(R.string.cd_clear_selection))
+            .assertIsEnabled().performClick()
+        rule.runOnIdle { assertEquals(1, all); assertEquals(1, clear) }
     }
 }

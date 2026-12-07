@@ -17,6 +17,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -55,13 +56,14 @@ internal fun CoreConfigPageFrame(
     windowTag: String,
     closeTag: String,
     onClose: () -> Unit,
+    closeEnabled: Boolean = true,
     footer: @Composable androidx.compose.foundation.layout.RowScope.() -> Unit,
     content: @Composable () -> Unit
 ) {
     val theme = LocalThemeState.current
     // مثلِ صفحهٔ اصلیِ ویرایشگر: روییِ داخلِ درختِ اکتیویتی، نه پنجرهٔ
     // دیالوگ — پنجره‌های تمام‌صفحه فوتر را زیرِ لبهٔ نمایش می‌انداختند.
-    com.mrm.pgmanager.ui.components.AppEditorPage(onBack = onClose) {
+    com.mrm.pgmanager.ui.components.AppEditorPage(onBack = { if (closeEnabled) onClose() }) {
         Box(
             Modifier.fillMaxSize().background(theme.dialogBgColor)
                 .testTag(windowTag)
@@ -75,6 +77,11 @@ internal fun CoreConfigPageFrame(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
+                        // برگشت در لبهٔ شروع؛ Prev آینه‌ای است و شورون رو به عقب می‌ایستد.
+                        HostEditorSmallIconButton(
+                            icon = AppIcon.Prev, label = stringResource(R.string.cd_back),
+                            enabled = closeEnabled, tag = closeTag, onClick = onClose
+                        )
                         Column(Modifier.weight(1f)) {
                             Text(
                                 title, Modifier.semantics { heading() },
@@ -84,10 +91,6 @@ internal fun CoreConfigPageFrame(
                                 Text(subtitle, fontSize = DsFont.Body, color = theme.mutedColor)
                             }
                         }
-                        HostEditorSmallIconButton(
-                            icon = AppIcon.Prev, label = stringResource(R.string.cd_back),
-                            enabled = true, tag = closeTag, onClick = onClose
-                        )
                     }
                     Box(Modifier.weight(1f).fillMaxWidth()) { content() }
                     Box(Modifier.fillMaxWidth().height(DsBorder.Hairline).background(theme.borderColor))
@@ -139,9 +142,9 @@ internal fun CoreConfigJsonPage(
     onClose: () -> Unit
 ) {
     val theme = LocalThemeState.current
-    var text by remember { mutableStateOf(configJson) }
-    val initialText = remember { configJson }
-    var discardConfirm by remember { mutableStateOf(false) }
+    var text by rememberSaveable { mutableStateOf(configJson) }
+    val initialText by rememberSaveable { mutableStateOf(configJson) }
+    var discardConfirm by rememberSaveable { mutableStateOf(false) }
     val guardedClose: () -> Unit = {
         if (enabled) { if (text != initialText) discardConfirm = true else onClose() }
     }
@@ -153,6 +156,7 @@ internal fun CoreConfigJsonPage(
         windowTag = "core_json_window",
         closeTag = "core_json_close",
         onClose = guardedClose,
+        closeEnabled = enabled,
         footer = {
             com.mrm.pgmanager.ui.components.PGTextButton(
                 stringResource(R.string.cancel), onClick = guardedClose,

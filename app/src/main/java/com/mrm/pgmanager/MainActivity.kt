@@ -257,6 +257,8 @@ fun MRMApp() {
     var panelEntryRequestNonce by remember { mutableStateOf(0) }
     // قفلِ ناوبریِ شل: ویرایشگرِ درختیِ باز یا پیش‌نویسِ کثیفِ تنظیماتِ پنل.
     var panelNavigationLocked by remember { mutableStateOf(false) }
+    // اکشنِ تنظیمات که پیش‌نویسِ قفل‌شدهٔ پنل را دور می‌ریزد، اول تأیید می‌گیرد.
+    var pendingDiscardAction by remember { mutableStateOf<(() -> Unit)?>(null) }
     var editorPageOpen by remember { mutableStateOf(false) }
     // نودِ انتخابی وقتی از کارتِ «آمار» باز می‌شود؛ null = هر نودِ متصل.
     var nodeLogsId by remember { mutableStateOf<Int?>(null) }
@@ -487,6 +489,23 @@ fun MRMApp() {
             }
             // کشوی کناری و چیپِ آواتار حذف شده‌اند: ناوبری فقط با تب‌های نوار پایین
             // انجام می‌شود و حساب‌ها/خروج در تنظیماتِ اپ هستند.
+            // ساختِ گروهی/سوئیچِ حساب/خروج از تنظیمات، پیش‌نویسِ ذخیره‌نشدهٔ
+            // «مدیریتِ پنل» را بی‌صدا دور نمی‌ریزد: وقتی قفل فعال است اول
+            // تأییدِ دورریختن گرفته می‌شود (چرخ‌دندهٔ خودِ پنل هم قفل است، ولی
+            // تنظیمات از تب‌های دیگر هم باز می‌شود).
+            val guardPanelDraft: (() -> Unit) -> Unit = { action ->
+                if (panelNavigationLocked) pendingDiscardAction = action else action()
+            }
+            pendingDiscardAction?.let { action ->
+                com.mrm.pgmanager.ui.dialogs.ConfirmActionDialog(
+                    title = stringResource(R.string.ue_discard_title),
+                    message = stringResource(R.string.ue_discard_msg),
+                    confirmLabel = stringResource(R.string.ue_discard_confirm),
+                    danger = true,
+                    onDismiss = { pendingDiscardAction = null },
+                    onConfirm = { pendingDiscardAction = null; action() }
+                )
+            }
             val handleLogout: () -> Unit = {
                 // خروج از حساب باید صفحه‌های وابسته به نشست را هم ببندد،
                 // وگرنه با ورودِ دوباره روی صفحه می‌مانند.
@@ -637,7 +656,7 @@ fun MRMApp() {
                             TAB_TEMPLATES -> TemplatesScreen(pageSession, onOpenSettings = { showDashboardSettings = true })
                             TAB_PANEL -> PanelScreen(
                                 session = pageSession,
-                                onOpenSettings = { showDashboardSettings = true },
+                                onOpenSettings = { if (!panelNavigationLocked) showDashboardSettings = true },
                                 entryRequest = panelEntryRequest,
                                 entryRequestNonce = panelEntryRequestNonce,
                                 onEntryRequestHandled = { panelEntryRequest = null },
@@ -699,15 +718,17 @@ fun MRMApp() {
                             session = session,
                             store = store,
                             // بخشِ «اتصال» در تنظیمات: سوئیچ/افزودنِ حسابِ پنل.
-                            onSwitchAccount = switchAccount,
-                            onAddAccount = { addingAccount = true },
-                            onLogout = handleLogout,
+                            onSwitchAccount = { acc -> guardPanelDraft { switchAccount(acc) } },
+                            onAddAccount = { guardPanelDraft { addingAccount = true } },
+                            onLogout = { guardPanelDraft(handleLogout) },
                             // ساخت گروهی در صفحهٔ کاربران باز می‌شود تا بعد از پایان،
                             // لیستِ کاربران خودش رفرش شود.
                             onBulkCreate = {
-                                showDashboardSettings = false
-                                selectedTab = TAB_USERS
-                                pendingBulkCreate = true
+                                guardPanelDraft {
+                                    showDashboardSettings = false
+                                    selectedTab = TAB_USERS
+                                    pendingBulkCreate = true
+                                }
                             },
                             // بازیابیِ پشتیبان مستقیم prefs را عوض می‌کند؛ stateهای
                             // درون‌حافظه باید همین‌جا تازه شوند وگرنه تا ری‌استارت اپ

@@ -68,6 +68,15 @@ internal class UsersUiState(
     var pageError by mutableStateOf<String?>(null)
     private var actionsInFlight by mutableStateOf(0)
     val actionBusy: Boolean get() = actionsInFlight > 0
+    // Bulk vs single in-flight are tracked apart so each can gate the other
+    // without a blanket lock: a bulk run gates single-row open/more/share,
+    // a single run gates the bulk bar's mutating actions — but neither ever
+    // gates Clear/All or row selection (captured ids are unaffected), so an
+    // offline-queued action cannot freeze the selection indefinitely.
+    private var bulkActionsInFlight by mutableStateOf(0)
+    private var singleActionsInFlight by mutableStateOf(0)
+    val bulkBusy: Boolean get() = bulkActionsInFlight > 0
+    val singleBusy: Boolean get() = singleActionsInFlight > 0
     var waitingAction by mutableStateOf(false)
     var waitingLabel by mutableStateOf("")
     var editorSaving by mutableStateOf(false)
@@ -76,12 +85,17 @@ internal class UsersUiState(
     var onEditorCommitted: (Long?) -> Unit = {}
     var editorCommitVersion by mutableStateOf(0L)
 
-    /** Clear the selection when its visible scope changes; previews and export share that scope. */
+    /**
+     * Scope change (search/filter/sort/group/owner) keeps the selection: the
+     * selected rows are snapshotted in [selectedRows], so previews and export
+     * still know exactly who is selected even when they are filtered out of
+     * the visible list. Only an explicit Clear/None or a completed action
+     * drops ids.
+     */
     fun changeScope() {
         requests.next(); listJob?.cancel(); moreJob?.cancel()
         loading = true; loadingMore = false; pageError = null
         users = emptyList(); activeQuery = null
-        selectedUserIds = emptySet()
     }
 
     fun cancelWaitingAction() { pendingOfflineAction.cancellationCallback().invoke() }
@@ -165,6 +179,48 @@ internal class UsersUiState(
     var deleteUser by mutableStateOf<PanelUser?>(null)
     var qrUser by mutableStateOf<PanelUser?>(null)
     var selectedUserIds by mutableStateOf<Set<Long>>(emptySet())
+    /**
+     * Snapshot of the selected rows, kept in lockstep with [selectedUserIds]
+     * by the helpers below. This is what lets the selection survive search /
+     * scope changes (where the rows leave the loaded list) while confirm
+     * previews and export still name the actual users.
+     */
+    var selectedRows by mutableStateOf<Map<Long, PanelUser>>(emptyMap())
+
+    fun toggleSelection(user: PanelUser) {
+        if (user.id in selectedUserIds) {
+            selectedUserIds = selectedUserIds - user.id
+            selectedRows = selectedRows - user.id
+        } else {
+            selectedUserIds = selectedUserIds + user.id
+            selectedRows = selectedRows + (user.id to user)
+        }
+    }
+
+    /** Add [rows] to the selection (Select All never drops cross-scope picks). */
+    fun addToSelection(rows: Collection<PanelUser>) {
+        if (rows.isEmpty()) return
+        selectedUserIds = selectedUserIds + rows.map { it.id }
+        selectedRows = selectedRows + rows.associateBy { it.id }
+    }
+
+    /** Remove only [ids] from the selection (None / completed action). */
+    fun removeFromSelection(ids: Set<Long>) {
+        if (ids.isEmpty()) return
+        selectedUserIds = selectedUserIds - ids
+        selectedRows = selectedRows - ids
+    }
+
+    fun clearSelection() {
+        selectedUserIds = emptySet()
+        selectedRows = emptyMap()
+    }
+
+    /** Selected rows in selection order, refreshed from the loaded list when present. */
+    fun selectedUsers(): List<PanelUser> {
+        val loaded = users.associateBy { it.id }
+        return selectedUserIds.mapNotNull { loaded[it] ?: selectedRows[it] }
+    }
     var createMenuOpen by mutableStateOf(false)
     var bulkCreateOpen by mutableStateOf(false)
     var exportChooserOpen by mutableStateOf(false)
@@ -625,18 +681,24 @@ internal class UsersUiState(
         ids: Set<Long>,
         notification: Pair<String, String>? = null,
         undo: (suspend () -> Unit)? = null,
-        /** پیش‌نمایشِ فوری روشن است؛ فقط برای حالتی که می‌خواهیم فقط ثبتِ عکسِ لحظه‌ای کنیم. */
-        applyPreview: Boolean = true,
+        /** True for bulk-bar/dialog actions; gates single-row actions while running. */
+        bulk: Boolean = false,
         patch: (PanelUser) -> PanelUser,
         action: suspend () -> Unit
     ) {
+        // The preview patch is unconditional: a bulk run that leaves rows
+        // frozen until the server answers (the old applyPreview=false) reads
+        // as a hang, and rollback below already covers failure. Selection is
+        // retained for the whole run and only the captured ids are dropped
+        // on success, so picks made meanwhile survive.
         val snapshot = snapshotRows(ids)
-        if (applyPreview) patchRows(ids, patch)
+        patchRows(ids, patch)
         runAction(
             notification = notification,
             undo = undo,
             rollback = { restoreRows(snapshot) },
-            selectionToClear = ids
+            selectionToClear = ids,
+            bulk = bulk
         ) { action() }
     }
 
@@ -660,9 +722,12 @@ internal class UsersUiState(
          */
         rollback: (() -> Unit)? = null,
         selectionToClear: Set<Long> = emptySet(),
+        /** True for bulk actions; see [bulkBusy]. */
+        bulk: Boolean = false,
         action: suspend () -> Unit
     ) {
         actionsInFlight++
+        if (bulk) bulkActionsInFlight++ else singleActionsInFlight++
         val job = scope.launch {
             currentCoroutineContext().ensureActive()
             if (store.read() != session) { rollback?.invoke(); return@launch }
@@ -732,6 +797,7 @@ internal class UsersUiState(
                                 successMessage = successMessage,
                                 rollback = rollback,
                                 selectionToClear = selectionToClear,
+                                bulk = bulk,
                                 action = action
                             ) }
                         } else null,
@@ -740,7 +806,7 @@ internal class UsersUiState(
                 }
             }.onSuccess {
                 if (store.read() != session) return@launch
-                selectedUserIds = selectedUserIds - selectionToClear
+                removeFromSelection(selectionToClear)
                 // بازخوردِ در‌جا (اسنک + لمس) فوری است؛ اعلانِ سیستمی فقط وقتی
                 // خودِ کاربر در تنظیمات فعالش کرده باشد می‌رود (تنظیمات ← رویدادها).
                 com.mrm.pgmanager.utils.Haptics.confirm(context)
@@ -768,7 +834,11 @@ internal class UsersUiState(
                 load(resetHeader = false, silent = true)
             }
         }
-        job.invokeOnCompletion { actionsInFlight = (actionsInFlight - 1).coerceAtLeast(0) }
+        job.invokeOnCompletion {
+            actionsInFlight = (actionsInFlight - 1).coerceAtLeast(0)
+            if (bulk) bulkActionsInFlight = (bulkActionsInFlight - 1).coerceAtLeast(0)
+            else singleActionsInFlight = (singleActionsInFlight - 1).coerceAtLeast(0)
+        }
     }
 
     fun exportFileName(format: String) = "mrm-users-selected-" + java.text.SimpleDateFormat("yyyyMMdd-HHmm", java.util.Locale.US).format(java.util.Date()) + ".$format"

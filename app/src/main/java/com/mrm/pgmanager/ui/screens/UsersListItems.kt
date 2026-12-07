@@ -235,6 +235,8 @@ internal fun LuxuryGridCard(
     selected: Boolean = false,
     onSelectToggle: () -> Unit = {},
     selectionEnabled: Boolean = true,
+    /** False while a bulk action runs: open/more/share/long-press are gated, selection is not. */
+    rowActionsEnabled: Boolean = true,
     onClick: () -> Unit,
     onShareSubscription: (PanelUser) -> Unit = {},
     onLongClick: (PanelUser) -> Unit = {},
@@ -256,7 +258,7 @@ internal fun LuxuryGridCard(
             .clip(shape)
             .background(if (selected) theme.accentPrimary.copy(alpha = 0.12f) else theme.cardSurfaceColor)
             .border(BorderStroke(DsBorder.Hairline, if (selected) theme.accentPrimary.copy(alpha = 0.24f) else theme.borderColor), shape)
-            .combinedClickable(onClick = onClick, onLongClick = { onLongClick(user) })
+            .combinedClickable(enabled = rowActionsEnabled, onClick = onClick, onLongClick = { onLongClick(user) })
     ) {
         Column(Modifier.padding(DsSpacing.Mid), verticalArrangement = Arrangement.spacedBy(DsSpacing.Md)) {
             Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md), modifier = Modifier.fillMaxWidth()) {
@@ -303,8 +305,8 @@ internal fun LuxuryGridCard(
             // گروه وسطِ کلمه در لبهٔ کارت بریده می‌شد.
             Column(verticalArrangement = Arrangement.spacedBy(DsSpacing.Sm)) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm), verticalAlignment = Alignment.CenterVertically) {
-                    IconGridAction(AppIcon.More, contentDesc = stringResource(R.string.us_more_actions)) { onMore(user) }
-                    IconGridAction(AppIcon.Share, contentDesc = stringResource(R.string.us_share_subscription, user.username)) { onShareSubscription(user) }
+                    IconGridAction(AppIcon.More, enabled = rowActionsEnabled, contentDesc = stringResource(R.string.us_more_actions)) { onMore(user) }
+                    IconGridAction(AppIcon.Share, enabled = rowActionsEnabled, contentDesc = stringResource(R.string.us_share_subscription, user.username)) { onShareSubscription(user) }
                     Spacer(Modifier.weight(1f))
                     Box(Modifier.heightIn(min = 24.dp).clip(DsRadius.Sm).background(if (user.isOnline) GlassGreen.copy(0.12f) else theme.mutedColor.copy(0.10f)).border(BorderStroke(DsBorder.Hairline, if (user.isOnline) GlassGreen.copy(0.18f) else theme.mutedColor.copy(0.12f)), DsRadius.Sm).padding(horizontal = DsSpacing.Md), contentAlignment = Alignment.Center) {
                         OnlineOrLastSeen(user, fontSize = DsFont.Caption, iconSize = 12.dp)
@@ -409,42 +411,42 @@ internal fun copySubscription(context: Context, user: PanelUser) {
 }
 
 @Composable
-internal fun IconCardAction(icon: AppIcon, modifier: Modifier = Modifier, contentDesc: String, onClick: () -> Unit) {
+internal fun IconCardAction(icon: AppIcon, modifier: Modifier = Modifier, contentDesc: String, enabled: Boolean = true, onClick: () -> Unit) {
     val theme = LocalThemeState.current
     Box(
         modifier.clip(DsRadius.Sm)
             .background(theme.searchBgColor)
             .border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Sm)
-            .clickable(role = Role.Button, onClick = onClick),
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
         // ۱۳dp — هم‌اندازهٔ [IconRowAction] تا هر سه نما یک زبانِ آیکونی داشته باشند.
-        RoundedAppIcon(icon, contentDescription = contentDesc, tint = theme.inkColor, size = 13.dp)
+        RoundedAppIcon(icon, contentDescription = contentDesc, tint = if (enabled) theme.inkColor else theme.inkColor.copy(alpha = 0.4f), size = 13.dp)
     }
 }
 
 @Composable
-internal fun IconRowAction(icon: AppIcon, modifier: Modifier = Modifier, contentDesc: String, onClick: () -> Unit) {
+internal fun IconRowAction(icon: AppIcon, modifier: Modifier = Modifier, contentDesc: String, enabled: Boolean = true, onClick: () -> Unit) {
     val theme = LocalThemeState.current
     Box(
         modifier.clip(DsRadius.Sm)
             .background(theme.searchBgColor)
             .border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Sm)
-            .clickable(role = Role.Button, onClick = onClick),
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
         // ۱۳dp هم‌خانوادهٔ آیکون‌های کارت‌های آماری است و در کادرِ ۲۶dp تناسب دارد.
-        RoundedAppIcon(icon, contentDescription = contentDesc, tint = theme.inkColor, size = 13.dp)
+        RoundedAppIcon(icon, contentDescription = contentDesc, tint = if (enabled) theme.inkColor else theme.inkColor.copy(alpha = 0.4f), size = 13.dp)
     }
 }
 
 @Composable
-internal fun IconGridAction(icon: AppIcon, contentDesc: String, onClick: () -> Unit) {
+internal fun IconGridAction(icon: AppIcon, contentDesc: String, enabled: Boolean = true, onClick: () -> Unit) {
     val theme = LocalThemeState.current
     // Compact 40dp visual (as in the compact/micro rows); the clickable's
     // hit area expands beyond the visual to the minimum touch target.
-    Box(Modifier.size(40.dp).clip(DsRadius.Sm).background(theme.searchBgColor).border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Sm).clickable(role = Role.Button, onClick = onClick), contentAlignment = Alignment.Center) {
-        RoundedAppIcon(icon, contentDescription = contentDesc, tint = theme.inkColor, size = 16.dp)
+    Box(Modifier.size(40.dp).clip(DsRadius.Sm).background(theme.searchBgColor).border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Sm).clickable(enabled = enabled, role = Role.Button, onClick = onClick), contentAlignment = Alignment.Center) {
+        RoundedAppIcon(icon, contentDescription = contentDesc, tint = if (enabled) theme.inkColor else theme.inkColor.copy(alpha = 0.4f), size = 16.dp)
     }
 }
 
@@ -455,6 +457,8 @@ internal fun LuxuryCompactRow(
     selected: Boolean = false,
     onSelectToggle: () -> Unit = {},
     selectionEnabled: Boolean = true,
+    /** False while a bulk action runs: open/more/share/long-press are gated, selection is not. */
+    rowActionsEnabled: Boolean = true,
     onClick: () -> Unit,
     onShareSubscription: (PanelUser) -> Unit = {},
     onLongClick: (PanelUser) -> Unit = {},
@@ -479,7 +483,7 @@ internal fun LuxuryCompactRow(
             .clip(shape)
             .background(if (selected) theme.accentPrimary.copy(alpha = 0.12f) else theme.cardSurfaceColor)
             .border(BorderStroke(DsBorder.Hairline, if (selected) theme.accentPrimary.copy(alpha = 0.24f) else theme.borderColor), shape)
-            .combinedClickable(onClick = onClick, onLongClick = { onLongClick(user) })
+            .combinedClickable(enabled = rowActionsEnabled, onClick = onClick, onLongClick = { onLongClick(user) })
             .padding(horizontal = DsSpacing.Card, vertical = DsSpacing.Mid)
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(DsSpacing.Mid)) {
@@ -502,8 +506,8 @@ internal fun LuxuryCompactRow(
                 // (±۹dp)؛ با فاصلهٔ کمتر، گسترش‌ها هم‌پوشانی می‌کردند و لمسِ لبهٔ
                 // دکمهٔ اشتراک‌گذاری به «بیشتر» می‌رسید (قراردادِ UsersShareActionTest).
                 Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
-                    IconCardAction(AppIcon.More, Modifier.size(COMPACT_ACTION_SIZE), contentDesc = stringResource(R.string.us_more_actions)) { onMore(user) }
-                    IconCardAction(AppIcon.Share, Modifier.size(COMPACT_ACTION_SIZE), contentDesc = stringResource(R.string.us_share_subscription, user.username)) { onShareSubscription(user) }
+                    IconCardAction(AppIcon.More, Modifier.size(COMPACT_ACTION_SIZE), enabled = rowActionsEnabled, contentDesc = stringResource(R.string.us_more_actions)) { onMore(user) }
+                    IconCardAction(AppIcon.Share, Modifier.size(COMPACT_ACTION_SIZE), enabled = rowActionsEnabled, contentDesc = stringResource(R.string.us_share_subscription, user.username)) { onShareSubscription(user) }
                 }
             }
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -541,6 +545,8 @@ internal fun LuxuryMicroRow(
     selected: Boolean = false,
     onSelectToggle: () -> Unit = {},
     selectionEnabled: Boolean = true,
+    /** False while a bulk action runs: open/more/share/long-press are gated, selection is not. */
+    rowActionsEnabled: Boolean = true,
     onClick: () -> Unit,
     onShareSubscription: (PanelUser) -> Unit = {},
     onLongClick: (PanelUser) -> Unit = {},
@@ -558,7 +564,7 @@ internal fun LuxuryMicroRow(
             .clip(shape)
             .background(if (selected) theme.accentPrimary.copy(alpha = 0.12f) else theme.cardSurfaceColor)
             .border(BorderStroke(DsBorder.Hairline, if (selected) theme.accentPrimary.copy(alpha = 0.24f) else theme.borderColor), shape)
-            .combinedClickable(onClick = onClick, onLongClick = { onLongClick(user) })
+            .combinedClickable(enabled = rowActionsEnabled, onClick = onClick, onLongClick = { onLongClick(user) })
             .padding(horizontal = DsSpacing.Card, vertical = DsSpacing.Card)
     ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)) {
@@ -582,7 +588,7 @@ internal fun LuxuryMicroRow(
             }
             // ردیفِ میکرو دکمهٔ «بیشتر» ندارد: قراردادِ چگالی‌اش (عرضِ نام و نوارِ
             // مصرف) با یک اکشنِ دوم می‌شکند؛ لمسِ طولانی همان منو را باز می‌کند.
-            IconRowAction(AppIcon.Share, Modifier.size(MICRO_ACTION_SIZE), contentDesc = stringResource(R.string.us_share_subscription, user.username)) { onShareSubscription(user) }
+            IconRowAction(AppIcon.Share, Modifier.size(MICRO_ACTION_SIZE), enabled = rowActionsEnabled, contentDesc = stringResource(R.string.us_share_subscription, user.username)) { onShareSubscription(user) }
         }
     }
 }

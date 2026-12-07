@@ -1,13 +1,17 @@
 package com.mrm.pgmanager.ui.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardOptions
@@ -23,6 +27,9 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -45,6 +52,8 @@ import com.mrm.pgmanager.data.model.UserEditorFields
 import com.mrm.pgmanager.data.model.UserTemplateItem
 import com.mrm.pgmanager.ui.components.AppIcon
 import com.mrm.pgmanager.ui.components.LocalFormEnabled
+import com.mrm.pgmanager.ui.components.LocalPageActive
+import com.mrm.pgmanager.ui.components.RoundedAppIcon
 import com.mrm.pgmanager.ui.components.PGFormInput
 import com.mrm.pgmanager.ui.components.PGPageHeader
 import com.mrm.pgmanager.ui.components.PGDangerButton
@@ -53,7 +62,7 @@ import com.mrm.pgmanager.ui.components.PGSecondaryButton
 import com.mrm.pgmanager.ui.components.PGSegmentedControl
 import com.mrm.pgmanager.ui.components.PGTextButton
 import com.mrm.pgmanager.ui.designsystem.DsFont
-import com.mrm.pgmanager.ui.dialogs.CheckboxIcon
+import com.mrm.pgmanager.ui.dialogs.CheckboxGlyph
 import com.mrm.pgmanager.ui.dialogs.ConfirmActionDialog
 import com.mrm.pgmanager.ui.dialogs.SettingsCard
 import com.mrm.pgmanager.ui.dialogs.SettingsSwitchRow
@@ -107,7 +116,7 @@ internal fun EditorPageScaffold(
     val busy = saving || deleting
     com.mrm.pgmanager.ui.components.AppEditorPage(onBack = onBack) {
         Column(
-            Modifier.fillMaxSize().background(theme.backgroundColor),
+            Modifier.fillMaxSize().background(theme.dialogBgColor),
             verticalArrangement = Arrangement.spacedBy(DsSpacing.Mid)
         ) {
             InfraEditorHeader(icon = icon, title = title, subtitle = subtitle,
@@ -124,7 +133,25 @@ internal fun EditorPageScaffold(
             // اصلی ۰٫۶۵؛ حذف، اگر هست، کپسولِ خطرِ دورخطی بالای همان ردیف است
             // تا وزن‌های لغو/ذخیره دست نخورند.
             Column(Modifier.fillMaxWidth()) {
-                error?.let { InfraEditorError(it) }
+                error?.let { message ->
+                    // Pinned above the footer and dismissible again: the close
+                    // target is a full 48dp, the message keeps its scroll cap.
+                    val closeLabel = stringResource(R.string.cd_close)
+                    Row(
+                        Modifier.fillMaxWidth().padding(end = DsSpacing.Sm),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        InfraEditorError(message, modifier = Modifier.weight(1f))
+                        Box(
+                            Modifier.size(DsComponent.MinTouchTarget)
+                                .clickable { onDismissError() }
+                                .semantics { contentDescription = closeLabel },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            RoundedAppIcon(AppIcon.Close, tint = theme.mutedColor, size = DsComponent.IconSm)
+                        }
+                    }
+                }
                 if (deleteLabel != null && onDelete != null) {
                     Row(Modifier.fillMaxWidth().padding(horizontal = DsSpacing.Xl)) {
                         PGDangerButton(text = deleteLabel, onClick = onDelete,
@@ -144,16 +171,17 @@ internal fun EditorPageScaffold(
 private fun CheckRow(label: String, checked: Boolean, enabled: Boolean = true, onToggle: () -> Unit) {
     val theme = LocalThemeState.current
     val active = enabled && LocalFormEnabled.current
-    // تنها هدفِ لمسی مربعِ تیک است (قانونِ انتخابِ اپ)؛ ردیفِ کلیک‌خورِ
-    // دوم روی همان کار، دو هدفِ تودرتو می‌ساخت. اندازه هم استانداردِ خودِ
-    // CheckboxIcon است، نه ۲۲dp تحمیلی.
+    // One 48dp toggleable target for the whole row (glyph + label): the
+    // label is tappable and TalkBack sees a single checkbox, not a nested
+    // checkbox inside a dead row.
     Row(
         Modifier.fillMaxWidth().heightIn(min = DsComponent.MinTouchTarget)
+            .toggleable(value = checked, enabled = active, role = Role.Checkbox) { onToggle() }
             .alpha(if (active) 1f else 0.55f),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md)
     ) {
-        CheckboxIcon(selected = checked, onToggle = onToggle)
+        CheckboxGlyph(selected = checked)
         MrmText(label, fontSize = DsFont.BodyLg, color = theme.inkColor, modifier = Modifier.weight(1f))
     }
 }
@@ -185,8 +213,14 @@ fun AdminEditorPage(
     val isCreate = initial == null
 
     var username by editorMemory.retain("username") { mutableStateOf(initial?.username.orEmpty()) }
-    var password by editorMemory.retain("password") { mutableStateOf("") }
-    var passwordConfirm by editorMemory.retain("passwordConfirm") { mutableStateOf("") }
+    // Secrets are never retained in SessionMemory: plain remember dies with
+    // the composition, and leaving the section clears them explicitly.
+    var password by remember { mutableStateOf("") }
+    var passwordConfirm by remember { mutableStateOf("") }
+    val pageActive = LocalPageActive.current
+    LaunchedEffect(pageActive) {
+        if (!pageActive) { password = ""; passwordConfirm = "" }
+    }
     var roleId by editorMemory.retain("roleId") { mutableStateOf(initial?.roleId ?: roles.firstOrNull()?.id) }
     var active by editorMemory.retain("active") { mutableStateOf(initial?.isDisabled != true) }
     var dataLimitText by editorMemory.retain("dataLimitText") {
@@ -264,7 +298,7 @@ fun AdminEditorPage(
 
     val canDelete = !isCreate && initial?.isOwner != true &&
         initial?.username != AdminAccess.current?.username &&
-        AdminAccess.can("admins", "delete")
+        AdminAccess.canFor(session, "admins", "delete")
 
     // Explicit reason when no role can be picked, instead of a generic
     // "required" failure on save.
@@ -277,6 +311,10 @@ fun AdminEditorPage(
 
     fun save() {
         if (busy || writeBlocked) return
+        if (!AdminAccess.canFor(session, "admins", if (isCreate) "create" else "update")) {
+            error = context.getString(R.string.err_forbidden_panel)
+            return
+        }
         // بازنویسی‌های دسترسی: خالی = ارث‌بری از نقش؛ وگرنه عدد نامنفی درست
         // (همان قواعد ویرایشگر نقش؛ منفی همان‌جا رد می‌شود).
         val ovErrors = mutableSetOf<String>()
@@ -491,7 +529,7 @@ fun AdminEditorPage(
                 label = stringResource(R.string.ar_admin_role),
                 value = roles.firstOrNull { it.id == roleId }?.name
                     ?: initial?.roleName.orEmpty(),
-                enabled = !busy && !isOwnerTarget, tag = "",
+                enabled = !busy && !writeBlocked && !isOwnerTarget, tag = "",
                 error = if ("role" in fieldErrors) rolesUnavailableMessage() else null,
                 onClick = { rolePickerOpen = true }
             )
@@ -626,7 +664,7 @@ fun AdminEditorPage(
                             customVarRows = customVarRows.filterIndexed { i, _ -> i != index }
                             fieldErrors = fieldErrors - "customVariables"
                         },
-                        enabled = !busy, danger = true
+                        enabled = !busy && !writeBlocked, danger = true
                     )
                 }
             }
@@ -639,7 +677,7 @@ fun AdminEditorPage(
                     while (customVarRows.any { it.normalizedKey() == "CUSTOM_$n" }) n++
                     customVarRows = customVarRows + AdminCustomVariableRow(key = "CUSTOM_$n")
                 },
-                enabled = !busy,
+                enabled = !busy && !writeBlocked,
                 modifier = Modifier.fillMaxWidth()
             )
         }
@@ -842,6 +880,10 @@ fun AdminEditorPage(
             onDismiss = { confirmDelete = false },
             onConfirm = {
                 confirmDelete = false
+                if (!AdminAccess.canFor(session, "admins", "delete")) {
+                    error = context.getString(R.string.err_forbidden_panel)
+                    return@ConfirmActionDialog
+                }
                 deleting = true
                 scope.launch {
                     runCatching { PanelApi.deleteAdmin(session, initial.username) }
@@ -1134,7 +1176,7 @@ fun RoleEditorPage(
     // (AdminRole.is_builtin) and the dashboard (BUILT_IN_ROLE_IDS), and
     // deleting one is a panel 403 — so no Delete button for them.
     val isBuiltIn = initial != null && initial.id in 1..3
-    val canDelete = !isCreate && !isBuiltIn && AdminAccess.can("admin_roles", "delete")
+    val canDelete = !isCreate && !isBuiltIn && AdminAccess.canFor(session, "admin_roles", "delete")
 
     fun setPerm(resource: String, action: String, value: Int) {
         perms = perms.toMutableMap().apply {
@@ -1146,6 +1188,10 @@ fun RoleEditorPage(
 
     fun save() {
         if (busy || writeBlocked) return
+        if (!AdminAccess.canFor(session, "admin_roles", if (isCreate) "create" else "update")) {
+            error = context.getString(R.string.err_forbidden_panel)
+            return
+        }
         // اعتبارسنجیِ هر فیلد جدا: خالی = «بدونِ سقف»، وگرنه عددِ نامنفیِ
         // درست (کفِ صفر؛ منفی همان‌جا رد می‌شود، نه با رفت‌وبرگشتِ پنل).
         val errors = mutableSetOf<String>()
@@ -1632,6 +1678,10 @@ fun RoleEditorPage(
             onDismiss = { confirmDelete = false },
             onConfirm = {
                 confirmDelete = false
+                if (!AdminAccess.canFor(session, "admin_roles", "delete")) {
+                    error = context.getString(R.string.err_forbidden_panel)
+                    return@ConfirmActionDialog
+                }
                 deleting = true
                 scope.launch {
                     runCatching { PanelApi.deleteAdminRole(session, initial.id) }

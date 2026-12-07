@@ -473,14 +473,15 @@ fun BulkActionsBar(
             if (canResetUsage) add(SelectionAction(stringResource(R.string.cc_reset_data), AppIcon.Reset, theme.accentPrimary, onClick = onResetUsage))
             if (canDelete) add(SelectionAction(stringResource(R.string.cc_delete), AppIcon.Delete, GlassRed, onClick = onDelete))
         },
+        // گروه‌های منوی «بیشتر» با جداکننده: اعمال/تمدید، بازنشانی اشتراک، گروه، خروجی.
         menuActions = buildList {
-            add(SelectionAction(stringResource(R.string.cc_apply_template), AppIcon.Template, theme.accentPrimary, onClick = onApplyTemplate))
-            if (showAddDays) add(SelectionAction(stringResource(R.string.us_bulk_days), AppIcon.Calendar, theme.accentPrimary, onClick = onAddDays))
-            if (showAddData) add(SelectionAction(stringResource(R.string.us_bulk_data), AppIcon.Storage, theme.accentPrimary, onClick = onAddData))
-            if (canRevokeSubs) add(SelectionAction(stringResource(R.string.us_bulk_revoke), AppIcon.Reset, GlassAmber, onClick = onRevokeSubs))
-            add(SelectionAction(stringResource(R.string.us_bulk_group_add), AppIcon.Folder, theme.accentPrimary, onClick = onGroupAdd))
-            add(SelectionAction(stringResource(R.string.us_bulk_group_remove), AppIcon.Folder, theme.mutedColor, onClick = onGroupRemove))
-            add(SelectionAction(stringResource(R.string.cc_export), AppIcon.Download, GlassGreen, onClick = onExport))
+            add(SelectionAction(stringResource(R.string.cc_apply_template), AppIcon.Template, theme.accentPrimary, group = 0, onClick = onApplyTemplate))
+            if (showAddDays) add(SelectionAction(stringResource(R.string.us_bulk_days), AppIcon.Calendar, theme.accentPrimary, group = 0, onClick = onAddDays))
+            if (showAddData) add(SelectionAction(stringResource(R.string.us_bulk_data), AppIcon.Storage, theme.accentPrimary, group = 0, onClick = onAddData))
+            if (canRevokeSubs) add(SelectionAction(stringResource(R.string.us_bulk_revoke), AppIcon.Reset, GlassAmber, group = 1, onClick = onRevokeSubs))
+            add(SelectionAction(stringResource(R.string.us_bulk_group_add), AppIcon.Folder, theme.accentPrimary, group = 2, onClick = onGroupAdd))
+            add(SelectionAction(stringResource(R.string.us_bulk_group_remove), AppIcon.Folder, theme.mutedColor, group = 2, onClick = onGroupRemove))
+            add(SelectionAction(stringResource(R.string.cc_export), AppIcon.Download, GlassGreen, group = 3, onClick = onExport))
         }
     )
 }

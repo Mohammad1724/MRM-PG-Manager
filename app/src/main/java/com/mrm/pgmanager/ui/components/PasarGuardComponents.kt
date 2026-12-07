@@ -152,7 +152,9 @@ fun PGScreenHeader(
     refreshLabel: String,
     badge: @Composable (() -> Unit)? = null,
     showRefresh: Boolean = true,
-    compact: Boolean = false
+    compact: Boolean = false,
+    // چرخ‌دنده هم مثل بقیهٔ ناوبری قفل می‌شود (پیش‌نویسِ کثیفِ پنل): غیرفعال و کم‌رنگ.
+    settingsEnabled: Boolean = true
 ) {
     val t = LocalThemeState.current
     Row(
@@ -183,7 +185,7 @@ fun PGScreenHeader(
         }
         Row {
             if (showRefresh) PGHeaderAction(AppIcon.Refresh, refreshLabel, onRefresh, spinning = refreshing, compact = true)
-            PGHeaderAction(AppIcon.Settings, settingsLabel, onOpenSettings, compact = true, subtle = compact)
+            PGHeaderAction(AppIcon.Settings, settingsLabel, onOpenSettings, compact = true, enabled = settingsEnabled)
         }
     }
 }
@@ -202,9 +204,11 @@ fun PGPageHeader(
 ) {
     val theme = LocalThemeState.current
     Row(
-        modifier.fillMaxWidth().clip(DsRadius.Lg).background(theme.cardSurfaceColor)
-            .border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Lg)
-            .padding(horizontal = DsSpacing.Card, vertical = if (compact) DsSpacing.Xs else DsSpacing.Mid),
+        modifier.fillMaxWidth()
+            .then(if (compact) Modifier else Modifier.clip(DsRadius.Lg).background(theme.cardSurfaceColor)
+                .border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Lg))
+            .padding(horizontal = if (compact) 0.dp else DsSpacing.Card,
+                vertical = if (compact) 0.dp else DsSpacing.Mid),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md)
     ) {
@@ -250,7 +254,7 @@ fun PGTabBar(
                 .clip(DsRadius.Lg).background(theme.searchBgColor)
                 .border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Lg)
                 .horizontalScroll(rowScroll)
-                .padding(horizontal = DsSpacing.Xs, vertical = DsSpacing.Xs)
+                .padding(horizontal = DsSpacing.Xs, vertical = if (compact) 0.dp else DsSpacing.Xs)
                 .selectableGroup(),
             horizontalArrangement = Arrangement.spacedBy(DsSpacing.Xs)
         ) {
@@ -269,11 +273,12 @@ fun PGTabBar(
                     contentAlignment = Alignment.Center
                 ) {
                     Box(
-                        Modifier.padding(vertical = DsSpacing.Xs).heightIn(min = 40.dp)
+                        Modifier.padding(vertical = DsSpacing.Xs).heightIn(min = if (compact) 36.dp else 40.dp)
                             // هم‌مرکز با کانتینر: شعاعِ کانتینر Lg (۱۲) منهای پدینگِ Xs (۴) = ۸
                             .clip(DsRadius.concentric(12.dp, DsSpacing.Xs)).primarySurface(theme, selected, DsRadius.concentric(12.dp, DsSpacing.Xs), idle = Color.Transparent)
                             .indication(interaction, LocalIndication.current).testTag("pg_tab_visual_$index")
-                            .padding(horizontal = DsSpacing.Lg, vertical = DsSpacing.Md),
+                            .padding(horizontal = if (compact) DsSpacing.Md else DsSpacing.Lg,
+                                vertical = if (compact) DsSpacing.Sm else DsSpacing.Md),
                         contentAlignment = Alignment.Center
                     ) {
                         Row(
@@ -380,15 +385,17 @@ private fun PGHeaderAction(
     onClick: () -> Unit,
     spinning: Boolean = false,
     compact: Boolean = false,
-    subtle: Boolean = false
+    subtle: Boolean = false,
+    enabled: Boolean = true
 ) {
     val theme = LocalThemeState.current
     if (compact) {
         val interaction = remember { MutableInteractionSource() }
         Box(
             Modifier.size(DsComponent.MinTouchTarget)
+                .alpha(if (enabled) 1f else 0.45f)
                 .semantics { contentDescription = label }
-                .clickable(interactionSource = interaction, indication = null, onClick = onClick)
+                .clickable(interactionSource = interaction, indication = null, enabled = enabled, onClick = onClick)
                 .pressScale(0.92f),
             contentAlignment = Alignment.Center
         ) {
@@ -490,6 +497,7 @@ fun PGSegmentedControl(
             Box(
                 Modifier.weight(1f).heightIn(min = 48.dp)
                     .clip(segmentShape).primarySurface(theme, selected, segmentShape, idle = Color.Transparent)
+                    .indication(interaction, LocalIndication.current)
                     .selectable(selected = selected, enabled = active, interactionSource = interaction, indication = null, role = Role.Tab, onClick = { onSelect(index) })
                     .padding(horizontal = DsSpacing.Lg, vertical = DsSpacing.Sm),
                 contentAlignment = Alignment.Center
@@ -515,37 +523,50 @@ fun PGFilterChip(
     selected: Boolean,
     modifier: Modifier = Modifier,
     danger: Boolean = false,
+    // Multi-select chips announce as checkboxes; a single-select group
+    // (inside Modifier.selectableGroup()) passes Role.RadioButton.
+    role: Role = Role.Checkbox,
     onClick: () -> Unit
 ) {
     val theme = LocalThemeState.current
+    val interaction = remember { MutableInteractionSource() }
+    // هدفِ لمسی ۴۸dp می‌ماند، ولی کپسولِ دیده‌شده ۳۶dp است؛ چیپِ تمام‌قد
+    // کنارِ متنِ کوچک «حجیم» دیده می‌شد.
     Box(
-        modifier.heightIn(min = 48.dp).clip(DsRadius.Full)
-            .background(if (selected) theme.accentPrimary else theme.searchBgColor)
-            .border(
-                BorderStroke(
-                    DsBorder.Hairline,
-                    when {
-                        selected -> theme.accentPrimary
-                        danger -> DsSemantic.Danger.copy(alpha = 0.55f)
-                        else -> theme.borderColor
-                    }
-                ),
-                DsRadius.Full
-            )
-            .selectable(selected = selected, role = Role.Checkbox, onClick = onClick)
-            .padding(horizontal = DsSpacing.Lg, vertical = DsSpacing.Sm),
+        modifier.heightIn(min = 48.dp)
+            .selectable(selected = selected, interactionSource = interaction, indication = null,
+                role = role, onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
-        Text(
-            label, fontSize = DsFont.Body,
-            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-            color = when {
-                selected -> theme.onPrimary
-                danger -> DsSemantic.Danger
-                else -> theme.mutedColor
-            },
-            maxLines = 1, overflow = TextOverflow.Ellipsis
-        )
+        Box(
+            Modifier.heightIn(min = 36.dp).clip(DsRadius.Full)
+                .background(if (selected) theme.accentPrimary else theme.searchBgColor)
+                .border(
+                    BorderStroke(
+                        DsBorder.Hairline,
+                        when {
+                            selected -> theme.accentPrimary
+                            danger -> DsSemantic.Danger.copy(alpha = 0.55f)
+                            else -> theme.borderColor
+                        }
+                    ),
+                    DsRadius.Full
+                )
+                .indication(interaction, LocalIndication.current)
+                .padding(horizontal = DsSpacing.Lg, vertical = DsSpacing.Sm),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                label, fontSize = DsFont.Body,
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                color = when {
+                    selected -> theme.onPrimary
+                    danger -> DsSemantic.Danger
+                    else -> theme.mutedColor
+                },
+                maxLines = 1, overflow = TextOverflow.Ellipsis
+            )
+        }
     }
 }
 

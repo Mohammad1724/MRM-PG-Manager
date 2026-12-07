@@ -24,6 +24,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -99,9 +100,9 @@ internal fun NodeEditorDialog(
     val title = stringResource(if (editor.nodeId == null) R.string.node_create_title else R.string.node_edit_title)
     val draft = editor.draft
     val dirty = draft != null && draft != (editor.initial?.let(NodeDraft::from) ?: NodeDraft())
-    var discard by remember(editor.requestId) { mutableStateOf(false) }
-    var attempted by remember(editor.requestId) { mutableStateOf(false) }
-    var picker by remember(editor.requestId) { mutableStateOf<String?>(null) }
+    var discard by rememberSaveable(editor.requestId) { mutableStateOf(false) }
+    var attempted by rememberSaveable(editor.requestId) { mutableStateOf(false) }
+    var picker by rememberSaveable(editor.requestId) { mutableStateOf<String?>(null) }
     val currentDirty by rememberUpdatedState(dirty)
     val currentSaving by rememberUpdatedState(editor.saving)
     val currentDismiss by rememberUpdatedState(onDismiss)
@@ -114,15 +115,18 @@ internal fun NodeEditorDialog(
     }
 
     val validation = if (attempted && draft != null) draft.validationError(editor.nodeId == null, editor.initial) else null
-    // نوارِ پایین فقط خطای سرور/مسدودشدن را نشان می‌دهد؛ خطای اعتبارسنجی حالا
-    // زیرِ خودِ فیلد می‌نشیند (NodeEditorFields با پارامترِ error).
-    val displayedError = editor.error
+    // خطای اعتبارسنجی زیرِ خودِ فیلد می‌نشیند و بخشش خودکار باز می‌شود؛ خلاصهٔ
+    // فوتر هم هست تا اگر فیلد بیرون از دید بود، دلیلِ ذخیره‌نشدن گم نشود.
+    val validationSummary = validation?.let {
+        stringResource(R.string.node_invalid_field_fmt, stringResource(nodeErrorLabelRes(it)))
+    }
+    val displayedError = editor.error ?: validationSummary
 
     com.mrm.pgmanager.ui.components.AppEditorPage(onBack = ::requestDismiss) {
         SecureContent {
             LiquidGlassTheme(themeState = theme, drawBackground = false) {
                 BoxWithConstraints(
-                    Modifier.fillMaxSize()
+                    Modifier.fillMaxSize().background(theme.dialogBgColor)
                         .paneTitle(title).testTag("node_editor_window")
                 ) {
                     var footerHeightPx by remember { mutableIntStateOf(0) }
@@ -189,10 +193,14 @@ private fun NodeSection(
     icon: AppIcon,
     title: String,
     initiallyOpen: Boolean = true,
+    hasError: Boolean = false,
     content: @Composable ColumnScope.() -> Unit
 ) {
     val theme = LocalThemeState.current
     var open by rememberSaveable("node_section_$title") { mutableStateOf(initiallyOpen) }
+    // خطای اعتبارسنجیِ داخلِ بخش، بخش را خودش باز می‌کند (عینِ HostEditorSection)
+    // تا فیلدِ خطادار پشتِ بخشِ بسته پنهان نماند.
+    LaunchedEffect(hasError) { if (hasError) open = true }
     val expandLabel = stringResource(R.string.cd_expand)
     val collapseLabel = stringResource(R.string.cd_collapse)
     Column(
@@ -234,6 +242,26 @@ private fun NodeSection(
     }
 }
 
+/** برچسبِ فیلدِ هر خطای اعتبارسنجی — برای خلاصهٔ فوتر. */
+private fun nodeErrorLabelRes(error: NodeDraftError): Int = when (error) {
+    NodeDraftError.NAME -> R.string.node_name
+    NodeDraftError.ADDRESS -> R.string.node_address
+    NodeDraftError.PORT -> R.string.node_port
+    NodeDraftError.API_PORT -> R.string.node_api_port
+    NodeDraftError.COEFFICIENT -> R.string.node_coefficient
+    NodeDraftError.CONNECTION -> R.string.node_connection
+    NodeDraftError.CERTIFICATE -> R.string.node_certificate
+    NodeDraftError.KEEP_ALIVE -> R.string.node_keep_alive
+    NodeDraftError.CORE -> R.string.node_core_id
+    NodeDraftError.API_KEY -> R.string.node_api_key
+    NodeDraftError.DATA_LIMIT -> R.string.node_data_limit
+    NodeDraftError.RESET_STRATEGY -> R.string.node_reset_strategy
+    NodeDraftError.RESET_TIME -> R.string.node_reset_time
+    NodeDraftError.DEFAULT_TIMEOUT -> R.string.node_default_timeout
+    NodeDraftError.INTERNAL_TIMEOUT -> R.string.node_internal_timeout
+    NodeDraftError.PROXY -> R.string.node_proxy
+}
+
 /** متنِ خطای زیرِ فیلد: همان قالبِ پیامِ کلیِ قبلی، با برچسبِ خودِ فیلد. */
 @Composable
 private fun nodeFieldErrorText(error: NodeDraftError?, target: NodeDraftError, labelRes: Int): String? =
@@ -256,7 +284,8 @@ internal fun NodeEditorFields(
     val theme = LocalThemeState.current
     val existing = initial != null
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        NodeSection(AppIcon.Server, stringResource(R.string.node_sec_basic)) {
+        NodeSection(AppIcon.Server, stringResource(R.string.node_sec_basic),
+            hasError = error in setOf(NodeDraftError.NAME, NodeDraftError.ADDRESS, NodeDraftError.PORT, NodeDraftError.API_PORT)) {
             NodeField(R.string.node_name, draft.name, { onDraftChange(draft.copy(name = it)) }, enabled, "node_editor_name", technical = false,
                 hasError = error == NodeDraftError.NAME, errorText = nodeFieldErrorText(error, NodeDraftError.NAME, R.string.node_name))
             NodeField(R.string.node_address, draft.address, { onDraftChange(draft.copy(address = it)) }, enabled, "node_editor_address", technical = true,
@@ -269,7 +298,8 @@ internal fun NodeEditorFields(
                     hasError = error == NodeDraftError.API_PORT, errorText = nodeFieldErrorText(error, NodeDraftError.API_PORT, R.string.node_api_port))
             }
         }
-        NodeSection(AppIcon.Link, stringResource(R.string.node_sec_connection)) {
+        NodeSection(AppIcon.Link, stringResource(R.string.node_sec_connection),
+            hasError = error in setOf(NodeDraftError.CORE, NodeDraftError.CONNECTION, NodeDraftError.CERTIFICATE, NodeDraftError.API_KEY)) {
             if (coreOptions.isNotEmpty()) {
                 // پنل کور را از فهرست انتخاب می‌کند، نه با تایپِ عدد — همان فهرست، از کشِ کورها.
                 val coreChoices = (listOf("" to "—") + coreOptions +
@@ -312,7 +342,9 @@ internal fun NodeEditorFields(
             Text(stringResource(if (existing) R.string.node_secret_keep_hint else R.string.node_secret_create_hint),
                 fontSize = DsFont.Caption, color = theme.mutedColor)
         }
-        NodeSection(AppIcon.Gauge, stringResource(R.string.node_sec_limits)) {
+        NodeSection(AppIcon.Gauge, stringResource(R.string.node_sec_limits),
+            hasError = error in setOf(NodeDraftError.COEFFICIENT, NodeDraftError.KEEP_ALIVE, NodeDraftError.DATA_LIMIT,
+                NodeDraftError.RESET_STRATEGY, NodeDraftError.RESET_TIME, NodeDraftError.DEFAULT_TIMEOUT, NodeDraftError.INTERNAL_TIMEOUT)) {
             NodeField(R.string.node_coefficient, draft.coefficient, { onDraftChange(draft.copy(coefficient = it)) }, enabled, "node_editor_coefficient", KeyboardType.Decimal,
                 hasError = error == NodeDraftError.COEFFICIENT, errorText = nodeFieldErrorText(error, NodeDraftError.COEFFICIENT, R.string.node_coefficient))
             NodeKeepAliveField(draft = draft, enabled = enabled, onDraftChange = onDraftChange,
@@ -346,7 +378,8 @@ internal fun NodeEditorFields(
         }
         val showProxyField = !existing || draft.proxyEdit == NodeProxyEdit.REPLACE
         if (existing || showProxyField) {
-            NodeSection(AppIcon.Settings, stringResource(R.string.ue_advanced), initiallyOpen = false) {
+            NodeSection(AppIcon.Settings, stringResource(R.string.ue_advanced), initiallyOpen = false,
+                hasError = error == NodeDraftError.PROXY) {
                 if (existing) {
                     val proxyChoices = listOf(
                         NodeProxyEdit.KEEP.name to stringResource(R.string.node_keep_existing),

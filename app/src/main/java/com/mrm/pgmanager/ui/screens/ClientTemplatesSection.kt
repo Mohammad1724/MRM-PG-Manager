@@ -2,7 +2,8 @@ package com.mrm.pgmanager.ui.screens
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -35,6 +36,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
@@ -68,7 +70,7 @@ import com.mrm.pgmanager.ui.designsystem.DsSemantic
 import com.mrm.pgmanager.ui.designsystem.DsSpacing
 import com.mrm.pgmanager.ui.designsystem.listIntro
 import com.mrm.pgmanager.ui.designsystem.rememberListIntro
-import com.mrm.pgmanager.ui.dialogs.CheckboxIcon
+import com.mrm.pgmanager.ui.dialogs.CheckboxGlyph
 import com.mrm.pgmanager.ui.dialogs.ChipSelector
 import com.mrm.pgmanager.ui.dialogs.CompactGlassField
 import com.mrm.pgmanager.ui.dialogs.ConfirmActionDialog
@@ -105,7 +107,7 @@ internal fun ClientTemplatesSection(session: Session) {
 
     val key = PanelCache.clientTemplatesKey(session)
     val accessState = com.mrm.pgmanager.data.AdminAccess.state
-    val canRead = com.mrm.pgmanager.data.AdminAccess.can("client_templates", "read")
+    val canRead = com.mrm.pgmanager.data.AdminAccess.canFor(session, "client_templates", "read")
     // Only restore cached data after this session's read permission is verified (cf. Cores).
     var templates by sectionMemory.retain("templates") { mutableStateOf(emptyList<ClientTemplate>()) }
     var loading by sectionMemory.retain("loading") { mutableStateOf(true) }
@@ -184,13 +186,15 @@ internal fun ClientTemplatesSection(session: Session) {
                     t.templateType.contains(q, ignoreCase = true))
         }
     }
-    val canCreate = canRead && com.mrm.pgmanager.data.AdminAccess.can("client_templates", "create")
-    val canUpdate = canRead && com.mrm.pgmanager.data.AdminAccess.can("client_templates", "update")
-    val canDelete = canRead && com.mrm.pgmanager.data.AdminAccess.can("client_templates", "delete")
+    val canCreate = canRead && com.mrm.pgmanager.data.AdminAccess.canFor(session, "client_templates", "create")
+    val canUpdate = canRead && com.mrm.pgmanager.data.AdminAccess.canFor(session, "client_templates", "update")
+    val canDelete = canRead && com.mrm.pgmanager.data.AdminAccess.canFor(session, "client_templates", "delete")
 
-    LaunchedEffect(filtered) {
-        val visible = filtered.filter { !it.isSystem }.map { it.id }.toSet()
-        if (!visible.containsAll(selectedIds)) selectedIds = selectedIds intersect visible
+    // Prune against the full list, not the search/type-filtered one.
+    LaunchedEffect(templates, canDelete) {
+        selectedIds = if (canDelete) {
+            selectedIds intersect templates.filter { !it.isSystem }.map { it.id }.toSet()
+        } else emptySet()
     }
     val templateSlots = InfraSlots(selection = canDelete)
     val intro = if (filtered.isNotEmpty()) rememberListIntro() else null
@@ -203,8 +207,13 @@ internal fun ClientTemplatesSection(session: Session) {
         header = {
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(DsSpacing.Mid)) {
                 InfraSectionHeader(
-                    title = if (canRead) stringResource(R.string.infra_inventory_count, templates.size) else stringResource(R.string.ct_title),
-                    subtitle = "", count = null, alignActionsToEnd = true,
+                    title = stringResource(R.string.ct_title),
+                    subtitle = stringResource(R.string.ct_subtitle),
+                    count = when {
+                        !canRead || (loading && templates.isEmpty()) -> null
+                        query.isNotBlank() || typeFilter.isNotBlank() -> filtered.size
+                        else -> templates.size
+                    }, alignActionsToEnd = true,
                     onRefresh = if (canRead) ({ scope.launch { loading = templates.isEmpty(); load() } }) else null,
                     refreshing = refreshing,
                     onAdd = if (canCreate) ({
@@ -230,8 +239,10 @@ internal fun ClientTemplatesSection(session: Session) {
                     // برچسب‌هایِ هاست گزارش شد، پس اینجا هم PGWrapRow می‌شود.
                     InventoryFilterPanel(activeCount = if (typeFilter.isBlank()) 0 else 1,
                         onClear = { typeFilter = "" }, tag = "template_filters") {
+                    // Single-select type filter: radio semantics in a
+                    // selectableGroup, like the host single-select filters.
                     PGWrapRow(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier.fillMaxWidth().selectableGroup(),
                         horizontalGap = DsSpacing.Xs,
                         verticalGap = DsSpacing.Xxs
                     ) {
@@ -241,6 +252,7 @@ internal fun ClientTemplatesSection(session: Session) {
                             com.mrm.pgmanager.ui.components.PGFilterChip(
                                 label = label,
                                 selected = typeFilter == value,
+                                role = Role.RadioButton,
                                 modifier = Modifier.heightIn(min = 48.dp).testTag("infra_template_filter_${value.ifEmpty { "all" }}")
                             ) { typeFilter = value }
                         }
@@ -260,10 +272,11 @@ internal fun ClientTemplatesSection(session: Session) {
                     busy = bulkBusy,
                     allSelected = selectable.isNotEmpty() && selectable.all { it.id in selectedIds },
                     onSelectAllToggle = {
-                        selectedIds = if (selectable.isNotEmpty() && selectable.all { it.id in selectedIds }) {
-                            emptySet()
+                        val visible = selectable.map { it.id }.toSet()
+                        selectedIds = if (visible.isNotEmpty() && visible.all { it in selectedIds }) {
+                            selectedIds - visible
                         } else {
-                            selectable.map { it.id }.toSet()
+                            selectedIds + visible
                         }
                     },
                     onClose = { selectedIds = emptySet() },
@@ -341,6 +354,12 @@ internal fun ClientTemplatesSection(session: Session) {
                         onDuplicate = if (canCreate && !template.isSystem && busyId == null && !bulkBusy) ({
                             busyId = template.id
                             scope.launch {
+                                if (!com.mrm.pgmanager.data.AdminAccess.canFor(session, "client_templates", "read") ||
+                                    !com.mrm.pgmanager.data.AdminAccess.canFor(session, "client_templates", "create")) {
+                                    banner = context.getString(R.string.err_forbidden_panel)
+                                    busyId = null
+                                    return@launch
+                                }
                                 runCatching {
                                     PanelApi.duplicateClientTemplate(session, template)
                                 }.onSuccess {
@@ -355,7 +374,7 @@ internal fun ClientTemplatesSection(session: Session) {
                                 busyId = null
                             }
                         }) else null,
-                        onDelete = if (canDelete && !template.isSystem && !bulkBusy) ({ deleting = template }) else null,
+                        onDelete = if (canDelete && !template.isSystem && !bulkBusy && busyId == null) ({ deleting = template }) else null,
                         readable = readableRows,
                         slots = templateSlots
                     )
@@ -365,7 +384,9 @@ internal fun ClientTemplatesSection(session: Session) {
     }
     }
 
-    editing?.takeIf { canRead && if (it.id == 0) canCreate else canUpdate }?.let { target ->
+    // Keep mounted on permission loss (like API keys): save rechecks and
+    // surfaces forbidden instead of vanishing/resurrecting with its draft.
+    editing?.let { target ->
         ClientTemplateEditorDialog(
             initial = target,
             isCreate = target.id == 0,
@@ -373,6 +394,13 @@ internal fun ClientTemplatesSection(session: Session) {
             onSave = { name, type, content, isDefault, onResult ->
                 scope.launch {
                     val creating = target.id == 0
+                    if (!com.mrm.pgmanager.data.AdminAccess.canFor(session, "client_templates", "read") ||
+                        !com.mrm.pgmanager.data.AdminAccess.canFor(
+                            session, "client_templates", if (creating) "create" else "update"
+                        )) {
+                        onResult(context.getString(R.string.err_forbidden_panel), false)
+                        return@launch
+                    }
                     runCatching {
                         if (creating) PanelApi.createClientTemplate(session, name, type, content, isDefault)
                         else PanelApi.modifyClientTemplate(session, target.id, name, content, isDefault)
@@ -391,7 +419,7 @@ internal fun ClientTemplatesSection(session: Session) {
         )
     }
 
-    deleting?.takeIf { canDelete }?.let { target ->
+    deleting?.let { target ->
         ConfirmActionDialog(
             title = stringResource(R.string.delete_ct),
             message = stringResource(R.string.delete_ct_confirm, target.name),
@@ -399,17 +427,30 @@ internal fun ClientTemplatesSection(session: Session) {
             danger = true,
             onDismiss = { deleting = null },
             onConfirm = {
+                // Double-tap guard: claim the row and close before launching.
+                if (busyId != null) return@ConfirmActionDialog
+                busyId = target.id
+                deleting = null
                 scope.launch {
+                    if (!com.mrm.pgmanager.data.AdminAccess.canFor(session, "client_templates", "read") ||
+                        !com.mrm.pgmanager.data.AdminAccess.canFor(session, "client_templates", "delete")) {
+                        banner = context.getString(R.string.err_forbidden_panel)
+                        busyId = null
+                        return@launch
+                    }
                     runCatching { PanelApi.deleteClientTemplate(session, target.id) }
                         .onSuccess { toast = msgDeleted; load() }
-                        .onFailure { banner = com.mrm.pgmanager.utils.ApiErrorMapper.friendly(context, it) }
-                    deleting = null
+                        .onFailure {
+                            if (it is kotlinx.coroutines.CancellationException) throw it
+                            banner = com.mrm.pgmanager.utils.ApiErrorMapper.friendly(context, it)
+                        }
+                    busyId = null
                 }
             }
         )
     }
 
-    if (bulkConfirm && canDelete && selectedIds.isNotEmpty()) {
+    if (bulkConfirm && selectedIds.isNotEmpty()) {
         ConfirmActionDialog(
             title = stringResource(R.string.ct_bulk_title),
             message = stringResource(R.string.ct_bulk_confirm, selectedIds.size) +
@@ -423,6 +464,12 @@ internal fun ClientTemplatesSection(session: Session) {
                     bulkBusy = true
                     val ids = selectedIds
                     scope.launch {
+                        if (!com.mrm.pgmanager.data.AdminAccess.canFor(session, "client_templates", "read") ||
+                            !com.mrm.pgmanager.data.AdminAccess.canFor(session, "client_templates", "delete")) {
+                            banner = context.getString(R.string.err_forbidden_panel)
+                            bulkBusy = false
+                            return@launch
+                        }
                         runCatching { PanelApi.bulkDeleteClientTemplates(session, ids) }
                             .onSuccess { count ->
                                 toast = context.getString(R.string.ct_bulk_deleted_fmt, count)
@@ -704,7 +751,7 @@ private fun ClientTemplateEditorDialog(
                             cursorBrush = SolidColor(theme.inkColor),
                             modifier = Modifier.fillMaxWidth().heightIn(min = 150.dp, max = 220.dp)
                                 .semantics { contentDescription = contentLabel },
-                            enabled = !saving
+                            enabled = !saving && !writeBlocked
                         )
                         if (content.isEmpty()) Text(
                             stringResource(R.string.ct_content_hint),
@@ -714,13 +761,18 @@ private fun ClientTemplateEditorDialog(
                     contentError?.let { InfraFieldError(it) }
                 }
 
+                // Single 48dp toggleable target (glyph + label), gated by
+                // busy/write-blocked like every other control in the form.
                 Row(
                     Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(DsRadius.Md)
-                        .clickable(enabled = !saving) { isDefault = !isDefault },
+                        .toggleable(
+                            value = isDefault, enabled = !saving && !writeBlocked,
+                            role = Role.Checkbox
+                        ) { isDefault = it },
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(DsSpacing.Mid)
                 ) {
-                    CheckboxIcon(selected = isDefault, onToggle = { if (!saving) isDefault = !isDefault })
+                    CheckboxGlyph(selected = isDefault)
                     Text(
                         stringResource(R.string.ct_default), fontSize = DsFont.Body, color = theme.inkColor
                     )

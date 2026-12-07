@@ -6,6 +6,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
@@ -17,6 +18,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -55,11 +57,16 @@ internal fun ApiKeyQuotaDialog(
             com.mrm.pgmanager.ui.components.LocalFormEnabled provides (!busy && !writeBlocked)
         ) {
         Column(
-            Modifier.fillMaxWidth().clip(DsRadius.Xxl).background(theme.dialogBgColor)
+            Modifier.fillMaxWidth().heightIn(max = 560.dp).clip(DsRadius.Xxl).background(theme.dialogBgColor)
                 .border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Xxl)
-                .verticalScroll(rememberScrollState()).imePadding().padding(DsSpacing.Dialog),
+                .imePadding().padding(DsSpacing.Dialog),
             verticalArrangement = Arrangement.spacedBy(DsSpacing.Md)
         ) {
+          Column(
+            Modifier.fillMaxWidth().weight(1f, fill = false)
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(DsSpacing.Md)
+          ) {
             Text(stringResource(R.string.ak_edit_quota), fontSize = DsFont.Headline,
                 fontWeight = FontWeight.ExtraBold, color = theme.inkColor)
             Text(key.name, fontSize = DsFont.Body, color = theme.inkColor)
@@ -73,9 +80,11 @@ internal fun ApiKeyQuotaDialog(
             SettingsSwitchRow(title = stringResource(R.string.ak_delete_on_limit),
                 subtitle = stringResource(R.string.ak_delete_on_limit_hint), checked = deleteOnLimit,
                 enabled = !busy && !writeBlocked, onChange = { deleteOnLimit = it })
+          }
+            // Error pinned above the footer, outside the scroll area.
             error?.let { InfraBanner(text = it, success = false) }
             InfraEditorFooter(
-                cancelLabel = stringResource(R.string.cd_close),
+                cancelLabel = stringResource(R.string.cancel),
                 saveLabel = stringResource(R.string.ps_save),
                 onCancel = onDismiss,
                 onSave = {

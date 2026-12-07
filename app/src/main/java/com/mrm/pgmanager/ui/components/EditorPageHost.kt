@@ -17,10 +17,13 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.currentCompositionLocalContext
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
@@ -63,7 +66,13 @@ internal fun EditorPageHost(onOpenChange: (Boolean) -> Unit = {}, content: @Comp
     val open = registry.entries.isNotEmpty()
     LaunchedEffect(open) { notify.value(open) }
     DisposableEffect(Unit) { onDispose { notify.value(false) } }
-    LaunchedEffect(registry.entries.size) { focus.clearFocus(force = true) }
+    // فوکوس فقط هنگامِ بازشدنِ صفحهٔ تازه پاک می‌شود؛ هنگامِ برگشت به صفحهٔ
+    // زیرین نباید فوکوسِ آن صفحه (مثلاً فیلدِ در حال ویرایش) پاک شود.
+    var previousSize by remember { mutableIntStateOf(0) }
+    LaunchedEffect(registry.entries.size) {
+        if (registry.entries.size > previousSize) focus.clearFocus(force = true)
+        previousSize = registry.entries.size
+    }
     CompositionLocalProvider(LocalEditorPages provides registry) {
         Box(Modifier.fillMaxSize()) {
             val covered = registry.entries.isNotEmpty()
@@ -98,7 +107,7 @@ internal fun EditorPageHost(onOpenChange: (Boolean) -> Unit = {}, content: @Comp
                                         }
                                     }
                                 }
-                                .background(theme.backgroundColor).testTag("editor_page_surface")) {
+                                .background(theme.dialogBgColor).testTag("editor_page_surface")) {
                                 WindowFeedbackSurface {
                                     Column(Modifier.fillMaxSize().statusBarsPadding()
                                         .navigationBarsPadding().imePadding(), content = entry.content.value)

@@ -99,13 +99,28 @@ internal fun CoreEditorDialog(
     var discardConfirmation by rememberSaveable(initial.id) { mutableStateOf(false) }
     var picker by rememberSaveable(initial.id) { mutableStateOf<String?>(null) }
     var section by rememberSaveable(initial.id) { mutableStateOf(0) }
-    var editingItem by remember(initial.id) {
-        mutableStateOf(
+    // آیتمِ در حال ویرایش به‌صورت دو عددِ saveable (بخش/ایندکس؛ -۱ یعنی هیچ‌کدام)
+    // تا چرخش صفحهٔ آیتم را نبندد؛ خودِ CoreEditingItem Parcelable نیست.
+    var editingSection by rememberSaveable(initial.id) {
+        mutableIntStateOf(
             initialInboundTag?.let { tag ->
-                val idx = inboundIndexOf(draft.config, tag)
-                if (idx >= 0) CoreEditingItem(0, idx) else null
-            }
+                if (inboundIndexOf(draft.config, tag) >= 0) 0 else -1
+            } ?: -1
         )
+    }
+    var editingIndex by rememberSaveable(initial.id) {
+        mutableIntStateOf(
+            initialInboundTag?.let { tag ->
+                inboundIndexOf(draft.config, tag).takeIf { it >= 0 } ?: -1
+            } ?: -1
+        )
+    }
+    val editingItem = if (editingSection >= 0 && editingIndex >= 0) {
+        CoreEditingItem(editingSection, editingIndex)
+    } else null
+    fun setEditingItem(item: CoreEditingItem?) {
+        editingSection = item?.section ?: -1
+        editingIndex = item?.index ?: -1
     }
     var jsonOpen by rememberSaveable(initial.id) { mutableStateOf(false) }
     var logPicker by rememberSaveable(initial.id) { mutableStateOf(false) }
@@ -225,28 +240,28 @@ internal fun CoreEditorDialog(
                                 0 -> CoreInboundsTab(
                                     configJson = draft.config, enabled = !saving && !blocked,
                                     onChange = { onDraftChange(draft.copy(config = it)) },
-                                    onEditItem = { editingItem = CoreEditingItem(0, it) },
+                                    onEditItem = { setEditingItem(CoreEditingItem(0, it)) },
                                     onOpenScan = onOpenRealityScan
                                 )
                                 1 -> CoreOutboundsTab(
                                     configJson = draft.config, enabled = !saving && !blocked,
                                     onChange = { onDraftChange(draft.copy(config = it)) },
-                                    onEditItem = { editingItem = CoreEditingItem(1, it) }
+                                    onEditItem = { setEditingItem(CoreEditingItem(1, it)) }
                                 )
                                 2 -> CoreRoutingTab(
                                     configJson = draft.config, enabled = !saving && !blocked,
                                     onChange = { onDraftChange(draft.copy(config = it)) },
-                                    onEditItem = { editingItem = CoreEditingItem(2, it) }
+                                    onEditItem = { setEditingItem(CoreEditingItem(2, it)) }
                                 )
                                 3 -> CoreBalancersTab(
                                     configJson = draft.config, enabled = !saving && !blocked,
                                     onChange = { onDraftChange(draft.copy(config = it)) },
-                                    onEditItem = { editingItem = CoreEditingItem(3, it) }
+                                    onEditItem = { setEditingItem(CoreEditingItem(3, it)) }
                                 )
                                 4 -> CoreDnsTab(
                                     configJson = draft.config, enabled = !saving && !blocked,
                                     onChange = { onDraftChange(draft.copy(config = it)) },
-                                    onEditObject = { editingItem = CoreEditingItem(4, it) }
+                                    onEditObject = { setEditingItem(CoreEditingItem(4, it)) }
                                 )
                                 5 -> CoreBindingsContent(
                                     draft = draft, saving = saving || blocked, tagsLoading = tagsLoading,
@@ -295,30 +310,35 @@ internal fun CoreEditorDialog(
         }
         if (item != null) {
             // نگهبانِ دورانداختنِ صفحهٔ آیتم (عینِ پنل): عکسِ فوریِ آیتم لحظهٔ
-            // بازشدن گرفته می‌شود — کلیدِ remember فقط بخش/ایندکس است تا با
+            // بازشدن گرفته می‌شود — کلیدِ rememberSaveable فقط بخش/ایندکس است تا با
             // ویرایش‌ها تازه نشود. بستنِ آیتمِ تغییریافته اول تأیید می‌خواهد و
             // با تأیید، عکسِ فوری برمی‌گردد (ویرایشِ زنده روی درفت نشسته است).
-            val itemSnapshot = remember(editing.section, editing.index) { item.toString() }
-            var itemDiscardConfirm by remember(editing.section, editing.index) { mutableStateOf(false) }
-            val closeItem = { editingItem = null }
+            val itemSnapshot by rememberSaveable(editing.section, editing.index) { mutableStateOf(item.toString()) }
+            var itemDiscardConfirm by rememberSaveable(editing.section, editing.index) { mutableStateOf(false) }
+            val closeItem = { setEditingItem(null) }
             val itemIsDirty: () -> Boolean = {
                 canonicalCoreConfig(item.toString()) != canonicalCoreConfig(itemSnapshot)
             }
+            // برگشت/لغو: فقط با تغییر نسبت به عکسِ فوری تأییدِ دورانداختن می‌خواهد.
             val guardedClose: () -> Unit = {
-                if (itemIsDirty()) {
-                    itemDiscardConfirm = true
-                } else {
-                    closeItem()
+                if (!saving && !blocked) {
+                    if (itemIsDirty()) itemDiscardConfirm = true else closeItem()
                 }
             }
+            // تمام/اعمال: ویرایش‌ها زنده روی درفت‌اند؛ فقط ببند و نگه‌شان دار.
+            val doneItem: () -> Unit = {
+                if (!saving && !blocked) closeItem()
+            }
             val deleteItem = {
+                if (!saving && !blocked) {
                 onDraftChange(
                     draft.copy(
                         config = if (editing.section == 4) configRemoveDnsServer(draft.config, editing.index)
                         else configRemoveItem(draft.config, editing.section, editing.index)
                     )
                 )
-                editingItem = null
+                setEditingItem(null)
+                }
             }
             val editItem: ((JSONObject) -> Unit) -> Unit = { edit ->
                 onDraftChange(
@@ -330,20 +350,20 @@ internal fun CoreEditorDialog(
             }
             when (editing.section) {
                 0 -> CoreInboundEditorSheet(
-                    item, name, !saving, editItem, deleteItem, guardedClose,
+                    item, name, !saving && !blocked, editItem, deleteItem, guardedClose, doneItem,
                     isDirty = itemIsDirty,
                     onDirtyDismiss = { itemDiscardConfirm = true },
                     onOpenScan = onOpenRealityScan
                 )
                 1 -> CoreOutboundEditorPage(
-                    item, name, !saving,
+                    item, name, !saving && !blocked,
                     remember(draft.config) { inboundTagsOf(draft.config) },
                     remember(draft.config) { outboundTagsOf(draft.config) },
-                    editItem, deleteItem, guardedClose
+                    editItem, deleteItem, guardedClose, doneItem
                 )
-                2 -> CoreRoutingRuleEditorPage(item, name, !saving, remember(draft.config) { outboundTagsOf(draft.config) }, editItem, deleteItem, guardedClose)
-                3 -> CoreBalancerEditorPage(item, name, !saving, editItem, deleteItem, guardedClose)
-                4 -> CoreDnsObjectEditorPage(item, name, !saving, editItem, deleteItem, guardedClose)
+                2 -> CoreRoutingRuleEditorPage(item, name, !saving && !blocked, remember(draft.config) { outboundTagsOf(draft.config) }, editItem, deleteItem, guardedClose, doneItem)
+                3 -> CoreBalancerEditorPage(item, name, !saving && !blocked, editItem, deleteItem, guardedClose, doneItem)
+                4 -> CoreDnsObjectEditorPage(item, name, !saving && !blocked, editItem, deleteItem, guardedClose, doneItem)
             }
             if (itemDiscardConfirm) {
                 ConfirmActionDialog(
@@ -353,6 +373,7 @@ internal fun CoreEditorDialog(
                     danger = true,
                     onDismiss = { itemDiscardConfirm = false },
                     onConfirm = {
+                        if (!saving && !blocked) {
                         editItem { target ->
                             val keys = target.keys().asSequence().toList()
                             keys.forEach { target.remove(it) }
@@ -361,6 +382,9 @@ internal fun CoreEditorDialog(
                         }
                         itemDiscardConfirm = false
                         closeItem()
+                        } else {
+                            itemDiscardConfirm = false
+                        }
                     }
                 )
             }

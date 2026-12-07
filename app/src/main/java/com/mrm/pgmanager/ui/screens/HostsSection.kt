@@ -18,7 +18,6 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -67,7 +66,9 @@ private val HOST_COLUMNS = listOf(
 internal fun HostsSection(session: Session) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val theme = LocalThemeState.current
-    val scope = rememberCoroutineScope()
+    val memory: SessionMemory = viewModel()
+    val sectionMemory = memory.bucket("panel-hosts")
+    val scope = sectionMemory.scope
     val editorModel: HostEditorViewModel = viewModel()
     val editor = editorModel.state
     val editorSnapshot by editor.snapshot.collectAsState()
@@ -78,22 +79,23 @@ internal fun HostsSection(session: Session) {
     val accessState = com.mrm.pgmanager.data.AdminAccess.state
     val canRead = com.mrm.pgmanager.data.AdminAccess.can("hosts", "read")
     // Only restore cached data after this session's read permission is verified (cf. Cores).
-    var hosts by remember(session) { mutableStateOf(emptyList<PanelHost>()) }
-    var loading by remember(session) { mutableStateOf(true) }
-    var loadError by remember { mutableStateOf<String?>(null) }
-    var query by remember { mutableStateOf("") }
-    var toast by remember { mutableStateOf<String?>(null) }
-    var banner by remember { mutableStateOf<String?>(null) }
-    var deleting by remember { mutableStateOf<PanelHost?>(null) }
-    var busyId by remember { mutableStateOf<Int?>(null) }
-    var statusFilters by remember(session) { mutableStateOf<Set<String>>(emptySet()) }
-    var tagFilters by remember(session) { mutableStateOf<Set<String>>(emptySet()) }
-    var securityFilter by remember(session) { mutableStateOf<String?>(null) }
-    var disabledFilter by remember(session) { mutableStateOf<Boolean?>(null) }
-    var selectedIds by remember(session) { mutableStateOf<Set<Int>>(emptySet()) }
-    var bulkConfirm by remember(session) { mutableStateOf<String?>(null) }
-    var bulkBusy by remember(session) { mutableStateOf(false) }
-    var refreshing by remember(session) { mutableStateOf(false) }
+    var hosts by sectionMemory.retain("hosts") { mutableStateOf(emptyList<PanelHost>()) }
+    var loading by sectionMemory.retain("loading") { mutableStateOf(true) }
+    var loadError by sectionMemory.retain("loadError") { mutableStateOf<String?>(null) }
+    var query by sectionMemory.retain("query") { mutableStateOf("") }
+    var toast by sectionMemory.retain("toast") { mutableStateOf<String?>(null) }
+    var banner by sectionMemory.retain("banner") { mutableStateOf<String?>(null) }
+    var deleting by sectionMemory.retain("deleting") { mutableStateOf<PanelHost?>(null) }
+    var busyId by sectionMemory.retain("busyId") { mutableStateOf<Int?>(null) }
+    var statusFilters by sectionMemory.retain("statusFilters") { mutableStateOf<Set<String>>(emptySet()) }
+    var tagFilters by sectionMemory.retain("tagFilters") { mutableStateOf<Set<String>>(emptySet()) }
+    var securityFilter by sectionMemory.retain("securityFilter") { mutableStateOf<String?>(null) }
+    var disabledFilter by sectionMemory.retain("disabledFilter") { mutableStateOf<Boolean?>(null) }
+    var selectedIds by sectionMemory.retain("selectedIds") { mutableStateOf<Set<Int>>(emptySet()) }
+    var bulkConfirm by sectionMemory.retain("bulkConfirm") { mutableStateOf<String?>(null) }
+    var bulkBusy by sectionMemory.retain("bulkBusy") { mutableStateOf(false) }
+    var refreshing by sectionMemory.retain("refreshing") { mutableStateOf(false) }
+    var reorderSaving by sectionMemory.retain("reorderSaving") { mutableStateOf(false) }
 
     val msgCreated = stringResource(R.string.host_created)
     val msgUpdated = stringResource(R.string.host_updated)
@@ -101,7 +103,7 @@ internal fun HostsSection(session: Session) {
     val msgEnabledFmt = stringResource(R.string.host_enabled_fmt)
     val msgDisabledFmt = stringResource(R.string.host_disabled_fmt)
 
-    var loadRequest by remember(session) { mutableStateOf(0L) }
+    var loadRequest by sectionMemory.retain("loadRequest") { mutableStateOf(0L) }
     suspend fun load() {
         val request = ++loadRequest
         if (!com.mrm.pgmanager.data.AdminAccess.canFor(session, "hosts", "read")) {
@@ -188,16 +190,18 @@ internal fun HostsSection(session: Session) {
     val canUpdate = canRead && com.mrm.pgmanager.data.AdminAccess.can("hosts", "update")
     val canDeleteHosts = canRead && com.mrm.pgmanager.data.AdminAccess.can("hosts", "delete")
 
-    LaunchedEffect(filtered) {
-        val visible = filtered.map { it.id }.toSet()
-        if (!visible.containsAll(selectedIds)) selectedIds = selectedIds intersect visible
+    // Prune against the full list, not the search/filtered one.
+    LaunchedEffect(hosts, canUpdate, canDeleteHosts) {
+        selectedIds = if (canUpdate || canDeleteHosts) {
+            selectedIds intersect hosts.map { it.id }.toSet()
+        } else emptySet()
     }
     val hostSlots = InfraSlots(grip = canUpdate, selection = canUpdate || canDeleteHosts)
 
     // جابه‌جاییِ هاست‌ها با درگ از دستگیرهٔ ردیف (جایگزینِ دیالوگِ ترتیب)؛
     // فقط وقتی جست‌وجو و فیلترها خالی‌اند — قاعدهٔ خودِ پنل.
     val reorderActive = canUpdate && hosts.size > 1 && query.isBlank() && statusFilters.isEmpty() &&
-        tagFilters.isEmpty() && securityFilter == null && disabledFilter == null && selectedIds.isEmpty()
+        tagFilters.isEmpty() && securityFilter == null && disabledFilter == null && selectedIds.isEmpty() && !bulkBusy
     val dragReorder = rememberDragReorder()
     dragReorder.bind(
         indexOfKey = { key -> hosts.indexOfFirst { it.id == key } },
@@ -206,6 +210,7 @@ internal fun HostsSection(session: Session) {
         onMove = { from, to -> hosts = hosts.toMutableList().also { it.add(to, it.removeAt(from)) } },
         onDrop = {
             val ordered = hosts.toList()
+            reorderSaving = true
             scope.launch {
                 try {
                     PanelApi.reorderHosts(session, ordered)
@@ -217,9 +222,11 @@ internal fun HostsSection(session: Session) {
                 } finally {
                     PanelCache.invalidate(hostsKey)
                     load()
+                    reorderSaving = false
                 }
             }
-        }
+        },
+        locked = reorderSaving
     )
 
     fun runBulk(actionName: String) {
@@ -229,24 +236,27 @@ internal fun HostsSection(session: Session) {
         }
         if (bulkBusy || selectedIds.isEmpty() || !permitted) return
         bulkBusy = true
+        var lastBulkCount = 0
         val ids = selectedIds
         scope.launch {
             try {
                 when (actionName) {
                     "enable" -> {
-                        val count = PanelApi.setHostsDisabled(session, ids, false)
-                        toast = String.format(msgEnabledFmt, count)
+                        lastBulkCount = PanelApi.setHostsDisabled(session, ids, false)
+                        toast = String.format(msgEnabledFmt, lastBulkCount)
                     }
                     "disable" -> {
-                        val count = PanelApi.setHostsDisabled(session, ids, true)
-                        toast = String.format(msgDisabledFmt, count)
+                        lastBulkCount = PanelApi.setHostsDisabled(session, ids, true)
+                        toast = String.format(msgDisabledFmt, lastBulkCount)
                     }
                     else -> {
-                        val count = PanelApi.bulkDeleteHosts(session, ids)
-                        toast = context.getString(R.string.host_bulk_deleted_fmt, count)
+                        lastBulkCount = PanelApi.bulkDeleteHosts(session, ids)
+                        toast = context.getString(R.string.host_bulk_deleted_fmt, lastBulkCount)
                     }
                 }
-                selectedIds = selectedIds - ids
+                // Partial success: the count is known but not which ids acted,
+                // so keep the selection unless every id is accounted for.
+                if (lastBulkCount >= ids.size) selectedIds = selectedIds - ids
                 load()
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
@@ -257,36 +267,45 @@ internal fun HostsSection(session: Session) {
         }
     }
 
+    val controlsActive = query.isNotBlank() || statusFilters.isNotEmpty() || tagFilters.isNotEmpty() ||
+        securityFilter != null || disabledFilter != null
+    val showControls = canRead && (hosts.isNotEmpty() || controlsActive)
+    val initialLoading = loading && hosts.isEmpty()
     BoxWithConstraints(Modifier.fillMaxSize()) {
         // A phone or large text needs more room per value than a four-column table.
         val readableRows = maxWidth < 560.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)
         val intro = if (filtered.isNotEmpty()) rememberListIntro() else null
         InfraScrollableContent(
             listTag = "infra_hosts_list",
-            refreshing = refreshing,
+            refreshing = refreshing && !initialLoading,
             onRefresh = if (canRead) ({ scope.launch { load() } }) else null,
             header = {
                 Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(DsSpacing.Mid)) {
                     InfraSectionHeader(
-                        title = if (canRead) stringResource(R.string.infra_inventory_count, hosts.size) else stringResource(R.string.hosts_title),
-                        subtitle = "", count = null, alignActionsToEnd = true,
+                        title = stringResource(R.string.hosts_title),
+                        subtitle = stringResource(R.string.hosts_subtitle),
+                        count = when {
+                            !canRead || initialLoading || (loadError != null && hosts.isEmpty()) -> null
+                            controlsActive -> filtered.size
+                            else -> hosts.size
+                        }, alignActionsToEnd = true,
                         onRefresh = if (canRead) ({ scope.launch { loading = hosts.isEmpty(); load() } }) else null,
-                        refreshing = refreshing,
-                        onAdd = if (canCreate) ({ editor.open(session, PanelHost(id = 0, remark = "")) }) else null,
+                        refreshing = refreshing && hosts.isNotEmpty(),
+                        onAdd = if (canCreate && !bulkBusy) ({ editor.open(session, PanelHost(id = 0, remark = "")) }) else null,
                         addLabel = stringResource(R.string.add_host)
                     )
-                    if (toast != null) InfraBanner(text = toast.orEmpty(), success = true)
-                    banner?.let { InfraBanner(text = it, success = false) { banner = null } }
+                    if (canRead && toast != null) InfraBanner(text = toast.orEmpty(), success = true)
+                    if (canRead) banner?.let { InfraBanner(text = it, success = false) { banner = null } }
                     if (canRead && hosts.isNotEmpty()) loadError?.let {
                         InfraBanner(text = it, success = false) { loadError = null }
                     }
-                    if (canRead && hosts.isNotEmpty()) {
+                    if (showControls) {
                         PGSearchBar(
                             query = query, onQueryChange = { query = it },
                             placeholder = stringResource(R.string.search_hosts)
                         )
                     }
-                    if (canRead && hosts.isNotEmpty()) {
+                    if (showControls) {
                         key(session) {
                             HostFilterRow(
                                 filters = HostListFilters(statusFilters, tagFilters, securityFilter, disabledFilter),
@@ -318,10 +337,11 @@ internal fun HostsSection(session: Session) {
                         busy = bulkBusy,
                         allSelected = filtered.isNotEmpty() && filtered.all { it.id in selectedIds },
                         onSelectAllToggle = {
-                            selectedIds = if (filtered.isNotEmpty() && filtered.all { it.id in selectedIds }) {
-                                emptySet()
+                            val visible = filtered.map { it.id }.toSet()
+                            selectedIds = if (visible.isNotEmpty() && visible.all { it in selectedIds }) {
+                                selectedIds - visible
                             } else {
-                                filtered.map { it.id }.toSet()
+                                selectedIds + visible
                             }
                         },
                         onClose = { selectedIds = emptySet() },
@@ -337,7 +357,7 @@ internal fun HostsSection(session: Session) {
             when {
                 accessState == com.mrm.pgmanager.data.AdminAccessState.Unknown ||
                     accessState == com.mrm.pgmanager.data.AdminAccessState.Loading -> item(key = "hosts_access_loading") {
-                    InfraSkeletonRows(slots = hostSlots)
+                    InfraSkeletonRows(slots = hostSlots, readable = readableRows)
                 }
                 !canRead -> item(key = "hosts_permission") {
                     MrmEmptyState(
@@ -347,25 +367,12 @@ internal fun HostsSection(session: Session) {
                     )
                 }
                 loading && hosts.isEmpty() -> item(key = "hosts_loading") {
-                    InfraSkeletonRows(slots = hostSlots)
+                    InfraSkeletonRows(slots = hostSlots, readable = readableRows)
                 }
                 loadError != null && hosts.isEmpty() -> item(key = "hosts_error") {
                     MrmErrorState(onRetry = { scope.launch { loading = true; load() } }, message = loadError)
                 }
-                hosts.isEmpty() -> item(key = "hosts_empty") {
-                    MrmEmptyState(
-                        title = stringResource(R.string.no_hosts),
-                        subtitle = stringResource(R.string.no_hosts_hint),
-                        icon = AppIcon.Link
-                    ) {
-                        if (canCreate) PGPrimaryButton(
-                            stringResource(R.string.add_host),
-                            onClick = { editor.open(session, PanelHost(id = 0, remark = "")) },
-                            icon = AppIcon.Add
-                        )
-                    }
-                }
-                filtered.isEmpty() -> item(key = "hosts_no_results") {
+                filtered.isEmpty() && controlsActive -> item(key = "hosts_no_results") {
                     MrmEmptyState(
                         title = stringResource(R.string.no_results),
                         subtitle = stringResource(R.string.no_results_hint),
@@ -375,6 +382,19 @@ internal fun HostsSection(session: Session) {
                             query = ""; statusFilters = emptySet(); tagFilters = emptySet()
                             securityFilter = null; disabledFilter = null
                         })
+                    }
+                }
+                hosts.isEmpty() -> item(key = "hosts_empty") {
+                    MrmEmptyState(
+                        title = stringResource(R.string.no_hosts),
+                        subtitle = stringResource(R.string.no_hosts_hint),
+                        icon = AppIcon.Link
+                    ) {
+                        if (canCreate && !bulkBusy) PGPrimaryButton(
+                            stringResource(R.string.add_host),
+                            onClick = { editor.open(session, PanelHost(id = 0, remark = "")) },
+                            icon = AppIcon.Add
+                        )
                     }
                 }
                 else -> itemsIndexed(filtered, key = { _, host -> host.id }) { index, host ->
@@ -388,7 +408,7 @@ internal fun HostsSection(session: Session) {
                                 selectedIds = if (host.id in selectedIds) selectedIds - host.id else selectedIds + host.id
                             }) else null,
                             selectionEnabled = !bulkBusy,
-                            onEdit = if (canUpdate && !bulkBusy) ({ editor.open(session, host) }) else null,
+                            onEdit = if (canUpdate && !bulkBusy && busyId == null) ({ editor.open(session, host) }) else null,
                             onToggle = if (canUpdate && !bulkBusy && busyId == null) ({
                                 busyId = host.id
                                 scope.launch {
@@ -424,13 +444,16 @@ internal fun HostsSection(session: Session) {
                                     busyId = null
                                 }
                             }) else null,
-                            onDelete = if (canDeleteHosts && !bulkBusy) ({ deleting = host }) else null,
+                            onDelete = if (canDeleteHosts && !bulkBusy && busyId == null) ({ deleting = host }) else null,
                             dragHandle = if (reorderActive) {
                                 {
                                     ReorderGripHandle(
                                         dragReorder.handleModifier(host.id),
                                         onMoveUp = { dragReorder.moveBy(host.id, -1) },
-                                        onMoveDown = { dragReorder.moveBy(host.id, 1) }
+                                        onMoveDown = { dragReorder.moveBy(host.id, 1) },
+                                        canMoveUp = dragReorder.canMove(host.id, -1),
+                                        canMoveDown = dragReorder.canMove(host.id, 1),
+                                        enabled = !reorderSaving
                                     )
                                 }
                             } else null,
@@ -580,9 +603,9 @@ internal fun HostRow(
         InfraReadableRow(
             name = host.remark,
             lines = buildList {
-                add(InfraInfoLine(stringResource(R.string.col_address), address, "host_readable_address"))
-                add(InfraInfoLine(stringResource(R.string.col_inbound), inbound, "host_readable_inbound"))
-                add(InfraInfoLine(stringResource(R.string.col_priority), priority, "host_readable_priority"))
+                if (address != "—") add(InfraInfoLine(stringResource(R.string.col_address), address, "host_readable_address"))
+                if (inbound != "—") add(InfraInfoLine(stringResource(R.string.col_inbound), inbound, "host_readable_inbound"))
+                if (priority != "—") add(InfraInfoLine(stringResource(R.string.col_priority), priority, "host_readable_priority"))
                 if (statuses != null) add(
                     InfraInfoLine(
                         stringResource(R.string.host_editor_user_status), statuses,
@@ -591,8 +614,10 @@ internal fun HostRow(
                 )
             },
             dot = if (host.isDisabled) theme.mutedColor else DsSemantic.Success,
+            // The dot means host enabled/disabled, not the user-status
+            // "active" shown in the status line below.
             dotDescription = stringResource(
-                if (host.isDisabled) R.string.host_disabled_badge else R.string.active
+                if (host.isDisabled) R.string.host_disabled_badge else R.string.host_editor_yes
             ),
             muted = host.isDisabled, busy = busy, actions = actions, onEdit = onEdit,
             selected = selected, onToggleSelect = onToggleSelect, selectionEnabled = selectionEnabled, dragHandle = dragHandle,
@@ -605,8 +630,10 @@ internal fun HostRow(
             name = host.remark,
             cells = listOf(address, inbound, priority),
             dot = if (host.isDisabled) theme.mutedColor else DsSemantic.Success,
+            // The dot means host enabled/disabled, not the user-status
+            // "active" shown in the status line below.
             dotDescription = stringResource(
-                if (host.isDisabled) R.string.host_disabled_badge else R.string.active
+                if (host.isDisabled) R.string.host_disabled_badge else R.string.host_editor_yes
             ),
             muted = host.isDisabled,
             busy = busy,

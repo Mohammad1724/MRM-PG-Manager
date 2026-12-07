@@ -143,11 +143,13 @@ fun SettingsScreen(
         verticalArrangement = Arrangement.spacedBy(DsSpacing.Mid)
     ) {
         // ── سربرگ: دکمهٔ بازگشت + عنوان (هم‌سبکِ سربرگِ گروه‌ها و تمپلت‌ها)
+        // زیرعنوان از صفحهٔ «نشسته» می‌آید، نه currentPage/section: وسطِ سوایپ
+        // عوض نمی‌شود تا متن و قدِ سربرگ نپرند؛ فقط وقتی پیجر آرام گرفت.
         PGPageHeader(
             title = stringResource(R.string.settings_title),
-            subtitle = stringResource(when (section) {
+            subtitle = stringResource(when (sections[pagerState.settledPage.coerceIn(sections.indices)]) {
                 SettingsSection.CONNECTION -> R.string.settings_connection_hint
-                SettingsSection.APPEARANCE -> R.string.appearance_desc
+                SettingsSection.APPEARANCE -> R.string.settings_appearance_hint
                 SettingsSection.MONITORING -> R.string.settings_monitoring_hint
                 SettingsSection.USERS -> R.string.settings_users_hint
                 SettingsSection.DATA -> R.string.settings_data_hint

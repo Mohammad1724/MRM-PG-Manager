@@ -26,6 +26,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -5385,25 +5386,31 @@ private fun CoreItemEditorPage(
     subtitle: String?,
     windowTag: String,
     closeTag: String,
+    enabled: Boolean,
     onClose: () -> Unit,
+    onDone: () -> Unit,
     onDelete: () -> Unit,
     content: @Composable () -> Unit
 ) {
-    var deleteConfirm by remember { mutableStateOf(false) }
+    var deleteConfirm by rememberSaveable { mutableStateOf(false) }
     CoreConfigPageFrame(
         title = title,
         subtitle = subtitle,
         windowTag = windowTag,
         closeTag = closeTag,
         onClose = onClose,
+        closeEnabled = enabled,
         footer = {
             VFooterDeleteButton(
                 stringResource(R.string.core_visual_delete_item), onClick = { deleteConfirm = true },
-                modifier = Modifier.weight(0.35f)
+                modifier = Modifier.weight(0.35f), enabled = enabled
             )
+            // «تمام» ویرایش‌های زندهٔ روی درفت را نگه می‌دارد و می‌بندد؛ نگهبانِ
+            // دورانداختن فقط برای برگشت/لغو است (onClose)، نه برای تأیید.
             com.mrm.pgmanager.ui.components.PGPrimaryButton(
-                stringResource(R.string.action_done), onClick = onClose,
-                modifier = Modifier.weight(0.65f), icon = null, adorned = false
+                stringResource(R.string.action_done), onClick = onDone,
+                modifier = Modifier.weight(0.65f), icon = null, adorned = false,
+                enabled = enabled
             )
         }
     ) {
@@ -5435,6 +5442,7 @@ internal fun CoreInboundEditorSheet(
     onEdit: ((JSONObject) -> Unit) -> Unit,
     onDelete: () -> Unit,
     onClose: () -> Unit,
+    onDone: () -> Unit,
     isDirty: () -> Boolean,
     onDirtyDismiss: () -> Unit,
     onOpenScan: () -> Unit = {}
@@ -5442,18 +5450,23 @@ internal fun CoreInboundEditorSheet(
     val theme = LocalThemeState.current
     val title = stringResource(R.string.ce_edit_inbound)
     var picker by remember { mutableStateOf<VisualPicker?>(null) }
-    var deleteConfirm by remember { mutableStateOf(false) }
+    var deleteConfirm by rememberSaveable { mutableStateOf(false) }
     com.mrm.pgmanager.ui.components.AppEditorPage(onBack = { if (enabled) { if (isDirty()) onDirtyDismiss() else onClose() } }) {
         Column(
-            Modifier.fillMaxSize()
+            Modifier.fillMaxSize().background(theme.dialogBgColor)
                 .testTag("core_inbound_window")
                 .semantics { paneTitle = title }
         ) {
             Row(
-                Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 4.dp, bottom = 4.dp),
+                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = DsSpacing.Sm),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md)
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
+                // برگشت در لبهٔ شروع، هم‌قالبِ قابِ بقیهٔ آیتم‌ها (CoreConfigPageFrame).
+                HostEditorSmallIconButton(
+                    icon = AppIcon.Prev, label = stringResource(R.string.cd_back),
+                    enabled = enabled, tag = "core_inbound_close", onClick = onClose
+                )
                 Column(Modifier.weight(1f)) {
                     Text(
                         title, Modifier.semantics { heading() },
@@ -5466,10 +5479,6 @@ internal fun CoreInboundEditorSheet(
                         maxLines = 1, overflow = TextOverflow.Ellipsis
                     )
                 }
-                HostEditorSmallIconButton(
-                    icon = AppIcon.Prev, label = stringResource(R.string.cd_back),
-                    enabled = enabled, tag = "core_inbound_close", onClick = onClose
-                )
             }
             Box(Modifier.fillMaxWidth().height(DsBorder.Hairline).background(theme.borderColor))
             Column(
@@ -5488,11 +5497,13 @@ internal fun CoreInboundEditorSheet(
             ) {
                 VFooterDeleteButton(
                     stringResource(R.string.core_visual_delete_item), onClick = { deleteConfirm = true },
-                    modifier = Modifier.weight(0.35f)
+                    modifier = Modifier.weight(0.35f), enabled = enabled
                 )
+                // «اعمال» = تأیید و بستن با نگه‌داشتنِ ویرایش‌ها؛ برگشت نگهبان دارد.
                 com.mrm.pgmanager.ui.components.PGPrimaryButton(
-                    stringResource(R.string.action_apply), onClick = onClose,
-                    modifier = Modifier.weight(0.65f), icon = null, adorned = false
+                    stringResource(R.string.action_apply), onClick = onDone,
+                    modifier = Modifier.weight(0.65f), icon = null, adorned = false,
+                    enabled = enabled
                 )
             }
         }
@@ -5528,7 +5539,8 @@ internal fun CoreOutboundEditorPage(
     outboundTags: List<String>,
     onEdit: ((JSONObject) -> Unit) -> Unit,
     onDelete: () -> Unit,
-    onClose: () -> Unit
+    onClose: () -> Unit,
+    onDone: () -> Unit
 ) {
     var picker by remember { mutableStateOf<VisualPicker?>(null) }
     CoreItemEditorPage(
@@ -5536,7 +5548,9 @@ internal fun CoreOutboundEditorPage(
         subtitle = coreName,
         windowTag = "core_outbound_window",
         closeTag = "core_outbound_close",
+        enabled = enabled,
         onClose = onClose,
+        onDone = onDone,
         onDelete = onDelete
     ) {
         OutboundItemEditor(
@@ -5564,7 +5578,8 @@ internal fun CoreRoutingRuleEditorPage(
     outboundTags: List<String>,
     onEdit: ((JSONObject) -> Unit) -> Unit,
     onDelete: () -> Unit,
-    onClose: () -> Unit
+    onClose: () -> Unit,
+    onDone: () -> Unit
 ) {
     var picker by remember { mutableStateOf<VisualPicker?>(null) }
     CoreItemEditorPage(
@@ -5572,7 +5587,9 @@ internal fun CoreRoutingRuleEditorPage(
         subtitle = coreName,
         windowTag = "core_rule_window",
         closeTag = "core_rule_close",
+        enabled = enabled,
         onClose = onClose,
+        onDone = onDone,
         onDelete = onDelete
     ) {
         RoutingRuleEditor(item = item, enabled = enabled, outboundTags = outboundTags, onEdit = onEdit, openPicker = { picker = it }, picker = picker)
@@ -5598,7 +5615,8 @@ internal fun CoreBalancerEditorPage(
     enabled: Boolean,
     onEdit: ((JSONObject) -> Unit) -> Unit,
     onDelete: () -> Unit,
-    onClose: () -> Unit
+    onClose: () -> Unit,
+    onDone: () -> Unit
 ) {
     var picker by remember { mutableStateOf<VisualPicker?>(null) }
     CoreItemEditorPage(
@@ -5606,7 +5624,9 @@ internal fun CoreBalancerEditorPage(
         subtitle = coreName,
         windowTag = "core_balancer_window",
         closeTag = "core_balancer_close",
+        enabled = enabled,
         onClose = onClose,
+        onDone = onDone,
         onDelete = onDelete
     ) {
         VText(R.string.core_visual_tag, item.str("tag"), enabled, "bal_tag") { value ->
@@ -5645,14 +5665,17 @@ internal fun CoreDnsObjectEditorPage(
     enabled: Boolean,
     onEdit: ((JSONObject) -> Unit) -> Unit,
     onDelete: () -> Unit,
-    onClose: () -> Unit
+    onClose: () -> Unit,
+    onDone: () -> Unit
 ) {
     CoreItemEditorPage(
         title = stringResource(R.string.ce_dns_obj),
         subtitle = coreName,
         windowTag = "core_dns_window",
         closeTag = "core_dns_close",
+        enabled = enabled,
         onClose = onClose,
+        onDone = onDone,
         onDelete = onDelete
     ) {
         RawItemEditor(item, enabled, "dns", onEdit)

@@ -135,16 +135,22 @@ private fun <T> InfraReadSection(
         val q = query.trim()
         if (q.isEmpty()) items else items.filter { matches(it, q) }
     }
-    InfraScrollableContent(listTag = listTag, refreshing = refreshing,
+    val initialLoading = loading && items.isEmpty()
+    val showControls = allowed && (items.isNotEmpty() || query.isNotBlank())
+    InfraScrollableContent(listTag = listTag, refreshing = refreshing && !initialLoading,
         onRefresh = if (allowed) ({ scope.launch { load() } }) else null, header = {
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(DsSpacing.Sm)) {
-            InfraSectionHeader(title = if (allowed) stringResource(R.string.infra_inventory_count, items.size) else title,
-                subtitle = "", count = null, alignActionsToEnd = true, refreshing = refreshing,
+            InfraSectionHeader(title = title, subtitle = subtitle,
+                count = when {
+                    !allowed || initialLoading || (error != null && items.isEmpty()) -> null
+                    query.isNotBlank() -> filtered.size
+                    else -> items.size
+                }, alignActionsToEnd = true, refreshing = refreshing && items.isNotEmpty(),
                 onRefresh = if (allowed) ({ scope.launch { loading = items.isEmpty(); load() } }) else null,
                 onAdd = null, addLabel = "")
-            if (items.isNotEmpty()) error?.let { InfraBanner(it, success = false) { error = null } }
-            if (items.isNotEmpty()) PGSearchBar(query, onQueryChange = { query = it }, placeholder = searchLabel)
-            if (filtered.isNotEmpty()) tableHeader?.invoke()
+            if (allowed && items.isNotEmpty()) error?.let { InfraBanner(it, success = false) { error = null } }
+            if (showControls) PGSearchBar(query, onQueryChange = { query = it }, placeholder = searchLabel)
+            if (allowed && filtered.isNotEmpty()) tableHeader?.invoke()
         }
     }) {
         when {
@@ -153,18 +159,18 @@ private fun <T> InfraReadSection(
                     subtitle = stringResource(R.string.infra_read_permission_hint, permission), icon = AppIcon.Lock)
             }
             loading && items.isEmpty() -> item(key = "loading") {
-                InfraSkeletonRows()
+                InfraSkeletonRows(readable = true)
             }
             error != null && items.isEmpty() -> item(key = "error") {
                 MrmErrorState(onRetry = { scope.launch { loading = true; load() } }, message = error)
             }
-            items.isEmpty() -> item(key = "empty") {
-                MrmEmptyState(title = emptyTitle, subtitle = stringResource(R.string.infra_read_only_empty_hint), icon = AppIcon.Storage)
-            }
-            filtered.isEmpty() -> item(key = "no_results") {
+            filtered.isEmpty() && query.isNotBlank() -> item(key = "no_results") {
                 MrmEmptyState(title = stringResource(R.string.no_results), subtitle = stringResource(R.string.no_results_hint), icon = AppIcon.Search) {
                     PGSecondaryButton(stringResource(R.string.clear_filter), onClick = { query = "" })
                 }
+            }
+            items.isEmpty() -> item(key = "empty") {
+                MrmEmptyState(title = emptyTitle, subtitle = stringResource(R.string.infra_read_only_empty_hint), icon = AppIcon.Storage)
             }
             else -> itemsIndexed(filtered) { _, item -> row(item, query.trim()) }
         }

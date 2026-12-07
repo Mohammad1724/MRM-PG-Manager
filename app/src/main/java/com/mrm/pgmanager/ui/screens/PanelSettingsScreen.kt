@@ -230,20 +230,36 @@ fun PanelSettingsScreen(
             ),
         verticalArrangement = Arrangement.spacedBy(DsSpacing.Mid)
     ) {
-        // ── سربرگ (هم‌سبکِ «پنلِ من» و «زیرساخت»)
-        PGPageHeader(
-            title = stringResource(R.string.panel_settings_title),
-            subtitle = stringResource(R.string.panel_settings_subtitle),
-            onBack = if (embedded) null else requestBack,
-            compact = true
-        ) {
-            if (canRead) InfraIconButton(
-                icon = AppIcon.Refresh,
-                description = stringResource(R.string.refresh),
-                tint = theme.mutedColor,
-                enabled = !saving && !drafts.isDirty,
-                onClick = { if (!saving && !drafts.isDirty) scope.launch { loading = settings == null; load() } }
+        // Embedded in the shell the entry header already names the page, so
+        // the section header (like Infra/Admins/API) replaces the duplicate
+        // page header card; standalone keeps the back chevron.
+        if (embedded) {
+            InfraSectionHeader(
+                title = stringResource(R.string.panel_settings_title),
+                subtitle = stringResource(R.string.panel_settings_subtitle),
+                count = null, alignActionsToEnd = true,
+                onRefresh = if (canRead) ({
+                    if (!saving && !drafts.isDirty) scope.launch { loading = settings == null; load() }
+                }) else null,
+                refreshing = loading && settings != null,
+                refreshEnabled = !saving && !drafts.isDirty,
+                onAdd = null, addLabel = ""
             )
+        } else {
+            PGPageHeader(
+                title = stringResource(R.string.panel_settings_title),
+                subtitle = stringResource(R.string.panel_settings_subtitle),
+                onBack = requestBack,
+                compact = true
+            ) {
+                if (canRead) InfraIconButton(
+                    icon = AppIcon.Refresh,
+                    description = stringResource(R.string.refresh),
+                    tint = theme.mutedColor,
+                    enabled = !saving && !drafts.isDirty,
+                    onClick = { if (!saving && !drafts.isDirty) scope.launch { loading = settings == null; load() } }
+                )
+            }
         }
 
         // ── تب‌ها

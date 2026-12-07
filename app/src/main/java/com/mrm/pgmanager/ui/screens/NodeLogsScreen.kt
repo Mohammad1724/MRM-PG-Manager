@@ -473,21 +473,32 @@ internal fun NodeLogsContent(
             ),
         verticalArrangement = Arrangement.spacedBy(DsSpacing.Mid)
     ) {
-        // ── سربرگ (هم‌سبکِ «کلیدهای API» و «تنظیماتِ پنل»)
-        PGPageHeader(
-            title = stringResource(R.string.nl_title),
-            subtitle = stringResource(R.string.nl_subtitle),
-            onBack = if (embedded) null else onBack,
-            compact = true
-        ) {
-            // Without nodes.logs the refresh could only no-op; hide it like
-            // the other permission-gated header actions.
-            if (canLogs) InfraIconButton(
-                icon = AppIcon.Refresh,
-                description = stringResource(R.string.refresh),
-                tint = theme.mutedColor,
-                onClick = onRefresh
+        // Embedded: section header instead of the duplicate page header
+        // card (like Infra/Admins/API); standalone keeps the back chevron.
+        if (embedded) {
+            InfraSectionHeader(
+                title = stringResource(R.string.nl_title),
+                subtitle = stringResource(R.string.nl_subtitle),
+                count = null, alignActionsToEnd = true,
+                // Without nodes.logs the refresh could only no-op; hide it
+                // like the other permission-gated header actions.
+                onRefresh = if (canLogs) onRefresh else null,
+                onAdd = null, addLabel = ""
             )
+        } else {
+            PGPageHeader(
+                title = stringResource(R.string.nl_title),
+                subtitle = stringResource(R.string.nl_subtitle),
+                onBack = onBack,
+                compact = true
+            ) {
+                if (canLogs) InfraIconButton(
+                    icon = AppIcon.Refresh,
+                    description = stringResource(R.string.refresh),
+                    tint = theme.mutedColor,
+                    onClick = onRefresh
+                )
+            }
         }
 
         // A failed stream reports its error once, in the status row below

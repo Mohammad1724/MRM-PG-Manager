@@ -679,15 +679,21 @@ private fun StatsRangeChip(label: String, selected: Boolean, onClick: () -> Unit
     val shape = DsRadius.Sm
     // چیپِ بازه ۴۰dp است؛ با ۴۸dp + پدینگ، برچسبِ کوچکِ «24h» مثلِ سنگ‌قبر
     // دیده می‌شد.
+    // هدفِ لمسی ۴۸dp، کپسولِ دیده‌شده ۳۶dp (مثل PGFilterChip).
     Box(
-        Modifier.heightIn(min = 48.dp).clip(shape)
-            .primarySurface(theme, selected, shape, idle = theme.searchBgColor, idleBorder = theme.borderColor)
-            .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
-            .padding(horizontal = DsSpacing.Mid, vertical = DsSpacing.Xs),
+        Modifier.heightIn(min = 48.dp)
+            .selectable(selected = selected, role = Role.RadioButton, onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
-        Text(label, fontSize = DsFont.Body, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-            color = if (selected) theme.onPrimary else theme.mutedColor)
+        Box(
+            Modifier.heightIn(min = 36.dp).clip(shape)
+                .primarySurface(theme, selected, shape, idle = theme.searchBgColor, idleBorder = theme.borderColor)
+                .padding(horizontal = DsSpacing.Mid, vertical = DsSpacing.Xs),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(label, fontSize = DsFont.Body, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                color = if (selected) theme.onPrimary else theme.mutedColor)
+        }
     }
 }
 

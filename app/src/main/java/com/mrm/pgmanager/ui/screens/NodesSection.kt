@@ -22,7 +22,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.LocalDensity
@@ -82,7 +81,9 @@ private fun NodesSectionContent(session: Session) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val appContext = context.applicationContext.createConfigurationContext(context.resources.configuration)
     val theme = LocalThemeState.current
-    val scope = rememberCoroutineScope()
+    val memory: SessionMemory = viewModel()
+    val sectionMemory = memory.bucket("panel-nodes")
+    val scope = sectionMemory.scope
     val model: NodeEditorViewModel = viewModel()
     val state = model.state
     val snapshot by state.snapshot.collectAsState()
@@ -102,21 +103,21 @@ private fun NodesSectionContent(session: Session) {
     // کش‌اول، هم‌الگو با بقیهٔ بخش‌های زیرساخت (هاست/کور): اگر کشِ تازه هست
     // همان را نشان بده و شبکه را فقط وقتی صدا بزن که کش کهنه/غایب است.
     // Only restore cached data after this session's read permission is verified (cf. Cores).
-    var nodes by remember(session) { mutableStateOf(emptyList<PanelNode>()) }
-    var loading by remember(session) { mutableStateOf(true) }
-    var loadError by remember(session) { mutableStateOf<String?>(null) }
-    var query by remember(session) { mutableStateOf("") }
-    var banner by remember(session) { mutableStateOf<String?>(null) }
-    var toast by remember(session) { mutableStateOf<String?>(null) }
-    var deleting by remember(session) { mutableStateOf<PanelNode?>(null) }
-    var syncing by remember(session) { mutableStateOf<PanelNode?>(null) }
-    var resetting by remember(session) { mutableStateOf<PanelNode?>(null) }
-    var updating by remember(session) { mutableStateOf<PanelNode?>(null) }
-    var maintenance by remember(session) { mutableStateOf<Pair<PanelNode, NodeAction>?>(null) }
-    var reconnectAllConfirm by remember(session) { mutableStateOf(false) }
-    var reconnectAllBusy by remember(session) { mutableStateOf(false) }
-    var loadRequest by remember(session) { mutableStateOf(0L) }
-    var refreshing by remember(session) { mutableStateOf(false) }
+    var nodes by sectionMemory.retain("nodes") { mutableStateOf(emptyList<PanelNode>()) }
+    var loading by sectionMemory.retain("loading") { mutableStateOf(true) }
+    var loadError by sectionMemory.retain("loadError") { mutableStateOf<String?>(null) }
+    var query by sectionMemory.retain("query") { mutableStateOf("") }
+    var banner by sectionMemory.retain("banner") { mutableStateOf<String?>(null) }
+    var toast by sectionMemory.retain("toast") { mutableStateOf<String?>(null) }
+    var deleting by sectionMemory.retain("deleting") { mutableStateOf<PanelNode?>(null) }
+    var syncing by sectionMemory.retain("syncing") { mutableStateOf<PanelNode?>(null) }
+    var resetting by sectionMemory.retain("resetting") { mutableStateOf<PanelNode?>(null) }
+    var updating by sectionMemory.retain("updating") { mutableStateOf<PanelNode?>(null) }
+    var maintenance by sectionMemory.retain("maintenance") { mutableStateOf<Pair<PanelNode, NodeAction>?>(null) }
+    var reconnectAllConfirm by sectionMemory.retain("reconnectAllConfirm") { mutableStateOf(false) }
+    var reconnectAllBusy by sectionMemory.retain("reconnectAllBusy") { mutableStateOf(false) }
+    var loadRequest by sectionMemory.retain("loadRequest") { mutableStateOf(0L) }
+    var refreshing by sectionMemory.retain("refreshing") { mutableStateOf(false) }
     val savedMessage = stringResource(R.string.node_saved)
     val createdMessage = stringResource(R.string.node_created)
     val deletedMessage = stringResource(R.string.node_deleted)
@@ -128,19 +129,20 @@ private fun NodesSectionContent(session: Session) {
     val disabledMessage = stringResource(R.string.node_disabled_toast)
     val bulkSuccessMessage = stringResource(R.string.node_bulk_success)
     // فیلترهای پنل: وضعیت (چندانتخابی) + کور (تک‌انتخابی از کشِ کورها).
-    var statusFilters by remember(session) { mutableStateOf<Set<String>>(emptySet()) }
-    var coreFilter by remember(session) { mutableStateOf<Int?>(null) }
+    var statusFilters by sectionMemory.retain("statusFilters") { mutableStateOf<Set<String>>(emptySet()) }
+    var coreFilter by sectionMemory.retain("coreFilter") { mutableStateOf<Int?>(null) }
     // Observed state, not a one-off cache read during composition: a cold cache
     // used to mean the core filter (and editor core options) never appeared.
-    var cores by remember(session) { mutableStateOf(emptyList<PanelCore>()) }
+    var cores by sectionMemory.retain("cores") { mutableStateOf(emptyList<PanelCore>()) }
     // انتخابِ گروهی و عملیاتِ bulk — مربعِ تیک همیشه کنارِ هر ردیف است.
-    var selectedIds by remember(session) { mutableStateOf<Set<Int>>(emptySet()) }
-    var bulkConfirm by remember(session) { mutableStateOf<String?>(null) }
-    var bulkBusy by remember(session) { mutableStateOf(false) }
-    var togglingId by remember(session) { mutableStateOf<Int?>(null) }
-    var statsNode by remember(session) { mutableStateOf<PanelNode?>(null) }
+    var selectedIds by sectionMemory.retain("selectedIds") { mutableStateOf<Set<Int>>(emptySet()) }
+    var bulkConfirm by sectionMemory.retain("bulkConfirm") { mutableStateOf<String?>(null) }
+    var bulkBusy by sectionMemory.retain("bulkBusy") { mutableStateOf(false) }
+    var togglingId by sectionMemory.retain("togglingId") { mutableStateOf<Int?>(null) }
+    var statsNode by sectionMemory.retain("statsNode") { mutableStateOf<PanelNode?>(null) }
+    var reorderSaving by sectionMemory.retain("reorderSaving") { mutableStateOf(false) }
     // بررسیِ وضعیت از داخلِ فرمِ ویرایش: (requestId, busy, متنِ نتیجه).
-    var statusCheck by remember(session) { mutableStateOf<Triple<Long, Boolean, String?>?>(null) }
+    var statusCheck by sectionMemory.retain("statusCheck") { mutableStateOf<Triple<Long, Boolean, String?>?>(null) }
     val canStats = AdminAccess.can("nodes", "stats")
 
     /** Core list for the filter and the editor; failure only hides those options. */
@@ -165,9 +167,9 @@ private fun NodesSectionContent(session: Session) {
 
     suspend fun load() {
         val request = ++loadRequest
-        if (nodes.isNotEmpty()) refreshing = true
+        refreshing = true
         if (!canRead) {
-            nodes = emptyList(); loading = false; loadError = null
+            nodes = emptyList(); loading = false; refreshing = false; loadError = null
             loadCores()
             return
         }
@@ -213,8 +215,8 @@ private fun NodesSectionContent(session: Session) {
                 else ApiErrorMapper.friendly(appContext, error)
             } finally {
                 PanelCache.invalidate(PanelCache.nodesKey(session))
-                togglingId = null
                 load()
+                togglingId = null
             }
         }
     }
@@ -240,8 +242,8 @@ private fun NodesSectionContent(session: Session) {
                 else ApiErrorMapper.friendly(appContext, error)
             } finally {
                 PanelCache.invalidate(PanelCache.nodesKey(session))
-                bulkBusy = false
                 load()
+                bulkBusy = false
             }
         }
     }
@@ -333,20 +335,22 @@ private fun NodesSectionContent(session: Session) {
         }
     }
 
-    // انتخاب فقط روی ردیف‌های دیده‌شده می‌ماند: فیلتر/حذف، انتخابِ پنهان جا نمی‌گذارد.
-    LaunchedEffect(filtered) {
-        val visible = filtered.map { it.id }.toSet()
-        if (!visible.containsAll(selectedIds)) selectedIds = selectedIds intersect visible
+    // Prune against the full list, not the search/filtered one: searching
+    // must not destroy a selection made before the query.
+    val selectionCapable = canUpdate || canDelete || canReconnect || canUpdateCore
+    LaunchedEffect(nodes, selectionCapable) {
+        selectedIds = if (selectionCapable) selectedIds intersect nodes.map { it.id }.toSet()
+            else emptySet()
     }
     val nodeSlots = InfraSlots(
         grip = canUpdate && com.mrm.pgmanager.data.PanelSupport.supportsNodeOrder,
-        selection = canUpdate || canDelete || canReconnect || canUpdateCore
+        selection = selectionCapable
     )
 
     // جابه‌جاییِ نودها با درگ از دستگیرهٔ ردیف (جایگزینِ دیالوگِ ترتیب)؛
     // فقط وقتی فهرست فیلتر نشده — قاعدهٔ خودِ پنل.
     val reorderActive = canUpdate && nodes.size > 1 && query.isBlank() && statusFilters.isEmpty() &&
-        coreFilter == null && com.mrm.pgmanager.data.PanelSupport.supportsNodeOrder && selectedIds.isEmpty()
+        coreFilter == null && com.mrm.pgmanager.data.PanelSupport.supportsNodeOrder && selectedIds.isEmpty() && !bulkBusy
     val dragReorder = rememberDragReorder()
     dragReorder.bind(
         indexOfKey = { key -> nodes.indexOfFirst { it.id == key } },
@@ -355,6 +359,7 @@ private fun NodesSectionContent(session: Session) {
         onMove = { from, to -> nodes = nodes.toMutableList().also { it.add(to, it.removeAt(from)) } },
         onDrop = {
             val orderedIds = nodes.map { it.id }
+            reorderSaving = true
             scope.launch {
                 try {
                     PanelApi.reorderNodes(session, orderedIds)
@@ -368,25 +373,35 @@ private fun NodesSectionContent(session: Session) {
                 } finally {
                     PanelCache.invalidate(PanelCache.nodesKey(session))
                     load()
+                    reorderSaving = false
                 }
             }
-        }
+        },
+        locked = reorderSaving
     )
+    val controlsActive = query.isNotBlank() || statusFilters.isNotEmpty() || coreFilter != null
+    val showControls = canRead && (nodes.isNotEmpty() || controlsActive)
+    val initialLoading = loading && nodes.isEmpty()
     val intro = if (filtered.isNotEmpty()) rememberListIntro() else null
     BoxWithConstraints(Modifier.fillMaxSize()) {
     val readableRows = maxWidth < 560.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)
     InfraScrollableContent(
         listTag = "infra_nodes_list",
-        refreshing = refreshing,
+        refreshing = refreshing && !initialLoading,
         onRefresh = if (canRead) ({ scope.launch { load() } }) else null,
         header = {
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(DsSpacing.Mid)) {
             InfraSectionHeader(
-                title = if (canRead) stringResource(R.string.infra_inventory_count, nodes.size) else stringResource(R.string.nodes),
-                subtitle = "", count = null, alignActionsToEnd = true,
+                title = stringResource(R.string.nodes),
+                subtitle = stringResource(R.string.node_management_hint),
+                count = when {
+                    !canRead || initialLoading || (loadError != null && nodes.isEmpty()) -> null
+                    controlsActive -> filtered.size
+                    else -> nodes.size
+                }, alignActionsToEnd = true,
                 onRefresh = if (canRead) ({ scope.launch { loading = nodes.isEmpty(); load() } }) else null,
-                refreshing = refreshing,
-                onAdd = if (canCreate && action == null) ({ state.open(session, null) }) else null,
+                refreshing = refreshing && nodes.isNotEmpty(),
+                onAdd = if (canCreate && action == null && !bulkBusy) ({ state.open(session, null) }) else null,
                 addLabel = stringResource(R.string.node_create_title)
             )
             if (canRead && canReconnect && nodes.isNotEmpty()) {
@@ -399,11 +414,11 @@ private fun NodesSectionContent(session: Session) {
                     loading = reconnectAllBusy
                 )
             }
-            toast?.let { InfraBanner(it, success = true) }
-            banner?.let { InfraBanner(it, success = false) { banner = null } }
+            if (canRead) toast?.let { InfraBanner(it, success = true) }
+            if (canRead) banner?.let { InfraBanner(it, success = false) { banner = null } }
             if (canRead && nodes.isNotEmpty()) loadError?.let { InfraBanner(it, success = false) { loadError = null } }
-            if (canRead && nodes.isNotEmpty()) PGSearchBar(query, onQueryChange = { query = it }, placeholder = stringResource(R.string.node_search))
-            if (canRead && nodes.isNotEmpty()) {
+            if (showControls) PGSearchBar(query, onQueryChange = { query = it }, placeholder = stringResource(R.string.node_search))
+            if (showControls) {
                 NodeFilterRow(
                     statusFilters = statusFilters,
                     onToggleStatus = { status ->
@@ -425,10 +440,11 @@ private fun NodesSectionContent(session: Session) {
                     busy = bulkBusy,
                     allSelected = filtered.isNotEmpty() && filtered.all { it.id in selectedIds },
                     onSelectAllToggle = {
-                        selectedIds = if (filtered.isNotEmpty() && filtered.all { it.id in selectedIds }) {
-                            emptySet()
+                        val visible = filtered.map { it.id }.toSet()
+                        selectedIds = if (visible.isNotEmpty() && visible.all { it in selectedIds }) {
+                            selectedIds - visible
                         } else {
-                            filtered.map { it.id }.toSet()
+                            selectedIds + visible
                         }
                     },
                     onClose = { selectedIds = emptySet() },
@@ -447,7 +463,7 @@ private fun NodesSectionContent(session: Session) {
         when {
             accessState == com.mrm.pgmanager.data.AdminAccessState.Unknown ||
                 accessState == com.mrm.pgmanager.data.AdminAccessState.Loading -> item(key = "node_access_loading") {
-                InfraSkeletonRows(slots = nodeSlots)
+                InfraSkeletonRows(slots = nodeSlots, readable = readableRows, detailLines = 2)
             }
             !canRead -> item(key = "node_permission") {
                 MrmEmptyState(
@@ -457,25 +473,25 @@ private fun NodesSectionContent(session: Session) {
                 )
             }
             loading && nodes.isEmpty() -> item(key = "node_loading") {
-                InfraSkeletonRows(slots = nodeSlots)
+                InfraSkeletonRows(slots = nodeSlots, readable = readableRows, detailLines = 2)
             }
             loadError != null && nodes.isEmpty() -> item(key = "node_error") {
                 MrmErrorState(onRetry = { scope.launch { loading = true; load() } }, message = loadError)
             }
-            nodes.isEmpty() -> item(key = "node_empty") {
-                MrmEmptyState(title = stringResource(R.string.node_empty), subtitle = stringResource(R.string.node_empty_hint), icon = AppIcon.Storage) {
-                    if (canCreate && action == null) PGPrimaryButton(
-                        stringResource(R.string.node_create_title),
-                        onClick = { state.open(session, null) },
-                        icon = AppIcon.Add
-                    )
-                }
-            }
-            filtered.isEmpty() -> item(key = "node_no_results") {
+            filtered.isEmpty() && controlsActive -> item(key = "node_no_results") {
                 MrmEmptyState(title = stringResource(R.string.no_results), subtitle = stringResource(R.string.no_results_hint), icon = AppIcon.Search) {
                     PGSecondaryButton(stringResource(R.string.clear_filter), onClick = {
                         query = ""; statusFilters = emptySet(); coreFilter = null
                     })
+                }
+            }
+            nodes.isEmpty() -> item(key = "node_empty") {
+                MrmEmptyState(title = stringResource(R.string.node_empty), subtitle = stringResource(R.string.node_empty_hint), icon = AppIcon.Storage) {
+                    if (canCreate && action == null && !bulkBusy) PGPrimaryButton(
+                        stringResource(R.string.node_create_title),
+                        onClick = { state.open(session, null) },
+                        icon = AppIcon.Add
+                    )
                 }
             }
             else -> itemsIndexed(filtered, key = { _, item -> item.id }) { index, node ->
@@ -493,7 +509,7 @@ private fun NodesSectionContent(session: Session) {
                         if (canUpdate && action == null && !bulkBusy) {
                             add(InfraRowAction(if (node.isDisabled) R.string.node_enable else R.string.node_disable) { toggleNode(node) })
                         }
-                        if (canStats && action == null) add(InfraRowAction(R.string.node_stats) { statsNode = node })
+                        if (canStats && action == null && !bulkBusy) add(InfraRowAction(R.string.node_stats) { statsNode = node })
                         if (canUpdate && node.isConnected && action == null && !bulkBusy) add(InfraRowAction(R.string.node_sync_users) { syncing = node })
                         if (canReconnect && action == null && !bulkBusy) {
                             add(InfraRowAction(R.string.node_reconnect) { startAction(node, NodeAction.RECONNECT) })
@@ -513,7 +529,10 @@ private fun NodesSectionContent(session: Session) {
                         ReorderGripHandle(
                             dragReorder.handleModifier(node.id),
                             onMoveUp = { dragReorder.moveBy(node.id, -1) },
-                            onMoveDown = { dragReorder.moveBy(node.id, 1) }
+                            onMoveDown = { dragReorder.moveBy(node.id, 1) },
+                            canMoveUp = dragReorder.canMove(node.id, -1),
+                            canMoveDown = dragReorder.canMove(node.id, 1),
+                            enabled = !reorderSaving
                         )
                     }
                 } else null
@@ -535,9 +554,7 @@ private fun NodesSectionContent(session: Session) {
                             busy = action?.nodeId == node.id || togglingId == node.id,
                             actions = rowActions, onEdit = onEdit,
                             selected = node.id in selectedIds, onToggleSelect = toggleSelect, selectionEnabled = !bulkBusy,
-                            // Do not reserve an empty 48dp reorder column on a
-                            // single/filtered node card. Details use the full card.
-                            dragHandle = grip, slots = nodeSlots.copy(grip = grip != null),
+                            dragHandle = grip, slots = nodeSlots,
                             rowTag = "node_card_${node.id}", fullWidthDetails = true,
                             footer = { NodeVersionUsageFooter(node) }
                         )
@@ -642,6 +659,7 @@ private fun NodesSectionContent(session: Session) {
                         kotlinx.coroutines.currentCoroutineContext().ensureActive()
                         banner = ApiErrorMapper.friendly(appContext, error)
                     }
+                    load()
                     reconnectAllBusy = false
                 }
             }
@@ -701,7 +719,9 @@ private fun NodesSectionContent(session: Session) {
                 val connected = nodes.count { it.id in selectedIds && it.isConnected }
                 stringResource(R.string.node_bulk_update_confirm, connected, selectedIds.size - connected)
             } else stringResource(R.string.node_bulk_confirm, selectedIds.size)) +
-                infraBulkPreview(nodes.filter { it.id in selectedIds }.map { it.name }),
+                infraBulkPreview(nodes.filter {
+                    it.id in selectedIds && (actionName != "update" || it.isConnected)
+                }.map { it.name }),
             confirmLabel = stringResource(labelRes), danger = actionName == "delete" || actionName == "reset",
             onDismiss = { bulkConfirm = null },
             onConfirm = { bulkConfirm = null; runBulk(actionName) }
@@ -746,13 +766,13 @@ internal fun NodeVersionUsageFooter(node: PanelNode) {
             if (lifetime > 0) InfraInfoLineRow(InfraInfoLine(
                 stringResource(R.string.node_lifetime), com.mrm.pgmanager.utils.formatBytes(lifetime)
             ), readable = true)
-            // Named, wrapping rows replace the compressed icon-only traffic line.
-            InfraInfoLineRow(InfraInfoLine(
+            // Compact labeled rows; a zero direction is noise and is hidden.
+            if (node.uplink > 0) InfraInfoLineRow(InfraInfoLine(
                 stringResource(R.string.upload), com.mrm.pgmanager.utils.formatBytes(node.uplink)
-            ), readable = true)
-            InfraInfoLineRow(InfraInfoLine(
+            ), readable = false)
+            if (node.downlink > 0) InfraInfoLineRow(InfraInfoLine(
                 stringResource(R.string.download), com.mrm.pgmanager.utils.formatBytes(node.downlink)
-            ), readable = true)
+            ), readable = false)
         }
     }
 }

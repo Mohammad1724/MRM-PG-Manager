@@ -52,19 +52,28 @@ class InfrastructurePresentationTest {
         }
     }
 
-    private fun assertNameAtGutter(rowTag: String, nameTag: String) {
+    // Readable rows reserve their leading slots (grip / selection / dot)
+    // from capability, not momentary state, so names align across rows and
+    // never jump when selection or reorder toggles. The reserved space is
+    // empty for a readonly row: no grip or checkbox node is rendered.
+    private fun assertNameAligned(rowTag: String, nameTag: String, expectedDp: Float) {
         val row = rule.onNodeWithTag(rowTag).fetchSemanticsNode().boundsInRoot
         val name = rule.onNodeWithTag(nameTag, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
-        assertEquals("No empty grip, selection or dot slot", 12f, (name.left - row.left) / density, 1f)
+        assertEquals("Name sits after the reserved leading slots",
+            expectedDp, (name.left - row.left) / density, 1f)
     }
 
-    @Test fun `readonly core has no phantom leading columns`() {
+    @Test fun `readonly core reserves aligned leading slots without controls`() {
         render {
             CoreRow(PanelCore(id = 1, name = "Example core", type = "xray"),
                 busy = false, onEdit = null, onDuplicate = null, onRestart = null, onDelete = null,
                 readable = true, slots = InfraSlots(grip = true, selection = true))
         }
-        assertNameAtGutter("core_readable_row", "core_readable_name")
+        // 12 card padding + 48 grip slot + 6 gap + 48 leading (30 checkbox
+        // + 6 gap + 12 dot) + 6 gap.
+        assertNameAligned("core_readable_row", "core_readable_name", 120f)
+        rule.onNodeWithContentDescription(str(R.string.cd_select)).assertDoesNotExist()
+        rule.onNodeWithContentDescription(str(R.string.cd_drag_reorder)).assertDoesNotExist()
         rule.onNodeWithText(str(R.string.col_type) + ":", useUnmergedTree = true).assertExists()
         rule.onNodeWithContentDescription(str(R.string.act_more)).assertDoesNotExist()
     }
@@ -77,7 +86,9 @@ class InfrastructurePresentationTest {
                 onEdit = null, onDelete = null, readable = true, slots = InfraSlots(selection = true)
             )
         }
-        assertNameAtGutter("template_readable_row", "template_readable_name")
+        // 12 card padding + 48 leading (30 checkbox + 6 gap + 12 dot) + 6 gap;
+        // the selection slot is reserved even though this row is readonly.
+        assertNameAligned("template_readable_row", "template_readable_name", 66f)
         rule.onNodeWithText(str(R.string.ct_default_badge) + ":", useUnmergedTree = true).assertExists()
         rule.onNodeWithText(str(R.string.ct_system_badge) + ":", useUnmergedTree = true).assertExists()
         rule.onAllNodesWithText(str(R.string.infra_value_yes), useUnmergedTree = true).assertCountEquals(2)
