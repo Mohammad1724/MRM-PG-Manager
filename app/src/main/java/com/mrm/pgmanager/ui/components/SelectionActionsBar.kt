@@ -79,7 +79,7 @@ internal fun SelectionActionsBar(
         for (n in actions.size downTo 0) {
             val more = n < actions.size || menuActions.isNotEmpty()
             val columns = n + 2 + if (more) 1 else 0
-            val gaps = (n + if (more) 5 else 4) * 2.dp
+            val gaps = 2.dp * (n + if (more) 5 else 4)
             val fixed = DsSpacing.Md * 2 + countReserve + 2.dp + gaps
             val available = (maxWidth - fixed) / columns
             if (available >= minColumn || n == 0) {
