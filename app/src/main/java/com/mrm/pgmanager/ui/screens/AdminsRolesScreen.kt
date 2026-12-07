@@ -62,6 +62,7 @@ import com.mrm.pgmanager.ui.components.PGSecondaryButton
 import com.mrm.pgmanager.ui.components.PGTextButton
 import com.mrm.pgmanager.ui.components.PGWrapRow
 import com.mrm.pgmanager.ui.components.RoundedAppIcon
+import com.mrm.pgmanager.ui.components.SelectionBarOverlay
 import com.mrm.pgmanager.ui.designsystem.DsBorder
 import com.mrm.pgmanager.ui.designsystem.DsComponent
 import com.mrm.pgmanager.ui.designsystem.DsFont
@@ -441,7 +442,7 @@ fun AdminsRolesScreen(
                     }
                         }
                     }
-                    com.mrm.pgmanager.ui.components.SelectionBarOverlay(visible = selectedAdminIds.isNotEmpty()) {
+                    SelectionBarOverlay(visible = selectedAdminIds.isNotEmpty()) {
                 InfraBulkBar(
                     count = selectedAdminIds.size,
                     busy = bulkBusy,
@@ -532,7 +533,7 @@ fun AdminsRolesScreen(
                     }
                         }
                     }
-                    com.mrm.pgmanager.ui.components.SelectionBarOverlay(visible = selectedRoleIds.isNotEmpty()) {
+                    SelectionBarOverlay(visible = selectedRoleIds.isNotEmpty()) {
                 InfraBulkBar(
                     count = selectedRoleIds.size,
                     busy = bulkBusy,

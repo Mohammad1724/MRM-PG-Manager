@@ -665,7 +665,7 @@ internal fun UsersScreen(
                     }
                 }
             }
-            com.mrm.pgmanager.ui.components.SelectionBarOverlay(visible = ui.selectedUserIds.isNotEmpty()) {
+            SelectionBarOverlay(visible = ui.selectedUserIds.isNotEmpty()) {
                     BulkActionsBar(
                         selectedCount = ui.selectedUserIds.size,
                         busy = ui.actionBusy || ui.waitingAction,

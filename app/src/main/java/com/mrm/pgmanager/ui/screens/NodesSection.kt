@@ -51,6 +51,7 @@ import com.mrm.pgmanager.ui.components.PGPrimaryButton
 import com.mrm.pgmanager.ui.components.PGSecondaryButton
 import com.mrm.pgmanager.ui.components.PGWrapRow
 import com.mrm.pgmanager.ui.components.PickerOptionRow
+import com.mrm.pgmanager.ui.components.SelectionBarOverlay
 import com.mrm.pgmanager.ui.designsystem.DsFont
 import com.mrm.pgmanager.ui.designsystem.DsRadius
 import com.mrm.pgmanager.ui.designsystem.DsSemantic
@@ -418,7 +419,7 @@ private fun NodesSectionContent(session: Session) {
             if (canRead && filtered.isNotEmpty() && !readableRows) InfraTableHeader(NODE_COLUMNS, nodeSlots)
         }
     }, overlay = {
-            com.mrm.pgmanager.ui.components.SelectionBarOverlay(visible = canRead && selectedIds.isNotEmpty()) {
+            SelectionBarOverlay(visible = canRead && selectedIds.isNotEmpty()) {
                 InfraBulkBar(
                     count = selectedIds.size,
                     busy = bulkBusy,

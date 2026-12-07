@@ -69,7 +69,8 @@ internal fun SelectionActionsBar(
         val fontScale = LocalDensity.current.fontScale.coerceAtLeast(1f)
         val targetWidth = (48.dp * fontScale).coerceAtMost(72.dp)
         // Reserve count, padding, dividers, Select All, More and Clear before actions.
-        val capacity = ((maxWidth - 112.dp * fontScale - 3 * targetWidth) / (targetWidth + 6.dp))
+        val capacity = ((maxWidth.value - 112.dp.value * fontScale - 3 * targetWidth.value)
+            / (targetWidth.value + 6.dp.value))
             .toInt().coerceIn(0, actions.size)
         val inline = actions.take(capacity)
         val overflow = actions.drop(capacity) + menuActions
