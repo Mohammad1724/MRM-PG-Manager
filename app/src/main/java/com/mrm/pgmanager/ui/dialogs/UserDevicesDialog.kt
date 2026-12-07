@@ -141,7 +141,7 @@ fun UserDevicesDialog(
     }
 
     val requestBack: () -> Unit = { if (busyHwid == null && !resetting) onDismiss() }
-    com.mrm.pgmanager.ui.components.AppEditorPage(onBack = requestBack) {
+    com.mrm.pgmanager.ui.components.AppEditorPage(onBack = requestBack, key = "user-devices") {
         Column(
             Modifier.fillMaxSize().background(theme.dialogBgColor)
                 .padding(DsSpacing.Xl),

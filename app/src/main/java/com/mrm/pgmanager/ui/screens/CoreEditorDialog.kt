@@ -162,7 +162,7 @@ internal fun CoreEditorDialog(
     // تمام‌صفحه روی گوشیِ کاربر از قابِ نمایش بلندتر می‌شدند و فوتر زیرِ لبه
     // می‌افتاد (اینست و پدینگِ ثابت هم درستش نکرد)؛ صفحه‌های روییِ خودِ اپ
     // (لاگ‌ها، تنظیماتِ پنل) همین الگو را دارند و درست‌اند (بازبینیِ کاربر).
-    com.mrm.pgmanager.ui.components.AppEditorPage(onBack = ::requestDismiss) {
+    com.mrm.pgmanager.ui.components.AppEditorPage(onBack = ::requestDismiss, key = "core-editor") {
     Box(
         Modifier.fillMaxSize().background(theme.dialogBgColor)
             .paneTitle(title).testTag("core_editor_window")

@@ -693,7 +693,7 @@ private fun CreateApiKeyDialog(
     val requestBack: () -> Unit = {
         if (!busy) { if (dirty) discardConfirm = true else onDismiss() }
     }
-    com.mrm.pgmanager.ui.components.AppEditorPage(onBack = requestBack) {
+    com.mrm.pgmanager.ui.components.AppEditorPage(onBack = requestBack, key = "api-key-create") {
         androidx.compose.runtime.CompositionLocalProvider(
             com.mrm.pgmanager.ui.components.LocalFormEnabled provides (!busy && !writeBlocked)
         ) {

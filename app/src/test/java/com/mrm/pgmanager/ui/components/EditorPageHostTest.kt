@@ -28,6 +28,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import org.junit.Assert.assertEquals
@@ -219,6 +220,88 @@ class EditorPageHostTest {
         }
         rule.onNodeWithTag("back").performClick()
         rule.runOnIdle { assertTrue(discard); assertTrue(open) }
+        rule.onNodeWithTag("discard_dialog").assertIsDisplayed()
+    }
+
+    @Test fun `duplicate registration of same editor never stacks and one touch closes it`() {
+        var open by mutableStateOf(true)
+        var baseClicks = 0
+        render {
+            EditorPageHost {
+                Box(Modifier.size(160.dp).testTag("base_button").clickable { baseClicks++ })
+                if (open) {
+                    // Same editor composed twice (pager slots / duplicate
+                    // call sites): the second registration must replace
+                    // the first, not stack an identical page under it.
+                    AppEditorPage(onBack = { open = false }, key = "host-editor") {
+                        PGBackButton(onClick = { open = false }, modifier = Modifier.testTag("back_copy"))
+                        Text("Copy", Modifier.testTag("copy"))
+                    }
+                    AppEditorPage(onBack = { open = false }, key = "host-editor") {
+                        PGBackButton(onClick = { open = false }, modifier = Modifier.testTag("back"))
+                        Text("Editor", Modifier.testTag("editor"))
+                    }
+                }
+            }
+        }
+        rule.onNodeWithTag("editor").assertIsDisplayed()
+        rule.onNodeWithTag("copy").assertDoesNotExist()
+        // Real touch dispatch, not semantics performClick: hit testing and
+        // pointer passes are exactly what failed on device.
+        rule.onNodeWithTag("back").performTouchInput { click(center) }
+        rule.runOnIdle { assertFalse(open); assertEquals(0, baseClicks) }
+        rule.onNodeWithTag("editor_page_surface").assertDoesNotExist()
+    }
+
+    @Test fun `one real touch on nested distinct editors closes only the child`() {
+        var parent by mutableStateOf(true)
+        var child by mutableStateOf(true)
+        render {
+            EditorPageHost {
+                Box(Modifier.size(160.dp).clickable { })
+                if (parent) AppEditorPage(onBack = { parent = false }, key = "core-editor") {
+                    PGBackButton(onClick = { parent = false }, modifier = Modifier.testTag("parent_back"))
+                    Text("Parent", Modifier.testTag("parent"))
+                    if (child) AppEditorPage(onBack = { child = false }, key = "core-inbound") {
+                        PGBackButton(onClick = { child = false }, modifier = Modifier.testTag("child_back"))
+                        Text("Child", Modifier.testTag("child"))
+                    }
+                }
+            }
+        }
+        rule.onNodeWithTag("child_back").performTouchInput { click(center) }
+        rule.runOnIdle { assertFalse(child); assertTrue(parent) }
+        rule.onNodeWithTag("parent").assertIsDisplayed()
+        rule.onNodeWithTag("parent_back").performTouchInput { click(center) }
+        rule.runOnIdle { assertFalse(parent) }
+        rule.onNodeWithTag("editor_page_surface").assertDoesNotExist()
+    }
+
+    @Test fun `one real touch on dirty editor opens discard dialog once`() {
+        var open by mutableStateOf(true)
+        var discardCount = 0
+        var discard by mutableStateOf(false)
+        render {
+            EditorPageHost {
+                Box(Modifier.size(160.dp).clickable { })
+                if (open) AppEditorPage(
+                    onBack = { discardCount++; discard = true },
+                    key = "host-editor"
+                ) {
+                    PGBackButton(
+                        onClick = { discardCount++; discard = true },
+                        modifier = Modifier.testTag("back")
+                    )
+                    if (discard) Text("Discard changes?", Modifier.testTag("discard_dialog"))
+                }
+            }
+        }
+        rule.onNodeWithTag("back").performTouchInput { click(center) }
+        rule.runOnIdle {
+            assertEquals(1, discardCount)
+            assertTrue(discard)
+            assertTrue(open)
+        }
         rule.onNodeWithTag("discard_dialog").assertIsDisplayed()
     }
 }

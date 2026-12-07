@@ -114,7 +114,7 @@ internal fun EditorPageScaffold(
     // mechanism the other editors use) stop accepting edits that the
     // in-flight request would silently drop or race.
     val busy = saving || deleting
-    com.mrm.pgmanager.ui.components.AppEditorPage(onBack = onBack) {
+    com.mrm.pgmanager.ui.components.AppEditorPage(onBack = onBack, key = "scaffold:$title") {
         Column(
             Modifier.fillMaxSize().background(theme.dialogBgColor),
             verticalArrangement = Arrangement.spacedBy(DsSpacing.Mid)

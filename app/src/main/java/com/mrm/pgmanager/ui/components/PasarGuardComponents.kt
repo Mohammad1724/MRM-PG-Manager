@@ -17,6 +17,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
@@ -29,6 +30,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.CornerRadius
@@ -48,6 +50,9 @@ import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
@@ -75,6 +80,9 @@ import com.mrm.pgmanager.ui.theme.primarySurface
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.disabled
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
@@ -601,6 +609,62 @@ fun PGCloseButton(onClick: () -> Unit, modifier: Modifier = Modifier, enabled: B
     }
 }
 
+/**
+ * Tap detector for editor header back buttons that cannot be starved by
+ * other layers. Standard `clickable` cancels when any other detector in
+ * the hit path consumes the up event; inside EditorPageHost the covered
+ * pager tree and parent layers sit in that path, and on device the back
+ * button needed 7-8 taps to close an editor. This detector observes the
+ * Initial pass and ignores consumption by others: a press that starts
+ * and ends inside the button without travelling past touch slop is a tap,
+ * whoever else consumed the events. Scroll/drag starting on the button
+ * still cancels via the movement check. Semantics onClick is provided by
+ * the caller so TalkBack and tests keep working.
+ */
+@Composable
+internal fun Modifier.robustTap(
+    enabled: Boolean,
+    interaction: MutableInteractionSource? = null,
+    onClick: () -> Unit
+): Modifier {
+    val currentOnClick by rememberUpdatedState(onClick)
+    return this.then(
+        Modifier.pointerInput(enabled) {
+            if (!enabled) return@pointerInput
+            awaitEachGesture {
+                val down = awaitFirstDown(
+                    requireUnconsumed = false,
+                    pass = androidx.compose.ui.input.pointer.PointerEventPass.Initial
+                )
+                val press = PressInteraction.Press(down.position)
+                interaction?.tryEmit(press)
+                var tapped = false
+                var cancelled = false
+                while (!cancelled) {
+                    val event = awaitPointerEvent(
+                        androidx.compose.ui.input.pointer.PointerEventPass.Initial
+                    )
+                    val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                    val travelled = (change.position - down.position).getDistance()
+                    if (travelled > viewConfiguration.touchSlop) {
+                        cancelled = true
+                    } else if (!change.pressed) {
+                        tapped = change.position.x in 0f..size.width.toFloat() &&
+                            change.position.y in 0f..size.height.toFloat()
+                        break
+                    }
+                }
+                if (tapped) {
+                    interaction?.tryEmit(PressInteraction.Release(press))
+                    currentOnClick()
+                } else {
+                    interaction?.tryEmit(PressInteraction.Cancel(press))
+                }
+            }
+        }
+    )
+}
+
 @Composable
 internal fun PGBackButton(onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
     val theme = LocalThemeState.current
@@ -608,8 +672,13 @@ internal fun PGBackButton(onClick: () -> Unit, modifier: Modifier = Modifier, en
     val label = stringResource(R.string.cd_back)
     Box(
         modifier.size(DsComponent.MinTouchTarget)
-            .semantics { contentDescription = label }
-            .clickable(interactionSource = interaction, indication = null, enabled = enabled, onClick = onClick)
+            .semantics {
+                contentDescription = label
+                role = Role.Button
+                if (!enabled) disabled()
+                onClick { if (enabled) { onClick(); true } else false }
+            }
+            .robustTap(enabled = enabled, interaction = interaction, onClick = onClick)
             .pressScale(0.92f),
         contentAlignment = Alignment.Center
     ) {

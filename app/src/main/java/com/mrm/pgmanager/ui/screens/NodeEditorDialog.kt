@@ -122,7 +122,7 @@ internal fun NodeEditorDialog(
     }
     val displayedError = editor.error ?: validationSummary
 
-    com.mrm.pgmanager.ui.components.AppEditorPage(onBack = ::requestDismiss) {
+    com.mrm.pgmanager.ui.components.AppEditorPage(onBack = ::requestDismiss, key = "node-editor") {
         SecureContent {
             LiquidGlassTheme(themeState = theme, drawBackground = false) {
                 BoxWithConstraints(

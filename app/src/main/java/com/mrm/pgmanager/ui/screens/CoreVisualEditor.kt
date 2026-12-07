@@ -5451,7 +5451,7 @@ internal fun CoreInboundEditorSheet(
     val title = stringResource(R.string.ce_edit_inbound)
     var picker by remember { mutableStateOf<VisualPicker?>(null) }
     var deleteConfirm by rememberSaveable { mutableStateOf(false) }
-    com.mrm.pgmanager.ui.components.AppEditorPage(onBack = { if (enabled) { if (isDirty()) onDirtyDismiss() else onClose() } }) {
+    com.mrm.pgmanager.ui.components.AppEditorPage(onBack = { if (enabled) { if (isDirty()) onDirtyDismiss() else onClose() } }, key = "core-inbound") {
         Column(
             Modifier.fillMaxSize().background(theme.dialogBgColor)
                 .testTag("core_inbound_window")

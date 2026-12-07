@@ -642,7 +642,7 @@ private fun ClientTemplateEditorDialog(
         if (dirty) discardConfirmation = true else onDismiss()
     }
 
-    com.mrm.pgmanager.ui.components.AppEditorPage(onBack = ::requestDismiss) {
+    com.mrm.pgmanager.ui.components.AppEditorPage(onBack = ::requestDismiss, key = "client-template") {
         androidx.compose.runtime.CompositionLocalProvider(
             com.mrm.pgmanager.ui.components.LocalFormEnabled provides (!saving && !writeBlocked)
         ) {

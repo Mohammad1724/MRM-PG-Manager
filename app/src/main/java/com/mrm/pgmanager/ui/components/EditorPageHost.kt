@@ -29,8 +29,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.input.pointer.PointerEventPass
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.invisibleToUser
@@ -40,6 +38,7 @@ import com.mrm.pgmanager.ui.theme.LocalThemeState
 
 private class EditorPageEntry(
     val token: Any,
+    val key: Any?,
     val context: State<CompositionLocalContext>,
     val back: State<() -> Unit>,
     val content: State<@Composable ColumnScope.() -> Unit>
@@ -47,6 +46,25 @@ private class EditorPageEntry(
 
 private class EditorPageRegistry {
     val entries = mutableStateListOf<EditorPageEntry>()
+
+    /**
+     * One entry per editor identity: re-registering the same key replaces
+     * the previous entry instead of stacking an identical page underneath
+     * (each back tap would otherwise pop one copy and reveal the next).
+     */
+    fun register(entry: EditorPageEntry) {
+        if (entry.key != null) entries.removeAll { it.key == entry.key }
+        entries.add(entry)
+    }
+
+    /** System Back: drop duplicate copies of the top editor, then guard-close it. */
+    fun back() {
+        val top = entries.lastOrNull() ?: return
+        if (top.key != null) {
+            entries.removeAll { it !== top && it.key == top.key }
+        }
+        top.back.value.invoke()
+    }
 }
 
 private val LocalEditorPages = staticCompositionLocalOf<EditorPageRegistry?> { null }
@@ -118,16 +136,13 @@ internal fun EditorPageHost(onOpenChange: (Boolean) -> Unit = {}, content: @Comp
                                     translationX = if (top) 0f else COVERED_OFFSCREEN_PX
                                 }
                                 .then(if (!top) Modifier.semantics { invisibleToUser() } else Modifier)
-                                // Own blank-space hits too, without intercepting
-                                // a child's scroll/selection in the Main pass.
-                                .pointerInput(Unit) {
-                                    awaitPointerEventScope {
-                                        while (true) {
-                                            val event = awaitPointerEvent(PointerEventPass.Final)
-                                            event.changes.forEach { it.consume() }
-                                        }
-                                    }
-                                }
+                                // NO pointerInput here: a Final-pass consume
+                                // on this parent ate tap events before the
+                                // header back button could complete its
+                                // click on device (7-8 taps to close).
+                                // Blank-space taps fall through to the
+                                // covered base, which is translated
+                                // offscreen and cannot be hit.
                                 .background(theme.dialogBgColor).testTag("editor_page_surface")) {
                                 WindowFeedbackSurface {
                                     Column(Modifier.fillMaxSize().statusBarsPadding()
@@ -140,14 +155,20 @@ internal fun EditorPageHost(onOpenChange: (Boolean) -> Unit = {}, content: @Comp
             }
             // Registered after the retained base tree and page content, so
             // covered screens cannot intercept the activity Back action.
-            BackHandler(enabled = covered) { registry.entries.lastOrNull()?.back?.value?.invoke() }
+            BackHandler(enabled = covered) { registry.back() }
         }
     }
 }
 
 /** Register just the view; the calling editor continues to own its guarded state. */
 @Composable
-internal fun AppEditorPage(onBack: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+internal fun AppEditorPage(
+    onBack: () -> Unit,
+    // Stable editor identity (e.g. "host-editor"): duplicate registrations
+    // of the same editor replace each other instead of stacking copies.
+    key: Any? = null,
+    content: @Composable ColumnScope.() -> Unit
+) {
     val registry = LocalEditorPages.current
     val currentBack = rememberUpdatedState(onBack)
     val currentContent = rememberUpdatedState(content)
@@ -159,8 +180,8 @@ internal fun AppEditorPage(onBack: () -> Unit, content: @Composable ColumnScope.
     } else {
         val token = remember { Any() }
         DisposableEffect(registry, token) {
-            val entry = EditorPageEntry(token, context, currentBack, currentContent)
-            registry.entries.add(entry)
+            val entry = EditorPageEntry(token, key, context, currentBack, currentContent)
+            registry.register(entry)
             onDispose { registry.entries.remove(entry) }
         }
     }

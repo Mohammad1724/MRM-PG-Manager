@@ -63,7 +63,7 @@ internal fun CoreConfigPageFrame(
     val theme = LocalThemeState.current
     // مثلِ صفحهٔ اصلیِ ویرایشگر: روییِ داخلِ درختِ اکتیویتی، نه پنجرهٔ
     // دیالوگ — پنجره‌های تمام‌صفحه فوتر را زیرِ لبهٔ نمایش می‌انداختند.
-    com.mrm.pgmanager.ui.components.AppEditorPage(onBack = { if (closeEnabled) onClose() }) {
+    com.mrm.pgmanager.ui.components.AppEditorPage(onBack = { if (closeEnabled) onClose() }, key = windowTag) {
         Box(
             Modifier.fillMaxSize().background(theme.dialogBgColor)
                 .testTag(windowTag)

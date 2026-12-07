@@ -40,6 +40,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.disabled
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.semantics
@@ -58,6 +61,7 @@ import com.mrm.pgmanager.ui.components.OptionPickerDialog
 import com.mrm.pgmanager.ui.components.PickerOptionRow
 import com.mrm.pgmanager.ui.components.PGSearchBar
 import com.mrm.pgmanager.ui.components.PGFormInput
+import com.mrm.pgmanager.ui.components.robustTap
 import com.mrm.pgmanager.ui.components.PGPrimaryButton
 import com.mrm.pgmanager.ui.components.PGStartAlign
 import com.mrm.pgmanager.ui.components.PGSecondaryButton
@@ -122,8 +126,17 @@ internal fun HostEditorSmallIconButton(
     val interaction = remember { MutableInteractionSource() }
     Box(
         Modifier.size(48.dp).testTag(tag)
-            .semantics { contentDescription = label }
-            .clickable(interactionSource = interaction, indication = null, enabled = enabled, role = Role.Button, onClick = onClick),
+            .semantics {
+                contentDescription = label
+                role = Role.Button
+                if (!enabled) disabled()
+                onClick { if (enabled) { onClick(); true } else false }
+            }
+            // Same starvation-proof tap as PGBackButton: core editor frame
+            // and inbound editor back buttons live in EditorPageHost too.
+            .robustTap(
+                enabled = enabled, interaction = interaction, onClick = onClick
+            ),
         contentAlignment = Alignment.Center
     ) {
         Box(

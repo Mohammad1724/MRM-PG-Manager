@@ -178,7 +178,7 @@ fun UserEditorDialog(
         selectedTemplate != null || editorStatus != initialEditorStatus ||
         resetStrategy != initialResetStrategy || autoDeleteDays != (initial?.autoDeleteDays?.toString() ?: "")
     val requestDismiss: () -> Unit = { if (!saving) { if (isDirty) discardConfirm = true else dismissDraft() } }
-    com.mrm.pgmanager.ui.components.AppEditorPage(onBack = requestDismiss) {
+    com.mrm.pgmanager.ui.components.AppEditorPage(onBack = requestDismiss, key = "user-editor") {
         CompositionLocalProvider(com.mrm.pgmanager.ui.components.LocalFormEnabled provides !saving) {
         LiquidGlassTheme(themeState = theme, drawBackground = false) {
             Column(

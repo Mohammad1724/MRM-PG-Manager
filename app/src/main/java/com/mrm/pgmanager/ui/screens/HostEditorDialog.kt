@@ -229,7 +229,7 @@ internal fun HostEditorContent(
         LocalHostEditorErrorField provides errorField,
         com.mrm.pgmanager.ui.components.LocalFormEnabled provides (!saving && !blocked)
     ) {
-        com.mrm.pgmanager.ui.components.AppEditorPage(onBack = ::requestDismiss) {
+        com.mrm.pgmanager.ui.components.AppEditorPage(onBack = ::requestDismiss, key = "host-editor") {
             LiquidGlassTheme(themeState = theme, drawBackground = false) {
                 BoxWithConstraints(
                     Modifier.fillMaxSize()
