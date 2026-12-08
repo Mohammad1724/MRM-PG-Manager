@@ -458,6 +458,7 @@ fun ChipSelector(
     labels: List<String>,
     selected: String?,
     enabled: Boolean = true,
+    compact: Boolean = false,
     onSelect: (String) -> Unit
 ) {
     // قبلاً یک Row + horizontalScroll بود: چیپِ آخر نصفه در نیمه بریده می‌شد و هیچ
@@ -479,6 +480,7 @@ fun ChipSelector(
                 label = labels.getOrElse(i) { values[i] },
                 active = values[i] == selected,
                 enabled = enabled,
+                compact = compact,
                 onClick = { onSelect(values[i]) }
             )
         }
@@ -489,6 +491,7 @@ fun ChipSelector(
                 emphasized = true,
                 isOption = false,
                 enabled = enabled,
+                compact = compact,
                 onClick = { expanded = true }
             )
         }
@@ -498,6 +501,7 @@ fun ChipSelector(
                 active = false,
                 isOption = false,
                 enabled = enabled,
+                compact = compact,
                 onClick = { expanded = false }
             )
         }
@@ -518,6 +522,7 @@ private fun ChipSelectorItem(
     emphasized: Boolean = false,
     isOption: Boolean = true,
     enabled: Boolean = true,
+    compact: Boolean = false,
     onClick: () -> Unit
 ) {
     val theme = LocalThemeState.current
@@ -530,10 +535,19 @@ private fun ChipSelectorItem(
         Modifier.heightIn(min = 48.dp)
             .graphicsLayer { alpha = if (enabled) 1f else com.mrm.pgmanager.ui.designsystem.DsGlass.DisabledAlpha }
             .clip(DsRadius.Sm)
+            .then(
+                when {
+                    !enabled -> Modifier
+                    isOption -> Modifier.selectable(selected = active, enabled = com.mrm.pgmanager.ui.components.LocalFormEnabled.current, role = Role.RadioButton, onClick = onClick)
+                    else -> Modifier.clickable(enabled = com.mrm.pgmanager.ui.components.LocalFormEnabled.current, onClick = onClick)
+                }
+            )
+            .then(if (compact) Modifier.padding(vertical = DsSpacing.Sm) else Modifier)
             .background(
                 if (active) theme.accentPrimary.copy(0.16f)
                 else if (emphasized) theme.accentPrimary.copy(0.08f)
-                else theme.searchBgColor
+                else theme.searchBgColor,
+                DsRadius.Sm
             )
             .border(
                 BorderStroke(
@@ -544,14 +558,7 @@ private fun ChipSelectorItem(
                 ),
                 DsRadius.Sm
             )
-            .then(
-                when {
-                    !enabled -> Modifier
-                    isOption -> Modifier.selectable(selected = active, enabled = com.mrm.pgmanager.ui.components.LocalFormEnabled.current, role = Role.RadioButton, onClick = onClick)
-                    else -> Modifier.clickable(enabled = com.mrm.pgmanager.ui.components.LocalFormEnabled.current, onClick = onClick)
-                }
-            )
-            .padding(horizontal = DsSpacing.Mid, vertical = DsSpacing.Md),
+            .padding(horizontal = DsSpacing.Mid, vertical = if (compact) DsSpacing.Xs else DsSpacing.Md),
         contentAlignment = Alignment.CenterStart
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DsSpacing.Xs)) {

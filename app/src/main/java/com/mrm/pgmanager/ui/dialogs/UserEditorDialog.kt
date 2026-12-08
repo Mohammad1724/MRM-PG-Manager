@@ -11,6 +11,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onSizeChanged
@@ -337,6 +339,9 @@ fun UserEditorDialog(
                                 days = if (unlimited) "" else "30"
                                 daysDirty = true; durationEdited = true; templateDurationSeconds = null
                             }
+                            if ((isCreating || daysDirty) && !isOnHold && (days.isBlank() || normalizePersianDigits(days).toIntOrNull() == 0)) {
+                                Text(stringResource(R.string.ux_unlimited_days), fontSize = DsFont.Caption, color = theme.mutedColor)
+                            }
                             if (isOnHold) {
                                 val validDuration = durationSeconds != null && durationSeconds in 1L..UserEditorFields.MaxDurationSeconds
                                 Text(
@@ -522,7 +527,7 @@ fun UserEditorDialog(
                                     }
                                     Column(verticalArrangement = Arrangement.spacedBy(DsSpacing.Xs)) {
                                         FieldLabel(stringResource(R.string.ue_reset_strategy))
-                                        ChipSelector(values = TemplateOptions.RESET_STRATEGIES, labels = listOf(stringResource(R.string.tpl_reset_no_reset), stringResource(R.string.tpl_reset_day), stringResource(R.string.tpl_reset_week), stringResource(R.string.tpl_reset_month), stringResource(R.string.tpl_reset_year)), selected = resetStrategy, onSelect = { resetStrategy = it })
+                                        ChipSelector(values = TemplateOptions.RESET_STRATEGIES, labels = listOf(stringResource(R.string.tpl_reset_no_reset), stringResource(R.string.tpl_reset_day), stringResource(R.string.tpl_reset_week), stringResource(R.string.tpl_reset_month), stringResource(R.string.tpl_reset_year)), selected = resetStrategy, compact = true, onSelect = { resetStrategy = it })
                                     }
                                     Column(verticalArrangement = Arrangement.spacedBy(DsSpacing.Xs)) {
                                         FieldLabel(stringResource(R.string.ue_auto_delete))
@@ -543,13 +548,17 @@ fun UserEditorDialog(
                     // بازنشانیِ اشتراک — مثلِ مودالِ ویرایشِ خودِ پنل، همین‌جا در صفحهٔ
                     // ویرایش (نسخهٔ تکی‌اش قبلاً کدِ مرده‌ای در شیتِ جزئیات بود).
                     if (!isCreating && session != null && com.mrm.pgmanager.data.AdminAccess.can("users", "revoke_sub")) {
+                        val revokeFill = GlassRed.copy(0.06f)
+                        val revokeText = Color(com.mrm.pgmanager.ui.designsystem.WcagContrast.forTextOn(
+                            GlassRed.toArgb(), revokeFill.compositeOver(theme.dialogBgColor).toArgb()
+                        ))
                         Row(
-                            Modifier.fillMaxWidth().clip(DsRadius.Md).clickable { revokeConfirm = true }.background(GlassRed.copy(0.06f)).border(BorderStroke(DsBorder.Hairline, GlassRed.copy(0.15f)), DsRadius.Md)
+                            Modifier.fillMaxWidth().clip(DsRadius.Md).clickable { revokeConfirm = true }.background(revokeFill).border(BorderStroke(DsBorder.Hairline, GlassRed.copy(0.15f)), DsRadius.Md)
                                 .pressScale(0.98f).padding(horizontal = DsSpacing.Mid, vertical = DsSpacing.Mid),
                             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md)
                         ) {
                             RoundedAppIcon(AppIcon.Reset, tint = GlassRed, size = 14.dp)
-                            Text(stringResource(R.string.ud_revoke), fontSize = DsFont.Caption, fontWeight = FontWeight.Bold, color = GlassRed, modifier = Modifier.weight(1f))
+                            Text(stringResource(R.string.ud_revoke), fontSize = DsFont.Caption, fontWeight = FontWeight.Bold, color = revokeText, modifier = Modifier.weight(1f))
                             Text("›", fontSize = DsFont.Base, color = theme.mutedColor)
                         }
                     }
@@ -564,9 +573,6 @@ fun UserEditorDialog(
                     saveError?.let { FloatingEditorMessage(it, GlassRed) }
                     if ((isCreating || daysDirty) && !com.mrm.pgmanager.utils.FormDuration.isValidDays(days)) {
                         FloatingEditorMessage(stringResource(R.string.ux_invalid_days), GlassRed)
-                    }
-                    if ((isCreating || daysDirty) && !isOnHold && (days.isBlank() || normalizePersianDigits(days).toIntOrNull() == 0)) {
-                        FloatingEditorMessage(stringResource(R.string.ux_unlimited_days), theme.mutedColor)
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)) {
                     PGSecondaryButton(
