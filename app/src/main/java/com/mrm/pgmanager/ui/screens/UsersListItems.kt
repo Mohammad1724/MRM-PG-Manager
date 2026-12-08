@@ -303,7 +303,7 @@ internal fun LuxuryGridCard(
             // فوترِ گرید دو ردیف است: اکشن‌ها + آخرین بازدید، و زیرشان چیپِ گروه
             // با ellipsis. قبلاً همه در یک ردیفِ اسکرول‌خورِ باریک بودند و چیپِ
             // گروه وسطِ کلمه در لبهٔ کارت بریده می‌شد.
-            Column(verticalArrangement = Arrangement.spacedBy(DsSpacing.Sm)) {
+            Column(verticalArrangement = Arrangement.spacedBy(DsSpacing.Xxs)) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm), verticalAlignment = Alignment.CenterVertically) {
                     IconGridAction(AppIcon.More, enabled = rowActionsEnabled, contentDesc = stringResource(R.string.us_more_actions)) { onMore(user) }
                     IconGridAction(AppIcon.Share, enabled = rowActionsEnabled, contentDesc = stringResource(R.string.us_share_subscription, user.username)) { onShareSubscription(user) }
@@ -449,8 +449,7 @@ internal fun IconGridAction(icon: AppIcon, contentDesc: String, enabled: Boolean
         contentAlignment = Alignment.Center
     ) {
         Box(
-            Modifier.size(32.dp).background(theme.searchBgColor, DsRadius.Sm)
-                .border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Sm),
+            Modifier.size(28.dp).background(theme.searchBgColor.copy(alpha = 0.55f), DsRadius.Sm),
             contentAlignment = Alignment.Center
         ) {
             RoundedAppIcon(icon, contentDescription = contentDesc, tint = if (enabled) theme.inkColor else theme.inkColor.copy(alpha = 0.4f), size = 16.dp)

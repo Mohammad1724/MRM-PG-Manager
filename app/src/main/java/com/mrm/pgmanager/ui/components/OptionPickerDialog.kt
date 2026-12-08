@@ -56,7 +56,7 @@ internal fun OptionPickerDialog(
             Modifier.fillMaxWidth().clip(DsRadius.Xxl).background(theme.cardSurfaceColor)
                 .border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Xxl)
                 .padding(DsSpacing.Lg).verticalScroll(rememberScrollState()).selectableGroup(),
-            verticalArrangement = Arrangement.spacedBy(if (compact) DsSpacing.Xxs else DsSpacing.Xs)
+            verticalArrangement = Arrangement.spacedBy(if (compact) 0.dp else DsSpacing.Xs)
         ) {
             Text(title, fontSize = DsFont.Base, fontWeight = FontWeight.Bold, color = theme.inkColor, modifier = Modifier.padding(bottom = DsSpacing.Xs))
             emptyState?.invoke(this)
@@ -71,14 +71,13 @@ internal fun PickerOptionRow(label: String, selected: Boolean, modifier: Modifie
     val theme = LocalThemeState.current
     Box(
         modifier.fillMaxWidth().heightIn(min = 48.dp).clip(DsRadius.Sm)
-            .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
-            .then(if (compact) Modifier.padding(vertical = DsSpacing.Xs) else Modifier),
+            .selectable(selected = selected, role = Role.RadioButton, onClick = onClick),
         contentAlignment = Alignment.CenterStart
     ) {
         Row(
-            Modifier.fillMaxWidth().heightIn(min = if (compact) 40.dp else 48.dp)
+            Modifier.fillMaxWidth().heightIn(min = 48.dp)
                 .clip(DsRadius.Sm)
-                .primarySurface(theme, selected, DsRadius.Sm, idle = theme.searchBgColor, idleBorder = theme.borderColor)
+                .then(if (!compact || selected) Modifier.primarySurface(theme, selected, DsRadius.Sm, idle = theme.searchBgColor, idleBorder = theme.borderColor) else Modifier)
                 .padding(horizontal = DsSpacing.FieldHorizontal, vertical = if (compact) DsSpacing.Xxs else 0.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -86,6 +85,10 @@ internal fun PickerOptionRow(label: String, selected: Boolean, modifier: Modifie
             if (selected) {
                 RoundedAppIcon(AppIcon.Check, tint = theme.onPrimary, size = 14.dp, modifier = Modifier.padding(start = DsSpacing.Sm))
             }
+        }
+        if (compact && !selected) {
+            Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = DsSpacing.FieldHorizontal)
+                .heightIn(min = DsBorder.Hairline).background(theme.borderSubtle))
         }
     }
 }

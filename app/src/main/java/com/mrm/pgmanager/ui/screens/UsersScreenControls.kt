@@ -381,7 +381,7 @@ internal fun FilterAndControlBar(
     if (showFilterSheet) {
         // فهرست بلند است (فیلترهای سمتِ سرور + مالک)؛ روی صفحه‌های کوتاه اسکرول می‌شود.
         OptionPickerDialog(title = stringResource(R.string.filter), onDismiss = { showFilterSheet = false }, compact = true) {
-                listOf(
+                val filters = listOf(
                     stringResource(R.string.all) to UserFilter.ALL,
                     stringResource(R.string.active) to UserFilter.ACTIVE,
                     stringResource(R.string.online) to UserFilter.ONLINE,
@@ -395,8 +395,30 @@ internal fun FilterAndControlBar(
                     stringResource(R.string.us_filter_no_group) to UserFilter.NO_GROUP,
                     stringResource(R.string.near_limit) to UserFilter.NEAR_LIMIT,
                     (if (debtorCount > 0) stringResource(R.string.debtor) + " ($debtorCount)" else stringResource(R.string.debtor)) to UserFilter.DEBTOR
-                ).forEach { (label, f) ->
-                    PickerOptionRow(label = label, selected = currentFilter == f, compact = true) { onFilterChange(f); showFilterSheet = false }
+                )
+                val filterRow: @Composable (Pair<String, UserFilter>, Modifier) -> Unit = { (label, filter), modifier ->
+                    PickerOptionRow(label = label, selected = currentFilter == filter, modifier = modifier, compact = true) {
+                        onFilterChange(filter)
+                        showFilterSheet = false
+                    }
+                }
+                BoxWithConstraints(Modifier.fillMaxWidth()) {
+                    val twoColumns = maxWidth >= 264.dp && androidx.compose.ui.platform.LocalDensity.current.fontScale <= 1.2f
+                    Column(verticalArrangement = Arrangement.spacedBy(DsSpacing.Xxs)) {
+                        if (!twoColumns) {
+                            filters.forEach { filterRow(it, Modifier) }
+                        } else {
+                            val fullWidthIndex = filters.indexOfFirst { it.second == UserFilter.EXPIRING_SOON }
+                            val rows = filters.take(fullWidthIndex).chunked(2) +
+                                listOf(listOf(filters[fullWidthIndex])) + filters.drop(fullWidthIndex + 1).chunked(2)
+                            rows.forEach { row ->
+                                if (row.size == 1) filterRow(row.single(), Modifier)
+                                else Row(horizontalArrangement = Arrangement.spacedBy(DsSpacing.Xs)) {
+                                    row.forEach { filterRow(it, Modifier.weight(1f)) }
+                                }
+                            }
+                        }
+                    }
                 }
                 // مالک (`admin=`) — فقط وقتی پنل بیش از یک ادمین دارد.
                 if (admins.size > 1) {
