@@ -36,6 +36,8 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.toArgb
 import com.mrm.pgmanager.ui.designsystem.DsNeutral
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -146,11 +148,17 @@ internal fun DebtorBadge(compact: Boolean = false) {
  * @param iconOnly برای ردیفِ micro که جای افقی‌اش تنگ است: فقط آیکون + عدد
  *   (توضیحِ کامل در `contentDescription` می‌ماند تا TalkBack همان را بخواند).
  */
+internal fun metaTextOn(color: Color, surface: Color): Color = Color(
+    com.mrm.pgmanager.ui.designsystem.WcagContrast.forTextOn(color.toArgb(), surface.toArgb())
+)
+
 @Composable
-internal fun DeviceBadge(count: Int, compact: Boolean = false, iconOnly: Boolean = false) {
+internal fun DeviceBadge(count: Int, compact: Boolean = false, iconOnly: Boolean = false, cardSurface: Color = LocalThemeState.current.cardSurfaceColor) {
     val theme = LocalThemeState.current
     // صفر = «دستگاهی ثبت نشده»؛ رنگِ خنثی تا با «چند دستگاه فعال» قاطی نشود.
     val tint = if (count > 0) DsSemantic.Info else theme.mutedColor
+    val fill = tint.copy(alpha = 0.10f)
+    val textTint = metaTextOn(tint, fill.compositeOver(cardSurface))
     // جهتِ داخلِ کادر قفلِ LTR است: عددِ دستگاه مثلِ بقیهٔ متن‌های فنی (مصرف، GB)
     // خوانده می‌شود، وگرنه آیکون در فارسی می‌رود یک طرفِ عدد و در انگلیسی طرفِ دیگر —
     // همان «یا عقبه یا جلو» که کاربر روی ردیف‌ها دید. *محلِ خودِ کادر* را ردیفِ والد
@@ -160,7 +168,7 @@ internal fun DeviceBadge(count: Int, compact: Boolean = false, iconOnly: Boolean
             Modifier
                 .heightIn(min = if (compact) 18.dp else 24.dp)
                 .clip(DsRadius.Sm)
-                .background(tint.copy(alpha = 0.10f))
+                .background(fill)
                 .border(BorderStroke(DsBorder.Hairline, tint.copy(alpha = 0.22f)), DsRadius.Sm)
                 .padding(horizontal = if (iconOnly) DsSpacing.Xs else DsSpacing.Md),
             verticalAlignment = Alignment.CenterVertically,
@@ -176,7 +184,7 @@ internal fun DeviceBadge(count: Int, compact: Boolean = false, iconOnly: Boolean
                 text = if (iconOnly) "$count" else pluralStringResource(R.plurals.us_devices_fmt, count, count),
                 fontSize = DsFont.Caption,
                 fontWeight = FontWeight.Medium,
-                color = tint,
+                color = textTint,
                 maxLines = 1,
                 isTechnical = true
             )
@@ -203,17 +211,18 @@ internal fun UserMetaLine(
     iconSize: androidx.compose.ui.unit.Dp = 12.dp,
     badgeCompact: Boolean = false,
     badgeIconOnly: Boolean = false,
-    groupName: String? = null
+    groupName: String? = null,
+    cardSurface: Color = LocalThemeState.current.cardSurfaceColor
 ) {
     Row(
         modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(DsSpacing.Xxs)
     ) {
-        user.hwidCount?.let { DeviceBadge(it, compact = badgeCompact, iconOnly = badgeIconOnly) }
+        user.hwidCount?.let { DeviceBadge(it, compact = badgeCompact, iconOnly = badgeIconOnly, cardSurface = cardSurface) }
         OnlineOrLastSeen(user, fontSize = fontSize, iconSize = iconSize)
         if (groupName != null) {
-            Text(groupName, fontSize = fontSize, color = DsSemantic.Violet, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(groupName, fontSize = fontSize, color = metaTextOn(DsSemantic.Violet, cardSurface), maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }
@@ -250,13 +259,15 @@ internal fun LuxuryGridCard(
     val displayProgress = if (user.dataLimit == 0L) 0f else actualProgress
     val progressColor = when { user.dataLimit <= 0L -> DsNeutral.MutedLight; progressPercent < 70 -> DsSemantic.Success; progressPercent < 90 -> DsSemantic.Warning; else -> DsSemantic.Danger }
     val shape = DsRadius.Lg
+    val cardFill = if (selected) theme.accentPrimary.copy(alpha = 0.12f) else theme.cardSurfaceColor
+    val cardSurface = cardFill.compositeOver(theme.backgroundColor)
 
     // نمای گرید: کارت شیشه‌ای با سایهٔ نرم و مرز ظریف design system جدید.
     Box(
         modifier = Modifier
             .fillMaxWidth()
             .clip(shape)
-            .background(if (selected) theme.accentPrimary.copy(alpha = 0.12f) else theme.cardSurfaceColor)
+            .background(cardFill)
             .border(BorderStroke(DsBorder.Hairline, if (selected) theme.accentPrimary.copy(alpha = 0.24f) else theme.borderColor), shape)
             .combinedClickable(enabled = rowActionsEnabled, onClick = onClick, onLongClick = { onLongClick(user) })
     ) {
@@ -313,19 +324,21 @@ internal fun LuxuryGridCard(
                     }
                 }
                 if (user.groupNames.isNotEmpty() || user.hwidCount != null) {
+                    val groupFill = DsSemantic.Violet.copy(0.10f)
+                    val groupText = metaTextOn(DsSemantic.Violet, groupFill.compositeOver(cardSurface))
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm), verticalAlignment = Alignment.CenterVertically) {
                         if (user.groupNames.isNotEmpty()) {
-                            Box(Modifier.weight(1f, fill = false).heightIn(min = 18.dp).clip(DsRadius.Sm).background(DsSemantic.Violet.copy(0.10f)).padding(horizontal = DsSpacing.Sm), contentAlignment = Alignment.Center) {
-                                Text(user.groupNames.first(), fontSize = DsFont.Caption, color = DsSemantic.Violet, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Box(Modifier.weight(1f, fill = false).heightIn(min = 18.dp).clip(DsRadius.Sm).background(groupFill).padding(horizontal = DsSpacing.Sm), contentAlignment = Alignment.Center) {
+                                Text(user.groupNames.first(), fontSize = DsFont.Caption, color = groupText, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                         }
                         if (user.groupNames.size > 1) {
-                            Box(Modifier.heightIn(min = 18.dp).clip(DsRadius.Sm).background(DsSemantic.Violet.copy(0.10f)).padding(horizontal = DsSpacing.Sm), contentAlignment = Alignment.Center) {
-                                Text("+${user.groupNames.size - 1}", fontSize = DsFont.Caption, color = DsSemantic.Violet, maxLines = 1)
+                            Box(Modifier.heightIn(min = 18.dp).clip(DsRadius.Sm).background(groupFill).padding(horizontal = DsSpacing.Sm), contentAlignment = Alignment.Center) {
+                                Text("+${user.groupNames.size - 1}", fontSize = DsFont.Caption, color = groupText, maxLines = 1)
                             }
                         }
                         // تعداد دستگاه از hwid_count پاسخِ لیست (PasarGuard v5.5).
-                        user.hwidCount?.let { DeviceBadge(it, compact = true) }
+                        user.hwidCount?.let { DeviceBadge(it, compact = true, cardSurface = cardSurface) }
                     }
                 }
             }
@@ -484,11 +497,13 @@ internal fun LuxuryCompactRow(
     }
     val traffic = if (user.dataLimit == 0L) "${formatBytes(user.usedTraffic)} / " + stringResource(R.string.unlimited) else "${formatBytes(user.usedTraffic)} / ${formatBytes(user.dataLimit)}"
     val shape = DsRadius.Lg
+    val cardFill = if (selected) theme.accentPrimary.copy(alpha = 0.12f) else theme.cardSurfaceColor
+    val cardSurface = cardFill.compositeOver(theme.backgroundColor)
 
     Box(
         Modifier.fillMaxWidth()
             .clip(shape)
-            .background(if (selected) theme.accentPrimary.copy(alpha = 0.12f) else theme.cardSurfaceColor)
+            .background(cardFill)
             .border(BorderStroke(DsBorder.Hairline, if (selected) theme.accentPrimary.copy(alpha = 0.24f) else theme.borderColor), shape)
             .combinedClickable(enabled = rowActionsEnabled, onClick = onClick, onLongClick = { onLongClick(user) })
             .padding(horizontal = DsSpacing.Card, vertical = DsSpacing.Mid)
@@ -505,7 +520,7 @@ internal fun LuxuryCompactRow(
                         overflow = TextOverflow.Ellipsis,
                         isTechnical = true
                     )
-                    UserMetaLine(user, fontSize = DsFont.Caption, iconSize = 13.dp, badgeCompact = true, groupName = user.groupNames.firstOrNull())
+                    UserMetaLine(user, fontSize = DsFont.Caption, iconSize = 13.dp, badgeCompact = true, groupName = user.groupNames.firstOrNull(), cardSurface = cardSurface)
                 }
                 UserStatusBadge(user)
                 if (debtorInfo != null) DebtorBadge()
@@ -565,11 +580,13 @@ internal fun LuxuryMicroRow(
     val progressColor = when { user.dataLimit <= 0L -> DsNeutral.MutedLight; actualProgress < .70f -> GlassGreen; actualProgress < .90f -> GlassAmber; else -> GlassRed }
     val traffic = "${formatBytes(user.usedTraffic)}/${if (user.dataLimit == 0L) "∞" else formatBytes(user.dataLimit)}"
     val shape = DsRadius.Lg
+    val cardFill = if (selected) theme.accentPrimary.copy(alpha = 0.12f) else theme.cardSurfaceColor
+    val cardSurface = cardFill.compositeOver(theme.backgroundColor)
 
     Box(
         Modifier.fillMaxWidth()
             .clip(shape)
-            .background(if (selected) theme.accentPrimary.copy(alpha = 0.12f) else theme.cardSurfaceColor)
+            .background(cardFill)
             .border(BorderStroke(DsBorder.Hairline, if (selected) theme.accentPrimary.copy(alpha = 0.24f) else theme.borderColor), shape)
             .combinedClickable(enabled = rowActionsEnabled, onClick = onClick, onLongClick = { onLongClick(user) })
             .padding(horizontal = DsSpacing.Card, vertical = DsSpacing.Card)
@@ -580,7 +597,7 @@ internal fun LuxuryMicroRow(
             Column(Modifier.weight(1f).testTag("micro_name"), verticalArrangement = Arrangement.spacedBy(DsSpacing.Xxs)) {
                 MrmText(user.username, fontSize = DsFont.Body, fontWeight = FontWeight.Normal, maxLines = 1, overflow = TextOverflow.Ellipsis, isTechnical = true)
                 // در ردیفِ متراکم فقط آیکون+عدد؛ متنِ «دستگاه» جا ندارد و نام را می‌بُرد.
-                UserMetaLine(user, fontSize = DsFont.Caption, iconSize = 11.dp, badgeCompact = true, badgeIconOnly = true)
+                UserMetaLine(user, fontSize = DsFont.Caption, iconSize = 11.dp, badgeCompact = true, badgeIconOnly = true, cardSurface = cardSurface)
             }
             UserStatusBadge(user, compact = true)
             if (debtorInfo != null) DebtorBadge(compact = true)
