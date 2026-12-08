@@ -475,15 +475,14 @@ fun StatisticsScreen(
                                                         }
                                                     reconnecting = null
                                                 }
-                                            }.background(nodeActionSurface)
-                                            .border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Sm)
-                                            .pressScale(0.94f)
-
-                                            .padding(horizontal = DsSpacing.Md, vertical = DsSpacing.Xs)
+                                            }
+                                            .pressScale(0.94f),
+                                        contentAlignment = Alignment.Center
                                     ) {
-                                        Text(
-                                            stringResource(if (reconnecting == n.id) R.string.st_node_reconnecting else R.string.st_node_reconnect),
-                                            fontSize = DsFont.Caption, fontWeight = FontWeight.Bold, color = nodeActionText, maxLines = 1
+                                        StatsNodeActionLabel(
+                                            surface = nodeActionSurface, border = theme.borderColor,
+                                            label = stringResource(if (reconnecting == n.id) R.string.st_node_reconnecting else R.string.st_node_reconnect),
+                                            color = nodeActionText
                                         )
                                     }
                                 }
@@ -493,15 +492,13 @@ fun StatisticsScreen(
                                     Box(
                                         Modifier.heightIn(min = 48.dp).clip(DsRadius.Sm)
                                             .clickable { onOpenNodeLogs(n.id) }
-                                            .background(nodeActionSurface)
-                                            .border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Sm)
-                                            .pressScale(0.94f)
-                                            .padding(horizontal = DsSpacing.Md, vertical = DsSpacing.Xs)
+                                            .pressScale(0.94f),
+                                        contentAlignment = Alignment.Center
                                     ) {
-                                        Text(
-                                            stringResource(R.string.nl_open),
-                                            fontSize = DsFont.Caption, fontWeight = FontWeight.Bold,
-                                            color = nodeActionText, maxLines = 1
+                                        StatsNodeActionLabel(
+                                            surface = nodeActionSurface, border = theme.borderColor,
+                                            label = stringResource(R.string.nl_open),
+                                            color = nodeActionText
                                         )
                                     }
                                 }
@@ -678,19 +675,31 @@ private fun NodeTrafficCard(
 }
 
 @Composable
+private fun StatsNodeActionLabel(label: String, surface: Color, border: Color, color: Color) {
+    Box(
+        Modifier.heightIn(min = 32.dp).clip(DsRadius.Sm).background(surface)
+            .border(BorderStroke(DsBorder.Hairline, border), DsRadius.Sm)
+            .padding(horizontal = DsSpacing.Md, vertical = DsSpacing.Xs),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(label, fontSize = DsFont.Caption, fontWeight = FontWeight.Bold, color = color, maxLines = 1)
+    }
+}
+
+@Composable
 private fun StatsRangeChip(label: String, selected: Boolean, onClick: () -> Unit) {
     val theme = LocalThemeState.current
     val shape = DsRadius.Sm
     // چیپِ بازه ۴۰dp است؛ با ۴۸dp + پدینگ، برچسبِ کوچکِ «24h» مثلِ سنگ‌قبر
     // دیده می‌شد.
-    // هدفِ لمسی ۴۸dp، کپسولِ دیده‌شده ۳۶dp (مثل PGFilterChip).
+    // هدفِ لمسی ۴۸dp، کپسولِ دیده‌شده حداقل ۳۲dp.
     Box(
         Modifier.heightIn(min = 48.dp)
             .selectable(selected = selected, role = Role.RadioButton, onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
         Box(
-            Modifier.heightIn(min = 36.dp).clip(shape)
+            Modifier.heightIn(min = 32.dp).clip(shape)
                 .primarySurface(theme, selected, shape, idle = theme.searchBgColor, idleBorder = theme.borderColor)
                 .padding(horizontal = DsSpacing.Mid, vertical = DsSpacing.Xs),
             contentAlignment = Alignment.Center
