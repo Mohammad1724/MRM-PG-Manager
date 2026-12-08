@@ -415,13 +415,13 @@ internal fun IconCardAction(icon: AppIcon, modifier: Modifier = Modifier, conten
     val theme = LocalThemeState.current
     Box(
         modifier.clip(DsRadius.Sm)
-            .background(theme.searchBgColor)
-            .border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Sm)
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
         // ۱۳dp — هم‌اندازهٔ [IconRowAction] تا هر سه نما یک زبانِ آیکونی داشته باشند.
-        RoundedAppIcon(icon, contentDescription = contentDesc, tint = if (enabled) theme.inkColor else theme.inkColor.copy(alpha = 0.4f), size = 13.dp)
+        Box(Modifier.size(24.dp).background(theme.searchBgColor.copy(alpha = 0.55f), DsRadius.Sm), contentAlignment = Alignment.Center) {
+            RoundedAppIcon(icon, contentDescription = contentDesc, tint = if (enabled) theme.inkColor else theme.inkColor.copy(alpha = 0.4f), size = 13.dp)
+        }
     }
 }
 

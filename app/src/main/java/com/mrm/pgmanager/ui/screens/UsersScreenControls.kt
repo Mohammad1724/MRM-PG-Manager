@@ -408,9 +408,12 @@ internal fun FilterAndControlBar(
                         if (!twoColumns) {
                             filters.forEach { filterRow(it, Modifier) }
                         } else {
-                            val fullWidthIndex = filters.indexOfFirst { it.second == UserFilter.EXPIRING_SOON }
-                            val rows = filters.take(fullWidthIndex).chunked(2) +
-                                listOf(listOf(filters[fullWidthIndex])) + filters.drop(fullWidthIndex + 1).chunked(2)
+                            val disabled = filters.first { it.second == UserFilter.DISABLED }
+                            val debtor = filters.first { it.second == UserFilter.DEBTOR }
+                            val expiry = filters.first { it.second == UserFilter.EXPIRING_SOON }
+                            val rows = filters.takeWhile { it != disabled }.chunked(2) +
+                                listOf(listOf(disabled, debtor), listOf(expiry)) +
+                                filters.dropWhile { it != expiry }.drop(1).filterNot { it == debtor }.chunked(2)
                             rows.forEach { row ->
                                 if (row.size == 1) filterRow(row.single(), Modifier)
                                 else Row(horizontalArrangement = Arrangement.spacedBy(DsSpacing.Xs)) {
