@@ -120,6 +120,8 @@ internal class UsersUiState(
                 load(resetHeader = false, silent = true)
             } catch (e: CancellationException) { throw e }
             catch (e: Exception) {
+                // پاسخِ حساب قبلی نباید فرم یا نشستِ حساب تازه را تغییر دهد.
+                if (store.read() != session) return@launch
                 editorWriteUnconfirmed = com.mrm.pgmanager.utils.ApiErrorMapper.kindOf(e) == com.mrm.pgmanager.utils.ApiErrorKind.WRITE_UNCONFIRMED
                 editorError = com.mrm.pgmanager.utils.ApiErrorMapper.friendly(context, e)
                 if (PanelApi.isUnauthorized(e)) onSessionExpired()
@@ -610,14 +612,48 @@ internal class UsersUiState(
      * (مثلاً کاربرِ بدونِ تاریخِ انقضا در «افزودن روز» بی‌اثر است) و ادمین بدونِ
      * این عدد فکر می‌کند همهٔ انتخاب‌شده‌ها تغییر کرده‌اند.
      */
-    fun loadBulkPreview(kind: String, ids: Set<Long>) {
+    private val bulkPreviewRequests = UsersRequestGate()
+    private var bulkPreviewJob: kotlinx.coroutines.Job? = null
+
+    /** خروج از فرم هم نتیجهٔ در راه را باطل می‌کند، حتی اگر شبکه لغو را نپذیرد. */
+    fun cancelBulkPreview() {
+        bulkPreviewRequests.next()
+        bulkPreviewJob?.cancel()
+        bulkPreviewJob = null
         bulkPreviewCount = null
-        if (ids.isEmpty()) { bulkPreviewLoading = false; return }
+        bulkPreviewLoading = false
+    }
+
+    fun loadBulkPreview(
+        kind: String,
+        ids: Set<Long>,
+        fetch: suspend (Session, Set<Long>, String) -> Int = { account, targets, type ->
+            PanelApi.bulkPreview(account, targets, type)
+        }
+    ) {
+        val ticket = bulkPreviewRequests.next()
+        bulkPreviewJob?.cancel()
+        bulkPreviewCount = null
+        bulkPreviewLoading = false
+        if (ids.isEmpty() || store.read() != session) return
+        val targets = ids.toSet()
         bulkPreviewLoading = true
-        scope.launch {
-            val result = runCatching { PanelApi.bulkPreview(session, ids, kind) }
-            bulkPreviewCount = result.getOrDefault(-1)
-            bulkPreviewLoading = false
+        bulkPreviewJob = scope.launch {
+            try {
+                if (store.read() != session) return@launch
+                val count = fetch(session, targets, kind)
+                currentCoroutineContext().ensureActive()
+                if (bulkPreviewRequests.accepts(ticket) && store.read() == session) {
+                    bulkPreviewCount = count
+                }
+            } catch (e: CancellationException) { throw e }
+            catch (_: Exception) {
+                if (bulkPreviewRequests.accepts(ticket) && store.read() == session) {
+                    bulkPreviewCount = -1
+                }
+            } finally {
+                if (bulkPreviewRequests.accepts(ticket)) bulkPreviewLoading = false
+            }
         }
     }
 
@@ -659,15 +695,9 @@ internal class UsersUiState(
     fun snapshotRows(ids: Set<Long>): Map<Long, PanelUser> =
         if (ids.isEmpty()) emptyMap() else users.filter { it.id in ids }.associateBy { it.id }
 
-    /** بازگرداندنِ عکسِ لحظه‌ای (rollback). ردیف‌های حذف‌شده هم برمی‌گردند. */
-    fun restoreRows(snapshot: Map<Long, PanelUser>) {
-        if (snapshot.isEmpty()) return
-        val present = users.map { it.id }.toSet()
-        val restored = users.map { snapshot[it.id] ?: it }
-        val missing = snapshot.values.filter { it.id !in present }
-        // ترتیبِ اصلی حفظ می‌شود: ردیف‌های بازگشته به جای خودشان در انتها اضافه می‌شوند
-        // (اگر کاربر در این فاصله فیلتر/مرتب‌سازی را عوض کرده باشد، رفرشِ بعدی راست می‌کند).
-        users = restored + missing
+    /** فقط پیش‌نمایشِ هنوز دست‌نخورده برگردد؛ نه ردیفِ خارج از دامنه یا دادهٔ تازه. */
+    fun restoreRows(snapshot: Map<Long, PanelUser>, preview: Map<Long, PanelUser>) {
+        users = rollbackUserRows(users, snapshot, preview)
     }
 
     /**
@@ -692,11 +722,17 @@ internal class UsersUiState(
         // retained for the whole run and only the captured ids are dropped
         // on success, so picks made meanwhile survive.
         val snapshot = snapshotRows(ids)
+        val querySnapshot = buildQuery(0)
         patchRows(ids, patch)
+        val preview = snapshotRows(ids)
         runAction(
             notification = notification,
             undo = undo,
-            rollback = { restoreRows(snapshot) },
+            rollback = {
+                if (store.read() == session && buildQuery(0) == querySnapshot) {
+                    restoreRows(snapshot, preview)
+                }
+            },
             selectionToClear = ids,
             bulk = bulk
         ) { action() }
@@ -861,19 +897,13 @@ internal class UsersUiState(
 
     companion object {
         /**
-         * پاک‌سازیِ ورودیِ عددیِ دیالوگِ «افزودن/کاستنِ روز یا حجمِ گروهی».
-         *
-         * قواعد عیناً همان رفتارِ قبلیِ درون‌خطی است (بدون تغییرِ معنایی):
-         *  - ارقام فارسی/عربی به لاتین نرمال می‌شوند؛
-         *  - فقط رقم، یک «منفیِ ابتدایی» (یعنی کم‌کردن) و — در حالتِ حجم — نقطهٔ اعشار می‌ماند.
-         * خالص است تا هم در UI و هم در تستِ JVM بدونِ اندروید سنجیده شود.
+         * فقط رقم‌های محلی نرمال شوند؛ حذفِ علامت/اعشار/حرف، ورودی نامعتبر را
+         * بی‌صدا به عددی دیگر تبدیل می‌کند (مثلاً 1.5 روز به 15 روز).
+         * اعتبارسنجی در parseBulkUserAmount انجام می‌شود، نه با دست‌کاریِ مقدار.
          */
-        fun sanitizeBulkAmount(raw: String, kind: String): String {
-            val normalized = com.mrm.pgmanager.utils.normalizePersianDigits(raw)
-            return normalized.filterIndexed { i, c ->
-                c.isDigit() || (c == '-' && i == 0) || (c == '.' && kind == "data")
-            }
-        }
+        @Suppress("UNUSED_PARAMETER")
+        fun sanitizeBulkAmount(raw: String, kind: String): String =
+            com.mrm.pgmanager.utils.normalizePersianDigits(raw)
 
         /**
          * فیلتر + مرتب‌سازیِ سمتِ گوشی — فقط برای فیلترهایی که پنل اعمال نمی‌کند.

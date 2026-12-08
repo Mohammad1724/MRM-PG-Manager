@@ -529,7 +529,9 @@ fun MRMApp() {
             // مصرف می‌کند، پس این هندلر اصلاً صدا زده نمی‌شود.
             var lastBackAt by remember { mutableStateOf(0L) }
             val exitHint = stringResource(R.string.back_exit_hint)
-            androidx.activity.compose.BackHandler {
+            // وقتی صفحهٔ ویرایش فعال است، handler ریشه حتی با تغییر ترتیب
+            // ثبت callbackها نباید Back آن را به جابه‌جایی تب/خروج تبدیل کند.
+            androidx.activity.compose.BackHandler(enabled = !editorPageOpen) {
                 when {
                     // ویرایشگرها و گاردِ پیش‌نویسِ داخلِ شلِ مدیریتِ پنل
                     // BackHandlerِ خودشان را دارند و وقتی فعال‌اند اول آن‌ها

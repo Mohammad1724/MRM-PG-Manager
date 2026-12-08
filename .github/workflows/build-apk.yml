@@ -90,6 +90,11 @@ jobs:
       # annotation تبدیل می‌کند (لاگِ اجرا از API در دسترس نیست).
       # `testDebugUnitTest` هم سورسِ main و هم تست را کامپایل می‌کند، پس خطای
       # کامپایل هم همین‌جا سرخ می‌شود.
+      - name: Validate UX source wiring and validator regressions
+        run: |
+          python3 -m unittest discover -s tools/tests -p 'test_*.py' -v
+          python3 tools/check-ux-contracts.py
+
       - name: Run unit tests
         run: |
           set -o pipefail

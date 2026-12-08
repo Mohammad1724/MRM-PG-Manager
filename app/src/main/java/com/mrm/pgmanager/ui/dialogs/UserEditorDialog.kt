@@ -185,24 +185,14 @@ fun UserEditorDialog(
                 Modifier.fillMaxSize()
                     .padding(bottom = DsSpacing.Md)
             ) {
-                // هدر جدید 28dp
-                Row(
-                    Modifier.fillMaxWidth().background(theme.cardSurfaceColor).padding(horizontal = DsSpacing.Card, vertical = DsSpacing.Mid),
-                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md)
-                ) {
-                    Box(
-                        Modifier.size(28.dp).clip(DsRadius.Sm).background(theme.searchBgColor)
-                            .border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Sm),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        RoundedAppIcon(if (isCreating) AppIcon.UserAdd else AppIcon.Edit, tint = theme.mutedColor, size = 14.dp)
-                    }
-                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                        Text(stringResource(if (isCreating) R.string.ue_create_title else R.string.ue_edit_title), fontSize = DsFont.Base, fontWeight = FontWeight.Bold, color = theme.inkColor, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(stringResource(if (isCreating) R.string.ue_create_sub else R.string.ue_edit_sub), fontSize = DsFont.Caption, color = theme.mutedColor, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    }
-                    PGBackButton(onClick = requestDismiss, enabled = !saving)
-                }
+                com.mrm.pgmanager.ui.screens.InfraEditorHeader(
+                    icon = if (isCreating) AppIcon.UserAdd else AppIcon.Edit,
+                    title = stringResource(if (isCreating) R.string.ue_create_title else R.string.ue_edit_title),
+                    subtitle = stringResource(if (isCreating) R.string.ue_create_sub else R.string.ue_edit_sub),
+                    onClose = requestDismiss,
+                    closeEnabled = !saving,
+                    page = true
+                )
                 Box(Modifier.fillMaxWidth().height(DsBorder.Hairline).background(theme.borderColor))
 
                 Column(

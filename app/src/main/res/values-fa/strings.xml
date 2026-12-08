@@ -2727,4 +2727,6 @@
     <string name="settings_appearance_hint">زبان، تم، اندازهٔ متن و دسترس‌پذیری</string>
     <string name="infra_filters_none">فیلترها · هیچ‌کدام فعال نیست</string>
     <string name="infra_clear_inbounds">پاک‌کردن اینباندها</string>
+    <string name="us_bulk_invalid_days">تعداد روز را به‌صورت عدد صحیح غیرصفر بین ‎-۲۱۴۷۴۸۳۶۴۷ و ۲۱۴۷۴۸۳۶۴۷ وارد کنید.</string>
+    <string name="us_bulk_invalid_data">حجم غیرصفر با قدرمطلق حداقل یک بایت و کمتر از ۸۵۸۹۹۳۴۵۹۲ گیبی‌بایت وارد کنید. برای کاهش از علامت منفی استفاده کنید.</string>
 </resources>

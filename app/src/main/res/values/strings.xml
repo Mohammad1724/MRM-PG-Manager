@@ -2728,4 +2728,6 @@
     <string name="settings_appearance_hint">Language, theme, text size and accessibility</string>
     <string name="infra_filters_none">Filters · none active</string>
     <string name="infra_clear_inbounds">Clear inbounds</string>
+    <string name="us_bulk_invalid_days">Enter a non-zero whole number of days between -2147483647 and 2147483647.</string>
+    <string name="us_bulk_invalid_data">Enter a non-zero amount of data, at least one byte in magnitude and less than 8589934592 GiB. Use a minus sign to subtract.</string>
 </resources>
