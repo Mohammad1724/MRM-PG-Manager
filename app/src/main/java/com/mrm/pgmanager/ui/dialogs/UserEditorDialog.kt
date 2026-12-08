@@ -199,9 +199,14 @@ fun UserEditorDialog(
                 val density = androidx.compose.ui.platform.LocalDensity.current
                 var footerHeightPx by remember { mutableIntStateOf(0) }
                 val footerHeight = with(density) { footerHeightPx.toDp() }
+                // With the keyboard open, keep the focused field in an unobstructed viewport.
+                val overlayActions = !isCreating && WindowInsets.ime.getBottom(density) == 0
                 Box(Modifier.weight(1f).fillMaxWidth()) {
                 Column(
-                    Modifier.fillMaxSize().padding(bottom = footerHeight).verticalScroll(rememberScrollState()).padding(horizontal = DsSpacing.Lg).padding(vertical = DsSpacing.Mid),
+                    Modifier.fillMaxSize().padding(bottom = if (overlayActions) 0.dp else footerHeight)
+                        .testTag("user_editor_scroll").verticalScroll(rememberScrollState())
+                        .padding(horizontal = DsSpacing.Lg)
+                        .padding(top = DsSpacing.Mid, bottom = DsSpacing.Mid + if (overlayActions) footerHeight else 0.dp),
                     verticalArrangement = Arrangement.spacedBy(DsSpacing.Md)
                 ) {
                     // هویت

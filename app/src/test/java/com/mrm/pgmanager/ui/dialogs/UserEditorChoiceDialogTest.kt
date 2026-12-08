@@ -14,6 +14,8 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.unit.Density
 import com.mrm.pgmanager.R
 import com.mrm.pgmanager.data.AdminAccess
@@ -115,6 +117,15 @@ class UserEditorChoiceDialogTest {
         }
     }
 
+    private fun openNextPlan() {
+        val picker = rule.onNodeWithTag("user_editor_next_plan").performScrollTo()
+        // Scroll-to only clears the viewport edge, not the floating actions over that edge.
+        rule.onNodeWithTag("user_editor_scroll").performSemanticsAction(SemanticsActions.ScrollBy) { scroll ->
+            scroll(0f, 200f)
+        }
+        picker.performClick()
+    }
+
     private fun save() = rule.onNodeWithText(str(R.string.ue_save)).performClick()
 
     @Test fun `creation only offers supported initial statuses`() {
@@ -163,7 +174,7 @@ class UserEditorChoiceDialogTest {
     @Test fun `unknown template remains selected without changing its original plan`() {
         val originalPlan = NextPlan(templateId = 99, dataLimit = 123L, expireSeconds = 456L, addRemainingTraffic = true)
         render(user.copy(nextPlan = originalPlan), withTemplates = true)
-        rule.onNodeWithTag("user_editor_next_plan").performScrollTo().performClick()
+        openNextPlan()
         rule.onNodeWithTag("user_editor_next_plan_dialog_option_99").assertIsSelected().performClick()
         save()
         rule.runOnIdle { assertNull(saved?.nextPlan) }
@@ -172,11 +183,11 @@ class UserEditorChoiceDialogTest {
     @Test fun `custom plan stays intact unless the user explicitly clears it`() {
         val originalPlan = NextPlan(dataLimit = 123L, expireSeconds = 456L)
         render(user.copy(nextPlan = originalPlan), withTemplates = true)
-        rule.onNodeWithTag("user_editor_next_plan").performScrollTo().performClick()
+        openNextPlan()
         rule.onNodeWithTag("user_editor_next_plan_dialog_option___current_custom_plan__").assertIsSelected().performClick()
         save()
         rule.runOnIdle { assertNull(saved?.nextPlan) }
-        rule.onNodeWithTag("user_editor_next_plan").performScrollTo().performClick()
+        openNextPlan()
         rule.onNodeWithTag("user_editor_next_plan_dialog_option_").performClick()
         save()
         rule.runOnIdle { assertEquals(NextPlan(), saved?.nextPlan) }
