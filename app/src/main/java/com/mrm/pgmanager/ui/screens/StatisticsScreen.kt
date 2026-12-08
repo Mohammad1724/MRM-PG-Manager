@@ -22,6 +22,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
+import com.mrm.pgmanager.ui.designsystem.WcagContrast
 import com.mrm.pgmanager.ui.designsystem.AppDropdownMenu
 import com.mrm.pgmanager.ui.designsystem.DsFont
 import com.mrm.pgmanager.ui.designsystem.DsNeutral
@@ -245,7 +247,9 @@ fun StatisticsScreen(
                                 text = { Text(stringResource(R.string.all_nodes)) },
                                 onClick = { selectedNode = null; nodeMenuOpen = false }
                             )
-                            nodes.forEach { n ->
+                            val nodeActionSurface = theme.cardSurfaceColor
+                    val nodeActionText = Color(WcagContrast.forTextOn(theme.accentPrimary.toArgb(), nodeActionSurface.toArgb()))
+                    nodes.forEach { n ->
                                 DropdownMenuItem(text = { Text(n.name) }, onClick = { selectedNode = n; nodeMenuOpen = false })
                             }
                         }
@@ -283,7 +287,7 @@ fun StatisticsScreen(
                 val (downColor, upColor) = accentPair()
 
                 // ── System
-                Column(Modifier.fillMaxWidth().clip(DsRadius.Lg).background(theme.cardSurfaceColor).border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Lg).padding(DsSpacing.Card), verticalArrangement = Arrangement.spacedBy(DsSpacing.Md)) {
+                Column(Modifier.fillMaxWidth().clip(DsRadius.Lg).background(nodeActionSurface).border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Lg).padding(DsSpacing.Card), verticalArrangement = Arrangement.spacedBy(DsSpacing.Md)) {
                     Row(horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm), verticalAlignment = Alignment.CenterVertically) {
                         RoundedAppIcon(AppIcon.Gauge, tint = theme.accentPrimary, size = 14.dp); Text(stringResource(R.string.system), fontSize = DsFont.Body, fontWeight = FontWeight.SemiBold, color = theme.inkColor)
                     }
@@ -370,7 +374,7 @@ fun StatisticsScreen(
                 // کرده‌ای اصلاً بالا هست یا نه. حالا وضعیت، مصرفِ لحظه‌ای و سرعتِ
                 // هر نود دیده می‌شود و اگر خطا داشته باشد می‌شود دوباره وصلش کرد.
                 Column(
-                    Modifier.fillMaxWidth().clip(DsRadius.Lg).background(theme.cardSurfaceColor)
+                    Modifier.fillMaxWidth().clip(DsRadius.Lg).background(nodeActionSurface)
                         .border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Lg)
                         .padding(DsSpacing.Card),
                     verticalArrangement = Arrangement.spacedBy(DsSpacing.Md)
@@ -471,7 +475,7 @@ fun StatisticsScreen(
                                                         }
                                                     reconnecting = null
                                                 }
-                                            }.background(theme.cardSurfaceColor)
+                                            }.background(nodeActionSurface)
                                             .border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Sm)
                                             .pressScale(0.94f)
 
@@ -479,7 +483,7 @@ fun StatisticsScreen(
                                     ) {
                                         Text(
                                             stringResource(if (reconnecting == n.id) R.string.st_node_reconnecting else R.string.st_node_reconnect),
-                                            fontSize = DsFont.Caption, fontWeight = FontWeight.Bold, color = theme.accentTextColor, maxLines = 1
+                                            fontSize = DsFont.Caption, fontWeight = FontWeight.Bold, color = nodeActionText, maxLines = 1
                                         )
                                     }
                                 }
@@ -489,7 +493,7 @@ fun StatisticsScreen(
                                     Box(
                                         Modifier.heightIn(min = 48.dp).clip(DsRadius.Sm)
                                             .clickable { onOpenNodeLogs(n.id) }
-                                            .background(theme.cardSurfaceColor)
+                                            .background(nodeActionSurface)
                                             .border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Sm)
                                             .pressScale(0.94f)
                                             .padding(horizontal = DsSpacing.Md, vertical = DsSpacing.Xs)
@@ -497,7 +501,7 @@ fun StatisticsScreen(
                                         Text(
                                             stringResource(R.string.nl_open),
                                             fontSize = DsFont.Caption, fontWeight = FontWeight.Bold,
-                                            color = theme.accentTextColor, maxLines = 1
+                                            color = nodeActionText, maxLines = 1
                                         )
                                     }
                                 }

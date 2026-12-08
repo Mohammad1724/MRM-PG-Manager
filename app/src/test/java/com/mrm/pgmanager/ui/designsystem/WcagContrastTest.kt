@@ -19,6 +19,14 @@ class WcagContrastTest {
     private val white = argb(255, 255, 255)
     private val black = argb(0, 0, 0)
 
+    @Test fun `node action text meets AA on light dark and amoled cards`() {
+        val cards = listOf(white, argb(20, 30, 51), argb(19, 19, 22))
+        val accents = listOf(argb(59, 130, 246), argb(250, 204, 21), argb(52, 119, 223), argb(24, 96, 70), white, black)
+        for (card in cards) for (accent in accents) {
+            assertTrue(WcagContrast.ratio(WcagContrast.forTextOn(accent, card), card) >= 4.5)
+        }
+    }
+
     // ── پایه ────────────────────────────────────────────────────────────
 
     @Test fun `black on white is the maximum ratio`() {
