@@ -22,7 +22,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -447,13 +446,13 @@ internal fun GroupEditorPage(
     val canSave = errorKey == null && !duplicate && !saving
 
     var writeBlocked by editorMemory.retain("writeBlocked") { mutableStateOf(false) }
-    val snapshot = listOf(name, disabled, selectedTags)
-    val baseline = editorMemory.retain("baseline") { snapshot }
+    fun draftSnapshot() = listOf(name, disabled, selectedTags)
+    val baseline = editorMemory.retain("baseline") { draftSnapshot() }
     var confirmDiscard by editorMemory.retain("confirmDiscard") { mutableStateOf(false) }
     fun requestDismiss() {
-        com.mrm.pgmanager.ui.components.TapDebug.lastDismiss =
-            "s=${snapshot.firstOrNull()} b=${baseline.firstOrNull()}"
         if (saving) return
+        // Read the draft at tap time, even if the header has not recomposed yet.
+        val snapshot = draftSnapshot()
         if (snapshot != baseline) confirmDiscard = true else onDismiss()
     }
     EditorPageScaffold(
@@ -476,9 +475,6 @@ internal fun GroupEditorPage(
         } },
         error = errorText, onDismissError = { serverError = null; touched = false }
     ) {
-            // TEMP-DEBUG: probe of dirty-check inputs (revert after diagnosis)
-            Text("DBG s=$snapshot b=$baseline c=$confirmDiscard",
-                fontSize = DsFont.Caption, modifier = Modifier.testTag("dbg_path"))
             // نام گروه
             Column(verticalArrangement = Arrangement.spacedBy(DsSpacing.Sm)) {
                 InfraFieldLabel(stringResource(R.string.group_name))
