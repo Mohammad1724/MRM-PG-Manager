@@ -363,14 +363,15 @@ fun UserEditorDialog(
                             verticalArrangement = Arrangement.spacedBy(DsSpacing.Sm)
                         ) {
                             Row(
-                                Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(DsRadius.Full).background(theme.searchBgColor)
+                                Modifier.fillMaxWidth().height(IntrinsicSize.Min).clip(DsRadius.Full).background(theme.searchBgColor)
                                     .border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Full).padding(DsSpacing.Xxs),
                                 horizontalArrangement = Arrangement.spacedBy(DsSpacing.Xxs)
                             ) {
                                 listOf(stringResource(R.string.ue_groups) to AppIcon.Users, stringResource(R.string.ue_templates) to AppIcon.Template).forEachIndexed { index, (label, icon) ->
                                     val sel = activeTab == index
                                     Row(
-                                        Modifier.weight(1f).fillMaxHeight().clip(DsRadius.Full).background(if (sel) theme.accentPrimary else Color.Transparent)
+                                        Modifier.weight(1f).fillMaxHeight().heightIn(min = 48.dp)
+                                            .clip(DsRadius.Full).background(if (sel) theme.accentPrimary else Color.Transparent)
                                             .pressScale(0.96f).clickable(enabled = !saving) { activeTab = index },
                                         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center
                                     ) {
