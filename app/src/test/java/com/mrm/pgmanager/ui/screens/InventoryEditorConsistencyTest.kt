@@ -27,6 +27,7 @@ import com.mrm.pgmanager.data.model.GroupDetail
 import com.mrm.pgmanager.data.model.UserTemplateItem
 import com.mrm.pgmanager.data.storage.SessionStore
 import com.mrm.pgmanager.ui.components.EditorPageHost
+import com.mrm.pgmanager.ui.components.TapDebug
 import com.mrm.pgmanager.ui.designsystem.MotionPrefs
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -82,8 +83,9 @@ class InventoryEditorConsistencyTest {
                 rule.onNodeWithTag("dbg_path").fetchSemanticsNode()
                     .config[SemanticsProperties.Text].joinToString { it.text }
             }.getOrDefault("dbg=MISS")
-        fun snap(tag: String): String = "$tag c=$closed " + dbg() + " " +
-            probe("msg") { rule.onNodeWithText(str(R.string.ui_discard_changes_message)) }
+        fun snap(tag: String): String = "$tag c=$closed " + dbg() +
+            " h=${TapDebug.header} pb=${TapDebug.backBtn} rtc=${TapDebug.robustTapCompose}" +
+            " rtf=${TapDebug.robustTapFire} d=${TapDebug.lastDismiss}"
         fun dialogOpen(): Boolean =
             runCatching { rule.onNodeWithText(str(R.string.host_editor_discard_title)).fetchSemanticsNode() }.isSuccess
         fun closeDialogIfOpen() { if (dialogOpen()) rule.onAllNodesWithText(str(R.string.cancel)).onLast().performClick() }

@@ -621,12 +621,22 @@ fun PGCloseButton(onClick: () -> Unit, modifier: Modifier = Modifier, enabled: B
  * still cancels via the movement check. Semantics onClick is provided by
  * the caller so TalkBack and tests keep working.
  */
+/** TEMP-DEBUG execution counters (revert after diagnosis). */
+internal object TapDebug {
+    @JvmField var header = 0
+    @JvmField var backBtn = 0
+    @JvmField var robustTapCompose = 0
+    @JvmField var robustTapFire = 0
+    @JvmField var lastDismiss = "-"
+}
+
 @Composable
 internal fun Modifier.robustTap(
     enabled: Boolean,
     interaction: MutableInteractionSource? = null,
     onClick: () -> Unit
 ): Modifier {
+    TapDebug.robustTapCompose++
     val currentOnClick by rememberUpdatedState(onClick)
     return this.then(
         Modifier.pointerInput(enabled) {
@@ -656,6 +666,7 @@ internal fun Modifier.robustTap(
                 }
                 if (tapped) {
                     interaction?.tryEmit(PressInteraction.Release(press))
+                    TapDebug.robustTapFire++
                     currentOnClick()
                 } else {
                     interaction?.tryEmit(PressInteraction.Cancel(press))
@@ -667,6 +678,7 @@ internal fun Modifier.robustTap(
 
 @Composable
 internal fun PGBackButton(onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
+    TapDebug.backBtn++
     val theme = LocalThemeState.current
     val interaction = remember { MutableInteractionSource() }
     val label = stringResource(R.string.cd_back)

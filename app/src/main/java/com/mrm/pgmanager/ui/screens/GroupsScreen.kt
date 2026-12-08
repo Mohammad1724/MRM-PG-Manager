@@ -451,6 +451,8 @@ internal fun GroupEditorPage(
     val baseline = editorMemory.retain("baseline") { snapshot }
     var confirmDiscard by editorMemory.retain("confirmDiscard") { mutableStateOf(false) }
     fun requestDismiss() {
+        com.mrm.pgmanager.ui.components.TapDebug.lastDismiss =
+            "s=${snapshot.firstOrNull()} b=${baseline.firstOrNull()}"
         if (saving) return
         if (snapshot != baseline) confirmDiscard = true else onDismiss()
     }
