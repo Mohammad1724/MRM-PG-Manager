@@ -11,8 +11,10 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onLast
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextReplacement
@@ -75,10 +77,13 @@ class InventoryEditorConsistencyTest {
                 onSuccess = { "$label@${it.boundsInRoot}" },
                 onFailure = { "$label=MISS" }
             )
-        fun snap(tag: String): String = "$tag c=$closed rm=${MotionPrefs.reduceMotion} " +
-            probe("msg") { rule.onNodeWithText(str(R.string.ui_discard_changes_message)) } + " " +
-            probe("err") { rule.onNodeWithText(str(R.string.err_name_taken)) } + " " +
-            probe("chg") { rule.onNodeWithText("Changed group") }
+        fun dbg(): String =
+            runCatching {
+                rule.onNodeWithTag("dbg_path").fetchSemanticsNode()
+                    .config[SemanticsProperties.Text].joinToString { it.text }
+            }.getOrDefault("dbg=MISS")
+        fun snap(tag: String): String = "$tag c=$closed " + dbg() + " " +
+            probe("msg") { rule.onNodeWithText(str(R.string.ui_discard_changes_message)) }
         fun dialogOpen(): Boolean =
             runCatching { rule.onNodeWithText(str(R.string.host_editor_discard_title)).fetchSemanticsNode() }.isSuccess
         fun closeDialogIfOpen() { if (dialogOpen()) rule.onAllNodesWithText(str(R.string.cancel)).onLast().performClick() }
