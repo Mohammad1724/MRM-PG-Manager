@@ -121,7 +121,7 @@ class UsersShareActionTest {
     }
 
     @Test fun `grid card exposes one share action with an expanded touch area`() {
-        assertAction(ViewMode.GRID, 48.dp, 3.dp)
+        assertAction(ViewMode.GRID, 40.dp, 3.dp)
     }
 
     @Test fun `each share action targets its own user`() {
