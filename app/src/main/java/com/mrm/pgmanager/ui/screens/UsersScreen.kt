@@ -402,7 +402,7 @@ internal fun UsersScreen(
                     ui.loading -> when (ui.viewMode) {
                         ViewMode.GRID -> LazyVerticalGrid(state = loadingGridState, modifier = Modifier.testTag("users_screen_loading_list"), columns = GridCells.Fixed(2), horizontalArrangement = Arrangement.spacedBy(DsSpacing.Mid), verticalArrangement = Arrangement.spacedBy(DsSpacing.Mid), contentPadding = PaddingValues(bottom = 140.dp)) { items(6) { SkeletonCard() } }
                         ViewMode.COMPACT_LIST -> LazyColumn(state = compactListState, modifier = Modifier.testTag("users_screen_loading_list"), verticalArrangement = Arrangement.spacedBy(DsSpacing.Mid), contentPadding = PaddingValues(bottom = 140.dp)) { items(6) { SkeletonRow(96.dp) } }
-                        ViewMode.MICRO_LIST -> LazyColumn(state = microListState, modifier = Modifier.testTag("users_screen_loading_list"), verticalArrangement = Arrangement.spacedBy(DsSpacing.Md), contentPadding = PaddingValues(bottom = 140.dp)) { items(8) { SkeletonRow(60.dp) } }
+                        ViewMode.MICRO_LIST -> LazyColumn(state = microListState, modifier = Modifier.testTag("users_screen_loading_list"), verticalArrangement = Arrangement.spacedBy(DsSpacing.Md), contentPadding = PaddingValues(start = DsSpacing.Xl, end = DsSpacing.Xl, bottom = 140.dp)) { items(8) { SkeletonRow(60.dp) } }
                     }
                     ui.error != null -> MrmErrorState(
                         modifier = Modifier,
@@ -474,7 +474,7 @@ internal fun UsersScreen(
                                 }
                             }
                         }
-                        ViewMode.MICRO_LIST -> LazyColumn(state = microListState, modifier = Modifier.testTag("users_screen_list"), verticalArrangement = Arrangement.spacedBy(DsSpacing.Md), contentPadding = PaddingValues(bottom = 140.dp)) {
+                        ViewMode.MICRO_LIST -> LazyColumn(state = microListState, modifier = Modifier.testTag("users_screen_list"), verticalArrangement = Arrangement.spacedBy(DsSpacing.Md), contentPadding = PaddingValues(start = DsSpacing.Xl, end = DsSpacing.Xl, bottom = 140.dp)) {
                             itemsIndexed(processedUsers, key = { _, u -> u.id }) { index, user ->
                                 if (index >= processedUsers.lastIndex - 4) {
                                     LaunchedEffect(index, processedUsers.size) { if (ui.pageError == null) ui.loadMore() }
