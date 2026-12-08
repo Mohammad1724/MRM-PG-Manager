@@ -174,8 +174,11 @@ internal fun InfraSectionHeader(
             // opts into a filled title slot to anchor refresh/add at the end.
             // Both variants leave the fixed 48dp action targets intact.
             Text(
-                title, fontSize = DsFont.BodyLg, fontWeight = FontWeight.Bold, color = theme.inkColor,
-                maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = PGStartAlign(),
+                text = title.ifBlank { subtitle },
+                fontSize = if (title.isBlank()) DsFont.Caption else DsFont.BodyLg,
+                fontWeight = if (title.isBlank()) FontWeight.Normal else FontWeight.Bold,
+                color = if (title.isBlank()) theme.mutedColor else theme.inkColor,
+                maxLines = if (title.isBlank()) 2 else 1, overflow = TextOverflow.Ellipsis, textAlign = PGStartAlign(),
                 modifier = Modifier.weight(1f, fill = alignActionsToEnd)
             )
             if (count != null) PGBadge("$count")
@@ -194,7 +197,7 @@ internal fun InfraSectionHeader(
                 onClick = onAdd
             )
         }
-        if (subtitle.isNotBlank()) Text(
+        if (title.isNotBlank() && subtitle.isNotBlank()) Text(
             subtitle, fontSize = DsFont.Caption, color = theme.mutedColor, maxLines = 2,
             textAlign = PGStartAlign()
         )

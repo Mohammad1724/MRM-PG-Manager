@@ -22,6 +22,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -184,21 +187,20 @@ fun GroupsScreen(session: Session, onOpenSettings: () -> Unit = {}) {
     val canDelete = com.mrm.pgmanager.data.AdminAccess.canFor(session, "groups", "delete")
     Column(Modifier.fillMaxSize().background(theme.backgroundColor).statusBarsPadding()) {
         PGScreenHeader(title = stringResource(R.string.groups_title), subtitle = "", compact = true,
-            refreshing = refreshing, onRefresh = { scope.launch { load(true) } }, showRefresh = false,
+            refreshing = refreshing, onRefresh = { if (!refreshing) scope.launch { load(true) } }, showRefresh = canRead,
             onOpenSettings = onOpenSettings, settingsLabel = settingsLabel, refreshLabel = refreshLabel,
             modifier = Modifier.padding(horizontal = DsSpacing.Screen, vertical = DsSpacing.Mid))
         InfraScrollableContent(listTag = "groups_inventory_list", refreshing = refreshing,
             onRefresh = if (canRead) ({ scope.launch { load(true) } }) else null,
             header = {
                 Column(verticalArrangement = Arrangement.spacedBy(DsSpacing.Mid)) {
-                    InfraSectionHeader(title = stringResource(R.string.groups_title),
+                    InfraSectionHeader(title = "",
                         subtitle = stringResource(R.string.groups_subtitle),
                         count = when {
                             !canRead || (loading && groups.isEmpty()) -> null
                             query.isNotBlank() -> filtered.size
                             else -> groups.size
-                        }, alignActionsToEnd = true, refreshing = refreshing,
-                        onRefresh = if (canRead) ({ scope.launch { load(true) } }) else null,
+                        }, alignActionsToEnd = true, onRefresh = null,
                         onAdd = if (canRead && canCreate) ({ editing = GroupDetail(id = 0, name = "") }) else null,
                         addLabel = addGroupLabel)
                     toast?.let { InfraBanner(it, success = true) }
@@ -387,11 +389,16 @@ private fun GroupRow(group: GroupDetail, onEdit: () -> Unit, canEdit: Boolean, o
 
         if (!canEdit) RoundedAppIcon(AppIcon.Next, tint = theme.mutedColor, size = 15.dp)
         if (onDelete != null) Box(
-            Modifier.size(48.dp).clip(DsRadius.Sm).clickable { onDelete() }.background(theme.searchBgColor)
-                .semantics { contentDescription = deleteGroupLabel }
-                ,
+            Modifier.size(48.dp).clip(DsRadius.Sm).clickable(role = Role.Button) { onDelete() }
+                .semantics { contentDescription = deleteGroupLabel },
             contentAlignment = Alignment.Center
-        ) { RoundedAppIcon(AppIcon.Delete, tint = DsSemantic.Danger, size = 15.dp) }
+        ) {
+            Box(Modifier.size(28.dp).clip(DsRadius.Sm).background(theme.searchBgColor),
+                contentAlignment = Alignment.Center) {
+                RoundedAppIcon(AppIcon.Delete, tint = metaTextOn(DsSemantic.Danger,
+                    theme.searchBgColor.compositeOver(theme.cardSurfaceColor).compositeOver(theme.backgroundColor)), size = 15.dp)
+            }
+        }
     }
 }
 
@@ -502,11 +509,14 @@ internal fun GroupEditorPage(
                     if (inboundError != null) {
                         Text(inboundError, fontSize = DsFont.Caption, color = theme.mutedColor)
                     }
+                    val tagsScroll = rememberScrollState()
+                    val imeOpen = WindowInsets.ime.getBottom(LocalDensity.current) > 0
+                    val maxTagsHeight = groupTagsMaxHeight(LocalConfiguration.current.screenHeightDp, imeOpen).dp
                     Column(
-                        Modifier.fillMaxWidth().heightIn(max = 190.dp).verticalScroll(rememberScrollState())
+                        Modifier.fillMaxWidth().heightIn(max = maxTagsHeight)
                             .clip(DsRadius.Md).background(theme.searchBgColor)
                             .border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Md)
-                            .padding(vertical = DsSpacing.Xs)
+                            .verticalScroll(tagsScroll).padding(vertical = DsSpacing.Xs)
                     ) {
                         allTags.forEach { tag ->
                             val checked = tag in selectedTags
@@ -532,6 +542,10 @@ internal fun GroupEditorPage(
                                 )
                             }
                         }
+                    }
+                    if (tagsScroll.canScrollForward || tagsScroll.canScrollBackward) {
+                        Text(stringResource(R.string.group_scroll_inbound_tags),
+                            fontSize = DsFont.Caption, color = theme.mutedColor)
                     }
                 }
             }
@@ -560,3 +574,6 @@ internal fun GroupEditorPage(
         onConfirm = { if (!saving) { confirmDiscard = false; onDismiss() } }
     )
 }
+
+internal fun groupTagsMaxHeight(screenHeightDp: Int, imeOpen: Boolean): Int =
+    if (imeOpen) 190 else (screenHeightDp * 2 / 5).coerceIn(190, 320)

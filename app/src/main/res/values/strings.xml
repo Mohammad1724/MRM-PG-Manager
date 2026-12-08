@@ -176,6 +176,7 @@
     <string name="groups_subtitle">Manage inbound groups</string>
     <string name="group_name">Group name</string>
     <string name="group_name_hint">e.g. Premium</string>
+    <string name="group_scroll_inbound_tags">Scroll to see more tags</string>
     <string name="inbound_tags">Inbound tags</string>
     <string name="create_group">Create group</string>
     <string name="edit_group">Edit group</string>
