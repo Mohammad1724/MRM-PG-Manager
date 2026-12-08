@@ -66,7 +66,7 @@ class UsersMetaLineTest {
         Box(Modifier.width(360.dp).testTag("meta_box")) {
             Column {
                 UserMetaLine(user(1, null, true), fontSize = 11.sp, iconSize = 11.dp, badgeCompact = true, badgeIconOnly = true)
-                UserMetaLine(user(2, seenAt, false), fontSize = 11.sp, iconSize = 11.dp, badgeCompact = true, badgeIconOnly = true)
+                UserMetaLine(user(2, seenAt, false), fontSize = 22.sp, iconSize = 11.dp, badgeCompact = true, badgeIconOnly = true)
             }
         }
     }

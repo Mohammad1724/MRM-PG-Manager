@@ -16,6 +16,8 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.printToString
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.junit4.StateRestorationTester
@@ -86,7 +88,12 @@ class InventoryEditorConsistencyTest {
         rule.onNodeWithText("Original group").performTextReplacement("Changed group")
         rule.onNodeWithContentDescription(str(R.string.cd_back)).performClick()
         val message = rule.onNodeWithText(str(R.string.ui_discard_changes_message))
-        message.assertExists()
+        try {
+            message.assertExists()
+        } catch (failure: AssertionError) {
+            throw AssertionError("Discard confirmation missing; closed=$closed; tree=" +
+                rule.onRoot(useUnmergedTree = true).printToString(), failure)
+        }
         assertTrue("Discard message must have nonzero rendered bounds",
             message.fetchSemanticsNode().boundsInRoot.height > 0f)
         rule.onAllNodesWithText(str(R.string.cancel)).onLast().performClick()

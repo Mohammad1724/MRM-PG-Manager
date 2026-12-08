@@ -85,7 +85,12 @@ android {
     testOptions {
         unitTests {
             isIncludeAndroidResources = true
-            all { it.jvmArgs("--add-opens=java.base/java.io=ALL-UNNAMED") }
+            all {
+                it.jvmArgs("--add-opens=java.base/java.io=ALL-UNNAMED")
+                // Robolectric resolves its instrumented SDK independently of Gradle.
+                // Use Maven Central's canonical endpoint rather than repo1.
+                it.systemProperty("robolectric.dependency.repo.url", "https://repo.maven.apache.org/maven2")
+            }
         }
     }
 
