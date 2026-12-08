@@ -13,6 +13,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -195,8 +196,12 @@ fun UserEditorDialog(
                 )
                 Box(Modifier.fillMaxWidth().height(DsBorder.Hairline).background(theme.borderColor))
 
+                val density = androidx.compose.ui.platform.LocalDensity.current
+                var footerHeightPx by remember { mutableIntStateOf(0) }
+                val footerHeight = with(density) { footerHeightPx.toDp() }
+                Box(Modifier.weight(1f).fillMaxWidth()) {
                 Column(
-                    Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = DsSpacing.Lg).padding(top = DsSpacing.Mid, bottom = DsSpacing.Mid),
+                    Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = DsSpacing.Lg).padding(top = DsSpacing.Mid, bottom = footerHeight + DsSpacing.Mid),
                     verticalArrangement = Arrangement.spacedBy(DsSpacing.Md)
                 ) {
                     // هویت
@@ -338,8 +343,8 @@ fun UserEditorDialog(
                             PGWrapRow(modifier = Modifier.fillMaxWidth(), horizontalGap = DsSpacing.Xs, verticalGap = DsSpacing.Xs) {
                                 listOf(7, 30, 60, 90, 180, 365).forEach { value ->
                                     Box(
-                                        Modifier.heightIn(min = 48.dp).clip(DsRadius.Md).clickable(enabled = !saving) { val cur = normalizePersianDigits(days).toIntOrNull() ?: 0; days = (cur + value).toString(); daysDirty = true; durationEdited = true; templateDurationSeconds = null }.pressScale(0.93f).padding(vertical = DsSpacing.Sm).clip(DsRadius.Md)
-                                            .background(theme.searchBgColor).border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Md)
+                                        Modifier.heightIn(min = 48.dp).clip(DsRadius.Md).clickable(enabled = !saving) { val cur = normalizePersianDigits(days).toIntOrNull() ?: 0; days = (cur + value).toString(); daysDirty = true; durationEdited = true; templateDurationSeconds = null }.pressScale(0.93f).padding(vertical = DsSpacing.Sm)
+                                            .background(theme.searchBgColor, DsRadius.Md).border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Md)
                                             
                                             .padding(horizontal = DsSpacing.Mid), contentAlignment = Alignment.Center
                                     ) { Text(stringResource(R.string.ue_add_days, value), fontSize = DsFont.Caption, fontWeight = FontWeight.Bold, color = theme.mutedColor) }
@@ -391,10 +396,10 @@ fun UserEditorDialog(
                                 listOf(stringResource(R.string.ue_groups) to AppIcon.Users, stringResource(R.string.ue_templates) to AppIcon.Template).forEachIndexed { index, (label, icon) ->
                                     val sel = activeTab == index
                                     Row(
-                                        Modifier.weight(1f).fillMaxHeight().heightIn(min = 48.dp)
+                                        Modifier.weight(1f).fillMaxHeight().heightIn(min = 48.dp).clip(DsRadius.Full)
                                             .clickable(enabled = !saving) { activeTab = index }.pressScale(0.96f)
-                                            .padding(vertical = DsSpacing.Xs).clip(DsRadius.Full)
-                                            .background(if (sel) theme.accentPrimary else Color.Transparent),
+                                            .padding(vertical = DsSpacing.Xs)
+                                            .background(if (sel) theme.accentPrimary else Color.Transparent, DsRadius.Full),
                                         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center
                                     ) {
                                         RoundedAppIcon(icon, tint = if (sel) theme.onPrimary else theme.mutedColor, size = 12.dp)
@@ -545,12 +550,21 @@ fun UserEditorDialog(
                     }
                 }
 
-                Box(Modifier.fillMaxWidth().height(DsBorder.Hairline).background(theme.borderColor))
-                saveError?.let { Text(it, color = GlassRed, modifier = Modifier.padding(DsSpacing.Md)) }
-                if ((isCreating || daysDirty) && !com.mrm.pgmanager.utils.FormDuration.isValidDays(days)) Text(stringResource(R.string.ux_invalid_days), color = GlassRed)
-                if ((isCreating || daysDirty) && !isOnHold && (days.isBlank() || normalizePersianDigits(days).toIntOrNull() == 0)) Text(stringResource(R.string.ux_unlimited_days), color = theme.mutedColor)
-                Row(Modifier.fillMaxWidth().background(theme.cardSurfaceColor).padding(horizontal = DsSpacing.Card, vertical = DsSpacing.Md), horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)) {
-                    PGTextButton(text = stringResource(R.string.ue_cancel), onClick = requestDismiss, modifier = Modifier.weight(0.35f), enabled = !saving)
+                Column(
+                    Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+                        .onSizeChanged { footerHeightPx = it.height }
+                        .padding(horizontal = DsSpacing.Card, vertical = DsSpacing.Md),
+                    verticalArrangement = Arrangement.spacedBy(DsSpacing.Xs)
+                ) {
+                    saveError?.let { FloatingEditorMessage(it, GlassRed) }
+                    if ((isCreating || daysDirty) && !com.mrm.pgmanager.utils.FormDuration.isValidDays(days)) {
+                        FloatingEditorMessage(stringResource(R.string.ux_invalid_days), GlassRed)
+                    }
+                    if ((isCreating || daysDirty) && !isOnHold && (days.isBlank() || normalizePersianDigits(days).toIntOrNull() == 0)) {
+                        FloatingEditorMessage(stringResource(R.string.ux_unlimited_days), theme.mutedColor)
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)) {
+                    PGSecondaryButton(text = stringResource(R.string.ue_cancel), onClick = requestDismiss, modifier = Modifier.weight(0.35f), enabled = !saving)
                     PGPrimaryButton(
                         text = stringResource(if (isCreating) R.string.ue_create else R.string.ue_save), modifier = Modifier.weight(0.65f),
                         icon = if (isCreating) AppIcon.UserAdd else AppIcon.Check, adorned = false,
@@ -610,6 +624,8 @@ fun UserEditorDialog(
                             else onSave(values, expire)
                         }
                     )
+                    }
+                }
                 }
             }
         }
@@ -710,7 +726,7 @@ private fun EmptyHint(text: String) {
 private fun PickerRow(icon: AppIcon, label: String, selected: Boolean, onClick: () -> Unit, trailing: @Composable () -> Unit) {
     val theme = LocalThemeState.current
     Row(
-        Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(onClick = onClick).padding(vertical = DsSpacing.Xs).clip(DsRadius.Md).background(if (selected) theme.inkColor.copy(0.06f) else theme.searchBgColor)
+        Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(DsRadius.Md).clickable(onClick = onClick).padding(vertical = DsSpacing.Xs).background(if (selected) theme.inkColor.copy(0.06f) else theme.searchBgColor, DsRadius.Md)
             .border(BorderStroke(DsBorder.Hairline, if (selected) theme.inkColor.copy(0.15f) else theme.borderColor), DsRadius.Md).pressScale(0.98f).padding(horizontal = DsSpacing.Mid),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md)
     ) {
@@ -727,4 +743,11 @@ private fun UserFormTextField(value: String, onValueChange: (String) -> Unit, pl
         modifier = modifier, enabled = enabled, singleLine = singleLine, keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
         leading = leading, compact = compact, textStyle = TextStyle(fontSize = DsFont.Body, lineHeight = 14.sp, fontWeight = FontWeight.Medium)
     )
+}
+
+@Composable
+private fun FloatingEditorMessage(message: String, color: Color) {
+    val theme = LocalThemeState.current
+    Text(message, color = color, fontSize = DsFont.Caption,
+        modifier = Modifier.clip(DsRadius.Md).background(theme.dialogBgColor).padding(DsSpacing.Md))
 }
