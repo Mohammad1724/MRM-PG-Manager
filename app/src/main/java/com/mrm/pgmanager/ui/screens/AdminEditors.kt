@@ -25,6 +25,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
@@ -106,6 +107,7 @@ internal fun EditorPageScaffold(
     onDelete: (() -> Unit)? = null,
     error: String?,
     onDismissError: () -> Unit,
+    onViewportHeightChanged: ((Int) -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
     val theme = LocalThemeState.current
@@ -123,7 +125,9 @@ internal fun EditorPageScaffold(
                 page = true, onClose = onBack, closeEnabled = !busy)
             CompositionLocalProvider(LocalFormEnabled provides (!busy && !blocked)) {
                 Column(
-                    Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState())
+                    Modifier.fillMaxWidth().weight(1f)
+                        .then(if (onViewportHeightChanged == null) Modifier else Modifier.onSizeChanged { onViewportHeightChanged(it.height) })
+                        .verticalScroll(rememberScrollState())
                         .padding(horizontal = DsSpacing.Xl, vertical = DsSpacing.Lg),
                     verticalArrangement = Arrangement.spacedBy(DsSpacing.Md),
                     content = content

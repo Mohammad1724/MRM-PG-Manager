@@ -450,7 +450,7 @@ private fun PGHeaderAction(
  *  • تبدیلِ شکستِ خط به « · »: مقدارِ خامِ پنل مستقیمِ چیدمان نمی‌شود.
  */
 @Composable
-fun PGBadge(text: String, color: Color = Color.Unspecified) {
+fun PGBadge(text: String, color: Color = Color.Unspecified, prominent: Boolean = false) {
     val t = LocalThemeState.current
     val resolvedColor = if (color == Color.Unspecified) t.accentPrimary else color
     val badgeBackground = resolvedColor.copy(alpha = 0.12f).compositeOver(t.cardSurfaceColor)
@@ -460,11 +460,14 @@ fun PGBadge(text: String, color: Color = Color.Unspecified) {
     Box(
         Modifier.clip(DsRadius.Xs).background(badgeBackground)
             .border(BorderStroke(0.5.dp, resolvedColor.copy(0.18f)), DsRadius.Xs)
-            .padding(horizontal = DsSpacing.Sm, vertical = DsSpacing.Xxs)
+            .defaultMinSize(minWidth = if (prominent) 28.dp else 0.dp)
+            .padding(horizontal = if (prominent) DsSpacing.Mid else DsSpacing.Sm,
+                vertical = if (prominent) DsSpacing.Xs else DsSpacing.Xxs),
+        contentAlignment = Alignment.Center
     ) {
         Text(
             badgeLabel(text),
-            fontSize = DsFont.Caption,
+            fontSize = if (prominent) DsFont.Body else DsFont.Caption,
             fontWeight = FontWeight.SemiBold,
             color = textColor,
             maxLines = 1,

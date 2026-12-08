@@ -23,7 +23,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -200,7 +199,7 @@ fun GroupsScreen(session: Session, onOpenSettings: () -> Unit = {}) {
                             !canRead || (loading && groups.isEmpty()) -> null
                             query.isNotBlank() -> filtered.size
                             else -> groups.size
-                        }, alignActionsToEnd = true, onRefresh = null,
+                        }, alignActionsToEnd = true, onRefresh = null, prominentCount = true,
                         onAdd = if (canRead && canCreate) ({ editing = GroupDetail(id = 0, name = "") }) else null,
                         addLabel = addGroupLabel)
                     toast?.let { InfraBanner(it, success = true) }
@@ -462,6 +461,7 @@ internal fun GroupEditorPage(
         val snapshot = draftSnapshot()
         if (snapshot != baseline) confirmDiscard = true else onDismiss()
     }
+    var viewportHeightPx by remember { mutableIntStateOf(0) }
     EditorPageScaffold(
         title = stringResource(if (isCreate) R.string.create_group else R.string.edit_group),
         subtitle = "", icon = AppIcon.Folder, onBack = ::requestDismiss,
@@ -480,7 +480,8 @@ internal fun GroupEditorPage(
                         }
 
         } },
-        error = errorText, onDismissError = { serverError = null; touched = false }
+        error = errorText, onDismissError = { serverError = null; touched = false },
+        onViewportHeightChanged = { viewportHeightPx = it }
     ) {
             // نام گروه
             Column(verticalArrangement = Arrangement.spacedBy(DsSpacing.Sm)) {
@@ -510,18 +511,21 @@ internal fun GroupEditorPage(
                         Text(inboundError, fontSize = DsFont.Caption, color = theme.mutedColor)
                     }
                     val tagsScroll = rememberScrollState()
-                    val imeOpen = WindowInsets.ime.getBottom(LocalDensity.current) > 0
-                    val maxTagsHeight = groupTagsMaxHeight(LocalConfiguration.current.screenHeightDp, imeOpen).dp
+                    val density = LocalDensity.current
+                    val imeOpen = WindowInsets.ime.getBottom(density) > 0
+                    val viewportDp = with(density) { viewportHeightPx.toDp().value.toInt() }
+                    val rowHeight = (48 * density.fontScale.coerceAtLeast(1f)).toInt()
+                    val maxTagsHeight = groupTagsMaxHeight(viewportDp, imeOpen, rowHeight).dp
                     Column(
                         Modifier.fillMaxWidth().heightIn(max = maxTagsHeight)
                             .clip(DsRadius.Md).background(theme.searchBgColor)
                             .border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Md)
-                            .verticalScroll(tagsScroll).padding(vertical = DsSpacing.Xs)
+                            .verticalScroll(tagsScroll)
                     ) {
                         allTags.forEach { tag ->
                             val checked = tag in selectedTags
                             Row(
-                                Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                                Modifier.fillMaxWidth().height(rowHeight.dp)
                                     .toggleable(
                                         value = checked, enabled = !saving && !writeBlocked,
                                         role = Role.Checkbox
@@ -575,5 +579,9 @@ internal fun GroupEditorPage(
     )
 }
 
-internal fun groupTagsMaxHeight(screenHeightDp: Int, imeOpen: Boolean): Int =
-    if (imeOpen) 190 else (screenHeightDp * 2 / 5).coerceIn(190, 320)
+internal fun groupTagsMaxHeight(viewportHeightDp: Int, imeOpen: Boolean, rowHeightDp: Int = 48): Int {
+    // Leave room for the name, section labels, disable row and form spacing.
+    val available = (viewportHeightDp - 240).coerceAtLeast(rowHeightDp * 3)
+    val rows = (available / rowHeightDp).coerceIn(3, if (imeOpen) 3 else 12)
+    return rows * rowHeightDp
+}

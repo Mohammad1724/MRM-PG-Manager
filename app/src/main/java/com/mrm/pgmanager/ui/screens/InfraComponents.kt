@@ -162,7 +162,8 @@ internal fun InfraSectionHeader(
     refreshEnabled: Boolean = true,
     onAdd: (() -> Unit)?,
     addLabel: String,
-    alignActionsToEnd: Boolean = false
+    alignActionsToEnd: Boolean = false,
+    prominentCount: Boolean = false
 ) {
     val theme = LocalThemeState.current
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(DsSpacing.Xxs)) {
@@ -181,7 +182,7 @@ internal fun InfraSectionHeader(
                 maxLines = if (title.isBlank()) 2 else 1, overflow = TextOverflow.Ellipsis, textAlign = PGStartAlign(),
                 modifier = Modifier.weight(1f, fill = alignActionsToEnd)
             )
-            if (count != null) PGBadge("$count")
+            if (count != null) PGBadge("$count", prominent = prominentCount)
             if (onRefresh != null) InfraIconButton(
                 icon = AppIcon.Refresh,
                 description = stringResource(R.string.refresh),
