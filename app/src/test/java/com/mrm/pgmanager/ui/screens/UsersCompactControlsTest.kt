@@ -112,10 +112,12 @@ class UsersCompactControlsTest {
             rule.onNodeWithTag("users_view_icon_${icon.name}", useUnmergedTree = true)
                 .assertWidthIsEqualTo(16.dp).assertHeightIsEqualTo(16.dp)
         }
-        rule.onNodeWithTag("users_group_visual", useUnmergedTree = true).assertHeightIsEqualTo(36.dp)
+        // نوارِ فیلتر: آیکون‌های درونی کامپاک (۳۶dp) باقی‌مانده‌اند، اما هدفِ لمسیِ
+        // فیلتِرِ گروه و کانتینرِ حالتِ‌ نمایش اکنون ۴۸dp است (استانداردِ لمسی).
+        rule.onNodeWithTag("users_group_visual", useUnmergedTree = true).assertHeightIsEqualTo(48.dp)
         rule.onNodeWithTag("users_group_icon", useUnmergedTree = true).assertWidthIsEqualTo(14.dp)
         rule.onNodeWithTag("users_view_modes_background", useUnmergedTree = true)
-            .assertWidthIsEqualTo(132.dp).assertHeightIsEqualTo(36.dp)
+            .assertWidthIsAtLeast(144.dp).assertHeightIsEqualTo(48.dp)
 
         val filterDescription = str(R.string.filter) + ": " + str(R.string.all)
         rule.onNodeWithContentDescription(filterDescription)
