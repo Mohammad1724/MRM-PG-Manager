@@ -82,7 +82,7 @@ fun ConfirmActionDialog(
             onConfirm()
         }
     }
-    AppDialog(onDismissRequest = onDismiss) {
+    LocalChoiceWindow.current.Show(onDismiss = onDismiss) {
         LiquidGlassTheme(themeState = theme, drawBackground = false) {
             Box(Modifier.fillMaxWidth().paneTitle(title).imePadding().verticalScroll(rememberScrollState()).clip(DsRadius.Xxl).background(theme.dialogBgColor).border(BorderStroke(1.dp, theme.borderColor), DsRadius.Xxl).padding(DsSpacing.Xxxl)) {
                 Column(verticalArrangement = Arrangement.spacedBy(DsSpacing.Xl)) {

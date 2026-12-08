@@ -1,6 +1,11 @@
 package com.mrm.pgmanager.ui.screens
 
 import android.content.Context
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import com.mrm.pgmanager.ui.components.LocalChoiceWindow
+import com.mrm.pgmanager.ui.components.TestChoiceWindow
+import com.mrm.pgmanager.ui.designsystem.MotionPrefs
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.ui.Modifier
@@ -41,7 +46,21 @@ class InventoryEditorConsistencyTest {
     @get:Rule val rule = createComposeRule()
     private fun str(id: Int) = RuntimeEnvironment.getApplication().getString(id)
 
+    private val confirmationWindow = TestChoiceWindow()
+
+    private fun render(content: @Composable () -> Unit) {
+        rule.setContent {
+            CompositionLocalProvider(LocalChoiceWindow provides confirmationWindow) {
+                Box(Modifier.size(360.dp, 800.dp)) {
+                    content()
+                    confirmationWindow.Overlay()
+                }
+            }
+        }
+    }
+
     @Before fun setUp() {
+        MotionPrefs.reduceMotion = true
         // The discard confirmation wraps LiquidGlassTheme, which builds a
         // SessionStore; Robolectric has no AndroidKeyStore, so seed plain
         // SharedPreferences like the other editor tests (Host/Core).
@@ -50,12 +69,13 @@ class InventoryEditorConsistencyTest {
     }
 
     @After fun tearDown() {
+        MotionPrefs.reduceMotion = false
         SessionStore.resetPrefsForTests()
     }
 
     @Test fun `group dirty Back asks before closing and cancel preserves the draft`() {
         var closed = false
-        rule.setContent {
+        render {
             EditorPageHost {
                 GroupEditorPage(initialSeed = GroupDetail(id = 4, name = "Original group", inboundTags = listOf("tag")),
                     availableInbounds = listOf("tag"), existingNames = emptyList(),
@@ -72,7 +92,7 @@ class InventoryEditorConsistencyTest {
 
     @Test fun `group save locks fields and a failure retains the edited values`() {
         var result: ((String, Boolean) -> Unit)? = null
-        rule.setContent {
+        render {
             EditorPageHost {
                 GroupEditorPage(initialSeed = GroupDetail(id = 4, name = "Original group", inboundTags = listOf("tag")),
                     availableInbounds = listOf("tag"), existingNames = emptyList(), onDismiss = {},
@@ -89,7 +109,7 @@ class InventoryEditorConsistencyTest {
 
     @Test fun `long user template keeps Save visible in a short viewport and submits all fields`() {
         var saved: UserTemplateItem? = null
-        rule.setContent {
+        render {
             Box(Modifier.size(320.dp, 480.dp)) {
                 EditorPageHost {
                     UserTemplateEditorPage(initialSeed = UserTemplateItem(id = 4, name = "Original template", groupIds = listOf(5)),
@@ -108,7 +128,7 @@ class InventoryEditorConsistencyTest {
 
     @Test fun `unconfirmed group save blocks a second submission but leaves Back available`() {
         var calls = 0
-        rule.setContent {
+        render {
             EditorPageHost {
                 GroupEditorPage(initialSeed = GroupDetail(id = 4, name = "Original group", inboundTags = listOf("tag")),
                     availableInbounds = listOf("tag"), existingNames = emptyList(), onDismiss = {},
