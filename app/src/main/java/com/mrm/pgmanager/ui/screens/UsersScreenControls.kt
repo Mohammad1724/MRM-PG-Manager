@@ -334,10 +334,10 @@ internal fun FilterAndControlBar(
                 // (یکدست‌سازیِ ۲۰۲۶-۱۲-۰۶)؛ قبلاً منوی Material جدا بود و
                 // ظاهرش با آن دو تا فرق داشت.
                 if (groupMenu) {
-                    OptionPickerDialog(title = stringResource(R.string.us_group_filter), onDismiss = { groupMenu = false }) {
-                        PickerOptionRow(label = stringResource(R.string.us_group_all), selected = groupFilterId == null) { onGroupFilterChange(null); groupMenu = false }
+                    OptionPickerDialog(title = stringResource(R.string.us_group_filter), onDismiss = { groupMenu = false }, compact = true) {
+                        PickerOptionRow(label = stringResource(R.string.us_group_all), selected = groupFilterId == null, compact = true) { onGroupFilterChange(null); groupMenu = false }
                         groups.forEach { g ->
-                            PickerOptionRow(label = g.name, selected = groupFilterId == g.id) { onGroupFilterChange(g.id); groupMenu = false }
+                            PickerOptionRow(label = g.name, selected = groupFilterId == g.id, compact = true) { onGroupFilterChange(g.id); groupMenu = false }
                         }
                     }
                 }
@@ -380,7 +380,7 @@ internal fun FilterAndControlBar(
     }
     if (showFilterSheet) {
         // فهرست بلند است (فیلترهای سمتِ سرور + مالک)؛ روی صفحه‌های کوتاه اسکرول می‌شود.
-        OptionPickerDialog(title = stringResource(R.string.filter), onDismiss = { showFilterSheet = false }) {
+        OptionPickerDialog(title = stringResource(R.string.filter), onDismiss = { showFilterSheet = false }, compact = true) {
                 listOf(
                     stringResource(R.string.all) to UserFilter.ALL,
                     stringResource(R.string.active) to UserFilter.ACTIVE,
@@ -396,7 +396,7 @@ internal fun FilterAndControlBar(
                     stringResource(R.string.near_limit) to UserFilter.NEAR_LIMIT,
                     (if (debtorCount > 0) stringResource(R.string.debtor) + " ($debtorCount)" else stringResource(R.string.debtor)) to UserFilter.DEBTOR
                 ).forEach { (label, f) ->
-                    PickerOptionRow(label = label, selected = currentFilter == f) { onFilterChange(f); showFilterSheet = false }
+                    PickerOptionRow(label = label, selected = currentFilter == f, compact = true) { onFilterChange(f); showFilterSheet = false }
                 }
                 // مالک (`admin=`) — فقط وقتی پنل بیش از یک ادمین دارد.
                 if (admins.size > 1) {
@@ -413,9 +413,9 @@ internal fun FilterAndControlBar(
         }
     }
     if (showSortSheet) {
-        OptionPickerDialog(title = stringResource(R.string.sort), onDismiss = { showSortSheet = false }) {
+        OptionPickerDialog(title = stringResource(R.string.sort), onDismiss = { showSortSheet = false }, compact = true) {
             listOf(stringResource(R.string.name) to UserSort.NAME, stringResource(R.string.usage_sort) to UserSort.USAGE, stringResource(R.string.expiry) to UserSort.EXPIRY, stringResource(R.string.created) to UserSort.CREATED, stringResource(R.string.us_sort_last_online) to UserSort.LAST_ONLINE).forEach { (label, s) ->
-                PickerOptionRow(label = label, selected = currentSort == s) { onSortChange(s); showSortSheet = false }
+                PickerOptionRow(label = label, selected = currentSort == s, compact = true) { onSortChange(s); showSortSheet = false }
             }
         }
     }

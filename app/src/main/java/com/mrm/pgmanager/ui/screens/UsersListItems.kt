@@ -315,17 +315,17 @@ internal fun LuxuryGridCard(
                 if (user.groupNames.isNotEmpty() || user.hwidCount != null) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm), verticalAlignment = Alignment.CenterVertically) {
                         if (user.groupNames.isNotEmpty()) {
-                            Box(Modifier.weight(1f, fill = false).heightIn(min = 24.dp).clip(DsRadius.Sm).background(DsSemantic.Violet.copy(0.10f)).padding(horizontal = DsSpacing.Md), contentAlignment = Alignment.Center) {
+                            Box(Modifier.weight(1f, fill = false).heightIn(min = 18.dp).clip(DsRadius.Sm).background(DsSemantic.Violet.copy(0.10f)).padding(horizontal = DsSpacing.Sm), contentAlignment = Alignment.Center) {
                                 Text(user.groupNames.first(), fontSize = DsFont.Caption, color = DsSemantic.Violet, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                         }
                         if (user.groupNames.size > 1) {
-                            Box(Modifier.heightIn(min = 24.dp).clip(DsRadius.Sm).background(DsSemantic.Violet.copy(0.10f)).padding(horizontal = DsSpacing.Md), contentAlignment = Alignment.Center) {
+                            Box(Modifier.heightIn(min = 18.dp).clip(DsRadius.Sm).background(DsSemantic.Violet.copy(0.10f)).padding(horizontal = DsSpacing.Sm), contentAlignment = Alignment.Center) {
                                 Text("+${user.groupNames.size - 1}", fontSize = DsFont.Caption, color = DsSemantic.Violet, maxLines = 1)
                             }
                         }
                         // تعداد دستگاه از hwid_count پاسخِ لیست (PasarGuard v5.5).
-                        user.hwidCount?.let { DeviceBadge(it) }
+                        user.hwidCount?.let { DeviceBadge(it, compact = true) }
                     }
                 }
             }
@@ -443,10 +443,18 @@ internal fun IconRowAction(icon: AppIcon, modifier: Modifier = Modifier, content
 @Composable
 internal fun IconGridAction(icon: AppIcon, contentDesc: String, enabled: Boolean = true, onClick: () -> Unit) {
     val theme = LocalThemeState.current
-    // Compact 40dp visual (as in the compact/micro rows); the clickable's
-    // hit area expands beyond the visual to the minimum touch target.
-    Box(Modifier.size(40.dp).clip(DsRadius.Sm).background(theme.searchBgColor).border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Sm).clickable(enabled = enabled, role = Role.Button, onClick = onClick), contentAlignment = Alignment.Center) {
-        RoundedAppIcon(icon, contentDescription = contentDesc, tint = if (enabled) theme.inkColor else theme.inkColor.copy(alpha = 0.4f), size = 16.dp)
+    // Keep the existing hit geometry while shrinking only the painted surface.
+    Box(
+        Modifier.size(40.dp).clip(DsRadius.Sm).clickable(enabled = enabled, role = Role.Button, onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        Box(
+            Modifier.size(32.dp).background(theme.searchBgColor, DsRadius.Sm)
+                .border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Sm),
+            contentAlignment = Alignment.Center
+        ) {
+            RoundedAppIcon(icon, contentDescription = contentDesc, tint = if (enabled) theme.inkColor else theme.inkColor.copy(alpha = 0.4f), size = 16.dp)
+        }
     }
 }
 
