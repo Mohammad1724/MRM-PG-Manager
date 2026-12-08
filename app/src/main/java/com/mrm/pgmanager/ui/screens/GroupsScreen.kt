@@ -481,7 +481,9 @@ internal fun GroupEditorPage(
 
         } },
         error = errorText, onDismissError = { serverError = null; touched = false },
-        onViewportHeightChanged = { viewportHeightPx = it }
+        onViewportHeightChanged = { viewportHeightPx = it },
+        userFormStyle = true,
+        saveIcon = if (isCreate) AppIcon.Add else AppIcon.Check
     ) {
             // نام گروه
             Column(verticalArrangement = Arrangement.spacedBy(DsSpacing.Sm)) {
@@ -518,14 +520,12 @@ internal fun GroupEditorPage(
                     val maxTagsHeight = groupTagsMaxHeight(viewportDp, imeOpen, rowHeight).dp
                     Column(
                         Modifier.fillMaxWidth().heightIn(max = maxTagsHeight)
-                            .clip(DsRadius.Md).background(theme.searchBgColor)
-                            .border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Md)
                             .verticalScroll(tagsScroll)
                     ) {
                         allTags.forEach { tag ->
                             val checked = tag in selectedTags
                             Row(
-                                Modifier.fillMaxWidth().height(rowHeight.dp)
+                                Modifier.fillMaxWidth().height(rowHeight.dp).clip(DsRadius.Md)
                                     .toggleable(
                                         value = checked, enabled = !saving && !writeBlocked,
                                         role = Role.Checkbox
@@ -533,6 +533,10 @@ internal fun GroupEditorPage(
                                         selectedTags = if (it) selectedTags + tag else selectedTags - tag
                                         touched = true
                                     }
+                                    .padding(vertical = DsSpacing.Xs)
+                                    .background(if (checked) theme.inkColor.copy(0.06f) else theme.searchBgColor, DsRadius.Md)
+                                    .border(BorderStroke(DsBorder.Hairline,
+                                        if (checked) theme.inkColor.copy(0.15f) else theme.borderColor), DsRadius.Md)
                                     .padding(horizontal = DsSpacing.Mid),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(DsSpacing.Mid)

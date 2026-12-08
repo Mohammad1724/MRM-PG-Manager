@@ -71,6 +71,7 @@ import com.mrm.pgmanager.R
 import com.mrm.pgmanager.ui.components.AppIcon
 import com.mrm.pgmanager.ui.components.PGCloseButton
 import com.mrm.pgmanager.ui.components.PGPrimaryButton
+import com.mrm.pgmanager.ui.components.PGSecondaryButton
 import com.mrm.pgmanager.ui.components.PGStartAlign
 import com.mrm.pgmanager.ui.components.PGTextButton
 import com.mrm.pgmanager.ui.components.PGBadge
@@ -403,19 +404,23 @@ internal fun InfraEditorFooter(
     busy: Boolean = saving,
     cancelTag: String? = null,
     saveTag: String? = null,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    userFormStyle: Boolean = false,
+    saveIcon: AppIcon? = null
 ) {
     Row(
-        modifier.fillMaxWidth().padding(horizontal = DsSpacing.Xl, vertical = DsSpacing.Md),
-        horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md)
+        modifier.fillMaxWidth().padding(horizontal = if (userFormStyle) DsSpacing.Card else DsSpacing.Xl, vertical = DsSpacing.Md),
+        horizontalArrangement = Arrangement.spacedBy(if (userFormStyle) DsSpacing.Sm else DsSpacing.Md)
     ) {
-        PGTextButton(
+        val cancelModifier = Modifier.weight(0.35f)
+            .then(if (cancelTag != null) Modifier.testTag(cancelTag) else Modifier)
+        if (userFormStyle) PGSecondaryButton(cancelLabel, onClick = onCancel, enabled = !busy, modifier = cancelModifier)
+        else PGTextButton(
             cancelLabel, onClick = onCancel, enabled = !busy,
-            modifier = Modifier.weight(0.35f)
-                .then(if (cancelTag != null) Modifier.testTag(cancelTag) else Modifier)
+            modifier = cancelModifier
         )
         PGPrimaryButton(
-            saveLabel, onClick = onSave, icon = null,
+            saveLabel, onClick = onSave, icon = saveIcon, adorned = !userFormStyle,
             enabled = saveEnabled && !busy, loading = saving,
             modifier = Modifier.weight(0.65f)
                 .then(if (saveTag != null) Modifier.testTag(saveTag) else Modifier)

@@ -108,6 +108,8 @@ internal fun EditorPageScaffold(
     error: String?,
     onDismissError: () -> Unit,
     onViewportHeightChanged: ((Int) -> Unit)? = null,
+    userFormStyle: Boolean = false,
+    saveIcon: AppIcon? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
     val theme = LocalThemeState.current
@@ -119,7 +121,7 @@ internal fun EditorPageScaffold(
     com.mrm.pgmanager.ui.components.AppEditorPage(onBack = onBack, key = "scaffold:$title") {
         Column(
             Modifier.fillMaxSize().background(theme.dialogBgColor),
-            verticalArrangement = Arrangement.spacedBy(DsSpacing.Mid)
+            verticalArrangement = Arrangement.spacedBy(if (userFormStyle) DsSpacing.Xs else DsSpacing.Mid)
         ) {
             InfraEditorHeader(icon = icon, title = title, subtitle = subtitle,
                 page = true, onClose = onBack, closeEnabled = !busy)
@@ -128,7 +130,8 @@ internal fun EditorPageScaffold(
                     Modifier.fillMaxWidth().weight(1f)
                         .then(if (onViewportHeightChanged == null) Modifier else Modifier.onSizeChanged { onViewportHeightChanged(it.height) })
                         .verticalScroll(rememberScrollState())
-                        .padding(horizontal = DsSpacing.Xl, vertical = DsSpacing.Lg),
+                        .padding(horizontal = if (userFormStyle) DsSpacing.Lg else DsSpacing.Xl,
+                            vertical = if (userFormStyle) DsSpacing.Mid else DsSpacing.Lg),
                     verticalArrangement = Arrangement.spacedBy(DsSpacing.Md),
                     content = content
                 )
@@ -164,7 +167,7 @@ internal fun EditorPageScaffold(
                 }
                 InfraEditorFooter(cancelLabel = stringResource(R.string.cancel), saveLabel = saveLabel,
                     onCancel = onBack, onSave = onSave, saveEnabled = !blocked,
-                    saving = saving, busy = busy)
+                    saving = saving, busy = busy, userFormStyle = userFormStyle, saveIcon = saveIcon)
             }
         }
     }
