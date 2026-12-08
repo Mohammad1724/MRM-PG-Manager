@@ -247,9 +247,7 @@ fun StatisticsScreen(
                                 text = { Text(stringResource(R.string.all_nodes)) },
                                 onClick = { selectedNode = null; nodeMenuOpen = false }
                             )
-                            val nodeActionSurface = theme.cardSurfaceColor
-                    val nodeActionText = Color(WcagContrast.forTextOn(theme.accentPrimary.toArgb(), nodeActionSurface.toArgb()))
-                    nodes.forEach { n ->
+                            nodes.forEach { n ->
                                 DropdownMenuItem(text = { Text(n.name) }, onClick = { selectedNode = n; nodeMenuOpen = false })
                             }
                         }
@@ -287,7 +285,7 @@ fun StatisticsScreen(
                 val (downColor, upColor) = accentPair()
 
                 // ── System
-                Column(Modifier.fillMaxWidth().clip(DsRadius.Lg).background(nodeActionSurface).border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Lg).padding(DsSpacing.Card), verticalArrangement = Arrangement.spacedBy(DsSpacing.Md)) {
+                Column(Modifier.fillMaxWidth().clip(DsRadius.Lg).background(theme.cardSurfaceColor).border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Lg).padding(DsSpacing.Card), verticalArrangement = Arrangement.spacedBy(DsSpacing.Md)) {
                     Row(horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm), verticalAlignment = Alignment.CenterVertically) {
                         RoundedAppIcon(AppIcon.Gauge, tint = theme.accentPrimary, size = 14.dp); Text(stringResource(R.string.system), fontSize = DsFont.Body, fontWeight = FontWeight.SemiBold, color = theme.inkColor)
                     }
@@ -374,7 +372,7 @@ fun StatisticsScreen(
                 // کرده‌ای اصلاً بالا هست یا نه. حالا وضعیت، مصرفِ لحظه‌ای و سرعتِ
                 // هر نود دیده می‌شود و اگر خطا داشته باشد می‌شود دوباره وصلش کرد.
                 Column(
-                    Modifier.fillMaxWidth().clip(DsRadius.Lg).background(nodeActionSurface)
+                    Modifier.fillMaxWidth().clip(DsRadius.Lg).background(theme.cardSurfaceColor)
                         .border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Lg)
                         .padding(DsSpacing.Card),
                     verticalArrangement = Arrangement.spacedBy(DsSpacing.Md)
@@ -427,6 +425,8 @@ fun StatisticsScreen(
                             color = if (nodesError != null) DsSemantic.Danger else theme.mutedColor
                         )
                     }
+                    val nodeActionSurface = theme.cardSurfaceColor
+                    val nodeActionText = Color(WcagContrast.forTextOn(theme.accentPrimary.toArgb(), nodeActionSurface.toArgb()))
                     nodes.forEach { n ->
                         val live = nodeStats[n.id]
                         val statusColor = when (n.status) {
