@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -11,6 +12,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.junit4.StateRestorationTester
@@ -21,6 +23,7 @@ import com.mrm.pgmanager.data.model.GroupDetail
 import com.mrm.pgmanager.data.model.UserTemplateItem
 import com.mrm.pgmanager.data.storage.SessionStore
 import com.mrm.pgmanager.ui.components.EditorPageHost
+import com.mrm.pgmanager.ui.designsystem.MotionPrefs
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -64,7 +67,25 @@ class InventoryEditorConsistencyTest {
         }
         rule.onNodeWithText("Original group").performTextReplacement("Changed group")
         rule.onNodeWithContentDescription(str(R.string.cd_back)).performClick()
-        rule.onNodeWithText(str(R.string.ui_discard_changes_message)).assertIsDisplayed()
+        // Diagnostic: on failure report (in <900 chars, the annotation cap) whether
+        // the editor took the clean path (closed without asking), whether the text
+        // replacement actually landed, and where the dialog nodes are.
+        fun probe(label: String, find: () -> SemanticsNodeInteraction): String =
+            runCatching { find().fetchSemanticsNode() }.fold(
+                onSuccess = { "$label@${it.boundsInRoot}" },
+                onFailure = { "$label=MISSING" }
+            )
+        val message = rule.onNodeWithText(str(R.string.ui_discard_changes_message))
+        val shown = runCatching { message.assertIsDisplayed() }
+        if (shown.isFailure) {
+            val diag = "closed=$closed rm=${MotionPrefs.reduceMotion} | " +
+                probe("msg") { rule.onNodeWithText(str(R.string.ui_discard_changes_message)) } + " " +
+                probe("title") { rule.onNodeWithText(str(R.string.host_editor_discard_title)) } + " " +
+                probe("orig") { rule.onNodeWithText("Original group") } + " " +
+                probe("changed") { rule.onNodeWithText("Changed group") } + " " +
+                probe("root") { rule.onRoot() }
+            throw AssertionError(diag, shown.exceptionOrNull())
+        }
         rule.onAllNodesWithText(str(R.string.cancel)).onLast().performClick()
         rule.onNodeWithText("Changed group").assertIsDisplayed()
         rule.runOnIdle { assertFalse(closed) }
