@@ -244,7 +244,7 @@ fun UserEditorDialog(
                                 val statusLabel = when (editorStatus) { "active" -> R.string.active; "on_hold" -> R.string.on_hold; else -> R.string.disabled }
                                 Box {
                                     Row(
-                                        Modifier.padding(vertical = DsSpacing.Xs).fillMaxWidth().heightIn(min = 48.dp).clip(DsRadius.Md)
+                                        Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(DsRadius.Md)
                                             .clickable(enabled = !saving, role = Role.Button) { statusMenuExpanded = true }.testTag("user_editor_status")
                                             .background(statusColor.copy(0.10f))
                                             .border(BorderStroke(DsBorder.Hairline, statusColor.copy(0.25f)), DsRadius.Md).pressScale(0.96f)
@@ -318,8 +318,8 @@ fun UserEditorDialog(
                             PGWrapRow(modifier = Modifier.fillMaxWidth(), horizontalGap = DsSpacing.Xs, verticalGap = DsSpacing.Xs) {
                                 listOf(7, 30, 60, 90, 180, 365).forEach { value ->
                                     Box(
-                                        Modifier.heightIn(min = 48.dp).clip(DsRadius.Md).clickable(enabled = !saving) { val cur = normalizePersianDigits(days).toIntOrNull() ?: 0; days = (cur + value).toString(); daysDirty = true; durationEdited = true; templateDurationSeconds = null }.background(theme.searchBgColor)
-                                            .border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Md).pressScale(0.93f)
+                                        Modifier.heightIn(min = 48.dp).clip(DsRadius.Md).clickable(enabled = !saving) { val cur = normalizePersianDigits(days).toIntOrNull() ?: 0; days = (cur + value).toString(); daysDirty = true; durationEdited = true; templateDurationSeconds = null }.pressScale(0.93f).padding(vertical = DsSpacing.Sm).clip(DsRadius.Md)
+                                            .background(theme.searchBgColor).border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Md)
                                             
                                             .padding(horizontal = DsSpacing.Mid), contentAlignment = Alignment.Center
                                     ) { Text(stringResource(R.string.ue_add_days, value), fontSize = DsFont.Caption, fontWeight = FontWeight.Bold, color = theme.mutedColor) }
@@ -363,16 +363,18 @@ fun UserEditorDialog(
                             verticalArrangement = Arrangement.spacedBy(DsSpacing.Sm)
                         ) {
                             Row(
-                                Modifier.fillMaxWidth().height(IntrinsicSize.Min).clip(DsRadius.Full).background(theme.searchBgColor)
-                                    .border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Full).padding(DsSpacing.Xxs),
+                                Modifier.fillMaxWidth().height(IntrinsicSize.Min).padding(vertical = DsSpacing.Xxs)
+                                    .clip(DsRadius.Full).background(theme.searchBgColor)
+                                    .border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Full).padding(horizontal = DsSpacing.Xxs),
                                 horizontalArrangement = Arrangement.spacedBy(DsSpacing.Xxs)
                             ) {
                                 listOf(stringResource(R.string.ue_groups) to AppIcon.Users, stringResource(R.string.ue_templates) to AppIcon.Template).forEachIndexed { index, (label, icon) ->
                                     val sel = activeTab == index
                                     Row(
                                         Modifier.weight(1f).fillMaxHeight().heightIn(min = 48.dp)
-                                            .clip(DsRadius.Full).background(if (sel) theme.accentPrimary else Color.Transparent)
-                                            .pressScale(0.96f).clickable(enabled = !saving) { activeTab = index },
+                                            .clickable(enabled = !saving) { activeTab = index }.pressScale(0.96f)
+                                            .padding(vertical = DsSpacing.Xs).clip(DsRadius.Full)
+                                            .background(if (sel) theme.accentPrimary else Color.Transparent),
                                         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center
                                     ) {
                                         RoundedAppIcon(icon, tint = if (sel) theme.onPrimary else theme.mutedColor, size = 12.dp)
@@ -391,7 +393,7 @@ fun UserEditorDialog(
                             AnimatedContent(targetState = activeTab, transitionSpec = DsTransition.tabSwitch<Int>(activeTab == 1), label = "editorAccessTab") { tab ->
                                 if (tab == 0) {
                                     Column(verticalArrangement = Arrangement.spacedBy(DsSpacing.Sm)) {
-                                        UserFormTextField(value = groupSearchQuery, onValueChange = { groupSearchQuery = it }, placeholder = stringResource(R.string.ue_search_groups), leading = AppIcon.Search)
+                                        UserFormTextField(value = groupSearchQuery, onValueChange = { groupSearchQuery = it }, placeholder = stringResource(R.string.ue_search_groups), leading = AppIcon.Search, compact = true)
                                         if (filteredGroups.isEmpty()) EmptyHint(stringResource(R.string.ue_no_groups))
                                         else filteredGroups.forEach { g ->
                                             val picked = groupIds.contains(g.id)
@@ -436,7 +438,7 @@ fun UserEditorDialog(
                                 Text(stringResource(R.string.ue_next_plan_desc), fontSize = DsFont.Caption, color = theme.mutedColor)
                                 Box {
                                     Row(
-                                        Modifier.padding(vertical = DsSpacing.Xs).fillMaxWidth().heightIn(min = 48.dp).pgFieldSurface(theme)
+                                        Modifier.fillMaxWidth().heightIn(min = 48.dp).pgFieldSurface(theme)
                                             .clickable(enabled = !saving, role = Role.Button) { nextPlanMenu = true }.testTag("user_editor_next_plan")
                                             .pressScale(0.98f)
                                             .padding(horizontal = DsSpacing.Md, vertical = DsSpacing.Sm),
@@ -464,14 +466,13 @@ fun UserEditorDialog(
                     }
 
                     Column(verticalArrangement = Arrangement.spacedBy(DsSpacing.Sm)) {
-                        EditorSectionLabel(stringResource(R.string.ue_advanced))
                         Column(
                             Modifier.fillMaxWidth().clip(DsRadius.Lg).background(theme.cardSurfaceColor)
                                 .border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Lg).padding(DsSpacing.Xs),
                             verticalArrangement = Arrangement.spacedBy(DsSpacing.Sm)
                         ) {
                             Row(
-                                Modifier.padding(vertical = DsSpacing.Xs).fillMaxWidth().heightIn(min = 48.dp).clip(DsRadius.Md).clickable(enabled = !saving) { advancedOpen = !advancedOpen }.pressScale(0.985f).padding(horizontal = DsSpacing.Md),
+                                Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(DsRadius.Md).clickable(enabled = !saving) { advancedOpen = !advancedOpen }.pressScale(0.985f).padding(horizontal = DsSpacing.Md),
                                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md)
                             ) {
                                 RoundedAppIcon(AppIcon.Tune, tint = theme.mutedColor, size = 13.dp)
@@ -689,7 +690,7 @@ private fun EmptyHint(text: String) {
 private fun PickerRow(icon: AppIcon, label: String, selected: Boolean, onClick: () -> Unit, trailing: @Composable () -> Unit) {
     val theme = LocalThemeState.current
     Row(
-        Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(DsRadius.Md).clickable(onClick = onClick).background(if (selected) theme.inkColor.copy(0.06f) else theme.searchBgColor)
+        Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable(onClick = onClick).padding(vertical = DsSpacing.Xs).clip(DsRadius.Md).background(if (selected) theme.inkColor.copy(0.06f) else theme.searchBgColor)
             .border(BorderStroke(DsBorder.Hairline, if (selected) theme.inkColor.copy(0.15f) else theme.borderColor), DsRadius.Md).pressScale(0.98f).padding(horizontal = DsSpacing.Mid),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md)
     ) {
@@ -700,10 +701,10 @@ private fun PickerRow(icon: AppIcon, label: String, selected: Boolean, onClick: 
 }
 
 @Composable
-private fun UserFormTextField(value: String, onValueChange: (String) -> Unit, placeholder: String, modifier: Modifier = Modifier, keyboardType: KeyboardType = KeyboardType.Text, singleLine: Boolean = true, leading: AppIcon? = null, enabled: Boolean = true) {
+private fun UserFormTextField(value: String, onValueChange: (String) -> Unit, placeholder: String, modifier: Modifier = Modifier, keyboardType: KeyboardType = KeyboardType.Text, singleLine: Boolean = true, leading: AppIcon? = null, enabled: Boolean = true, compact: Boolean = false) {
     PGFormInput(
         value = value, onValueChange = onValueChange, label = placeholder, placeholder = placeholder,
         modifier = modifier, enabled = enabled, singleLine = singleLine, keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
-        leading = leading, textStyle = TextStyle(fontSize = DsFont.Body, lineHeight = 14.sp, fontWeight = FontWeight.Medium)
+        leading = leading, compact = compact, textStyle = TextStyle(fontSize = DsFont.Body, lineHeight = 14.sp, fontWeight = FontWeight.Medium)
     )
 }

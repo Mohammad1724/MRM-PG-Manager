@@ -47,7 +47,8 @@ internal fun PGFormInput(
     keyboardOptions: KeyboardOptions = KeyboardOptions.Default,
     leading: AppIcon? = null,
     textStyle: TextStyle = TextStyle(fontSize = DsFont.Base, lineHeight = 20.sp),
-    visualTransformation: VisualTransformation = VisualTransformation.None
+    visualTransformation: VisualTransformation = VisualTransformation.None,
+    compact: Boolean = false
 ) {
     val theme = LocalThemeState.current
     val active = enabled && LocalFormEnabled.current
@@ -66,13 +67,14 @@ internal fun PGFormInput(
         textStyle = style,
         cursorBrush = SolidColor(theme.inkColor),
         modifier = modifier.fillMaxWidth().heightIn(min = DsComponent.Field)
+            .then(if (compact) Modifier.padding(vertical = DsSpacing.Xs) else Modifier)
             .pgFieldSurface(theme, focused)
             .then(if (!active) Modifier.alpha(0.55f) else Modifier)
             .semantics { contentDescription = label },
         decorationBox = { inner ->
             Row(
                 modifier = Modifier.fillMaxWidth()
-                    .padding(horizontal = DsSpacing.FieldHorizontal, vertical = DsSpacing.Md),
+                    .padding(horizontal = DsSpacing.FieldHorizontal, vertical = if (compact) DsSpacing.Xs else DsSpacing.Md),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)
             ) {
