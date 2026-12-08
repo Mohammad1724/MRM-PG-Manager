@@ -202,7 +202,7 @@ fun UserEditorDialog(
                 var footerHeightPx by remember { mutableIntStateOf(0) }
                 val footerHeight = with(density) { footerHeightPx.toDp() }
                 // With the keyboard open, keep the focused field in an unobstructed viewport.
-                val overlayActions = !isCreating && WindowInsets.ime.getBottom(density) == 0
+                val overlayActions = WindowInsets.ime.getBottom(density) == 0
                 Box(Modifier.weight(1f).fillMaxWidth()) {
                 Column(
                     Modifier.fillMaxSize().padding(bottom = if (overlayActions) 0.dp else footerHeight)
