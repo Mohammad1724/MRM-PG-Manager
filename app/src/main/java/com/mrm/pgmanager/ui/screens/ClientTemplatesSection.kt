@@ -639,7 +639,11 @@ private fun ClientTemplateEditorDialog(
     var discardConfirmation by editorMemory.retain("discardConfirmation") { mutableStateOf(false) }
     fun requestDismiss() {
         if (saving) return
-        if (dirty) discardConfirmation = true else onDismiss()
+        // Recompute at invocation — per-frame vals can be the pre-edit state when an
+        // earlier frame's closure is the one delivered (see GroupEditorPage).
+        val dirtyNow = name != initial.name || type != initial.templateType ||
+            content != initialContent || isDefault != initial.isDefault
+        if (dirtyNow) discardConfirmation = true else onDismiss()
     }
 
     com.mrm.pgmanager.ui.components.AppEditorPage(onBack = ::requestDismiss, key = "client-template") {

@@ -555,7 +555,13 @@ internal fun UserTemplateEditorPage(
     var confirmDiscard by editorMemory.retain("confirmDiscard") { mutableStateOf(false) }
     fun requestDismiss() {
         if (saving) return
-        if (snapshot != baseline) confirmDiscard = true else onDismiss()
+        // Recompute at invocation — see GroupEditorPage.requestDismiss for why the
+        // closure itself cannot be trusted to carry a fresh snapshot.
+        val current = listOf(
+            name, dataGb, days, hwid, selectedGroups, prefix, suffix, status,
+            resetStrategy, onHoldDays, resetUsages, isDisabled, ssMethod
+        )
+        if (current != baseline) confirmDiscard = true else onDismiss()
     }
     EditorPageScaffold(
         title = stringResource(if (isCreate) R.string.create_template else R.string.edit_template),

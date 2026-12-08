@@ -24,6 +24,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -125,9 +126,14 @@ internal fun CoreEditorDialog(
     var jsonOpen by rememberSaveable(initial.id) { mutableStateOf(false) }
     var logPicker by rememberSaveable(initial.id) { mutableStateOf(false) }
     val dirty = draft.isDirty(initial)
+    // Read through states at invocation time: the dismissal path can deliver an
+    // earlier frame's closure (bound function references compare equal across
+    // frames), so per-frame vals like `dirty` would be the pre-edit value.
+    val currentDraft by rememberUpdatedState(draft)
+    val currentSaving by rememberUpdatedState(saving)
     fun requestDismiss() {
-        if (saving) return
-        if (dirty) discardConfirmation = true else onDismiss()
+        if (currentSaving) return
+        if (currentDraft.isDirty(initial)) discardConfirmation = true else onDismiss()
     }
 
     // An untouched config is the server's own — it never blocks a metadata-only save.

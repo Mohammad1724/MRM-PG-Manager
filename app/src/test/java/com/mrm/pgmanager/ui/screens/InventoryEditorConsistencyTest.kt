@@ -4,21 +4,15 @@ import android.content.Context
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onLast
-import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.onRoot
-import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextReplacement
-import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.unit.dp
 import com.mrm.pgmanager.R
@@ -27,8 +21,6 @@ import com.mrm.pgmanager.data.model.GroupDetail
 import com.mrm.pgmanager.data.model.UserTemplateItem
 import com.mrm.pgmanager.data.storage.SessionStore
 import com.mrm.pgmanager.ui.components.EditorPageHost
-import com.mrm.pgmanager.ui.components.TapDebug
-import com.mrm.pgmanager.ui.designsystem.MotionPrefs
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -63,46 +55,19 @@ class InventoryEditorConsistencyTest {
 
     @Test fun `group dirty Back asks before closing and cancel preserves the draft`() {
         var closed = false
-        // existingNames contains the edited value so the "name taken" error text
-        // doubles as a probe: it only renders when the `name` state really holds
-        // "Changed group" AND the GroupEditorPage body recomposed after the edit.
         rule.setContent {
             EditorPageHost {
                 GroupEditorPage(initialSeed = GroupDetail(id = 4, name = "Original group", inboundTags = listOf("tag")),
-                    availableInbounds = listOf("tag"), existingNames = listOf("Changed group"),
+                    availableInbounds = listOf("tag"), existingNames = emptyList(),
                     onDismiss = { closed = true }, onSave = { _, _, _, _ -> error("Unexpected save") })
             }
         }
-        fun probe(label: String, find: () -> SemanticsNodeInteraction): String =
-            runCatching { find().fetchSemanticsNode() }.fold(
-                onSuccess = { "$label@${it.boundsInRoot}" },
-                onFailure = { "$label=MISS" }
-            )
-        fun dbg(): String =
-            runCatching {
-                rule.onNodeWithTag("dbg_path").fetchSemanticsNode()
-                    .config[SemanticsProperties.Text].joinToString { it.text }
-            }.getOrDefault("dbg=MISS")
-        fun snap(tag: String): String = "$tag c=$closed " + dbg() +
-            " rtc=${TapDebug.robustTapCompose} st=${TapDebug.stateId.toString(16)}" +
-            " rt=${TapDebug.rtParamId.toString(16)} fi=${TapDebug.firedId.toString(16)}" +
-            " bf=${TapDebug.bodyFrame} d=${TapDebug.lastDismiss}"
-        fun dialogOpen(): Boolean =
-            runCatching { rule.onNodeWithText(str(R.string.host_editor_discard_title)).fetchSemanticsNode() }.isSuccess
-        fun closeDialogIfOpen() { if (dialogOpen()) rule.onAllNodesWithText(str(R.string.cancel)).onLast().performClick() }
-
-        val p0 = snap("P0") // before edit: leftover dialog? baseline state?
         rule.onNodeWithText("Original group").performTextReplacement("Changed group")
-        val s0 = snap("S0") // after edit: err proves name state + body recomposition
         rule.onNodeWithContentDescription(str(R.string.cd_back)).performClick()
-        val a = snap("A") // touch path (performClick -> robustTap)
-        closeDialogIfOpen()
-        closed = false
-        rule.onNodeWithContentDescription(str(R.string.cd_back))
-            .performSemanticsAction(SemanticsActions.OnClick)
-        val b = snap("B") // semantics path
-        closeDialogIfOpen()
-        throw AssertionError("$p0 | $s0 | $a | $b")
+        rule.onNodeWithText(str(R.string.ui_discard_changes_message)).assertIsDisplayed()
+        rule.onAllNodesWithText(str(R.string.cancel)).onLast().performClick()
+        rule.onNodeWithText("Changed group").assertIsDisplayed()
+        rule.runOnIdle { assertFalse(closed) }
     }
 
     @Test fun `group save locks fields and a failure retains the edited values`() {

@@ -22,7 +22,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -450,14 +449,14 @@ internal fun GroupEditorPage(
     val snapshot = listOf(name, disabled, selectedTags)
     val baseline = editorMemory.retain("baseline") { snapshot }
     var confirmDiscard by editorMemory.retain("confirmDiscard") { mutableStateOf(false) }
-    val frame = ++com.mrm.pgmanager.ui.components.TapDebug.frames
     fun requestDismiss() {
-        com.mrm.pgmanager.ui.components.TapDebug.lastDismiss =
-            "f=$frame s=${snapshot.firstOrNull()} b=${baseline.firstOrNull()}"
         if (saving) return
-        if (snapshot != baseline) confirmDiscard = true else onDismiss()
+        // Recompute at invocation: an earlier frame's closure can be the one delivered
+        // (bound function references compare equal across frames), and its captured
+        // `snapshot` would still be the pre-edit value.
+        val current = listOf(name, disabled, selectedTags)
+        if (current != baseline) confirmDiscard = true else onDismiss()
     }
-    com.mrm.pgmanager.ui.components.TapDebug.bodyFrame = frame
     EditorPageScaffold(
         title = stringResource(if (isCreate) R.string.create_group else R.string.edit_group),
         subtitle = "", icon = AppIcon.Folder, onBack = ::requestDismiss,
@@ -478,9 +477,6 @@ internal fun GroupEditorPage(
         } },
         error = errorText, onDismissError = { serverError = null; touched = false }
     ) {
-            // TEMP-DEBUG: probe of dirty-check inputs (revert after diagnosis)
-            Text("DBG s=$snapshot b=$baseline c=$confirmDiscard",
-                fontSize = DsFont.Caption, modifier = Modifier.testTag("dbg_path"))
             // نام گروه
             Column(verticalArrangement = Arrangement.spacedBy(DsSpacing.Sm)) {
                 InfraFieldLabel(stringResource(R.string.group_name))

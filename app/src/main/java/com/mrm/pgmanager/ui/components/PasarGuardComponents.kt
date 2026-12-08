@@ -30,7 +30,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.CornerRadius
@@ -621,31 +620,19 @@ fun PGCloseButton(onClick: () -> Unit, modifier: Modifier = Modifier, enabled: B
  * still cancels via the movement check. Semantics onClick is provided by
  * the caller so TalkBack and tests keep working.
  */
-/** TEMP-DEBUG execution counters (revert after diagnosis). */
-internal object TapDebug {
-    @JvmField var header = 0
-    @JvmField var backBtn = 0
-    @JvmField var robustTapCompose = 0
-    @JvmField var robustTapFire = 0
-    @JvmField var lastDismiss = "-"
-    @JvmField var frames = 0
-    @JvmField var bodyFrame = 0
-    @JvmField var pbParamId = 0
-    @JvmField var rtParamId = 0
-    @JvmField var stateId = 0
-    @JvmField var firedId = 0
-}
-
 @Composable
 internal fun Modifier.robustTap(
     enabled: Boolean,
     interaction: MutableInteractionSource? = null,
     onClick: () -> Unit
 ): Modifier {
-    TapDebug.robustTapCompose++
-    TapDebug.rtParamId = System.identityHashCode(onClick)
-    val currentOnClick by rememberUpdatedState(onClick)
-        .also { TapDebug.stateId = System.identityHashCode(it) }
+    // The gesture coroutine keeps running from the first composition, so the tap must
+    // read the latest closure. rememberUpdatedState cannot be relied on here: its write
+    // is elided when the new lambda equals the old one, and bound references such as
+    // `::requestDismiss` compare equal across composition frames while capturing
+    // different frame state. A holder array is overwritten on every execution instead.
+    val clickRef = remember { arrayOf(onClick) }
+    clickRef[0] = onClick
     return this.then(
         Modifier.pointerInput(enabled) {
             if (!enabled) return@pointerInput
@@ -674,9 +661,7 @@ internal fun Modifier.robustTap(
                 }
                 if (tapped) {
                     interaction?.tryEmit(PressInteraction.Release(press))
-                    TapDebug.robustTapFire++
-                    TapDebug.firedId = System.identityHashCode(currentOnClick)
-                    currentOnClick()
+                    clickRef[0]()
                 } else {
                     interaction?.tryEmit(PressInteraction.Cancel(press))
                 }
@@ -687,8 +672,6 @@ internal fun Modifier.robustTap(
 
 @Composable
 internal fun PGBackButton(onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
-    TapDebug.backBtn++
-    TapDebug.pbParamId = System.identityHashCode(onClick)
     val theme = LocalThemeState.current
     val interaction = remember { MutableInteractionSource() }
     val label = stringResource(R.string.cd_back)
