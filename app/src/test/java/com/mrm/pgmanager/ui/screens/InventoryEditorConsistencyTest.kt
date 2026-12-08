@@ -84,8 +84,9 @@ class InventoryEditorConsistencyTest {
                     .config[SemanticsProperties.Text].joinToString { it.text }
             }.getOrDefault("dbg=MISS")
         fun snap(tag: String): String = "$tag c=$closed " + dbg() +
-            " h=${TapDebug.header} pb=${TapDebug.backBtn} rtc=${TapDebug.robustTapCompose}" +
-            " rtf=${TapDebug.robustTapFire} d=${TapDebug.lastDismiss}"
+            " rtc=${TapDebug.robustTapCompose} st=${TapDebug.stateId.toString(16)}" +
+            " rt=${TapDebug.rtParamId.toString(16)} fi=${TapDebug.firedId.toString(16)}" +
+            " bf=${TapDebug.bodyFrame} d=${TapDebug.lastDismiss}"
         fun dialogOpen(): Boolean =
             runCatching { rule.onNodeWithText(str(R.string.host_editor_discard_title)).fetchSemanticsNode() }.isSuccess
         fun closeDialogIfOpen() { if (dialogOpen()) rule.onAllNodesWithText(str(R.string.cancel)).onLast().performClick() }

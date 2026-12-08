@@ -450,12 +450,14 @@ internal fun GroupEditorPage(
     val snapshot = listOf(name, disabled, selectedTags)
     val baseline = editorMemory.retain("baseline") { snapshot }
     var confirmDiscard by editorMemory.retain("confirmDiscard") { mutableStateOf(false) }
+    val frame = ++com.mrm.pgmanager.ui.components.TapDebug.frames
     fun requestDismiss() {
         com.mrm.pgmanager.ui.components.TapDebug.lastDismiss =
-            "s=${snapshot.firstOrNull()} b=${baseline.firstOrNull()}"
+            "f=$frame s=${snapshot.firstOrNull()} b=${baseline.firstOrNull()}"
         if (saving) return
         if (snapshot != baseline) confirmDiscard = true else onDismiss()
     }
+    com.mrm.pgmanager.ui.components.TapDebug.bodyFrame = frame
     EditorPageScaffold(
         title = stringResource(if (isCreate) R.string.create_group else R.string.edit_group),
         subtitle = "", icon = AppIcon.Folder, onBack = ::requestDismiss,
