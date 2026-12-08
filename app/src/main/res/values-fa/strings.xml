@@ -760,6 +760,7 @@
     <string name="cc_export">خروجی گرفتن</string>
     <string name="cc_select_all">انتخاب همه</string>
     <string name="cc_select_none">هیچ‌کدام</string>
+    <string name="cc_unselect_shown">لغو انتخاب این نما</string>
     <string name="cc_deselect_all">برداشتن انتخاب همه</string>
     <string name="cc_delete">حذف</string>
     <string name="cc_more">بیشتر</string>

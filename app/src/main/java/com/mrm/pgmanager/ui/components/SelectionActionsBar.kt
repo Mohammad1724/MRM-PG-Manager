@@ -52,11 +52,12 @@ internal data class SelectionAction(
 )
 
 @Composable
-internal fun BoxScope.SelectionBarOverlay(visible: Boolean, content: @Composable () -> Unit) {
+internal fun BoxScope.SelectionBarOverlay(visible: Boolean, inHeader: Boolean = false, content: @Composable () -> Unit) {
     AnimatedVisibility(
         visible = visible,
         modifier = Modifier.align(Alignment.TopCenter)
-            .padding(horizontal = DsSpacing.Md, vertical = 64.dp),
+            .then(if (inHeader) Modifier.padding(top = DsSpacing.Lg)
+                else Modifier.padding(horizontal = DsSpacing.Md, vertical = 64.dp)),
         enter = DsTransition.bannerEnter, exit = DsTransition.bannerExit
     ) { content() }
 }
@@ -122,23 +123,18 @@ internal fun SelectionActionsBar(
                     .clip(DsRadius.Full)
                     .background(theme.cardSurfaceColor)
                     .border(BorderStroke(1.dp, theme.borderColor), DsRadius.Full)
-                    // The capsule floats over the header/search: consume every
-                    // pointer event on it so taps on its padding or between
-                    // columns never fall through to the controls underneath.
-                    // Children still win their own clicks (Main pass runs
-                    // child-first), this only claims the leftover area.
+                    // Participate in hit testing so blank chrome blocks siblings behind it,
+                    // but never consume the events the child click detectors are tracking.
                     .pointerInput(Unit) {
                         awaitPointerEventScope {
-                            while (true) {
-                                awaitPointerEvent().changes.forEach { it.consume() }
-                            }
+                            while (true) awaitPointerEvent()
                         }
                     }
                     .padding(horizontal = DsSpacing.Xs, vertical = DsSpacing.Sm),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 SelectionBarAction(AppIcon.Users, theme.inkColor,
-                    stringResource(if (allSelected) R.string.cc_select_none else R.string.all),
+                    stringResource(if (allSelected) R.string.cc_unselect_shown else R.string.all),
                     stringResource(if (allSelected) R.string.cc_deselect_all else R.string.cc_select_all),
                     enabled = true, width = columnWidth, dividerAfter = true, action = onSelectAll)
                 inline.forEach { action ->
@@ -196,13 +192,6 @@ internal fun SelectionActionsBar(
                     .shadow(4.dp, DsRadius.Full)
                     .clip(DsRadius.Full)
                     .background(theme.accentPrimary)
-                    .pointerInput(Unit) {
-                        awaitPointerEventScope {
-                            while (true) {
-                                awaitPointerEvent().changes.forEach { it.consume() }
-                            }
-                        }
-                    }
                     .padding(horizontal = DsSpacing.Md, vertical = DsSpacing.Xxs)
                     // Plain semantics, not clearAndSetSemantics: clearing
                     // the badge would erase the busy spinner's semantics

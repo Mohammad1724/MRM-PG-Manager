@@ -760,6 +760,7 @@
     <string name="cc_export">Export</string>
     <string name="cc_select_all">Select all</string>
     <string name="cc_select_none">None</string>
+    <string name="cc_unselect_shown">Unselect shown</string>
     <string name="cc_deselect_all">Deselect all</string>
     <string name="cc_delete">Delete</string>
     <string name="cc_more">More</string>
