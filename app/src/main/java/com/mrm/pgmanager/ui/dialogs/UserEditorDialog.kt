@@ -201,7 +201,7 @@ fun UserEditorDialog(
                 val footerHeight = with(density) { footerHeightPx.toDp() }
                 Box(Modifier.weight(1f).fillMaxWidth()) {
                 Column(
-                    Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = DsSpacing.Lg).padding(top = DsSpacing.Mid, bottom = footerHeight + DsSpacing.Mid),
+                    Modifier.fillMaxSize().padding(bottom = footerHeight).verticalScroll(rememberScrollState()).padding(horizontal = DsSpacing.Lg).padding(vertical = DsSpacing.Mid),
                     verticalArrangement = Arrangement.spacedBy(DsSpacing.Md)
                 ) {
                     // هویت
