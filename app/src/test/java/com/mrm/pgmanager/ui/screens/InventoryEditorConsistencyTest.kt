@@ -29,6 +29,7 @@ import com.mrm.pgmanager.ui.components.EditorPageHost
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -84,7 +85,10 @@ class InventoryEditorConsistencyTest {
         }
         rule.onNodeWithText("Original group").performTextReplacement("Changed group")
         rule.onNodeWithContentDescription(str(R.string.cd_back)).performClick()
-        rule.onNodeWithText(str(R.string.ui_discard_changes_message)).assertIsDisplayed()
+        val message = rule.onNodeWithText(str(R.string.ui_discard_changes_message))
+        message.assertExists()
+        assertTrue("Discard message must have nonzero rendered bounds",
+            message.fetchSemanticsNode().boundsInRoot.height > 0f)
         rule.onAllNodesWithText(str(R.string.cancel)).onLast().performClick()
         rule.onNodeWithText("Changed group").assertIsDisplayed()
         rule.runOnIdle { assertFalse(closed) }

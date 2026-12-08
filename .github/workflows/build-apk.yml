@@ -95,6 +95,17 @@ jobs:
           python3 -m unittest discover -s tools/tests -p 'test_*.py' -v
           python3 tools/check-ux-contracts.py
 
+      # Run the previously failing UI hosts in a separate test invocation first.
+      # This distinguishes a local rendering failure from shared-JVM pollution.
+      # The complete suite still runs below; no tests are excluded.
+      - name: Verify previously failing Compose hosts
+        run: |
+          set -o pipefail
+          ./gradlew testDebugUnitTest --console=plain \
+            --tests 'com.mrm.pgmanager.ui.screens.UsersMetaLineTest' \
+            --tests 'com.mrm.pgmanager.ui.screens.UsersCompactControlsTest' \
+            --tests 'com.mrm.pgmanager.ui.screens.InventoryEditorConsistencyTest' 2>&1 | tee build.log
+
       - name: Run unit tests
         run: |
           set -o pipefail
