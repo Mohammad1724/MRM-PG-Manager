@@ -344,6 +344,7 @@ internal fun InfraEditorHeader(
     modifier: Modifier = Modifier,
     page: Boolean = false
 ) {
+    com.mrm.pgmanager.ui.components.TapDebug.header++
     val theme = LocalThemeState.current
     Row(
         modifier.fillMaxWidth().background(theme.cardSurfaceColor)
