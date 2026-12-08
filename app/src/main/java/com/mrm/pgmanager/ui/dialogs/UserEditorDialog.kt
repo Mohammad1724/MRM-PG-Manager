@@ -271,7 +271,8 @@ fun UserEditorDialog(
 
                     // پلن
                     EditorSection(stringResource(R.string.ue_plan)) {
-                        Column(verticalArrangement = Arrangement.spacedBy(DsSpacing.Xs)) {
+                        val limitField: @Composable (Modifier) -> Unit = { modifier ->
+                        Column(modifier, verticalArrangement = Arrangement.spacedBy(DsSpacing.Xs)) {
                             FieldLabel(stringResource(R.string.ue_data_limit))
                             UserFormTextField(
                                 value = limitGb,
@@ -284,7 +285,9 @@ fun UserEditorDialog(
                                 Text(stringResource(R.string.ue_data_limit_invalid), fontSize = DsFont.Caption, color = GlassRed)
                             }
                         }
-                        Column(verticalArrangement = Arrangement.spacedBy(DsSpacing.Xs)) {
+                        }
+                        val expiryField: @Composable (Modifier) -> Unit = { modifier ->
+                        Column(modifier, verticalArrangement = Arrangement.spacedBy(DsSpacing.Xs)) {
                             FieldLabel(stringResource(if (isOnHold) R.string.ue_on_hold_duration else R.string.ue_expiry))
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)) {
                                 UserFormTextField(
@@ -299,6 +302,23 @@ fun UserEditorDialog(
                                     contentAlignment = Alignment.Center
                                 ) { RoundedAppIcon(AppIcon.Calendar, tint = theme.mutedColor, size = 14.dp) }
                             }
+                        }
+                        }
+                        BoxWithConstraints(Modifier.fillMaxWidth()) {
+                            val fontScale = androidx.compose.ui.platform.LocalDensity.current.fontScale
+                            if (maxWidth >= 480.dp && fontScale <= 1.2f) {
+                                Row(horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md)) {
+                                    limitField(Modifier.weight(1f))
+                                    expiryField(Modifier.weight(1f))
+                                }
+                            } else {
+                                Column(verticalArrangement = Arrangement.spacedBy(DsSpacing.Md)) {
+                                    limitField(Modifier.fillMaxWidth())
+                                    expiryField(Modifier.fillMaxWidth())
+                                }
+                            }
+                        }
+                        Column(verticalArrangement = Arrangement.spacedBy(DsSpacing.Xs)) {
                             if (!isOnHold) SettingsSwitchRow(
                                 title = stringResource(R.string.us_filter_no_expire),
                                 checked = days.isBlank() || normalizePersianDigits(days).toIntOrNull() == 0,
