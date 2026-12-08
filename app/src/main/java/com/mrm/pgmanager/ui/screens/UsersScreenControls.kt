@@ -232,7 +232,7 @@ internal fun StatsCardsRow(
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(DsSpacing.Md)) {
         // همان hierarchy پنل: شاخص‌های زنده در بالا و شمار کل در یک سطح جداگانه.
         Row(horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md), modifier = Modifier.fillMaxWidth()) {
-            StatGlassCard(icon = AppIcon.User, label = stringResource(R.string.online_users), value = "${animatedCount(onlineUsers)}", accent = GlassGreen, modifier = Modifier.weight(1f))
+            StatGlassCard(icon = AppIcon.Wifi, label = stringResource(R.string.online_users), value = "${animatedCount(onlineUsers)}", accent = GlassGreen, modifier = Modifier.weight(1f))
             StatGlassCard(icon = AppIcon.Check, label = stringResource(R.string.active_users), value = "${animatedCount(activeUsers)}", accent = theme.accentPrimary, modifier = Modifier.weight(1f))
         }
         Row(horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md), modifier = Modifier.fillMaxWidth()) {

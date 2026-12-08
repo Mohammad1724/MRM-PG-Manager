@@ -394,7 +394,7 @@ fun DashboardScreen(
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
                     Column(verticalArrangement = Arrangement.spacedBy(DsSpacing.Xs)) {
                         Row(horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm), verticalAlignment = Alignment.CenterVertically) {
-                            RoundedAppIcon(AppIcon.Wifi, tint = theme.accentPrimary, size = 12.dp); Text(stringResource(R.string.online_users), fontSize = DsFont.Caption, color = theme.mutedColor, fontWeight = FontWeight.Medium)
+                            RoundedAppIcon(AppIcon.Wifi, tint = DsSemantic.Success, size = 12.dp); Text(stringResource(R.string.online_users), fontSize = DsFont.Caption, color = theme.mutedColor, fontWeight = FontWeight.Medium)
                         }
                         Text("${animatedCount(s.onlineUsers)}", fontSize = DsFont.Title, fontWeight = FontWeight.Bold, color = theme.inkColor)
                     }
