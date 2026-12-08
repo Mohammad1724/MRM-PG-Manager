@@ -380,15 +380,15 @@ fun UserEditorDialog(
                     }
 
                     // دسترسی
-                    Column(verticalArrangement = Arrangement.spacedBy(DsSpacing.Sm)) {
+                    Column(verticalArrangement = Arrangement.spacedBy(DsSpacing.Xxs)) {
                         EditorSectionLabel(stringResource(R.string.ue_access))
                         Column(
                             Modifier.fillMaxWidth().clip(DsRadius.Lg).background(theme.cardSurfaceColor)
-                                .border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Lg).padding(DsSpacing.Sm),
-                            verticalArrangement = Arrangement.spacedBy(DsSpacing.Sm)
+                                .border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Lg).padding(horizontal = DsSpacing.Sm, vertical = DsSpacing.Xs),
+                            verticalArrangement = Arrangement.spacedBy(DsSpacing.Xxs)
                         ) {
                             Row(
-                                Modifier.fillMaxWidth().height(IntrinsicSize.Min).padding(vertical = DsSpacing.Xxs)
+                                Modifier.fillMaxWidth().height(IntrinsicSize.Min)
                                     .clip(DsRadius.Full).background(theme.searchBgColor)
                                     .border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Full).padding(horizontal = DsSpacing.Xxs),
                                 horizontalArrangement = Arrangement.spacedBy(DsSpacing.Xxs)
@@ -398,7 +398,7 @@ fun UserEditorDialog(
                                     Row(
                                         Modifier.weight(1f).fillMaxHeight().heightIn(min = 48.dp).clip(DsRadius.Full)
                                             .clickable(enabled = !saving) { activeTab = index }.pressScale(0.96f)
-                                            .padding(vertical = DsSpacing.Xs)
+                                            .padding(vertical = DsSpacing.Xxs)
                                             .background(if (sel) theme.accentPrimary else Color.Transparent, DsRadius.Full),
                                         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center
                                     ) {
@@ -417,7 +417,7 @@ fun UserEditorDialog(
 
                             AnimatedContent(targetState = activeTab, transitionSpec = DsTransition.tabSwitch<Int>(activeTab == 1), label = "editorAccessTab") { tab ->
                                 if (tab == 0) {
-                                    Column(verticalArrangement = Arrangement.spacedBy(DsSpacing.Sm)) {
+                                    Column(verticalArrangement = Arrangement.spacedBy(DsSpacing.Xxs)) {
                                         UserFormTextField(value = groupSearchQuery, onValueChange = { groupSearchQuery = it }, placeholder = stringResource(R.string.ue_search_groups), leading = AppIcon.Search, compact = true)
                                         if (filteredGroups.isEmpty()) EmptyHint(stringResource(R.string.ue_no_groups))
                                         else filteredGroups.forEach { g ->
@@ -428,7 +428,7 @@ fun UserEditorDialog(
                                         }
                                     }
                                 } else {
-                                    Column(verticalArrangement = Arrangement.spacedBy(DsSpacing.Sm)) {
+                                    Column(verticalArrangement = Arrangement.spacedBy(DsSpacing.Xxs)) {
                                         if (templates.isEmpty()) EmptyHint(stringResource(R.string.ue_no_templates))
                                         else templates.forEach { t ->
                                             val picked = selectedTemplate == t.id
