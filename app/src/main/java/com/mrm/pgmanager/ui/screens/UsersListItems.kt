@@ -236,7 +236,6 @@ internal fun cardStatusText(user: PanelUser): String = when (user.status) {
     else -> daysLeftText(user.expire)
 }
 
-@OptIn(ExperimentalFoundationApi::class)
 private fun TrafficBand.color(grid: Boolean = false): Color = when (this) {
     TrafficBand.NO_LIMIT -> DsNeutral.MutedLight
     TrafficBand.NORMAL -> if (grid) DsSemantic.Success else GlassGreen
@@ -244,6 +243,7 @@ private fun TrafficBand.color(grid: Boolean = false): Color = when (this) {
     TrafficBand.DANGER -> if (grid) DsSemantic.Danger else GlassRed
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun LuxuryGridCard(
     user: PanelUser,
