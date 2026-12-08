@@ -16,6 +16,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.toArgb
+import com.mrm.pgmanager.ui.designsystem.WcagContrast
 import com.mrm.pgmanager.ui.designsystem.DsRadius
 import com.mrm.pgmanager.ui.designsystem.AppModalBottomSheet
 import com.mrm.pgmanager.ui.designsystem.rememberAppSheetState
@@ -145,6 +148,9 @@ private fun MiniStat(
     }
 }
 
+private fun readableActionLabel(foreground: Color, fill: Color, surface: Color): Color =
+    Color(WcagContrast.forTextOn(foreground.toArgb(), fill.compositeOver(surface).toArgb()))
+
 @Composable
 private fun CompactAction(
     icon: AppIcon,
@@ -163,6 +169,7 @@ private fun CompactAction(
         isDestructive -> GlassRed.copy(0.18f)
         else -> theme.borderColor
     }
+    val labelColor = if (isDestructive) readableActionLabel(GlassRed, bg, theme.dialogBgColor) else theme.inkColor
     Column(
         modifier
             .clip(DsRadius.Md)
@@ -175,7 +182,7 @@ private fun CompactAction(
         verticalArrangement = Arrangement.spacedBy(DsSpacing.Xs)
     ) {
         RoundedAppIcon(icon, tint = tint ?: if (isDestructive) GlassRed else theme.inkColor, size = 14.dp)
-        Text(label, fontSize = DsFont.Caption, fontWeight = FontWeight.Bold, color = if (isDestructive) GlassRed else theme.inkColor, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
+        Text(label, fontSize = DsFont.Caption, fontWeight = FontWeight.Bold, color = labelColor, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
     }
 }
 
@@ -476,7 +483,7 @@ fun UserDetailsDialog(
                                         else -> stringResource(R.string.ud_devices_count, devices.size, limit)
                                     }
                                     Text(deviceCountLabel, fontSize = DsFont.Caption, fontWeight = FontWeight.Bold, color = theme.inkColor, modifier = Modifier.weight(1f))
-                                    if (onManageDevices != null) Box(Modifier.heightIn(min = 48.dp).clip(DsRadius.Full).clickable { onManageDevices() }.background(theme.accentPrimary.copy(0.10f)).border(BorderStroke(DsBorder.Hairline, theme.accentPrimary.copy(0.26f)), DsRadius.Full).pressScale(0.95f).padding(horizontal = DsSpacing.Md), contentAlignment = Alignment.Center) { Text(stringResource(R.string.ud_devices_manage), fontSize = DsFont.Caption, fontWeight = FontWeight.Bold, color = theme.accentPrimary) }
+                                    if (onManageDevices != null) Box(Modifier.heightIn(min = 48.dp).clip(DsRadius.Full).clickable { onManageDevices() }.background(theme.accentPrimary.copy(0.10f)).border(BorderStroke(DsBorder.Hairline, theme.accentPrimary.copy(0.26f)), DsRadius.Full).pressScale(0.95f).padding(horizontal = DsSpacing.Md), contentAlignment = Alignment.Center) { Text(stringResource(R.string.ud_devices_manage), fontSize = DsFont.Caption, fontWeight = FontWeight.Bold, color = readableActionLabel(theme.accentPrimary, theme.accentPrimary.copy(0.10f), theme.dialogBgColor)) }
                                 }
                                 if (devices.isEmpty()) Text(stringResource(R.string.ud_devices_empty), fontSize = DsFont.Caption, color = theme.mutedColor)
                                 devices.take(3).forEach { d ->
