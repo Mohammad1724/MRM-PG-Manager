@@ -65,7 +65,6 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.onFocusChanged
-import kotlin.math.roundToInt
 import androidx.compose.ui.window.Dialog
 import com.mrm.pgmanager.data.api.PanelApi
 import com.mrm.pgmanager.data.storage.SessionStore
@@ -238,6 +237,13 @@ internal fun cardStatusText(user: PanelUser): String = when (user.status) {
 }
 
 @OptIn(ExperimentalFoundationApi::class)
+private fun TrafficBand.color(grid: Boolean = false): Color = when (this) {
+    TrafficBand.NO_LIMIT -> DsNeutral.MutedLight
+    TrafficBand.NORMAL -> if (grid) DsSemantic.Success else GlassGreen
+    TrafficBand.WARNING -> if (grid) DsSemantic.Warning else GlassAmber
+    TrafficBand.DANGER -> if (grid) DsSemantic.Danger else GlassRed
+}
+
 @Composable
 internal fun LuxuryGridCard(
     user: PanelUser,
@@ -254,10 +260,8 @@ internal fun LuxuryGridCard(
 ) {
     // PasarGuard-faithful: compact, no glass, thin progress, subtle status. Matches reference list screenshot.
     val theme = LocalThemeState.current
-    val progressPercent = if (user.dataLimit > 0L) ((user.usedTraffic.toDouble() / user.dataLimit.toDouble()) * 100).toInt().coerceIn(0,100) else 0
-    val actualProgress = if (user.dataLimit > 0L) (user.usedTraffic.toFloat() / user.dataLimit.toFloat()).coerceIn(0f, 1f) else 0f
-    val displayProgress = if (user.dataLimit == 0L) 0f else actualProgress
-    val progressColor = when { user.dataLimit <= 0L -> DsNeutral.MutedLight; progressPercent < 70 -> DsSemantic.Success; progressPercent < 90 -> DsSemantic.Warning; else -> DsSemantic.Danger }
+    val progress = userTrafficProgress(user.usedTraffic, user.dataLimit)
+    val progressColor = progress.band.color(grid = true)
     val shape = DsRadius.Lg
     val cardFill = if (selected) theme.accentPrimary.copy(alpha = 0.12f) else theme.cardSurfaceColor
     val cardSurface = cardFill.compositeOver(theme.backgroundColor)
@@ -302,7 +306,7 @@ internal fun LuxuryGridCard(
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)) {
                 Text("${cardStatusText(user)}", fontSize = DsFont.Caption, color = theme.mutedColor, modifier = Modifier.weight(1f), maxLines = 1)
                 MrmText(
-                    text = if (user.dataLimit == 0L) "∞" else "$progressPercent%", 
+                    text = if (user.dataLimit == 0L) "∞" else "${progress.roundedPercent}%",
                     fontSize = DsFont.Caption, 
                     fontWeight = FontWeight.Bold, 
                     color = progressColor,
@@ -310,7 +314,7 @@ internal fun LuxuryGridCard(
                 )
             }
             // نوارِ نازکِ مصرف — ۴dp، انیمیت‌شونده (PGProgressBar در فازِ draw می‌کشد).
-            PGProgressBar(progress = displayProgress, modifier = Modifier.fillMaxWidth(), fill = progressColor, track = if (theme.isDark) Color.White.copy(0.12f) else DsNeutral.BackgroundAlt)
+            PGProgressBar(progress = progress.fraction, modifier = Modifier.fillMaxWidth(), fill = progressColor, track = if (theme.isDark) Color.White.copy(0.12f) else DsNeutral.BackgroundAlt)
             // فوترِ گرید دو ردیف است: اکشن‌ها + آخرین بازدید، و زیرشان چیپِ گروه
             // با ellipsis. قبلاً همه در یک ردیفِ اسکرول‌خورِ باریک بودند و چیپِ
             // گروه وسطِ کلمه در لبهٔ کارت بریده می‌شد.
@@ -486,15 +490,8 @@ internal fun LuxuryCompactRow(
     debtorInfo: DebtorInfo? = null
 ) {
     val theme = LocalThemeState.current
-    val actualProgress = if (user.dataLimit > 0L) (user.usedTraffic.toFloat() / user.dataLimit.toFloat()).coerceIn(0f, 1f) else 0f
-    val shownProgress = actualProgress
-    val progressPercent = (actualProgress * 100).roundToInt()
-    val progressColor = when {
-        user.dataLimit <= 0L -> DsNeutral.MutedLight
-        progressPercent < 70 -> GlassGreen
-        progressPercent < 90 -> GlassAmber
-        else -> GlassRed
-    }
+    val progress = userTrafficProgress(user.usedTraffic, user.dataLimit)
+    val progressColor = progress.band.color()
     val traffic = if (user.dataLimit == 0L) "${formatBytes(user.usedTraffic)} / " + stringResource(R.string.unlimited) else "${formatBytes(user.usedTraffic)} / ${formatBytes(user.dataLimit)}"
     val shape = DsRadius.Lg
     val cardFill = if (selected) theme.accentPrimary.copy(alpha = 0.12f) else theme.cardSurfaceColor
@@ -544,8 +541,8 @@ internal fun LuxuryCompactRow(
             }
 
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md)) {
-                PGProgressBar(progress = shownProgress, modifier = Modifier.weight(1f), fill = progressColor, track = if (theme.isDark) Color.White.copy(0.12f) else DsNeutral.BackgroundAlt)
-                Text(if (user.dataLimit == 0L) "∞" else "$progressPercent%", fontSize = DsFont.Caption, fontWeight = FontWeight.Bold, color = progressColor)
+                PGProgressBar(progress = progress.fraction, modifier = Modifier.weight(1f), fill = progressColor, track = if (theme.isDark) Color.White.copy(0.12f) else DsNeutral.BackgroundAlt)
+                Text(if (user.dataLimit == 0L) "∞" else "${progress.roundedPercent}%", fontSize = DsFont.Caption, fontWeight = FontWeight.Bold, color = progressColor)
             }
         }
     }
@@ -576,8 +573,8 @@ internal fun LuxuryMicroRow(
     debtorInfo: DebtorInfo? = null
 ) {
     val theme = LocalThemeState.current
-    val actualProgress = if (user.dataLimit > 0L) (user.usedTraffic.toFloat() / user.dataLimit.toFloat()).coerceIn(0f, 1f) else 0f
-    val progressColor = when { user.dataLimit <= 0L -> DsNeutral.MutedLight; actualProgress < .70f -> GlassGreen; actualProgress < .90f -> GlassAmber; else -> GlassRed }
+    val progress = userTrafficProgress(user.usedTraffic, user.dataLimit)
+    val progressColor = progress.band.color()
     val traffic = "${formatBytes(user.usedTraffic)}/${if (user.dataLimit == 0L) "∞" else formatBytes(user.dataLimit)}"
     val shape = DsRadius.Lg
     val cardFill = if (selected) theme.accentPrimary.copy(alpha = 0.12f) else theme.cardSurfaceColor
@@ -608,7 +605,7 @@ internal fun LuxuryMicroRow(
                     MrmText(traffic, modifier = Modifier.weight(1f, fill = false).testTag("micro_traffic"), fontSize = DsFont.Caption, color = theme.mutedColor, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, isTechnical = true)
                     MrmText(remainingTextShort(user), modifier = Modifier.padding(start = DsSpacing.Xs).widthIn(max = 56.dp).testTag("micro_remaining"), fontSize = DsFont.Caption, color = theme.mutedColor, maxLines = 1, overflow = TextOverflow.Ellipsis, isTechnical = false)
                 }
-                PGProgressBar(progress = actualProgress, modifier = Modifier.fillMaxWidth().testTag("micro_bar"), fill = progressColor, track = if (theme.isDark) Color.White.copy(0.12f) else DsNeutral.BackgroundAlt)
+                PGProgressBar(progress = progress.fraction, modifier = Modifier.fillMaxWidth().testTag("micro_bar"), fill = progressColor, track = if (theme.isDark) Color.White.copy(0.12f) else DsNeutral.BackgroundAlt)
             }
             // ردیفِ میکرو دکمهٔ «بیشتر» ندارد: قراردادِ چگالی‌اش (عرضِ نام و نوارِ
             // مصرف) با یک اکشنِ دوم می‌شکند؛ لمسِ طولانی همان منو را باز می‌کند.

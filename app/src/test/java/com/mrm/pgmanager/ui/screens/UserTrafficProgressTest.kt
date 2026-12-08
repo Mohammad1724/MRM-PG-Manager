@@ -1,0 +1,27 @@
+package com.mrm.pgmanager.ui.screens
+
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+class UserTrafficProgressTest {
+    @Test fun `label rounds to nearest integer independently of warning thresholds`() {
+        assertEquals(9, userTrafficProgress(87, 1000).roundedPercent)
+        assertEquals(UserTrafficProgress(.697f, 70, TrafficBand.NORMAL), userTrafficProgress(697, 1000))
+        assertEquals(UserTrafficProgress(.7f, 70, TrafficBand.WARNING), userTrafficProgress(700, 1000))
+        assertEquals(UserTrafficProgress(.897f, 90, TrafficBand.WARNING), userTrafficProgress(897, 1000))
+        assertEquals(UserTrafficProgress(.9f, 90, TrafficBand.DANGER), userTrafficProgress(900, 1000))
+    }
+
+    @Test fun `non-divisible byte limits cross thresholds only once reached`() {
+        assertEquals(TrafficBand.NORMAL, userTrafficProgress(70, 101).band)
+        assertEquals(TrafficBand.WARNING, userTrafficProgress(71, 101).band)
+        assertEquals(TrafficBand.WARNING, userTrafficProgress(90, 101).band)
+        assertEquals(TrafficBand.DANGER, userTrafficProgress(91, 101).band)
+    }
+
+    @Test fun `unlimited and out of range usage preserve safe bar values`() {
+        assertEquals(UserTrafficProgress(0f, 0, TrafficBand.NO_LIMIT), userTrafficProgress(50, 0))
+        assertEquals(UserTrafficProgress(0f, 0, TrafficBand.NORMAL), userTrafficProgress(-1, 100))
+        assertEquals(UserTrafficProgress(1f, 100, TrafficBand.DANGER), userTrafficProgress(Long.MAX_VALUE, 100))
+    }
+}
