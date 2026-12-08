@@ -569,7 +569,13 @@ fun UserEditorDialog(
                         FloatingEditorMessage(stringResource(R.string.ux_unlimited_days), theme.mutedColor)
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)) {
-                    PGSecondaryButton(text = stringResource(R.string.ue_cancel), onClick = requestDismiss, modifier = Modifier.weight(0.35f), enabled = !saving)
+                    PGSecondaryButton(
+                        text = stringResource(R.string.ue_cancel), onClick = requestDismiss,
+                        modifier = Modifier.weight(0.35f).then(
+                            if (overlayActions) Modifier.background(theme.dialogBgColor, DsRadius.Full) else Modifier
+                        ),
+                        enabled = !saving
+                    )
                     PGPrimaryButton(
                         text = stringResource(if (isCreating) R.string.ue_create else R.string.ue_save), modifier = Modifier.weight(0.65f),
                         icon = if (isCreating) AppIcon.UserAdd else AppIcon.Check, adorned = false,
