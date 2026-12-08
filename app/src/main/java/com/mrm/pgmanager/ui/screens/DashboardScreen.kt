@@ -373,7 +373,7 @@ fun DashboardScreen(
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(DsSpacing.CardGap)) {
                     Column(Modifier.weight(1f).clip(DsRadius.Lg).background(theme.cardSurfaceColor).border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Lg).padding(DsSpacing.Card), verticalArrangement = Arrangement.spacedBy(DsSpacing.Sm)) {
                         Row(horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm), verticalAlignment = Alignment.CenterVertically) {
-                            RoundedAppIcon(AppIcon.Users, tint = theme.accentPrimary, size = 12.dp); Text(stringResource(R.string.users_section), fontSize = DsFont.Caption, color = theme.mutedColor, fontWeight = FontWeight.Medium)
+                            RoundedAppIcon(AppIcon.Users, tint = theme.accentPrimary, size = 12.dp); Text(stringResource(R.string.db_total_users), fontSize = DsFont.Caption, color = theme.mutedColor, fontWeight = FontWeight.Medium)
                         }
                         Text("${animatedCount(s.totalUsers)}", fontSize = DsFont.Title, fontWeight = FontWeight.Bold, color = theme.inkColor)
                     }
@@ -489,17 +489,17 @@ fun DashboardScreen(
                 // این بخش قبلاً عنوانِ «Total Admins» داشت در حالی که هیچ دادهٔ
                 // ادمینی درش نبود؛ عنوان با محتوا جور نبود. ادمین‌های واقعی حالا
                 // بخشِ جداگانهٔ خودشان را دارند (پایین‌تر).
-                Text(stringResource(R.string.users_section), fontSize = DsFont.BodyLg, fontWeight = FontWeight.SemiBold, color = theme.inkColor)
+                Text(stringResource(R.string.db_users_and_usage), fontSize = DsFont.BodyLg, fontWeight = FontWeight.SemiBold, color = theme.inkColor)
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(DsSpacing.CardGap)) {
                     // Left: Users breakdown card
                     Column(Modifier.weight(1f).clip(DsRadius.Lg).background(theme.cardSurfaceColor).border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Lg).padding(DsSpacing.Mid), verticalArrangement = Arrangement.spacedBy(DsSpacing.Sm)) {
-                        Text(stringResource(R.string.users_section), fontSize = DsFont.Caption, fontWeight = FontWeight.SemiBold, color = theme.inkColor)
+                        Text(stringResource(R.string.db_user_status), fontSize = DsFont.Caption, fontWeight = FontWeight.SemiBold, color = theme.inkColor)
                         Text(stringResource(R.string.monitor_users), fontSize = DsFont.Caption, color = theme.mutedColor)
                         // رنگِ نقطه قبلاً با مقایسهٔ متنِ انگلیسیِ برچسب انتخاب می‌شد
                         // و در حالتِ فارسی همهٔ نقطه‌ها بی‌رنگ می‌شدند؛ حالا رنگ
                         // کنارِ خودِ ردیف تعریف شده و به زبان کاری ندارد.
                         listOf(
-                            UserBreakdownRow(stringResource(R.string.users_section), s.totalUsers, Color.Transparent, false),
+                            UserBreakdownRow(stringResource(R.string.db_total_users), s.totalUsers, Color.Transparent, false),
                             UserBreakdownRow(stringResource(R.string.active_users), s.activeUsers, DsSemantic.Success, true),
                             UserBreakdownRow(stringResource(R.string.online_users), s.onlineUsers, DsSemantic.Success, true),
                             UserBreakdownRow(stringResource(R.string.expired_users), s.expiredUsers, DsSemantic.Warning, true),
