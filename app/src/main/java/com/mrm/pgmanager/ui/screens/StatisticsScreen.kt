@@ -237,10 +237,10 @@ fun StatisticsScreen(
             resourceError?.let { InfraBanner(it, success = false) { resourceError = null } }
 
             // ── Nodes selector
-            Column(Modifier.fillMaxWidth().clip(DsRadius.Lg).background(theme.cardSurfaceColor).border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Lg).padding(DsSpacing.Card), verticalArrangement = Arrangement.spacedBy(DsSpacing.Sm)) {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Column { Text(stringResource(R.string.nodes), fontSize = DsFont.Body, fontWeight = FontWeight.SemiBold, color = theme.inkColor); Text(stringResource(R.string.nodes_desc), fontSize = DsFont.Caption, color = theme.mutedColor) }
-                    Box {
+            Column(Modifier.fillMaxWidth().clip(DsRadius.Lg).background(theme.cardSurfaceColor).border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Lg).padding(horizontal = DsSpacing.Card, vertical = DsSpacing.Xs), verticalArrangement = Arrangement.spacedBy(DsSpacing.Sm)) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) { Text(stringResource(R.string.nodes), fontSize = DsFont.Body, fontWeight = FontWeight.SemiBold, color = theme.inkColor); Text(stringResource(R.string.nodes_desc), fontSize = DsFont.Caption, color = theme.mutedColor) }
+                    Box(Modifier.weight(1f, fill = false)) {
                         PGDropdown(value = selectedNode?.name ?: stringResource(R.string.all_nodes), onClick = { nodeMenuOpen = true })
                         AppDropdownMenu(expanded = nodeMenuOpen, onDismissRequest = { nodeMenuOpen = false }) {
                             DropdownMenuItem(
@@ -447,8 +447,8 @@ fun StatisticsScreen(
                         Column(
                             Modifier.fillMaxWidth().clip(DsRadius.Sm).background(theme.searchBgColor)
                                 .border(BorderStroke(DsBorder.Hairline, theme.borderSubtle), DsRadius.Sm)
-                                .padding(horizontal = DsSpacing.Mid, vertical = DsSpacing.Md),
-                            verticalArrangement = Arrangement.spacedBy(DsSpacing.Sm)
+                                .padding(horizontal = DsSpacing.Mid, vertical = DsSpacing.Xs),
+                            verticalArrangement = Arrangement.spacedBy(DsSpacing.Xxs)
                         ) {
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md)) {
                                 Box(Modifier.size(7.dp).clip(DsRadius.Full).background(statusColor))
@@ -712,10 +712,20 @@ private fun StatsRangeChip(label: String, selected: Boolean, onClick: () -> Unit
 
 @Composable private fun PGDropdown(value: String, onClick: () -> Unit) {
     val theme = LocalThemeState.current
-    Row(Modifier.heightIn(min = 48.dp).clip(DsRadius.Sm).background(theme.searchBgColor).border(BorderStroke(1.dp, theme.borderColor), DsRadius.Sm).clickable(onClick = onClick).padding(horizontal = DsSpacing.Mid, vertical = DsSpacing.Xs),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)) {
-        Text(value, fontSize = DsFont.Caption, color = theme.inkColor, fontWeight = FontWeight.Medium)
-        Text("▾", fontSize = DsFont.Caption, color = theme.mutedColor)
+    Box(
+        Modifier.heightIn(min = 48.dp).clip(DsRadius.Sm).clickable(role = Role.Button, onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        Row(
+            Modifier.heightIn(min = 32.dp).background(theme.searchBgColor, DsRadius.Sm)
+                .border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Sm)
+                .padding(horizontal = DsSpacing.Mid, vertical = DsSpacing.Xs),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)
+        ) {
+            Text(value, modifier = Modifier.weight(1f, fill = false), fontSize = DsFont.Caption,
+                color = theme.inkColor, fontWeight = FontWeight.Medium)
+            Text("▾", fontSize = DsFont.Caption, color = theme.mutedColor)
+        }
     }
 }
-
