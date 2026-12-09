@@ -172,21 +172,21 @@ private class AppSheetStateRef {
 }
 
 /**
- * Body gestures grow/shrink the sheet live during the drag. Once the body is
- * at its top and the user keeps dragging toward the top, leftovers resize the
- * sheet instead of forwarding to Material's dismiss anchor; the sheet follows
- * the finger one-to-one and settles to the nearest height when the gesture
- * ends. Dismissal is still owned by the dismiss handle and Material's drag,
- * never body scroll.
+ * Body gestures: an upward drag grows the sheet live under the finger before
+ * the body scrolls (grow first, then scroll, as approved). Once the tall
+ * height is reached, leftover upward motion reaches the body. A downward drag
+ * reaches the body first; at its top, leftovers shrink the sheet under the
+ * finger. The sheet never settles to Hidden from body scroll — dismissal is
+ * owned by the dismiss handle and Material's drag.
  */
 internal class AdaptiveSheetBodyScroll : NestedScrollConnection {
-    /** 0 = compact height, 1 = tall height. Set live from the gesture. */
+    /** 0 = compact height, 1 = tall height. Live from the gesture. */
     var progress by mutableStateOf(0f)
         private set
-    /** True while a drag is changing the height; controls the no-animate tracking. */
+    /** True while a drag is resizing; controls no-animate tracking. */
     var dragging by mutableStateOf(false)
         private set
-    /** Resting open height, decided at settle; drives the expanded flag. */
+    /** Resting open height, decided at settle. */
     var expanded by mutableStateOf(false)
         private set
 
@@ -203,24 +203,25 @@ internal class AdaptiveSheetBodyScroll : NestedScrollConnection {
         this.maxDragStepPx = maxDragStepPx.coerceAtLeast(1).toFloat()
     }
 
-    override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset = Offset.Zero
+    override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+        if (source != NestedScrollSource.UserInput || imeOpen) return Offset.Zero
+        if (kotlin.math.abs(available.y) > maxDragStepPx) return Offset.Zero
+        if (available.y < 0f && canExpand && progress < 1f) {
+            dragging = true
+            // Grow first, under the finger, before forwarding anything to the body.
+            progress = (progress - available.y / expandRangePx).coerceIn(0f, 1f)
+            return Offset(0f, available.y)
+        }
+        return Offset.Zero
+    }
 
     override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
         val remainder = available.y.coerceAtLeast(0f)
-        if (source != NestedScrollSource.UserInput || imeOpen) {
-            // Keyboard or non-user input: never resize, but still keep Toward-the-top leftovers away from dismissal.
-            return Offset(0f, remainder)
-        }
-        dragging = true
-        if (kotlin.math.abs(available.y) > maxDragStepPx) {
-            // Semantics scroll actions fire frames of thousands of pixels; ignore them entirely.
-            return Offset(0f, remainder)
-        }
-        if (available.y < 0f && canExpand) {
-            // Child exhausted (at its end): grow the sheet instead of scrolling.
-            progress = (progress - available.y / expandRangePx).coerceIn(0f, 1f)
-        } else if (available.y > 0f && progress > 0f) {
-            // Child exhausted (at its top) and the sheet is tall: shrink it.
+        if (source != NestedScrollSource.UserInput || imeOpen) return Offset(0f, remainder)
+        if (kotlin.math.abs(available.y) > maxDragStepPx) return Offset(0f, remainder)
+        if (available.y > 0f && progress > 0f) {
+            dragging = true
+            // Body is at its top: shrink the sheet under the finger.
             progress = (progress - available.y / expandRangePx).coerceIn(0f, 1f)
         }
         // Never forward toward-the-top leftovers toward Material's dismiss anchor.
@@ -229,10 +230,12 @@ internal class AdaptiveSheetBodyScroll : NestedScrollConnection {
 
     override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
         dragging = false
-        val settled = if (progress >= 0.5f) 1f else 0f
-        progress = settled
-        expanded = settled == 1f
-        // Consume leftover velocity so the sheet never settles to Hidden from a body fling.
+        // Velocity-aware settle: an upward fling biases toward the tall height so a
+        // partial drag does not snap back to compact.
+        val biasTall = available.y < -1200f && canExpand && !imeOpen
+        val target = if (progress >= 0.35f || (biasTall && progress > 0.05f)) 1f else 0f
+        progress = target
+        expanded = target == 1f
         return Velocity.Zero
     }
 }
