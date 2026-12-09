@@ -206,6 +206,12 @@ internal class AdaptiveSheetBodyScroll : NestedScrollConnection {
     override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
         if (source != NestedScrollSource.UserInput || imeOpen) return Offset.Zero
         if (kotlin.math.abs(available.y) > maxDragStepPx) return Offset.Zero
+        if (available.y < 0f && canExpand && progress < 1f) {
+            dragging = true
+            // Grow live under the finger before the body sees any upward delta.
+            progress = (progress - available.y / expandRangePx).coerceIn(0f, 1f)
+            return Offset(0f, available.y)
+        }
         return Offset.Zero
     }
 
