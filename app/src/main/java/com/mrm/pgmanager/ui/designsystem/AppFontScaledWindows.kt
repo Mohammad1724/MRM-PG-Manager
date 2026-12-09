@@ -184,10 +184,6 @@ internal fun rememberAppSheetState(
 
 /** Body gesture handling for the two-detent sheet. */
 internal class AdaptiveSheetBodyScroll : NestedScrollConnection {
-    companion object {
-        val debugEvents: MutableList<String> = mutableListOf()
-        val debugLock = Any()
-    }
     var progress by mutableStateOf(0f)
         private set
     var dragging by mutableStateOf(false)
@@ -208,17 +204,24 @@ internal class AdaptiveSheetBodyScroll : NestedScrollConnection {
     }
 
     override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
-        if (source == NestedScrollSource.UserInput) {
-            synchronized(debugLock) { debugEvents.add("pre y=${available.y} canExpand=$canExpand progress=$progress") }
+        // The first upward drag raises the sheet live under the finger: deltas are
+        // consumed here, before the body may scroll, until the sheet reaches its
+        // tall height. Only the portion needed to finish the rise is consumed;
+        // the remaining delta flows on to the body seamlessly.
+        if (source == NestedScrollSource.UserInput && !imeOpen && kotlin.math.abs(available.y) <= maxDragStepPx) {
+            if (available.y < 0f && canExpand && progress < 1f) {
+                dragging = true
+                val needed = (1f - progress) * expandRangePx
+                val delta = (-available.y).coerceAtMost(needed)
+                progress = (progress + delta / expandRangePx).coerceIn(0f, 1f)
+                return Offset(0f, -delta)
+            }
         }
         return Offset.Zero
     }
 
     override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
         val remainder = available.y.coerceAtLeast(0f)
-        if (source == NestedScrollSource.UserInput && (available.y != 0f || consumed.y != 0f)) {
-            synchronized(debugLock) { debugEvents.add("post consumedY=${consumed.y} y=${available.y} progress=$progress") }
-        }
         if (source != NestedScrollSource.UserInput || imeOpen) return Offset(0f, remainder)
         if (kotlin.math.abs(available.y) > maxDragStepPx) return Offset(0f, remainder)
         if (available.y < 0f && canExpand && progress < 1f) {
@@ -237,10 +240,9 @@ internal class AdaptiveSheetBodyScroll : NestedScrollConnection {
         dragging = false
         val biasTall = available.y < -1200f && canExpand && !imeOpen
         val target = if (progress >= 0.12f || (biasTall && progress > 0.02f)) 1f else 0f
-        synchronized(debugLock) { debugEvents.add("fling y=${available.y} target=$target canExpand=$canExpand") }
         progress = target
         expanded = target == 1f
-        return available
+        return Velocity.Zero
     }
 }
 

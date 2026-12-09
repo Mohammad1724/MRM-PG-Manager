@@ -36,7 +36,6 @@ import com.mrm.pgmanager.data.model.GroupDetail
 import com.mrm.pgmanager.data.model.UserTemplateItem
 import com.mrm.pgmanager.data.storage.SessionStore
 import com.mrm.pgmanager.ui.components.EditorPageHost
-import com.mrm.pgmanager.ui.designsystem.AdaptiveSheetBodyScroll
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -218,17 +217,14 @@ class InventoryEditorConsistencyTest {
         val body = rule.onNodeWithTag("editor_sheet_scroll")
         // Content must reach its end before an upward drag can grow the sheet.
         body.performSemanticsAction(SemanticsActions.ScrollBy) { scroll -> scroll(0f, 20_000f) }
-        rule.waitForIdle()
         val compactTop = close.fetchSemanticsNode().boundsInRoot.top
-        AdaptiveSheetBodyScroll.debugEvents.clear()
         body.performTouchInput {
             val start = Offset(center.x, height * 0.65f)
             swipe(start, start - Offset(0f, 220.dp.toPx()), durationMillis = 500)
         }
         rule.waitForIdle()
         val expandedTop = close.fetchSemanticsNode().boundsInRoot.top
-        // TEMP-DIAGNOSTIC: force failure to dump captured nested-scroll events
-        throw AssertionError("EVENTS=" + AdaptiveSheetBodyScroll.debugEvents.toList() + " expandedTop=" + expandedTop + " compactTop=" + compactTop)
+        assertTrue("The upward drag should grow the sheet", expandedTop < compactTop)
         close.assertIsDisplayed()
         body.performSemanticsAction(SemanticsActions.ScrollBy) { scroll ->
             scroll(0f, -rule.density.run { 600.dp.toPx() })
@@ -247,8 +243,9 @@ class InventoryEditorConsistencyTest {
         assertEquals(compactTop, close.assertIsDisplayed().fetchSemanticsNode().boundsInRoot.top)
     }
 
-    private fun dismissStack(): String = Throwable().stackTrace
-        .take(30).joinToString(" | ") { "${it.className.substringAfterLast('.')}.${it.methodName}:${it.lineNumber}" }
+    private fun dismissStack(): String = Throwable().stackTrace.filter {
+        it.className.contains("material3") || it.className.contains("foundation") || it.className.contains("mrm")
+    }.take(10).joinToString(" | ") { "${it.className.substringAfterLast('.')}.${it.methodName}:${it.lineNumber}" }
 
     private fun assertQuickDownSwipesStayInEditor(name: String, dismissed: () -> String) {
         val close = rule.onNodeWithTag("editor_sheet_close").assertIsDisplayed()
