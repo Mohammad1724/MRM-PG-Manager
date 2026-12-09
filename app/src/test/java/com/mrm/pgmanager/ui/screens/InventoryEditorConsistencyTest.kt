@@ -250,7 +250,6 @@ class InventoryEditorConsistencyTest {
         body.performSemanticsAction(SemanticsActions.ScrollBy) { scroll ->
             scroll(0f, rule.density.run { 160.dp.toPx() })
         }
-        com.mrm.pgmanager.ui.designsystem.AdaptiveSheetBodyScroll.reset()
         body.performTouchInput {
             val from = Offset(center.x, height * 0.15f)
             val to = Offset(center.x, height * 0.82f)
@@ -258,9 +257,7 @@ class InventoryEditorConsistencyTest {
             advanceEventTime(25)
             swipe(from, to, durationMillis = 95)
         }
-        rule.runOnIdle {
-            assertTrue("dismissed, trace: ${dismissed()} || summary: ${com.mrm.pgmanager.ui.designsystem.AdaptiveSheetBodyScroll.summary()}", dismissed().isEmpty())
-        }
+        rule.runOnIdle { assertTrue("dismissed via body scroll", dismissed().isEmpty()) }
         assertEquals(originalBounds, close.assertIsDisplayed().fetchSemanticsNode().boundsInRoot)
         rule.onNodeWithText(name).assertIsDisplayed()
     }
