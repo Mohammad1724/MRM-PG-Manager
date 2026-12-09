@@ -12,7 +12,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
-import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithText
@@ -87,7 +87,7 @@ class InventoryEditorConsistencyTest {
             }
         }
         rule.onNodeWithText("Original group").performTextReplacement("Changed group")
-        rule.onNodeWithContentDescription(str(R.string.cd_close)).performClick()
+        rule.onNodeWithTag("editor_sheet_close").performClick()
         val message = rule.onNodeWithText(str(R.string.ui_discard_changes_message))
         try {
             message.assertExists()
@@ -164,7 +164,7 @@ class InventoryEditorConsistencyTest {
         rule.onNodeWithText(str(R.string.save_changes)).performClick()
         rule.onNodeWithText(str(R.string.save_changes)).assertIsNotEnabled()
         rule.onNodeWithText("Original group").assertIsNotEnabled()
-        rule.onNodeWithContentDescription(str(R.string.cd_close)).assertIsDisplayed()
+        rule.onNodeWithTag("editor_sheet_close").assertIsDisplayed()
         rule.runOnIdle { assertEquals(1, calls) }
     }
     @Test fun `group draft survives composition recreation in session RAM`() {

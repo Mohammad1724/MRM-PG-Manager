@@ -180,7 +180,8 @@ internal fun EditorPageScaffold(
             verticalArrangement = Arrangement.spacedBy(if (userFormStyle) DsSpacing.Xs else DsSpacing.Mid)
         ) {
             InfraEditorHeader(icon = icon, title = title, subtitle = subtitle,
-                page = sheetState == null, onClose = onBack, closeEnabled = !busy)
+                page = sheetState == null, onClose = onBack, closeEnabled = !busy,
+                closeTag = if (sheetState != null) "editor_sheet_close" else null)
             if (sheetState == null) {
                 formBody(Modifier.weight(1f), 0.dp, 0.dp)
                 footer(Modifier, false)
