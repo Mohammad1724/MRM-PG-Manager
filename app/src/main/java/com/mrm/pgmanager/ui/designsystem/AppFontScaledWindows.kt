@@ -190,6 +190,13 @@ internal class AdaptiveSheetBodyScroll : NestedScrollConnection {
     var expanded by mutableStateOf(false)
         private set
 
+    companion object {
+        var ev = 0; var negEv = 0; var posEv = 0
+        var negSum = 0f; var posSum = 0f
+        var userEv = 0; var sideEv = 0; var assistEv = 0
+        fun resetAgg() { ev = 0; negEv = 0; posEv = 0; negSum = 0f; posSum = 0f; userEv = 0; sideEv = 0; assistEv = 0 }
+        fun summary(): String = "ev=$ev user=$userEv side=$sideEv assist=$assistEv negEv=$negEv negSum=${negSum.toInt()} posEv=$posEv posSum=${posSum.toInt()}"
+    }
     private var canExpand = false
     private var imeOpen = false
     private var expandRangePx = 1f
@@ -206,6 +213,9 @@ internal class AdaptiveSheetBodyScroll : NestedScrollConnection {
 
     override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
         val remainder = available.y.coerceAtLeast(0f)
+        ev++
+        when (source) { NestedScrollSource.UserInput -> userEv++; NestedScrollSource.SideEffect -> sideEv++; else -> assistEv++ }
+        if (available.y < 0f) { negEv++; negSum += available.y } else if (available.y > 0f) { posEv++; posSum += available.y }
         if (source != NestedScrollSource.UserInput || imeOpen) {
             // Keyboard or non-user input: never resize, but still keep Toward-the-top leftovers away from dismissal.
             return Offset(0f, remainder)

@@ -217,6 +217,7 @@ class InventoryEditorConsistencyTest {
         val body = rule.onNodeWithTag("editor_sheet_scroll")
         // Content must reach its end before an upward drag can grow the sheet.
         body.performSemanticsAction(SemanticsActions.ScrollBy) { scroll -> scroll(0f, 20_000f) }
+        com.mrm.pgmanager.ui.designsystem.AdaptiveSheetBodyScroll.resetAgg()
         val compactTop = close.fetchSemanticsNode().boundsInRoot.top
         body.performTouchInput {
             val start = Offset(center.x, height * 0.65f)
@@ -224,7 +225,7 @@ class InventoryEditorConsistencyTest {
         }
         rule.waitForIdle()
         val expandedTop = close.fetchSemanticsNode().boundsInRoot.top
-        assertTrue("The upward drag should grow the sheet", expandedTop < compactTop)
+        assertTrue("The upward drag should grow the sheet || ${com.mrm.pgmanager.ui.designsystem.AdaptiveSheetBodyScroll.summary()}", expandedTop < compactTop)
         close.assertIsDisplayed()
         body.performSemanticsAction(SemanticsActions.ScrollBy) { scroll ->
             scroll(0f, -rule.density.run { 600.dp.toPx() })
