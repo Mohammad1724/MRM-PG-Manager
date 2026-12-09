@@ -77,6 +77,6 @@ class AdaptiveSheetBodyScrollTest {
         assertEquals(down, scroll.onPostScroll(Offset.Zero, down, input))
         assertEquals(Offset.Zero, scroll.onPostScroll(Offset.Zero, Offset(0f, -40f), input))
         // Fling velocity is consumed too, so the sheet stays put.
-        assertEquals(Velocity.Zero + Velocity(0f, 0f), scroll.onPostFling(Velocity.Zero, Velocity(0f, 0f)))
+        runTest { assertEquals(Velocity.Zero, scroll.onPostFling(Velocity.Zero, Velocity.Zero)) }
     }
 }
