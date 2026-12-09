@@ -225,7 +225,7 @@ class InventoryEditorConsistencyTest {
         }
         rule.waitForIdle()
         val expandedTop = close.fetchSemanticsNode().boundsInRoot.top
-        assertTrue("The upward drag should grow the sheet || ${com.mrm.pgmanager.ui.designsystem.AdaptiveSheetBodyScroll.summary()} rise=[${com.mrm.pgmanager.ui.designsystem.AppSheetState.expandLog}]", expandedTop < compactTop)
+        assertTrue("The upward drag should grow the sheet", expandedTop < compactTop)
         rule.onNodeWithText("Original group").assertIsDisplayed()
         body.performSemanticsAction(SemanticsActions.ScrollBy) { scroll ->
             scroll(0f, rule.density.run { 600.dp.toPx() })
