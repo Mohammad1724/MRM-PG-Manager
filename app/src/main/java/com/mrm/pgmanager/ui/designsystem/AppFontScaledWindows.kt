@@ -208,13 +208,11 @@ internal class AdaptiveSheetBodyScroll(private val resizeThreshold: Float) : Nes
         return Offset(0f, remainder)
     }
 
-    override suspend fun onPreFling(available: Velocity): Velocity {
+    override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
         upwardDrag = 0f
         downwardRemainder = 0f
-        return Velocity.Zero
+        return available
     }
-
-    override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity = available
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

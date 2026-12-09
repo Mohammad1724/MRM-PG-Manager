@@ -188,21 +188,23 @@ class InventoryEditorConsistencyTest {
     }
 
     @Test fun `two quick downward swipes in group body scroll without dismissing`() {
+        var dismissed = false
         render {
             GroupEditorPage(initialSeed = GroupDetail(id = 4, name = "Original group", inboundTags = listOf("Tag 1")),
                 availableInbounds = (1..24).map { "Tag $it" }, existingNames = emptyList(),
-                onDismiss = { error("Body scroll dismissed the group sheet") }, onSave = { _, _, _, _ -> error("Unexpected save") })
+                onDismiss = { dismissed = true }, onSave = { _, _, _, _ -> error("Unexpected save") })
         }
-        assertQuickDownSwipesStayInEditor("Original group")
+        assertQuickDownSwipesStayInEditor("Original group") { dismissed }
     }
 
     @Test fun `two quick downward swipes in template body scroll without dismissing`() {
+        var dismissed = false
         render {
             UserTemplateEditorPage(initialSeed = UserTemplateItem(id = 4, name = "Original template", groupIds = listOf(5)),
                 availableGroups = (5..24).map { Group(id = it, name = "Group $it") },
-                onDismiss = { error("Body scroll dismissed the template sheet") }, onSave = { _, _ -> error("Unexpected save") })
+                onDismiss = { dismissed = true }, onSave = { _, _ -> error("Unexpected save") })
         }
-        assertQuickDownSwipesStayInEditor("Original template")
+        assertQuickDownSwipesStayInEditor("Original template") { dismissed }
     }
 
     @Test fun `group sheet grows before scrolling and shrinks only after returning to the top`() {
@@ -237,7 +239,7 @@ class InventoryEditorConsistencyTest {
         assertEquals(compactTop, close.assertIsDisplayed().fetchSemanticsNode().boundsInRoot.top)
     }
 
-    private fun assertQuickDownSwipesStayInEditor(name: String) {
+    private fun assertQuickDownSwipesStayInEditor(name: String, dismissed: () -> Boolean) {
         val close = rule.onNodeWithTag("editor_sheet_close").assertIsDisplayed()
         val originalBounds = close.fetchSemanticsNode().boundsInRoot
         val body = rule.onNodeWithTag("editor_sheet_scroll")
@@ -251,6 +253,7 @@ class InventoryEditorConsistencyTest {
             advanceEventTime(25)
             swipe(from, to, durationMillis = 95)
         }
+        rule.runOnIdle { assertFalse("Quick body scroll dismissed $name", dismissed()) }
         assertEquals(originalBounds, close.assertIsDisplayed().fetchSemanticsNode().boundsInRoot)
         rule.onNodeWithText(name).assertIsDisplayed()
     }
