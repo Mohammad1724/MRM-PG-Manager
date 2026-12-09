@@ -223,6 +223,7 @@ class InventoryEditorConsistencyTest {
             val start = Offset(center.x, height * 0.65f)
             swipe(start, start - Offset(0f, 55.dp.toPx()), durationMillis = 500)
         }
+        rule.waitForIdle()
         val expandedTop = close.fetchSemanticsNode().boundsInRoot.top
         assertTrue("The upward drag should grow the sheet || ${com.mrm.pgmanager.ui.designsystem.AdaptiveSheetBodyScroll.summary()}", expandedTop < compactTop)
         rule.onNodeWithText("Original group").assertIsDisplayed()
