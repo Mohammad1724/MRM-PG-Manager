@@ -126,6 +126,9 @@ internal class AppSheetState(
 ) {
     val isVisible: Boolean get() = m3State.isVisible
 
+    // Two passes cover the frame in which the body re-measures and the Expanded anchor recomputes.
+    internal suspend fun expandToCurrentAnchor() { repeat(2) { runCatching { m3State.expand() } } }
+
     suspend fun show() {
         m3State.show()
     }
@@ -166,25 +169,16 @@ private class AppSheetStateRef {
     var state: SheetState? = null
 }
 
-/** Body gestures move between two open heights; dismissal stays with the sheet's own dismiss region and Material drag, never body scroll. */
+/** Body gestures move between two open heights at gesture end; dismissal stays with the sheet's own dismiss region and Material drag, never body scroll. */
 internal class AdaptiveSheetBodyScroll(private val resizeThreshold: Float) : NestedScrollConnection {
-    companion object {
-        var negAvail = 0f
-        var posAvail = 0f
-        var posConsumed = 0f
-        var negConsumed = 0f
-        var expandFired = false
-        fun resetAgg() { negAvail = 0f; posAvail = 0f; posConsumed = 0f; negConsumed = 0f; expandFired = false }
-        fun summary(): String = "negAvail=${negAvail.toInt()} posAvail=${posAvail.toInt()} negConsumed=${negConsumed.toInt()} posConsumed=${posConsumed.toInt()} expand=$expandFired"
-    }
     var expanded by mutableStateOf(false)
         private set
+    // Set at gesture settle when the height should toggle; the composable drives the sheet to its recomputed anchor.
+    var pendingRise by mutableStateOf(false)
+
     private var canExpand = false
     private var imeOpen = false
-
-    // Accumulated only from leftovers the scrollable child could not consume.
-    private var expandRemainder = 0f
-    // Positive (toward-the-top) leftovers, collapsed once the gesture ends.
+    private var upwardDrag = 0f
     private var collapseRemainder = 0f
 
     fun updateLayout(hitsCompactCap: Boolean, imeOpen: Boolean) {
@@ -193,27 +187,14 @@ internal class AdaptiveSheetBodyScroll(private val resizeThreshold: Float) : Nes
     }
 
     override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
-        if (available.y >= 0f) expandRemainder = 0f else collapseRemainder = 0f
+        // Track only; the child always sees every delta, so it never starves.
+        if (available.y < 0f) upwardDrag -= available.y else if (available.y > 0f) upwardDrag = 0f
         return Offset.Zero
     }
 
     override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
         val remainder = available.y.coerceAtLeast(0f)
-        if (available.y < 0f) negAvail += available.y else posAvail += available.y
-        if (consumed.y < 0f) negConsumed += consumed.y else posConsumed += consumed.y
         if (source == NestedScrollSource.UserInput && !imeOpen) {
-            if (!expanded && canExpand && available.y < 0f) {
-                // The child reached its end (can't scroll forward): grow the sheet
-                // instead of forwarding motion toward the sheet's drag surface.
-                expandRemainder += -available.y
-                if (expandRemainder >= resizeThreshold) {
-                    expanded = true
-                    expandFired = true
-                    expandRemainder = 0f
-                }
-            } else if (available.y >= 0f) {
-                expandRemainder = 0f
-            }
             if (expanded && remainder > 0f) collapseRemainder += remainder else collapseRemainder = 0f
         }
         // Never forward toward-the-top leftovers toward Material's dismiss anchor.
@@ -221,10 +202,14 @@ internal class AdaptiveSheetBodyScroll(private val resizeThreshold: Float) : Nes
     }
 
     override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
-        // Collapse only once the gesture settles: never resize the draggable surface mid-drag.
-        if (expanded && collapseRemainder >= resizeThreshold) expanded = false
-        expandRemainder = 0f
+        val wantExpand = !expanded && canExpand && !imeOpen && collapseRemainder == 0f && upwardDrag >= resizeThreshold
+        val wantCollapse = expanded && collapseRemainder >= resizeThreshold
+        if (wantExpand) expanded = true
+        if (wantCollapse) expanded = false
+        if (wantExpand || wantCollapse) pendingRise = true
+        upwardDrag = 0f
         collapseRemainder = 0f
+        // Consume all leftover velocity so the sheet never settles to Hidden from a body fling.
         return available
     }
 }
@@ -246,6 +231,12 @@ internal fun AppModalBottomSheet(
     val currentOnDismiss by rememberUpdatedState(onDismissRequest)
     val resizeThreshold = with(parentDensity) { 32.dp.toPx() }
     val bodyScroll = remember(sheetState, resizeThreshold) { AdaptiveSheetBodyScroll(resizeThreshold) }
+    LaunchedEffect(bodyScroll.pendingRise) {
+        if (bodyScroll.pendingRise) {
+            bodyScroll.pendingRise = false
+            sheetState.expandToCurrentAnchor()
+        }
+    }
     // شیت با ساخته‌شدنِ این کامپوزبل باز می‌شود (قراردادِ همهٔ کال‌سایت‌ها:
     // دیالوگ فقط وقتی در کامپوزیشن است که باید دیده شود) و با رفتنش از
     // کامپوزیشن هم از بین می‌رود.
@@ -319,6 +310,6 @@ internal fun AppModalBottomSheet(
     }
 }
 
-/** Match the compact Template starting height; short bodies may measure smaller. */
+/** Match the compact starting height; short bodies may measure smaller. */
 internal fun appSheetBodyHeightCap(available: Int, imeOpen: Boolean, expanded: Boolean = false): Int =
     if (imeOpen) available else (available * if (expanded) 0.85f else 0.65f).toInt()
