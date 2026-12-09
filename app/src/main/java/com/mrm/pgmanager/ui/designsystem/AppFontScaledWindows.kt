@@ -16,6 +16,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.Animatable
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.input.pointer.changedToUpOrCanceled
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.core.view.WindowCompat
@@ -25,9 +26,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.SheetValue
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.core.snap
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
@@ -117,27 +116,6 @@ internal fun AppDropdownMenu(
 }
 
 /**
- * استیتِ شیت‌های پایینیِ اپ روی ModalBottomSheet استانداردِ متریال.
- *
- * تاریخچه: یک موتورِ درگِ سفارشی (AnchoredDraggable با فنرِ «آهنربایی»)
- * در ۲۰۲۶-۱۲-۰۵ ساخته شد، اما روی گوشیِ کاربر رفتارهای خرابِ پیاپی داد
- * (بسته‌شدنِ درجا هنگامِ بازشدن، غیب‌شدنِ وسطِ درگ، پنجرهٔ نامرئیِ
- * گیرکرده، و در آخر آویزان‌ماندنِ شیت وسطِ راه) و به تصمیمِ خودِ کاربر
- * حذف شد. این‌جا فقط مکانیزمِ خودِ متریال است و هیچ منطقِ درگِ دستی‌ای
- * وجود ندارد:
- *
- * - skipPartiallyExpanded = true: شیت فقط دو لنگر دارد (بازِ کامل و
- *   بسته)؛ درگِ کوتاه با settleِ خودِ متریال سرِ جایش برمی‌گردد و
- *   بستن کشیدنِ عمدی می‌خواهد — همان «سخت‌گیری»ای که کاربر از اول
- *   خواسته بود.
- * - گیتِ فاصله (۲۰۲۶-۱۲-۰۶): نشستن روی Hidden فقط وقتی از
- *   confirmValueChange رد می‌شود که شیت دستِ‌کم ۲۵٪ از ارتفاعِ خودش
- *   کشیده شده باشد؛ فلیکِ تندِ کوتاه دیگر نمی‌بنددش. بستنِ برنامه‌ای
- *   (دکمه، اسکریم، برگشت) از confirmDismiss می‌گذرد و گیت ندارد.
- * - گاردِ صفحه (مثلاً تغییراتِ ذخیره‌نشده) از confirmValueChange روی
- *   مقدارِ Hidden پرسیده می‌شود؛ وتوی آن شیت را باز نگه می‌دارد.
- */
-/**
  * استیتِ شیت‌های پایینیِ اپ. نسخهٔ دوم: شیت کاملاً سفارشی است؛ نه از
  * ModalBottomSheet متریال استفاده می‌شود.
  *
@@ -182,18 +160,39 @@ internal fun rememberAppSheetState(
     return remember(policy) { AppSheetState(policy) { target -> currentConfirm(target) } }
 }
 
-/** Body gesture handling for the two-detent sheet. */
+/**
+ * Body gesture handling for the two-detent sheet.
+ *
+ * [progress] is the live height fraction while a gesture owns the sheet
+ * (0 = compact, 1 = tall). There is deliberately no "expanded" latch gating
+ * growth: regrowth is allowed whenever progress < 1 and the content fills
+ * the current cap, so reversing direction mid-gesture never locks the sheet.
+ * [expanded] is derived, for callers/tests only.
+ */
 internal class AdaptiveSheetBodyScroll : NestedScrollConnection {
-    var progress by mutableStateOf(0f)
+    var progress by mutableFloatStateOf(0f)
         private set
     var dragging by mutableStateOf(false)
         private set
-    var expanded by mutableStateOf(false)
-        private set
+    val expanded: Boolean get() = !dragging && progress >= 1f
 
     private var canExpand = false
     private var imeOpen = false
     private var expandRangePx = 1f
+    private var gestureStartProgress = 0f
+
+    /**
+     * Current animated height fraction, supplied by the composable. On the
+     * first delta of a grab, progress is seeded from it so grabbing the sheet
+     * mid-settle does not jump.
+     */
+    var expansionValue: () -> Float = { progress }
+
+    /** Called on release: animate the height from [releaseProgress] to [target]. */
+    var onSettle: ((releaseProgress: Float, target: Float, velocityPerSec: Float) -> Unit)? = null
+
+    /** Called when a grab starts, so a running settle animation can be cancelled. */
+    var onGrab: (() -> Unit)? = null
 
     fun updateLayout(hitsCompactCap: Boolean, imeOpen: Boolean, expandRangePx: Int) {
         canExpand = hitsCompactCap
@@ -201,53 +200,88 @@ internal class AdaptiveSheetBodyScroll : NestedScrollConnection {
         this.expandRangePx = expandRangePx.coerceAtLeast(1).toFloat()
     }
 
+    private fun beginGestureIfNeeded() {
+        if (dragging) return
+        onGrab?.invoke()
+        progress = expansionValue().coerceIn(0f, 1f)
+        gestureStartProgress = progress
+        dragging = true
+    }
+
     override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
         // The first upward drag raises the sheet live under the finger: deltas are
         // consumed here, before the body may scroll, until the sheet reaches its
         // tall height. Only the portion needed to finish the rise is consumed;
         // the remaining delta flows on to the body seamlessly.
-        if (source == NestedScrollSource.UserInput && !imeOpen) {
-            if (available.y < 0f && canExpand && progress < 1f) {
-                dragging = true
-                val needed = (1f - progress) * expandRangePx
-                val delta = (-available.y).coerceAtMost(needed)
-                progress = (progress + delta / expandRangePx).coerceIn(0f, 1f)
-                return Offset(0f, -delta)
-            }
+        if (source == NestedScrollSource.UserInput && !imeOpen &&
+            available.y < 0f && canExpand && progress < 1f
+        ) {
+            beginGestureIfNeeded()
+            val needed = (1f - progress) * expandRangePx
+            val delta = (-available.y).coerceAtMost(needed)
+            progress = (progress + delta / expandRangePx).coerceIn(0f, 1f)
+            return Offset(0f, -delta)
         }
         return Offset.Zero
     }
 
     override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
-        val remainder = available.y.coerceAtLeast(0f)
-        if (source != NestedScrollSource.UserInput || imeOpen) return Offset(0f, remainder)
+        if (source != NestedScrollSource.UserInput || imeOpen) return Offset.Zero
         if (available.y < 0f && canExpand && progress < 1f) {
-            dragging = true
             // Child exhausted (body at its end): grow the sheet live under the finger.
-            progress = (progress - available.y / expandRangePx).coerceIn(0f, 1f)
-        } else if (available.y > 0f && progress > 0f) {
-            dragging = true
-            // Body is at its top: shrink the sheet under the finger.
-            progress = (progress - available.y / expandRangePx).coerceIn(0f, 1f)
+            beginGestureIfNeeded()
+            val needed = (1f - progress) * expandRangePx
+            val delta = (-available.y).coerceAtMost(needed)
+            progress = (progress + delta / expandRangePx).coerceIn(0f, 1f)
+            return Offset(0f, -delta)
         }
-        return Offset(0f, remainder)
+        if (available.y > 0f && progress > 0f) {
+            // Body is at its top: shrink the sheet under the finger. Only the
+            // portion that actually moves the sheet is reported consumed; the
+            // excess is not eaten, so arrival at compact has no dead zone.
+            beginGestureIfNeeded()
+            val delta = available.y.coerceAtMost(progress * expandRangePx)
+            progress = (progress - delta / expandRangePx).coerceIn(0f, 1f)
+            return Offset(0f, delta)
+        }
+        return Offset.Zero
     }
 
-    override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
+    /** Upward handle drag grows the sheet the same way a body drag does. */
+    fun growFromHandle(deltaPx: Float) {
+        if (imeOpen || !canExpand || progress >= 1f || deltaPx <= 0f) return
+        beginGestureIfNeeded()
+        progress = (progress + deltaPx / expandRangePx).coerceIn(0f, 1f)
+    }
+
+    /**
+     * Two-detent magnet settle. [velocityY] is the leftover fling velocity in
+     * px/s (negative = upward). A fling only biases the settle when this
+     * gesture actually moved the sheet, and a downward fling never collapses
+     * a sheet that is still near tall — it lands on the nearest detent.
+     */
+    fun settle(velocityY: Float = 0f) {
+        if (!dragging) return
         dragging = false
-        // Two-detent magnet: the sheet always settles on one of its two heights.
-        // An upward fling biases toward the tall height; a downward fling biases
-        // toward the compact height; otherwise it lands on the nearest detent.
-        val upwardFling = available.y < -1200f && canExpand && !imeOpen
-        val downwardFling = available.y > 1200f
+        val releaseProgress = progress
+        val movedUp = releaseProgress - gestureStartProgress > 0.01f
+        val movedDown = gestureStartProgress - releaseProgress > 0.01f
         val target = when {
-            upwardFling && progress > 0.02f -> 1f
-            downwardFling -> 0f
-            progress >= 0.5f -> 1f
+            velocityY < -1200f && canExpand && !imeOpen && movedUp && releaseProgress > 0.02f -> 1f
+            velocityY > 1200f && movedDown && releaseProgress < 0.85f -> 0f
+            releaseProgress >= 0.5f -> 1f
             else -> 0f
         }
         progress = target
-        expanded = target == 1f
+        val velocityPerSec = (-velocityY / expandRangePx).coerceIn(-8f, 8f)
+        onSettle?.invoke(releaseProgress, target, velocityPerSec)
+    }
+
+    override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
+        // A fling the sheet never took part in (body scrolling mid-content)
+        // must not move the sheet.
+        if (!dragging) return Velocity.Zero
+        settle(available.y)
         return Velocity.Zero
     }
 }
@@ -270,20 +304,41 @@ internal fun AppModalBottomSheet(
     val currentOnDismiss by rememberUpdatedState(onDismissRequest)
     val scope = rememberCoroutineScope()
     val bodyScroll = remember(sheetState) { AdaptiveSheetBodyScroll() }
-    // 0 = compact, 1 = tall. در طولِ ژست این مقدار با snap تغییر می‌کند؛
-    // بعد از رها کردن، شیت همیشه به نزدیک‌ترینِ دو قدِ خودش می‌جهد (مغناطیس دوتایی).
-    val expansion by animateFloatAsState(
-        targetValue = if (bodyScroll.dragging) bodyScroll.progress else if (bodyScroll.progress >= 0.5f) 1f else 0f,
-        animationSpec = if (bodyScroll.dragging) snap() else spring(
-            dampingRatio = androidx.compose.animation.core.Spring.DampingRatioNoBouncy,
-            stiffness = androidx.compose.animation.core.Spring.StiffnessMediumLow
-        ),
-        label = "sheetTwoHeight"
-    )
+    // 0 = compact, 1 = tall. Single source of truth for the animated height:
+    // during a drag the layout reads bodyScroll.progress directly (layout-phase
+    // read, no recomposition per move event); on release this Animatable is
+    // seeded at the release progress and springs to the detent, so there is
+    // never a desync jump when the sheet is grabbed mid-settle.
+    val expansion = remember(sheetState) { Animatable(0f) }
+    var expansionJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
+    SideEffect {
+        bodyScroll.expansionValue = { expansion.value }
+        bodyScroll.onGrab = { expansionJob?.cancel() }
+        bodyScroll.onSettle = { releaseProgress, target, velocityPerSec ->
+            expansionJob?.cancel()
+            expansionJob = scope.launch {
+                expansion.snapTo(releaseProgress)
+                expansion.animateTo(
+                    target,
+                    spring(
+                        dampingRatio = androidx.compose.animation.core.Spring.DampingRatioNoBouncy,
+                        stiffness = androidx.compose.animation.core.Spring.StiffnessMediumLow
+                    ),
+                    initialVelocity = velocityPerSec
+                )
+            }
+        }
+    }
     val windowHeightPx = with(density) { LocalConfiguration.current.screenHeightDp.dp.roundToPx() }
     // آفستِ عمودیِ شیت (px): صفر = حالتِ استراحت؛ >۰ = به‌سوی پایین رفته.
     val sheetOffset = remember { Animatable(windowHeightPx.toFloat()) }
     var sheetTravelPx by remember { mutableIntStateOf(windowHeightPx) }
+    // Handle-drag offset: written synchronously during the drag (no per-event
+    // coroutine), animated only on spring-back via handleAnim.
+    var handleDragPx by remember { mutableFloatStateOf(0f) }
+    var handleDragging by remember { mutableStateOf(false) }
+    val handleAnim = remember { Animatable(0f) }
+    var handleJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
     var hiding by remember { mutableStateOf(false) }
     var predictiveScale by remember { mutableFloatStateOf(1f) }
     val sheetColor = containerColor
@@ -293,12 +348,9 @@ internal fun AppModalBottomSheet(
     if (sheetState.isVisible) {
         val statusBars = WindowInsets.statusBars
         val ime = WindowInsets.ime
-        val keyboardOpen = ime.getBottom(density) > 0
-        val statusTop = statusBars.getTop(density) + with(density) { 16.dp.roundToPx() }
         // ورودِ شیت: اسلاید از پایین + محوِ محتوا تا صفر.
         LaunchedEffect(Unit) { sheetOffset.animateTo(0f, tween(280)) }
         val travel = (sheetTravelPx + with(density) { 64.dp.roundToPx() }).coerceAtLeast(1).toFloat()
-        val scrimAlpha = (1f - sheetOffset.value / travel).coerceIn(0f, 0.92f)
         val hide: suspend () -> Unit = {
             hiding = true
             sheetOffset.animateTo(travel, tween(210))
@@ -307,7 +359,12 @@ internal fun AppModalBottomSheet(
             currentOnDismiss()
         }
         val dismissViaGate: () -> Unit = {
-            if (!hiding && sheetState.confirmDismiss()) scope.launch { hide() }
+            // Mark hiding before launching so a fast double-tap cannot fire
+            // onDismissRequest twice.
+            if (!hiding && sheetState.confirmDismiss()) {
+                hiding = true
+                scope.launch { hide() }
+            }
         }
 
         Dialog(
@@ -331,7 +388,14 @@ internal fun AppModalBottomSheet(
                 // اسکرَم: لمسِ بیرونِ شیت با همان قانونِ گیت (پیش از بستن می‌پرسد).
                 Box(
                     Modifier.fillMaxSize()
-                        .background(Color.Black.copy(alpha = 0.32f * scrimAlpha))
+                        // Alpha read in the draw phase: entry/exit/handle-drag
+                        // motion does not recompose the dialog per frame.
+                        .graphicsLayer {
+                            val offsetNow = sheetOffset.value +
+                                if (handleDragging) handleDragPx else handleAnim.value
+                            alpha = (1f - offsetNow / travel).coerceIn(0f, 0.92f)
+                        }
+                        .background(Color.Black.copy(alpha = 0.32f))
                         .clickable(
                             interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() },
                             indication = null,
@@ -344,7 +408,8 @@ internal fun AppModalBottomSheet(
                         .align(Alignment.BottomCenter)
                         .fillMaxWidth()
                         .graphicsLayer {
-                            translationY = sheetOffset.value
+                            translationY = sheetOffset.value +
+                                if (handleDragging) handleDragPx else handleAnim.value
                             scaleX = predictiveScale
                             scaleY = predictiveScale
                         }
@@ -364,42 +429,72 @@ internal fun AppModalBottomSheet(
                                     .pointerInput(hiding) {
                                         if (hiding) return@pointerInput
                                         var totalY = 0f
-                                        var velocityY = 0f
-                                        val flingPx = with(parentDensity) { 125.dp.toPx() }
+                                        val velocityTracker =
+                                            androidx.compose.ui.input.pointer.util.VelocityTracker()
+                                        // Flick threshold in px/s (250dp/s), measured
+                                        // with a real tracker, not a frame-rate guess.
+                                        val flingPxPerSec = with(parentDensity) { 250.dp.toPx() }
+                                        fun springBack() {
+                                            handleDragging = false
+                                            handleJob?.cancel()
+                                            handleJob = scope.launch {
+                                                handleAnim.snapTo(handleDragPx)
+                                                handleAnim.animateTo(
+                                                    0f,
+                                                    spring(
+                                                        dampingRatio = androidx.compose.animation.core.Spring.DampingRatioNoBouncy,
+                                                        stiffness = androidx.compose.animation.core.Spring.StiffnessMediumLow
+                                                    )
+                                                )
+                                                handleDragPx = 0f
+                                            }
+                                        }
                                         detectDragGestures(
-                                            onDragStart = { totalY = 0f; velocityY = 0f },
+                                            onDragStart = {
+                                                // Seed from the current offset so
+                                                // re-grabbing mid-spring-back does not jump.
+                                                handleJob?.cancel()
+                                                totalY = if (handleDragging) handleDragPx else handleAnim.value
+                                                handleDragPx = totalY
+                                                handleDragging = true
+                                                velocityTracker.resetTracking()
+                                            },
                                             onDrag = { change, dragAmount ->
                                                 val dy = dragAmount.y
-                                                velocityY = 0.8f * velocityY + 0.2f * dy * 60f
-                                                if (dy > 0f || totalY > 0f) {
-                                                    totalY = (totalY + dy).coerceAtLeast(0f)
+                                                velocityTracker.addPosition(
+                                                    change.uptimeMillis, change.position
+                                                )
+                                                if (dy < 0f && totalY <= 0f) {
+                                                    // Upward handle drag grows the sheet,
+                                                    // same as a body drag.
+                                                    bodyScroll.growFromHandle(-dy)
                                                     change.consume()
-                                                    scope.launch { sheetOffset.snapTo(totalY) }
+                                                } else if (dy > 0f || totalY > 0f) {
+                                                    totalY = (totalY + dy).coerceAtLeast(0f)
+                                                    handleDragPx = totalY
+                                                    change.consume()
                                                 }
                                             },
                                             onDragEnd = {
+                                                val velocityY = velocityTracker.calculateVelocity().y
+                                                // If this drag grew the sheet, settle it.
+                                                bodyScroll.settle(velocityY)
                                                 // قانونِ بستن: دست‌کم ۲۵٪ از ارتفاعِ شیت کشیده شود
                                                 // یا فِلیکِ سریعِ رو‌به‌پایین — همان گیتِ قبلی.
                                                 sheetState.dismissPolicy.updateLayout(sheetTravelPx, sheetTravelPx)
                                                 val shouldHide = totalY > 0f &&
-                                                    (sheetState.dismissPolicy.allowsHide(totalY) || velocityY > flingPx)
+                                                    (sheetState.dismissPolicy.allowsHide(totalY) || velocityY > flingPxPerSec)
                                                 if (shouldHide && sheetState.confirmDismiss()) {
                                                     hiding = true
+                                                    handleDragging = false
                                                     scope.launch { hide() }
                                                 } else {
-                                                    scope.launch {
-                                                        sheetOffset.animateTo(
-                                                            0f,
-                                                            spring(
-                                                                dampingRatio = androidx.compose.animation.core.Spring.DampingRatioNoBouncy,
-                                                                stiffness = androidx.compose.animation.core.Spring.StiffnessMediumLow
-                                                            )
-                                                        )
-                                                    }
+                                                    springBack()
                                                 }
                                             },
                                             onDragCancel = {
-                                                scope.launch { sheetOffset.animateTo(0f, tween(200)) }
+                                                bodyScroll.settle()
+                                                springBack()
                                             }
                                         )
                                     },
@@ -411,22 +506,53 @@ internal fun AppModalBottomSheet(
                             val bodyHeightLimit = Modifier.layout { measurable, constraints ->
                                 val keyboardOpenInner = ime.getBottom(this) > 0
                                 val minBody = maxOf(1, constraints.minHeight)
+                                // Height fraction read here, in the layout phase:
+                                // live progress while dragging, animated value while
+                                // settling. Move events relayout, never recompose.
+                                val expansionNow =
+                                    if (bodyScroll.dragging) bodyScroll.progress else expansion.value
                                 val maxHeight: Int = if (constraints.hasBoundedHeight) {
                                     val topClearance = statusBars.getTop(this) + 16.dp.roundToPx()
                                     val available = (constraints.maxHeight - topClearance).coerceAtLeast(minBody)
                                     val cap = if (keyboardOpenInner) available.toFloat()
-                                    else (0.65f + (0.85f - 0.65f) * expansion) * available
+                                    else (0.65f + (0.85f - 0.65f) * expansionNow) * available
                                     cap.toInt().coerceAtLeast(minBody).coerceAtMost(available)
                                 } else maxOf(1, constraints.maxHeight)
                                 val body = measurable.measure(constraints.copy(maxHeight = maxHeight))
                                 bodyScroll.updateLayout(
-                                    hitsCompactCap = !bodyScroll.expanded && constraints.hasBoundedHeight && body.height == maxHeight,
+                                    // Content fills the cap (2px tolerance: exact
+                                    // equality made growth flicker off). No expanded
+                                    // latch — regrowth works at any progress < 1.
+                                    hitsCompactCap = constraints.hasBoundedHeight &&
+                                        body.height >= maxHeight - 2,
                                     imeOpen = keyboardOpenInner,
                                     expandRangePx = if (constraints.hasBoundedHeight) (0.20f * (constraints.maxHeight - statusBars.getTop(this) - 16.dp.roundToPx())).toInt() else 1
                                 )
                                 layout(body.width, body.height) { body.place(0, 0) }
                             }
-                            Column(bodyHeightLimit.nestedScroll(bodyScroll)) {
+                            // Gesture-end safety net: a cancelled gesture never calls
+                            // onPostFling, which would leave the sheet frozen
+                            // mid-detent. Observe up/cancel without consuming; the
+                            // short delay lets a normal fling settle first.
+                            val settleOnGestureEnd = Modifier.pointerInput(bodyScroll) {
+                                awaitPointerEventScope {
+                                    while (true) {
+                                        val event = awaitPointerEvent(
+                                            androidx.compose.ui.input.pointer.PointerEventPass.Final
+                                        )
+                                        if (event.changes.any {
+                                                it.changedToUpOrCanceled()
+                                            } && bodyScroll.dragging
+                                        ) {
+                                            scope.launch {
+                                                kotlinx.coroutines.delay(80)
+                                                if (bodyScroll.dragging) bodyScroll.settle()
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                            Column(bodyHeightLimit.nestedScroll(bodyScroll).then(settleOnGestureEnd)) {
                                 com.mrm.pgmanager.ui.components.WindowFeedbackSurface {
                                     Column(content = content)
                                 }
