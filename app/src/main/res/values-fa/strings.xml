@@ -176,7 +176,6 @@
     <string name="groups_subtitle">مدیریت گروه‌های inbound</string>
     <string name="group_name">نام گروه</string>
     <string name="group_name_hint">مثلاً Premium</string>
-    <string name="group_scroll_inbound_tags">برای دیدن برچسب‌های بیشتر، فهرست را پیمایش کنید</string>
     <string name="inbound_tags">تگ‌های inbound</string>
     <string name="create_group">ساخت گروه</string>
     <string name="edit_group">ویرایش گروه</string>

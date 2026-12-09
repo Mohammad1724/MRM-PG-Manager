@@ -14,6 +14,8 @@ import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.padding
@@ -37,6 +39,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
@@ -177,7 +180,7 @@ internal fun EditorPageScaffold(
             verticalArrangement = Arrangement.spacedBy(if (userFormStyle) DsSpacing.Xs else DsSpacing.Mid)
         ) {
             InfraEditorHeader(icon = icon, title = title, subtitle = subtitle,
-                page = true, onClose = onBack, closeEnabled = !busy)
+                page = sheetState == null, onClose = onBack, closeEnabled = !busy)
             if (sheetState == null) {
                 formBody(Modifier.weight(1f), 0.dp, 0.dp)
                 footer(Modifier, false)
@@ -203,7 +206,12 @@ internal fun EditorPageScaffold(
             contentColor = theme.inkColor,
             tonalElevation = 0.dp,
             shape = DsRadius.SheetTop,
-            dragHandle = { androidx.compose.material3.BottomSheetDefaults.DragHandle() }
+            dragHandle = {
+                Box(Modifier.fillMaxWidth().padding(top = DsSpacing.Mid, bottom = DsSpacing.Sm),
+                    contentAlignment = Alignment.Center) {
+                    Box(Modifier.width(36.dp).height(4.dp).clip(DsRadius.Full).background(theme.borderColor))
+                }
+            }
         ) {
             Box(Modifier.fillMaxWidth().imePadding().navigationBarsPadding()) { form() }
         }

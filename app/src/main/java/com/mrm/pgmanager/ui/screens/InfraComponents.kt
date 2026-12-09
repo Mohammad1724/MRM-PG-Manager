@@ -65,6 +65,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.sp
 import com.mrm.pgmanager.ui.designsystem.AppDropdownMenu
 import com.mrm.pgmanager.R
@@ -103,16 +104,18 @@ internal fun InfraScrollableContent(
     overlay: @Composable androidx.compose.foundation.layout.BoxScope.() -> Unit = {},
     refreshing: Boolean = false,
     onRefresh: (() -> Unit)? = null,
+    modifier: Modifier = Modifier,
+    bottomPadding: Dp = DsSpacing.Xl,
     content: LazyListScope.() -> Unit
 ) {
     val theme = LocalThemeState.current
-    Box(Modifier.fillMaxSize()) {
+    Box(modifier.fillMaxSize()) {
         val list: @Composable () -> Unit = {
             LazyColumn(
                 modifier = Modifier.fillMaxSize().testTag(listTag),
                 contentPadding = PaddingValues(
                     start = DsSpacing.Screen, end = DsSpacing.Screen,
-                    top = DsSpacing.Xs, bottom = DsSpacing.Xl
+                    top = DsSpacing.Xs, bottom = bottomPadding
                 ),
                 verticalArrangement = Arrangement.spacedBy(DsSpacing.Xs)
             ) {

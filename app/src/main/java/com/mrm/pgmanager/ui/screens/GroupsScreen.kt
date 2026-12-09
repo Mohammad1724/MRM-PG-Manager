@@ -8,9 +8,7 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -19,11 +17,14 @@ import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -184,24 +185,41 @@ fun GroupsScreen(session: Session, onOpenSettings: () -> Unit = {}) {
     val canCreate = com.mrm.pgmanager.data.AdminAccess.canFor(session, "groups", "create")
     val canUpdate = com.mrm.pgmanager.data.AdminAccess.canFor(session, "groups", "update")
     val canDelete = com.mrm.pgmanager.data.AdminAccess.canFor(session, "groups", "delete")
+    val showAdd = canRead && canCreate
+    var fabVisible by remember { mutableStateOf(true) }
+    val fabScroll = remember {
+        object : NestedScrollConnection {
+            override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+                if (consumed.y < -2f) fabVisible = false
+                else if (consumed.y > 2f || available.y > 2f) fabVisible = true
+                return Offset.Zero
+            }
+        }
+    }
+    val groupCount = when {
+        !canRead || (loading && groups.isEmpty()) -> null
+        query.isNotBlank() -> filtered.size
+        else -> groups.size
+    }
     Column(Modifier.fillMaxSize().background(theme.backgroundColor).statusBarsPadding()) {
-        PGScreenHeader(title = stringResource(R.string.groups_title), subtitle = "", compact = true,
+        PGScreenHeader(title = stringResource(R.string.groups_title), subtitle = stringResource(R.string.groups_subtitle), compact = true,
             refreshing = refreshing, onRefresh = { if (!refreshing) scope.launch { load(true) } }, showRefresh = canRead,
             onOpenSettings = onOpenSettings, settingsLabel = settingsLabel, refreshLabel = refreshLabel,
+            badge = groupCount?.let { count -> { PGBadge("$count", prominent = true) } },
             modifier = Modifier.padding(horizontal = DsSpacing.Screen, vertical = DsSpacing.Mid))
         InfraScrollableContent(listTag = "groups_inventory_list", refreshing = refreshing,
+            modifier = Modifier.nestedScroll(fabScroll),
+            bottomPadding = if (showAdd) 140.dp else DsSpacing.Xl,
             onRefresh = if (canRead) ({ scope.launch { load(true) } }) else null,
+            overlay = {
+                if (showAdd) PGFAB(
+                    icon = AppIcon.Add, contentDescription = addGroupLabel,
+                    modifier = Modifier.align(Alignment.BottomEnd).padding(bottom = DsSpacing.FabClearance, end = DsSpacing.Mid),
+                    visible = fabVisible, compact = true
+                ) { editing = GroupDetail(id = 0, name = "") }
+            },
             header = {
                 Column(verticalArrangement = Arrangement.spacedBy(DsSpacing.Mid)) {
-                    InfraSectionHeader(title = "",
-                        subtitle = stringResource(R.string.groups_subtitle),
-                        count = when {
-                            !canRead || (loading && groups.isEmpty()) -> null
-                            query.isNotBlank() -> filtered.size
-                            else -> groups.size
-                        }, alignActionsToEnd = true, onRefresh = null, prominentCount = true,
-                        onAdd = if (canRead && canCreate) ({ editing = GroupDetail(id = 0, name = "") }) else null,
-                        addLabel = addGroupLabel)
                     toast?.let { InfraBanner(it, success = true) }
                     banner?.let { InfraBanner(it, success = false) { banner = null } }
                     if (canRead && groups.isNotEmpty()) {
@@ -218,10 +236,7 @@ fun GroupsScreen(session: Session, onOpenSettings: () -> Unit = {}) {
                     MrmErrorState(onRetry = { scope.launch { load() } }, message = loadError)
                 }
                 groups.isEmpty() -> item("empty") { MrmEmptyState(title = stringResource(R.string.no_groups),
-                    subtitle = stringResource(R.string.no_groups_hint), icon = AppIcon.Folder) {
-                    if (canCreate) PGPrimaryButton(addGroupLabel,
-                        onClick = { editing = GroupDetail(id = 0, name = "") }, icon = AppIcon.Add)
-                } }
+                    subtitle = stringResource(R.string.no_groups_hint), icon = AppIcon.Folder) }
                 filtered.isEmpty() -> item("no_results") { MrmEmptyState(title = stringResource(R.string.no_results),
                     subtitle = stringResource(R.string.no_results_hint), icon = AppIcon.Search) {
                     PGSecondaryButton(stringResource(R.string.clear_filter), onClick = { query = "" })
@@ -522,47 +537,33 @@ internal fun GroupEditorPage(
                     if (inboundError != null) {
                         Text(inboundError, fontSize = DsFont.Caption, color = theme.mutedColor)
                     }
-                    val tagsScroll = rememberScrollState()
-                    val density = LocalDensity.current
-                    val imeOpen = WindowInsets.ime.getBottom(density) > 0
-                    val rowHeight = (48 * density.fontScale.coerceAtLeast(1f)).toInt()
-                    val maxTagsHeight = groupTagsMaxHeight(imeOpen, rowHeight).dp
-                    Column(
-                        Modifier.fillMaxWidth().heightIn(max = maxTagsHeight)
-                            .verticalScroll(tagsScroll)
-                    ) {
-                        allTags.forEach { tag ->
-                            val checked = tag in selectedTags
-                            Row(
-                                Modifier.fillMaxWidth().height(rowHeight.dp).clip(DsRadius.Md)
-                                    .toggleable(
-                                        value = checked, enabled = !saving && !writeBlocked,
-                                        role = Role.Checkbox
-                                    ) {
-                                        selectedTags = if (it) selectedTags + tag else selectedTags - tag
-                                        touched = true
-                                    }
-                                    .padding(vertical = DsSpacing.Xs)
-                                    .background(if (checked) theme.inkColor.copy(0.06f) else theme.searchBgColor, DsRadius.Md)
-                                    .border(BorderStroke(DsBorder.Hairline,
-                                        if (checked) theme.inkColor.copy(0.15f) else theme.borderColor), DsRadius.Md)
-                                    .padding(horizontal = DsSpacing.Mid),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(DsSpacing.Mid)
-                            ) {
-                                CheckboxGlyph(selected = checked)
-                                Text(
-                                    tag, fontSize = DsFont.Body,
-                                    color = if (checked) theme.inkColor else theme.mutedColor,
-                                    fontWeight = if (checked) FontWeight.SemiBold else FontWeight.Normal,
-                                    maxLines = 1, overflow = TextOverflow.Ellipsis
-                                )
-                            }
+                    allTags.forEach { tag ->
+                        val checked = tag in selectedTags
+                        Row(
+                            Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(DsRadius.Md)
+                                .toggleable(
+                                    value = checked, enabled = !saving && !writeBlocked,
+                                    role = Role.Checkbox
+                                ) {
+                                    selectedTags = if (it) selectedTags + tag else selectedTags - tag
+                                    touched = true
+                                }
+                                .padding(vertical = DsSpacing.Xs)
+                                .background(if (checked) theme.inkColor.copy(0.06f) else theme.searchBgColor, DsRadius.Md)
+                                .border(BorderStroke(DsBorder.Hairline,
+                                    if (checked) theme.inkColor.copy(0.15f) else theme.borderColor), DsRadius.Md)
+                                .padding(horizontal = DsSpacing.Mid),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(DsSpacing.Mid)
+                        ) {
+                            CheckboxGlyph(selected = checked)
+                            Text(
+                                tag, fontSize = DsFont.Body,
+                                color = if (checked) theme.inkColor else theme.mutedColor,
+                                fontWeight = if (checked) FontWeight.SemiBold else FontWeight.Normal,
+                                maxLines = 1, overflow = TextOverflow.Ellipsis
+                            )
                         }
-                    }
-                    if (tagsScroll.canScrollForward || tagsScroll.canScrollBackward) {
-                        Text(stringResource(R.string.group_scroll_inbound_tags),
-                            fontSize = DsFont.Caption, color = theme.mutedColor)
                     }
                 }
             }
@@ -591,6 +592,3 @@ internal fun GroupEditorPage(
         onConfirm = { if (!saving) { confirmDiscard = false; onDismiss() } }
     )
 }
-
-internal fun groupTagsMaxHeight(imeOpen: Boolean, rowHeightDp: Int = 48): Int =
-    (if (imeOpen) 3 else 6) * rowHeightDp

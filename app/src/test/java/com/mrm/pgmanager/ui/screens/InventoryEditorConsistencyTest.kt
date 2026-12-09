@@ -20,6 +20,7 @@ import androidx.compose.ui.test.printToString
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.unit.dp
 import com.mrm.pgmanager.R
@@ -76,7 +77,7 @@ class InventoryEditorConsistencyTest {
         SessionStore.resetPrefsForTests()
     }
 
-    @Test fun `group dirty Back asks before closing and cancel preserves the draft`() {
+    @Test fun `group dirty Close asks before closing and cancel preserves the draft`() {
         var closed = false
         render {
             EditorPageHost {
@@ -86,7 +87,7 @@ class InventoryEditorConsistencyTest {
             }
         }
         rule.onNodeWithText("Original group").performTextReplacement("Changed group")
-        rule.onNodeWithContentDescription(str(R.string.cd_back)).performClick()
+        rule.onNodeWithContentDescription(str(R.string.cd_close)).performClick()
         val message = rule.onNodeWithText(str(R.string.ui_discard_changes_message))
         try {
             message.assertExists()
@@ -99,6 +100,20 @@ class InventoryEditorConsistencyTest {
         rule.onAllNodesWithText(str(R.string.cancel)).onLast().performClick()
         rule.onNodeWithText("Changed group").assertIsDisplayed()
         rule.runOnIdle { assertFalse(closed) }
+    }
+
+    @Test fun `long group form scrolls to the disable control while save stays visible`() {
+        render {
+            EditorPageHost {
+                GroupEditorPage(initialSeed = GroupDetail(id = 4, name = "Original group", inboundTags = listOf("Tag 1")),
+                    availableInbounds = (1..24).map { "Tag $it" }, existingNames = emptyList(),
+                    onDismiss = {}, onSave = { _, _, _, _ -> error("Unexpected save") })
+            }
+        }
+        val save = rule.onNodeWithText(str(R.string.save_changes)).assertIsDisplayed()
+        val before = save.fetchSemanticsNode().boundsInRoot
+        rule.onNodeWithText(str(R.string.group_is_disabled_label)).performScrollTo().assertIsDisplayed()
+        assertEquals(before, save.assertIsDisplayed().fetchSemanticsNode().boundsInRoot)
     }
 
     @Test fun `group save locks fields and a failure retains the edited values`() {
@@ -149,7 +164,7 @@ class InventoryEditorConsistencyTest {
         rule.onNodeWithText(str(R.string.save_changes)).performClick()
         rule.onNodeWithText(str(R.string.save_changes)).assertIsNotEnabled()
         rule.onNodeWithText("Original group").assertIsNotEnabled()
-        rule.onNodeWithContentDescription(str(R.string.cd_back)).assertIsDisplayed()
+        rule.onNodeWithContentDescription(str(R.string.cd_close)).assertIsDisplayed()
         rule.runOnIdle { assertEquals(1, calls) }
     }
     @Test fun `group draft survives composition recreation in session RAM`() {

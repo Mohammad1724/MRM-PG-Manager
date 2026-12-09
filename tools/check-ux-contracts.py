@@ -50,7 +50,9 @@ contracts = {
  'WireGuard has the inventory refresh gesture and busy state': all(token in read('ui/screens/InfraReadSections.kt') for token in ['refreshing = refreshing', 'onRefresh = if (allowed)', 'liveAllowed']),
  'host and core block duplicate uncertain writes': all('current.saving || current.blocked' in read('ui/screens/' + name + '.kt') for name in ['HostEditorState', 'CoreEditorController']),
 
- 'group and user-template inventories use shared scrolling toolbar and no FAB': all('InfraScrollableContent(' in read('ui/screens/' + name + '.kt') and 'InfraSectionHeader(' in read('ui/screens/' + name + '.kt') and 'PGFAB(' not in read('ui/screens/' + name + '.kt') for name in ['GroupsScreen', 'TemplatesScreen']),
+ 'Groups and Templates keep shared inventory scrolling': all('InfraScrollableContent(' in read('ui/screens/' + name + '.kt') for name in ['GroupsScreen', 'TemplatesScreen']),
+ 'Groups has one permission-gated floating add with scroll clearance': all(token in read('ui/screens/GroupsScreen.kt') for token in ['val showAdd = canRead && canCreate', 'if (showAdd) PGFAB(', 'Modifier.nestedScroll(fabScroll)', 'bottomPadding = if (showAdd) 140.dp']) and read('ui/screens/GroupsScreen.kt').count('editing = GroupDetail(id = 0, name = "")') == 1,
+ 'Templates retains its shared inline toolbar': 'InfraSectionHeader(' in read('ui/screens/TemplatesScreen.kt') and 'PGFAB(' not in read('ui/screens/TemplatesScreen.kt'),
  'group and user-template editors retain drafts and guard dirty Back': all(inventory_editor_guard(read('ui/screens/' + name + '.kt'), declaration) for name, declaration in [('GroupsScreen', 'GroupEditorPage'), ('TemplatesScreen', 'UserTemplateEditorPage')]),
  'user bulk confirmations preserve selection until successful completion': bulk_selection_guard(users, state),
  'quota gates every form field and reports permission loss back to the form': 'LocalFormEnabled provides (!busy && !writeBlocked)' in read('ui/screens/ApiKeyQuotaDialog.kt') and 'onError(context.getString(R.string.err_forbidden_panel), false)' in read('ui/screens/ApiKeysScreen.kt'),
