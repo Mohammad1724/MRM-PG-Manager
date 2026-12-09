@@ -472,7 +472,6 @@ internal fun GroupEditorPage(
             else -> true
         }
     }
-    var viewportHeightPx by remember { mutableIntStateOf(0) }
     EditorPageScaffold(
         title = stringResource(if (isCreate) R.string.create_group else R.string.edit_group),
         subtitle = "", icon = AppIcon.Folder, onBack = ::requestDismiss,
@@ -492,7 +491,6 @@ internal fun GroupEditorPage(
 
         } },
         error = errorText, onDismissError = { serverError = null; touched = false },
-        onViewportHeightChanged = { viewportHeightPx = it },
         userFormStyle = true,
         saveIcon = if (isCreate) AppIcon.Add else AppIcon.Check,
         sheetState = sheetState, onSheetDismiss = ::requestDismiss
@@ -527,9 +525,8 @@ internal fun GroupEditorPage(
                     val tagsScroll = rememberScrollState()
                     val density = LocalDensity.current
                     val imeOpen = WindowInsets.ime.getBottom(density) > 0
-                    val viewportDp = with(density) { viewportHeightPx.toDp().value.toInt() }
                     val rowHeight = (48 * density.fontScale.coerceAtLeast(1f)).toInt()
-                    val maxTagsHeight = groupTagsMaxHeight(viewportDp, imeOpen, rowHeight).dp
+                    val maxTagsHeight = groupTagsMaxHeight(imeOpen, rowHeight).dp
                     Column(
                         Modifier.fillMaxWidth().heightIn(max = maxTagsHeight)
                             .verticalScroll(tagsScroll)
@@ -595,9 +592,5 @@ internal fun GroupEditorPage(
     )
 }
 
-internal fun groupTagsMaxHeight(viewportHeightDp: Int, imeOpen: Boolean, rowHeightDp: Int = 48): Int {
-    // Leave room for the name, section labels, disable row and form spacing.
-    val available = (viewportHeightDp - 240).coerceAtLeast(rowHeightDp * 3)
-    val rows = (available / rowHeightDp).coerceIn(3, if (imeOpen) 3 else 12)
-    return rows * rowHeightDp
-}
+internal fun groupTagsMaxHeight(imeOpen: Boolean, rowHeightDp: Int = 48): Int =
+    (if (imeOpen) 3 else 6) * rowHeightDp

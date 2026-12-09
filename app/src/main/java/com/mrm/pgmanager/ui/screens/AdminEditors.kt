@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.fillMaxSize
@@ -28,7 +27,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.Modifier
@@ -113,7 +111,6 @@ internal fun EditorPageScaffold(
     onDelete: (() -> Unit)? = null,
     error: String?,
     onDismissError: () -> Unit,
-    onViewportHeightChanged: ((Int) -> Unit)? = null,
     userFormStyle: Boolean = false,
     saveIcon: AppIcon? = null,
     sheetState: com.mrm.pgmanager.ui.designsystem.AppSheetState? = null,
@@ -128,15 +125,14 @@ internal fun EditorPageScaffold(
     val busy = saving || deleting
     val form: @Composable () -> Unit = {
         Column(
-            Modifier.fillMaxSize().background(theme.dialogBgColor),
+            (if (sheetState == null) Modifier.fillMaxSize() else Modifier.fillMaxWidth()).background(theme.dialogBgColor),
             verticalArrangement = Arrangement.spacedBy(if (userFormStyle) DsSpacing.Xs else DsSpacing.Mid)
         ) {
             InfraEditorHeader(icon = icon, title = title, subtitle = subtitle,
                 page = true, onClose = onBack, closeEnabled = !busy)
             CompositionLocalProvider(LocalFormEnabled provides (!busy && !blocked)) {
                 Column(
-                    Modifier.fillMaxWidth().weight(1f)
-                        .then(if (onViewportHeightChanged == null) Modifier else Modifier.onSizeChanged { onViewportHeightChanged(it.height) })
+                    Modifier.fillMaxWidth().weight(1f, fill = sheetState == null)
                         .verticalScroll(rememberScrollState())
                         .padding(horizontal = if (userFormStyle) DsSpacing.Lg else DsSpacing.Xl,
                             vertical = if (userFormStyle) DsSpacing.Mid else DsSpacing.Lg),
@@ -191,7 +187,7 @@ internal fun EditorPageScaffold(
             shape = DsRadius.SheetTop,
             dragHandle = { androidx.compose.material3.BottomSheetDefaults.DragHandle() }
         ) {
-            Box(Modifier.fillMaxWidth().fillMaxHeight(0.92f).imePadding().navigationBarsPadding()) { form() }
+            Box(Modifier.fillMaxWidth().imePadding().navigationBarsPadding()) { form() }
         }
     }
 }

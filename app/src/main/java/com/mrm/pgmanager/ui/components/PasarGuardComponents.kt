@@ -460,14 +460,14 @@ fun PGBadge(text: String, color: Color = Color.Unspecified, prominent: Boolean =
     Box(
         Modifier.clip(DsRadius.Xs).background(badgeBackground)
             .border(BorderStroke(0.5.dp, resolvedColor.copy(0.18f)), DsRadius.Xs)
-            .defaultMinSize(minWidth = if (prominent) 28.dp else 0.dp)
+            .then(if (prominent) Modifier.defaultMinSize(minWidth = 36.dp, minHeight = 34.dp) else Modifier)
             .padding(horizontal = if (prominent) DsSpacing.Mid else DsSpacing.Sm,
                 vertical = if (prominent) DsSpacing.Xs else DsSpacing.Xxs),
         contentAlignment = Alignment.Center
     ) {
         Text(
             badgeLabel(text),
-            fontSize = if (prominent) DsFont.Body else DsFont.Caption,
+            fontSize = if (prominent) DsFont.BaseLg else DsFont.Caption,
             fontWeight = FontWeight.SemiBold,
             color = textColor,
             maxLines = 1,
