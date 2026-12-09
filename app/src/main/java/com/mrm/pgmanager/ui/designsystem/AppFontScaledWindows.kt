@@ -319,13 +319,14 @@ internal fun AppModalBottomSheet(
                 // space: both heights stay anchored to the bottom of the window.
                 val bodyHeightLimit = Modifier.layout { measurable, constraints ->
                     val keyboardOpen = ime.getBottom(this) > 0
+                    val minBody = maxOf(1, constraints.minHeight)
                     val maxHeight: Int = if (constraints.hasBoundedHeight) {
                         val topClearance = statusBars.getTop(this) + 16.dp.roundToPx()
-                        val available = (constraints.maxHeight - topClearance).coerceAtLeast(constraints.minHeight)
+                        val available = (constraints.maxHeight - topClearance).coerceAtLeast(minBody)
                         val cap = if (keyboardOpen) available.toFloat()
                         else (0.65f + (0.85f - 0.65f) * expansion) * available
-                        cap.toInt().coerceAtLeast(constraints.minHeight).coerceAtMost(available)
-                    } else constraints.maxHeight
+                        cap.toInt().coerceAtLeast(minBody).coerceAtMost(available)
+                    } else maxOf(1, constraints.maxHeight)
                     val body = measurable.measure(constraints.copy(maxHeight = maxHeight))
                     bodyScroll.updateLayout(
                         hitsCompactCap = !bodyScroll.expanded && constraints.hasBoundedHeight && body.height == maxHeight,
