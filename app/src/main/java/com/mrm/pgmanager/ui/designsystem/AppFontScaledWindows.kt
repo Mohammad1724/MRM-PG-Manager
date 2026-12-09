@@ -190,46 +190,38 @@ internal class AdaptiveSheetBodyScroll : NestedScrollConnection {
     var expanded by mutableStateOf(false)
         private set
 
-    companion object {
-        var ev = 0; var negEv = 0; var posEv = 0
-        var negSum = 0f; var posSum = 0f
-        var userEv = 0; var sideEv = 0; var assistEv = 0
-        fun resetAgg() { ev = 0; negEv = 0; posEv = 0; negSum = 0f; posSum = 0f; userEv = 0; sideEv = 0; assistEv = 0 }
-        fun summary(): String = "ev=$ev user=$userEv side=$sideEv assist=$assistEv negEv=$negEv negSum=${negSum.toInt()} posEv=$posEv posSum=${posSum.toInt()}"
-    }
     private var canExpand = false
     private var imeOpen = false
     private var expandRangePx = 1f
-    private var maxStepPx = 250f
+    /** Any delta bigger than this is a synthetic script (e.g. semantics ScrollBy), not a physical frame. */
+    private var maxDragStepPx = 512f
 
-    fun updateLayout(hitsCompactCap: Boolean, imeOpen: Boolean, expandRangePx: Int, maxStepPx: Int = 250) {
+    fun updateLayout(hitsCompactCap: Boolean, imeOpen: Boolean, expandRangePx: Int, maxDragStepPx: Int = 512) {
         canExpand = hitsCompactCap
         this.imeOpen = imeOpen
         this.expandRangePx = expandRangePx.coerceAtLeast(1).toFloat()
-        this.maxStepPx = maxStepPx.coerceAtLeast(1).toFloat()
+        this.maxDragStepPx = maxDragStepPx.coerceAtLeast(1).toFloat()
     }
 
     override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset = Offset.Zero
 
     override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
         val remainder = available.y.coerceAtLeast(0f)
-        ev++
-        when (source) { NestedScrollSource.UserInput -> userEv++; NestedScrollSource.SideEffect -> sideEv++; else -> assistEv++ }
-        if (available.y < 0f) { negEv++; negSum += available.y } else if (available.y > 0f) { posEv++; posSum += available.y }
         if (source != NestedScrollSource.UserInput || imeOpen) {
             // Keyboard or non-user input: never resize, but still keep Toward-the-top leftovers away from dismissal.
             return Offset(0f, remainder)
         }
         dragging = true
-        // Semantics ScrollBy delivers one giant delta; real drags deliver many small frames.
-        // Clamp a single step so a programmatic scroll can never lift the sheet.
-        val step = available.y.coerceIn(-maxStepPx, maxStepPx)
+        if (kotlin.math.abs(available.y) > maxDragStepPx) {
+            // Semantics scroll actions fire frames of thousands of pixels; ignore them entirely.
+            return Offset(0f, remainder)
+        }
         if (available.y < 0f && canExpand) {
             // Child exhausted (at its end): grow the sheet instead of scrolling.
-            progress = (progress - step / expandRangePx).coerceIn(0f, 1f)
+            progress = (progress - available.y / expandRangePx).coerceIn(0f, 1f)
         } else if (available.y > 0f && progress > 0f) {
             // Child exhausted (at its top) and the sheet is tall: shrink it.
-            progress = (progress - step / expandRangePx).coerceIn(0f, 1f)
+            progress = (progress - available.y / expandRangePx).coerceIn(0f, 1f)
         }
         // Never forward toward-the-top leftovers toward Material's dismiss anchor.
         return Offset(0f, remainder)
@@ -334,7 +326,7 @@ internal fun AppModalBottomSheet(
                         hitsCompactCap = !bodyScroll.expanded && constraints.hasBoundedHeight && body.height == maxHeight,
                         imeOpen = keyboardOpen,
                         expandRangePx = if (constraints.hasBoundedHeight) (0.20f * (constraints.maxHeight - statusBars.getTop(this) - 16.dp.roundToPx())).toInt() else 1,
-                        maxStepPx = with(parentDensity) { 64.dp.roundToPx() }
+                        maxDragStepPx = with(parentDensity) { 128.dp.roundToPx() }
                     )
                     layout(body.width, body.height) { body.place(0, 0) }
                 }
