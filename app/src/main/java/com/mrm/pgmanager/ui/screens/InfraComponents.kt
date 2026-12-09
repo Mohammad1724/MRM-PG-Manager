@@ -350,7 +350,8 @@ internal fun InfraEditorHeader(
     closeEnabled: Boolean = true,
     closeTag: String? = null,
     modifier: Modifier = Modifier,
-    page: Boolean = false
+    page: Boolean = false,
+    onCloseSheet: (() -> Unit)? = null
 ) {
     val theme = LocalThemeState.current
     Row(
@@ -386,9 +387,9 @@ internal fun InfraEditorHeader(
                 maxLines = 1, overflow = TextOverflow.Ellipsis
             )
         }
-        if (!page) {
+        if (!page || onCloseSheet != null) {
             PGCloseButton(
-                onClick = onClose, enabled = closeEnabled,
+                onClick = onCloseSheet ?: onClose, enabled = closeEnabled,
                 modifier = if (closeTag != null) Modifier.testTag(closeTag) else Modifier
             )
         }

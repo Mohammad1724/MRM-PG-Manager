@@ -544,7 +544,7 @@ fun UserDetailsDialog(
                 UserEditorDialog(initial = currentUser, onDismiss = { editOpen = false }, onSave = onSave,
                     onApplyTemplateToUser = onApplyTemplate, onRevoked = { updated -> currentUser = updated },
                     session = session, saving = editorSaving, saveError = editorError, saveBlocked = editorSaveBlocked,
-                    detailsExit = editorExit)
+                    detailsExit = editorExit, onCloseSheet = { editOpen = false; onDismiss() })
             } else {
                 detailsContent()
             }
@@ -616,7 +616,7 @@ private fun NotesSheetDialog(note: String, canEdit: Boolean, onDismiss: () -> Un
                 Box(Modifier.size(48.dp).clip(DsRadius.Full).clickable(onClick = onDismiss).background(theme.searchBgColor).pressScale(0.9f), contentAlignment = Alignment.Center) { Text("×", fontSize = DsFont.Title, fontWeight = FontWeight.Bold, color = theme.mutedColor) }
             }
             Box(Modifier.fillMaxWidth().height(DsBorder.Hairline).background(theme.borderColor))
-            Column(Modifier.fillMaxWidth().heightIn(max = 420.dp).verticalScroll(rememberScrollState()).padding(horizontal = DsSpacing.Xl, vertical = DsSpacing.Screen), verticalArrangement = Arrangement.spacedBy(DsSpacing.Lg)) {
+            Column(Modifier.fillMaxWidth().weight(1f, fill = false).heightIn(max = 420.dp).verticalScroll(rememberScrollState()).padding(horizontal = DsSpacing.Xl, vertical = DsSpacing.Screen), verticalArrangement = Arrangement.spacedBy(DsSpacing.Lg)) {
                 androidx.compose.foundation.text.selection.SelectionContainer { Text(note.trim(), fontSize = DsFont.Base, color = theme.inkColor, lineHeight = 20.sp) }
             }
             Row(Modifier.fillMaxWidth().padding(horizontal = DsSpacing.Lg, vertical = DsSpacing.Lg), horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md)) {

@@ -23,8 +23,9 @@ class UXSourceGuardTests(unittest.TestCase):
     def test_user_editor_detects_missing_busy_dirty_or_back_wiring(self):
         source = read('ui/dialogs/UserEditorDialog.kt')
         self.assert_mutations_rejected(user_editor_guard, source, [
-            ('if (!saving) { if (isDirty())', 'if (true) { if (isDirty())'),
-            ('if (isDirty()) discardConfirm = true', 'if (false) discardConfirm = true'),
+            ('if (saving) return', 'if (false) return'),
+            ('if (isDirty()) {', 'if (false) {'),
+            ('finishDismiss(discardClosesSheet)', 'dismissDraft()'),
             ('detailsExit?.requestReturn = { currentRequestDismiss() }', 'detailsExit?.requestReturn = null'),
             ('saving -> false', 'saving -> true'),
             ('onClose = requestDismiss', 'onClose = dismissDraft'),

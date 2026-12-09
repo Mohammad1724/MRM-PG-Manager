@@ -13,9 +13,10 @@ def compact(source):
 def user_editor_guard(source):
     text = compact(source)
     return all(token in text for token in (
-        'valrequestDismiss:()->Unit={if(!saving){if(isDirty())discardConfirm=trueelsedismissDraft()}}',
+        'funrequestExit(closeSheet:Boolean){if(saving)returnif(isDirty()){discardClosesSheet=closeSheetdiscardConfirm=true}elsefinishDismiss(closeSheet)}',
         'detailsExit?.requestReturn={currentRequestDismiss()}',
-        'saving->false', 'isDirty()->{discardConfirm=true;false}',
+        'saving->false', 'isDirty()->{requestExit(closeSheet=false);false}',
+        'requestExit(closeSheet=true)', 'finishDismiss(discardClosesSheet)',
         'onClose=requestDismiss', 'closeEnabled=!saving', 'page=detailsExit!=null',
     ))
 

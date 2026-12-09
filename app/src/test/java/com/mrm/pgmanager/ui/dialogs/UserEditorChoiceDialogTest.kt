@@ -129,7 +129,7 @@ class UserEditorChoiceDialogTest {
         picker.performClick()
     }
 
-    @Test fun `edit replaces details and Back restores the same details destination`() {
+    @Test fun `edit Back restores details and Close exits the whole sheet`() {
         var detailDismissed = false
         rule.setContent {
             UserDetailsDialog(user = user, onDismiss = { detailDismissed = true },
@@ -145,6 +145,9 @@ class UserEditorChoiceDialogTest {
         back.assertDoesNotExist()
         edit.assertIsDisplayed()
         rule.runOnIdle { org.junit.Assert.assertFalse(detailDismissed) }
+        edit.performClick()
+        rule.onNodeWithContentDescription(str(R.string.cd_close)).assertIsDisplayed().performClick()
+        rule.runOnIdle { org.junit.Assert.assertTrue(detailDismissed) }
     }
 
     private fun save() = rule.onNodeWithText(str(R.string.ue_save)).performClick()

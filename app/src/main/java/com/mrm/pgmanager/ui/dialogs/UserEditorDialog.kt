@@ -68,7 +68,7 @@ internal fun UserSheet(
         onDismissRequest = onDismiss, sheetState = state,
         containerColor = theme.dialogBgColor, contentColor = theme.inkColor,
         tonalElevation = 0.dp, shape = DsRadius.SheetTop,
-        keepBelowStatusBar = true, protectBodyScroll = true,
+        protectBodyScroll = true,
         dragHandle = {
             Box(Modifier.fillMaxWidth().padding(top = DsSpacing.Mid, bottom = DsSpacing.Sm),
                 contentAlignment = Alignment.Center) {
@@ -92,7 +92,8 @@ internal fun UserEditorDialog(
     saving: Boolean = false,
     saveBlocked: Boolean = false,
     saveError: String? = null,
-    detailsExit: UserEditorSheetExit? = null
+    detailsExit: UserEditorSheetExit? = null,
+    onCloseSheet: (() -> Unit)? = null
 ) {
     val theme = LocalThemeState.current
     val context = LocalContext.current
@@ -204,12 +205,26 @@ internal fun UserEditorDialog(
     // مقادیرِ اولیه حساب می‌شود.
     val scope = rememberCoroutineScope()
     var discardConfirm by drafts.retain("discardConfirm") { mutableStateOf(false) }
+    var discardClosesSheet by drafts.retain("discardClosesSheet") { mutableStateOf(false) }
     var revokeConfirm by remember { mutableStateOf(false) }
     fun isDirty() = limitDirty || daysDirty || durationEdited || noteDirty || hwidDirty || nextPlanDirty || onHoldTimeoutDirty ||
         username != (initial?.username ?: "") || groupIds != initialGroupIds ||
         selectedTemplate != null || editorStatus != initialEditorStatus ||
         resetStrategy != initialResetStrategy || autoDeleteDays != (initial?.autoDeleteDays?.toString() ?: "")
-    val requestDismiss: () -> Unit = { if (!saving) { if (isDirty()) discardConfirm = true else dismissDraft() } }
+    fun finishDismiss(closeSheet: Boolean) {
+        if (closeSheet && onCloseSheet != null) {
+            memory.forget(draftKey)
+            onCloseSheet()
+        } else dismissDraft()
+    }
+    fun requestExit(closeSheet: Boolean) {
+        if (saving) return
+        if (isDirty()) {
+            discardClosesSheet = closeSheet
+            discardConfirm = true
+        } else finishDismiss(closeSheet)
+    }
+    val requestDismiss: () -> Unit = { requestExit(closeSheet = false) }
     val currentRequestDismiss by rememberUpdatedState(requestDismiss)
     DisposableEffect(detailsExit) {
         detailsExit?.requestReturn = { currentRequestDismiss() }
@@ -228,7 +243,8 @@ internal fun UserEditorDialog(
                     subtitle = stringResource(if (isCreating) R.string.ue_create_sub else R.string.ue_edit_sub),
                     onClose = requestDismiss,
                     closeEnabled = !saving,
-                    page = detailsExit != null
+                    page = detailsExit != null,
+                    onCloseSheet = if (onCloseSheet != null) ({ requestExit(closeSheet = true) }) else null
                 )
                 Box(Modifier.fillMaxWidth().height(DsBorder.Hairline).background(theme.borderColor))
 
@@ -690,7 +706,7 @@ internal fun UserEditorDialog(
         val sheetState = rememberAppSheetState {
             when {
                 saving -> false
-                isDirty() -> { discardConfirm = true; false }
+                isDirty() -> { requestExit(closeSheet = false); false }
                 else -> true
             }
         }
@@ -705,7 +721,7 @@ internal fun UserEditorDialog(
             confirmLabel = stringResource(R.string.ue_discard_confirm),
             danger = true,
             onDismiss = { discardConfirm = false },
-            onConfirm = { discardConfirm = false; dismissDraft() }
+            onConfirm = { discardConfirm = false; finishDismiss(discardClosesSheet) }
         )
     }
     if (statusMenuExpanded) {

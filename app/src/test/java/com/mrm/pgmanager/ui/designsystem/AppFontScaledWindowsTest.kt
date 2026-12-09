@@ -33,6 +33,12 @@ import org.robolectric.annotation.Config
 class AppFontScaledWindowsTest {
     @get:Rule val rule = createComposeRule()
 
+    @Test fun `shared compact height leaves room above the sheet without shrinking the keyboard viewport again`() {
+        assertEquals(520, appSheetBodyHeightCap(800, imeOpen = false))
+        assertEquals(260, appSheetBodyHeightCap(400, imeOpen = false))
+        assertEquals(400, appSheetBodyHeightCap(400, imeOpen = true))
+    }
+
     @Test fun `dialog and nested popup inherit the current density without multiplying it again`() {
         var percent by mutableIntStateOf(AppFontScale.DEFAULT_PERCENT)
         val deviceDensity = Density(density = 2f, fontScale = 1.25f)

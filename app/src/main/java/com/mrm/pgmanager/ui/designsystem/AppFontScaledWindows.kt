@@ -203,7 +203,6 @@ internal fun AppModalBottomSheet(
     tonalElevation: Dp,
     shape: Shape,
     dragHandle: @Composable (() -> Unit)?,
-    keepBelowStatusBar: Boolean = false,
     protectBodyScroll: Boolean = false,
     content: @Composable ColumnScope.() -> Unit
 ) {
@@ -264,17 +263,17 @@ internal fun AppModalBottomSheet(
                 // Cap the measured body inside the draggable surface. Capping
                 // the outer modifier also shrinks the coordinate space used by
                 // the sheet anchors, leaving the clearance below the sheet.
-                val bodyHeightLimit = if (keepBelowStatusBar) Modifier.layout { measurable, constraints ->
+                val bodyHeightLimit = Modifier.layout { measurable, constraints ->
                     val bodyConstraints = if (constraints.hasBoundedHeight) {
                         val topClearance = statusBars.getTop(this) + 16.dp.roundToPx()
                         val available = (constraints.maxHeight - topClearance).coerceAtLeast(constraints.minHeight)
                         // Keep room for the form when the keyboard already shrinks the viewport.
-                        val maxBodyHeight = if (ime.getBottom(this) > 0) available else (available * 0.75f).toInt()
+                        val maxBodyHeight = appSheetBodyHeightCap(available, imeOpen = ime.getBottom(this) > 0)
                         constraints.copy(maxHeight = maxBodyHeight.coerceAtLeast(constraints.minHeight))
                     } else constraints
                     val body = measurable.measure(bodyConstraints)
                     layout(body.width, body.height) { body.place(0, 0) }
-                } else Modifier
+                }
                 val scrollBoundary = if (protectBodyScroll) EditorSheetScrollBoundary else SheetScrollFlingSink
                 Column(bodyHeightLimit.nestedScroll(scrollBoundary)) {
                     com.mrm.pgmanager.ui.components.WindowFeedbackSurface {
@@ -285,3 +284,7 @@ internal fun AppModalBottomSheet(
         }
     }
 }
+
+/** Match the compact Template starting height; short bodies may measure smaller. */
+internal fun appSheetBodyHeightCap(available: Int, imeOpen: Boolean): Int =
+    if (imeOpen) available else (available * 0.65f).toInt()

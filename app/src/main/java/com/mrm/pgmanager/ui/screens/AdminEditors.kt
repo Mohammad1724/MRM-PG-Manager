@@ -210,7 +210,6 @@ internal fun EditorPageScaffold(
             contentColor = theme.inkColor,
             tonalElevation = 0.dp,
             shape = DsRadius.SheetTop,
-            keepBelowStatusBar = true,
             protectBodyScroll = true,
             dragHandle = {
                 Box(Modifier.fillMaxWidth().padding(top = DsSpacing.Mid, bottom = DsSpacing.Sm),
