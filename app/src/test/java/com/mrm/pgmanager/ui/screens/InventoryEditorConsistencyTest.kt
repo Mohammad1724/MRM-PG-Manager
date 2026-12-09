@@ -24,6 +24,8 @@ import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.click
+import androidx.compose.ui.test.swipe
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.junit4.StateRestorationTester
@@ -183,6 +185,42 @@ class InventoryEditorConsistencyTest {
         rule.onAllNodesWithText(str(R.string.cancel)).onLast().performClick()
         rule.onNodeWithText("New template").assertIsDisplayed()
         rule.runOnIdle { assertFalse(closed) }
+    }
+
+    @Test fun `two quick downward swipes in group body scroll without dismissing`() {
+        render {
+            GroupEditorPage(initialSeed = GroupDetail(id = 4, name = "Original group", inboundTags = listOf("Tag 1")),
+                availableInbounds = (1..24).map { "Tag $it" }, existingNames = emptyList(),
+                onDismiss = { error("Body scroll dismissed the group sheet") }, onSave = { _, _, _, _ -> error("Unexpected save") })
+        }
+        assertQuickDownSwipesStayInEditor("Original group")
+    }
+
+    @Test fun `two quick downward swipes in template body scroll without dismissing`() {
+        render {
+            UserTemplateEditorPage(initialSeed = UserTemplateItem(id = 4, name = "Original template", groupIds = listOf(5)),
+                availableGroups = (5..24).map { Group(id = it, name = "Group $it") },
+                onDismiss = { error("Body scroll dismissed the template sheet") }, onSave = { _, _ -> error("Unexpected save") })
+        }
+        assertQuickDownSwipesStayInEditor("Original template")
+    }
+
+    private fun assertQuickDownSwipesStayInEditor(name: String) {
+        val close = rule.onNodeWithTag("editor_sheet_close").assertIsDisplayed()
+        val originalBounds = close.fetchSemanticsNode().boundsInRoot
+        val body = rule.onNodeWithTag("editor_sheet_scroll")
+        body.performSemanticsAction(SemanticsActions.ScrollBy) { scroll ->
+            scroll(0f, rule.density.run { 160.dp.toPx() })
+        }
+        body.performTouchInput {
+            val from = Offset(center.x, height * 0.15f)
+            val to = Offset(center.x, height * 0.82f)
+            swipe(from, to, durationMillis = 95)
+            advanceEventTime(25)
+            swipe(from, to, durationMillis = 95)
+        }
+        assertEquals(originalBounds, close.assertIsDisplayed().fetchSemanticsNode().boundsInRoot)
+        rule.onNodeWithText(name).assertIsDisplayed()
     }
 
     @Test fun `unconfirmed group save blocks a second submission but leaves Back available`() {

@@ -732,6 +732,7 @@ internal fun UserTemplateEditorPage(
                             values = TemplateOptions.STATUSES,
                             labels = statusLabels,
                             selected = status,
+                            compact = true,
                             onSelect = { status = it; touched = true }
                         )
                     }
@@ -761,6 +762,7 @@ internal fun UserTemplateEditorPage(
                             values = TemplateOptions.RESET_STRATEGIES,
                             labels = resetLabels,
                             selected = resetStrategy,
+                            compact = true,
                             onSelect = { resetStrategy = it; touched = true }
                         )
                     }
@@ -810,6 +812,7 @@ internal fun UserTemplateEditorPage(
                             values = TemplateOptions.SS_METHODS,
                             labels = TemplateOptions.SS_METHODS,
                             selected = ssMethod,
+                            compact = true,
                             onSelect = { ssMethod = if (ssMethod == it) null else it; touched = true }
                         )
                     }
