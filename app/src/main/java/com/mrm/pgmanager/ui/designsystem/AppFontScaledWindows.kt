@@ -171,6 +171,15 @@ private class AppSheetStateRef {
 
 /** Body gestures move between two open heights at gesture end; dismissal stays with the sheet's own dismiss region and Material drag, never body scroll. */
 internal class AdaptiveSheetBodyScroll(private val resizeThreshold: Float) : NestedScrollConnection {
+    companion object {
+        var prePos = 0f
+        var preNeg = 0f
+        var postPos = 0f
+        var postNeg = 0f
+        var canExpandSeen = false
+        fun resetAgg() { prePos = 0f; preNeg = 0f; postPos = 0f; postNeg = 0f; canExpandSeen = false }
+        fun summary(): String = "prePos=${prePos.toInt()} preNeg=${preNeg.toInt()} postPos=${postPos.toInt()} postNeg=${postNeg.toInt()} canExpand=$canExpandSeen"
+    }
     var expanded by mutableStateOf(false)
         private set
     // Set at gesture settle when the height should toggle; the composable drives the sheet to its recomputed anchor.
@@ -188,12 +197,15 @@ internal class AdaptiveSheetBodyScroll(private val resizeThreshold: Float) : Nes
 
     override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
         // Track only; the child always sees every delta, so it never starves.
+        if (available.y < 0f) preNeg += available.y else prePos += available.y
         if (available.y < 0f) upwardDrag -= available.y else if (available.y > 0f) upwardDrag = 0f
         return Offset.Zero
     }
 
     override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
         val remainder = available.y.coerceAtLeast(0f)
+        if (available.y < 0f) postNeg += available.y else postPos += available.y
+        canExpandSeen = canExpand
         if (source == NestedScrollSource.UserInput && !imeOpen) {
             if (expanded && remainder > 0f) collapseRemainder += remainder else collapseRemainder = 0f
         }
