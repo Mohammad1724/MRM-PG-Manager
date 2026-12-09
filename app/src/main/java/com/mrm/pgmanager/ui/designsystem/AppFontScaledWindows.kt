@@ -191,6 +191,8 @@ internal class AdaptiveSheetBodyScroll(private val resizeThreshold: Float) : Nes
 
     override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
         val remainder = available.y.coerceAtLeast(0f)
+        if (available.y < 0f) negAvail += available.y else posAvail += available.y
+        if (consumed.y < 0f) negConsumed += consumed.y else posConsumed += consumed.y
         if (source == NestedScrollSource.UserInput && !imeOpen) {
             if (!expanded && canExpand && available.y < 0f) {
                 // The child reached its end (can't scroll forward): grow the sheet
@@ -198,6 +200,7 @@ internal class AdaptiveSheetBodyScroll(private val resizeThreshold: Float) : Nes
                 expandRemainder += -available.y
                 if (expandRemainder >= resizeThreshold) {
                     expanded = true
+                    expandFired = true
                     expandRemainder = 0f
                 }
             } else if (available.y >= 0f) {
