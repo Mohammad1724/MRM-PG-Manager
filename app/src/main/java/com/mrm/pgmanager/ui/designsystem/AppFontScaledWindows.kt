@@ -203,23 +203,25 @@ internal class AdaptiveSheetBodyScroll : NestedScrollConnection {
         this.maxDragStepPx = maxDragStepPx.coerceAtLeast(1).toFloat()
     }
 
-    override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset = Offset.Zero
+    override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+        if (source != NestedScrollSource.UserInput || imeOpen) return Offset.Zero
+        if (kotlin.math.abs(available.y) > maxDragStepPx) return Offset.Zero
+        if (available.y < 0f && canExpand && progress < 1f) {
+            dragging = true
+            // Grow first, under the finger, before the body sees any upward delta.
+            progress = (progress - available.y / expandRangePx).coerceIn(0f, 1f)
+            return Offset(0f, available.y)
+        }
+        return Offset.Zero
+    }
 
     override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
         val remainder = available.y.coerceAtLeast(0f)
-        if (source != NestedScrollSource.UserInput || imeOpen) {
-            return Offset(0f, remainder)
-        }
-        if (kotlin.math.abs(available.y) > maxDragStepPx) {
-            return Offset(0f, remainder)
-        }
-        if (available.y < 0f && canExpand && progress < 1f) {
+        if (source != NestedScrollSource.UserInput || imeOpen) return Offset(0f, remainder)
+        if (kotlin.math.abs(available.y) > maxDragStepPx) return Offset(0f, remainder)
+        if (available.y > 0f && progress > 0f) {
             dragging = true
-            // Child exhausted (body at its end): grow the sheet live under the finger.
-            progress = (progress - available.y / expandRangePx).coerceIn(0f, 1f)
-        } else if (available.y > 0f && progress > 0f) {
-            dragging = true
-            // Child exhausted (body at its top): shrink the sheet live under the finger.
+            // Body is at its top: shrink the sheet under the finger.
             progress = (progress - available.y / expandRangePx).coerceIn(0f, 1f)
         }
         // Never forward toward-the-top leftovers toward Material's dismiss anchor.
@@ -234,7 +236,8 @@ internal class AdaptiveSheetBodyScroll : NestedScrollConnection {
         val target = if (progress >= 0.35f || (biasTall && progress > 0.05f)) 1f else 0f
         progress = target
         expanded = target == 1f
-        return Velocity.Zero
+        // Consume all leftover velocity: the sheet must never settle to Hidden from body scroll.
+        return available
     }
 }
 
