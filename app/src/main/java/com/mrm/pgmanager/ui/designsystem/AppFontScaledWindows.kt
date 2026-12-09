@@ -193,11 +193,13 @@ internal class AdaptiveSheetBodyScroll : NestedScrollConnection {
     private var canExpand = false
     private var imeOpen = false
     private var expandRangePx = 1f
+    private var maxStepPx = 250f
 
-    fun updateLayout(hitsCompactCap: Boolean, imeOpen: Boolean, expandRangePx: Int) {
+    fun updateLayout(hitsCompactCap: Boolean, imeOpen: Boolean, expandRangePx: Int, maxStepPx: Int = 250) {
         canExpand = hitsCompactCap
         this.imeOpen = imeOpen
         this.expandRangePx = expandRangePx.coerceAtLeast(1).toFloat()
+        this.maxStepPx = maxStepPx.coerceAtLeast(1).toFloat()
     }
 
     override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset = Offset.Zero
@@ -209,12 +211,15 @@ internal class AdaptiveSheetBodyScroll : NestedScrollConnection {
             return Offset(0f, remainder)
         }
         dragging = true
+        // Semantics ScrollBy delivers one giant delta; real drags deliver many small frames.
+        // Clamp a single step so a programmatic scroll can never lift the sheet.
+        val step = available.y.coerceIn(-maxStepPx, maxStepPx)
         if (available.y < 0f && canExpand) {
             // Child exhausted (at its end): grow the sheet instead of scrolling.
-            progress = (progress - available.y / expandRangePx).coerceIn(0f, 1f)
+            progress = (progress - step / expandRangePx).coerceIn(0f, 1f)
         } else if (available.y > 0f && progress > 0f) {
             // Child exhausted (at its top) and the sheet is tall: shrink it.
-            progress = (progress - available.y / expandRangePx).coerceIn(0f, 1f)
+            progress = (progress - step / expandRangePx).coerceIn(0f, 1f)
         }
         // Never forward toward-the-top leftovers toward Material's dismiss anchor.
         return Offset(0f, remainder)
@@ -318,7 +323,8 @@ internal fun AppModalBottomSheet(
                     bodyScroll.updateLayout(
                         hitsCompactCap = !bodyScroll.expanded && constraints.hasBoundedHeight && body.height == maxHeight,
                         imeOpen = keyboardOpen,
-                        expandRangePx = if (constraints.hasBoundedHeight) (0.20f * (constraints.maxHeight - statusBars.getTop(this) - 16.dp.roundToPx())).toInt() else 1
+                        expandRangePx = if (constraints.hasBoundedHeight) (0.20f * (constraints.maxHeight - statusBars.getTop(this) - 16.dp.roundToPx())).toInt() else 1,
+                        maxStepPx = with(parentDensity) { 64.dp.roundToPx() }
                     )
                     layout(body.width, body.height) { body.place(0, 0) }
                 }

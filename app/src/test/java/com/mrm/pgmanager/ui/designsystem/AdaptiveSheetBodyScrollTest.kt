@@ -16,8 +16,7 @@ class AdaptiveSheetBodyScrollTest {
 
     @Test fun `child leftover grows the sheet live while dragging and settles tall`() {
         val sheet = scroll()
-        val up = Offset(0f, -60f)
-        sheet.onPostScroll(Offset.Zero, up, input)
+        sheet.onPostScroll(Offset.Zero, Offset(0f, -60f), input)
         assertEquals(0.3f, sheet.progress, 0.001f)
         assertTrue(sheet.dragging)
         sheet.onPostScroll(Offset.Zero, Offset(0f, -80f), input)
