@@ -5,6 +5,8 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.ime
+import androidx.core.view.WindowCompat
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
@@ -14,6 +16,7 @@ import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -25,6 +28,7 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
@@ -46,7 +50,20 @@ internal fun AppDialog(
     val parentDensity = LocalDensity.current
     Dialog(onDismissRequest = onDismissRequest, properties = properties) {
         CompositionLocalProvider(LocalDensity provides parentDensity) {
+            SyncDialogStatusBarAppearance()
             com.mrm.pgmanager.ui.components.WindowFeedbackSurface(content = content)
+        }
+    }
+}
+
+/** Set icon contrast on the modal window, never on the hosting Activity. */
+@Composable
+internal fun SyncDialogStatusBarAppearance() {
+    val view = LocalView.current
+    val darkTheme = LocalThemeState.current.isDark
+    if (!view.isInEditMode) SideEffect {
+        findDialogWindow(view)?.let { window ->
+            WindowCompat.getInsetsController(window, window.decorView).isAppearanceLightStatusBars = !darkTheme
         }
     }
 }
@@ -189,6 +206,7 @@ internal fun AppModalBottomSheet(
     }
     if (sheetState.isVisible) {
         val statusBars = WindowInsets.statusBars
+        val ime = WindowInsets.ime
         ModalBottomSheet(
             onDismissRequest = {
                 // بسته‌شدنِ کاملِ شیت یک تیکِ لمسی می‌گیرد؛ این تابع تنها
@@ -224,6 +242,7 @@ internal fun AppModalBottomSheet(
             }
         ) {
             CompositionLocalProvider(LocalDensity provides parentDensity) {
+                SyncDialogStatusBarAppearance()
                 // ستونِ واسط فقط حاملِ اتصالِ بلعندهٔ تکانه است (نگاه کنید به
                 // SheetScrollFlingSink)؛ چیدمانِ محتوا عینِ قبل می‌ماند چون
                 // همهٔ کال‌سایت‌ها یک ریشهٔ واحد در اسکوپِ ستون می‌گذارند.
@@ -236,7 +255,10 @@ internal fun AppModalBottomSheet(
                 val bodyHeightLimit = if (keepBelowStatusBar) Modifier.layout { measurable, constraints ->
                     val bodyConstraints = if (constraints.hasBoundedHeight) {
                         val topClearance = statusBars.getTop(this) + 16.dp.roundToPx()
-                        constraints.copy(maxHeight = (constraints.maxHeight - topClearance).coerceAtLeast(constraints.minHeight))
+                        val available = (constraints.maxHeight - topClearance).coerceAtLeast(constraints.minHeight)
+                        // Keep room for the form when the keyboard already shrinks the viewport.
+                        val maxBodyHeight = if (ime.getBottom(this) > 0) available else (available * 0.75f).toInt()
+                        constraints.copy(maxHeight = maxBodyHeight.coerceAtLeast(constraints.minHeight))
                     } else constraints
                     val body = measurable.measure(bodyConstraints)
                     layout(body.width, body.height) { body.place(0, 0) }

@@ -7,10 +7,15 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
+import androidx.core.view.WindowCompat
+import com.mrm.pgmanager.ui.theme.LocalThemeState
+import com.mrm.pgmanager.ui.theme.ThemeState
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
@@ -85,6 +90,37 @@ class AppFontScaledWindowsTest {
             assertSame(root, dialog)
             assertSame(root, popup)
         }
+    }
+
+    @OptIn(ExperimentalMaterial3Api::class)
+    @Test fun `modal windows follow app theme for status bar icons`() {
+        var dark by mutableStateOf(true)
+        var sheetOpen by mutableStateOf(true)
+        var modalWindow: android.view.Window? = null
+        rule.setContent {
+            CompositionLocalProvider(LocalThemeState provides ThemeState(isDark = dark)) {
+                val captureWindow: @androidx.compose.runtime.Composable () -> Unit = {
+                    val view = LocalView.current
+                    SideEffect { modalWindow = findDialogWindow(view) }
+                    Text("Modal content")
+                }
+                if (sheetOpen) {
+                    AppModalBottomSheet(onDismissRequest = {}, sheetState = rememberAppSheetState(),
+                        containerColor = Color.White, contentColor = Color.Black, tonalElevation = 0.dp,
+                        shape = RectangleShape, dragHandle = null) { captureWindow() }
+                } else {
+                    AppDialog(onDismissRequest = {}) { captureWindow() }
+                }
+            }
+        }
+        fun assertDarkIcons(expected: Boolean) {
+            val window = checkNotNull(modalWindow)
+            assertEquals(expected, WindowCompat.getInsetsController(window, window.decorView).isAppearanceLightStatusBars)
+        }
+        rule.runOnIdle { assertDarkIcons(false); dark = false }
+        rule.runOnIdle { assertDarkIcons(true); sheetOpen = false }
+        rule.runOnIdle { assertDarkIcons(true); dark = true }
+        rule.runOnIdle { assertDarkIcons(false) }
     }
 
     @OptIn(ExperimentalMaterial3Api::class)
