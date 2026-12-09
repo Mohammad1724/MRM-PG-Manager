@@ -8,6 +8,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -91,6 +94,7 @@ import org.json.JSONObject
 
 // ─── اسکلتِ مشترکِ صفحهٔ ویرایش ───
 
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 internal fun EditorPageScaffold(
     title: String,
@@ -110,6 +114,8 @@ internal fun EditorPageScaffold(
     onViewportHeightChanged: ((Int) -> Unit)? = null,
     userFormStyle: Boolean = false,
     saveIcon: AppIcon? = null,
+    sheetState: com.mrm.pgmanager.ui.designsystem.AppSheetState? = null,
+    onSheetDismiss: () -> Unit = onBack,
     content: @Composable ColumnScope.() -> Unit
 ) {
     val theme = LocalThemeState.current
@@ -118,7 +124,7 @@ internal fun EditorPageScaffold(
     // mechanism the other editors use) stop accepting edits that the
     // in-flight request would silently drop or race.
     val busy = saving || deleting
-    com.mrm.pgmanager.ui.components.AppEditorPage(onBack = onBack, key = "scaffold:$title") {
+    val form: @Composable () -> Unit = {
         Column(
             Modifier.fillMaxSize().background(theme.dialogBgColor),
             verticalArrangement = Arrangement.spacedBy(if (userFormStyle) DsSpacing.Xs else DsSpacing.Mid)
@@ -169,6 +175,21 @@ internal fun EditorPageScaffold(
                     onCancel = onBack, onSave = onSave, saveEnabled = !blocked,
                     saving = saving, busy = busy, userFormStyle = userFormStyle, saveIcon = saveIcon)
             }
+        }
+    }
+    if (sheetState == null) {
+        com.mrm.pgmanager.ui.components.AppEditorPage(onBack = onBack, key = "scaffold:$title") { form() }
+    } else {
+        com.mrm.pgmanager.ui.designsystem.AppModalBottomSheet(
+            onDismissRequest = onSheetDismiss,
+            sheetState = sheetState,
+            containerColor = theme.dialogBgColor,
+            contentColor = theme.inkColor,
+            tonalElevation = 0.dp,
+            shape = DsRadius.SheetTop,
+            dragHandle = { androidx.compose.material3.BottomSheetDefaults.DragHandle() }
+        ) {
+            Box(Modifier.fillMaxWidth().fillMaxHeight(0.92f).imePadding().navigationBarsPadding()) { form() }
         }
     }
 }

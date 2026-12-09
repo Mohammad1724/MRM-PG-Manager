@@ -405,6 +405,7 @@ private fun GroupRow(group: GroupDetail, onEdit: () -> Unit, canEdit: Boolean, o
  * صفحهٔ ساخت/ویرایش گروه.
  * `initial.id == 0` یعنی حالتِ ساخت — در این حالت پنل حداقل یک inbound می‌خواهد.
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun GroupEditorPage(
     initialSeed: GroupDetail,
@@ -461,6 +462,16 @@ internal fun GroupEditorPage(
         val snapshot = draftSnapshot()
         if (snapshot != baseline) confirmDiscard = true else onDismiss()
     }
+    val sheetState = com.mrm.pgmanager.ui.designsystem.rememberAppSheetState {
+        when {
+            saving -> false
+            draftSnapshot() != baseline -> {
+                confirmDiscard = true
+                false
+            }
+            else -> true
+        }
+    }
     var viewportHeightPx by remember { mutableIntStateOf(0) }
     EditorPageScaffold(
         title = stringResource(if (isCreate) R.string.create_group else R.string.edit_group),
@@ -483,7 +494,8 @@ internal fun GroupEditorPage(
         error = errorText, onDismissError = { serverError = null; touched = false },
         onViewportHeightChanged = { viewportHeightPx = it },
         userFormStyle = true,
-        saveIcon = if (isCreate) AppIcon.Add else AppIcon.Check
+        saveIcon = if (isCreate) AppIcon.Add else AppIcon.Check,
+        sheetState = sheetState, onSheetDismiss = ::requestDismiss
     ) {
             // نام گروه
             Column(verticalArrangement = Arrangement.spacedBy(DsSpacing.Sm)) {
