@@ -126,8 +126,17 @@ internal class AppSheetState(
 ) {
     val isVisible: Boolean get() = m3State.isVisible
 
+    companion object {
+        var expandLog: String = ""
+    }
+
     // Two passes cover the frame in which the body re-measures and the Expanded anchor recomputes.
-    internal suspend fun expandToCurrentAnchor() { repeat(2) { runCatching { m3State.expand() } } }
+    internal suspend fun expandToCurrentAnchor() {
+        val before = runCatching { m3State.requireOffset() }.getOrNull()
+        repeat(2) { runCatching { m3State.expand() }.getOrElse { expandLog = "err=${'$'}{it.message}" } }
+        val after = runCatching { m3State.requireOffset() }.getOrNull()
+        expandLog = "before=$before after=$after value=${'$'}{m3State.currentValue}"
+    }
 
     suspend fun show() {
         m3State.show()
@@ -178,8 +187,10 @@ internal class AdaptiveSheetBodyScroll(private val resizeThreshold: Float) : Nes
         var postNeg = 0f
         var canExpandSeen = false
         var settleLog = ""
-        fun resetAgg() { prePos = 0f; preNeg = 0f; postPos = 0f; postNeg = 0f; canExpandSeen = false; settleLog = "" }
-        fun summary(): String = "prePos=${prePos.toInt()} preNeg=${preNeg.toInt()} postPos=${postPos.toInt()} postNeg=${postNeg.toInt()} canExpand=$canExpandSeen settle=[$settleLog]"
+        var lastBodyHeight = -1
+        var expandedAtMeasure = false
+        fun resetAgg() { prePos = 0f; preNeg = 0f; postPos = 0f; postNeg = 0f; canExpandSeen = false; settleLog = ""; lastBodyHeight = -1; expandedAtMeasure = false }
+        fun summary(): String = "prePos=${prePos.toInt()} preNeg=${preNeg.toInt()} postPos=${postPos.toInt()} postNeg=${postNeg.toInt()} canExpand=$canExpandSeen settle=[$settleLog] body=$lastBodyHeight expAtMeasure=$expandedAtMeasure"
     }
     var expanded by mutableStateOf(false)
         private set
@@ -308,6 +319,8 @@ internal fun AppModalBottomSheet(
                             .coerceAtLeast(constraints.minHeight)
                     } else constraints.maxHeight
                     val body = measurable.measure(constraints.copy(maxHeight = maxHeight))
+                    AdaptiveSheetBodyScroll.lastBodyHeight = body.height
+                    AdaptiveSheetBodyScroll.expandedAtMeasure = expanded
                     bodyScroll.updateLayout(
                         hitsCompactCap = !expanded && constraints.hasBoundedHeight && body.height == maxHeight,
                         imeOpen = keyboardOpen
