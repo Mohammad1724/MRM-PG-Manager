@@ -70,10 +70,10 @@ class AdaptiveSheetBodyScrollTest {
     }
 
     @Test fun `keyboard and short content never grow the sheet`() {
-        val keyboard = AdaptiveSheetBodyScroll().apply { updateLayout(hitsCompactCap = true, imeOpen = true, expandRangePx = 200, maxDragStepPx = 4000) }
+        val keyboard = AdaptiveSheetBodyScroll().apply { updateLayout(hitsCompactCap = true, imeOpen = true, expandRangePx = 200) }
         keyboard.onPreScroll(Offset(0f, -60f), input)
         assertEquals(0f, keyboard.progress, 0.001f)
-        val shortContent = AdaptiveSheetBodyScroll().apply { updateLayout(hitsCompactCap = false, imeOpen = false, expandRangePx = 200, maxDragStepPx = 4000) }
+        val shortContent = AdaptiveSheetBodyScroll().apply { updateLayout(hitsCompactCap = false, imeOpen = false, expandRangePx = 200) }
         shortContent.onPreScroll(Offset(0f, -60f), input)
         assertEquals(0f, shortContent.progress, 0.001f)
     }
