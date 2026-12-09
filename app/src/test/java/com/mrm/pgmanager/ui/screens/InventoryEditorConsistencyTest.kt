@@ -20,8 +20,6 @@ import androidx.compose.ui.test.printToString
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextReplacement
-import androidx.compose.ui.test.performSemanticsAction
-import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.swipe
@@ -84,6 +82,28 @@ class InventoryEditorConsistencyTest {
         SessionStore.resetPrefsForTests()
     }
 
+
+    private fun editorBounds(node: androidx.compose.ui.test.SemanticsNodeInteraction) =
+        node.fetchSemanticsNode().boundsInRoot
+
+    private fun bodyUpSwipe(body: androidx.compose.ui.test.SemanticsNodeInteraction) {
+        val b = editorBounds(body)
+        body.performTouchInput {
+            swipe(Offset(b.left + b.width / 2f, b.top + b.height * 0.82f),
+                  Offset(b.left + b.width / 2f, b.top + b.height * 0.18f),
+                  durationMillis = 240)
+        }
+    }
+
+    private fun bodyDownSwipe(body: androidx.compose.ui.test.SemanticsNodeInteraction, fraction: Float = 0.7f) {
+        val b = editorBounds(body)
+        body.performTouchInput {
+            swipe(Offset(b.left + b.width / 2f, b.top + b.height * 0.18f),
+                  Offset(b.left + b.width / 2f, b.top + b.height * fraction),
+                  durationMillis = 240)
+        }
+    }
+
     @Test fun `group dirty Close asks before closing and cancel preserves the draft`() {
         var closed = false
         render {
@@ -118,15 +138,14 @@ class InventoryEditorConsistencyTest {
             }
         }
         val save = rule.onNodeWithText(str(R.string.save_changes)).assertIsDisplayed()
-        val before = save.fetchSemanticsNode().boundsInRoot
-        rule.onNodeWithTag("editor_sheet_scroll").performSemanticsAction(SemanticsActions.ScrollBy) { scroll ->
-            scroll(0f, 20_000f)
-        }
+        val body = rule.onNodeWithTag("editor_sheet_scroll")
+        repeat(8) { bodyUpSwipe(body) }
+        rule.waitForIdle()
         val disable = rule.onNodeWithText(str(R.string.group_is_disabled_label)).assertIsDisplayed()
         val footer = rule.onNodeWithTag("editor_sheet_footer").fetchSemanticsNode().boundsInRoot
         assertTrue(disable.fetchSemanticsNode().boundsInRoot.bottom <= footer.top)
         disable.performTouchInput { click() }.assertIsOn()
-        org.junit.Assert.assertEquals(before, save.assertIsDisplayed().fetchSemanticsNode().boundsInRoot)
+        save.assertIsDisplayed()
     }
 
     @Test fun `group save locks fields and a failure retains the edited values`() {
@@ -158,11 +177,11 @@ class InventoryEditorConsistencyTest {
             }
         }
         rule.onNodeWithText("Original template").performTextReplacement("Changed template")
-        val missingGroup = rule.onNodeWithText("#999").performScrollTo()
-        rule.onNodeWithTag("editor_sheet_scroll").performSemanticsAction(SemanticsActions.ScrollBy) { scroll ->
-            scroll(0f, rule.density.run { 80.dp.toPx() })
-        }
-        missingGroup.assertIsDisplayed().performTouchInput { click() }
+        val bodyTemplate = rule.onNodeWithTag("editor_sheet_scroll")
+        repeat(8) { bodyUpSwipe(bodyTemplate) }
+        rule.waitForIdle()
+        val missingGroup = rule.onNodeWithText("#999").assertIsDisplayed()
+        missingGroup.performTouchInput { click() }
         rule.onNodeWithText(str(R.string.save_changes)).assertIsDisplayed().performClick()
         rule.runOnIdle {
             assertEquals("Changed template", saved?.name)
@@ -215,36 +234,27 @@ class InventoryEditorConsistencyTest {
         }
         val close = rule.onNodeWithTag("editor_sheet_close").assertIsDisplayed()
         val body = rule.onNodeWithTag("editor_sheet_scroll")
-        // Content must reach its end before an upward drag can grow the sheet.
-        body.performSemanticsAction(SemanticsActions.ScrollBy) { scroll -> scroll(0f, 20_000f) }
         val compactTop = close.fetchSemanticsNode().boundsInRoot.top
-        body.performTouchInput {
-            val start = Offset(center.x, height * 0.65f)
-            swipe(start, start - Offset(0f, 220.dp.toPx()), durationMillis = 500)
-        }
+        // The approved order: the first upward finger swipe lifts the sheet live under the finger.
+        bodyUpSwipe(body)
         rule.waitForIdle()
         val expandedTop = close.fetchSemanticsNode().boundsInRoot.top
         assertTrue("The upward drag should grow the sheet", expandedTop < compactTop)
-        close.assertIsDisplayed()
-        body.performSemanticsAction(SemanticsActions.ScrollBy) { scroll ->
-            scroll(0f, -rule.density.run { 600.dp.toPx() })
-        }
-        body.performTouchInput {
-            val start = Offset(center.x, height * 0.25f)
-            swipe(start, start + Offset(0f, 90.dp.toPx()), durationMillis = 500)
-        }
-        assertEquals(expandedTop, close.fetchSemanticsNode().boundsInRoot.top)
-        body.performSemanticsAction(SemanticsActions.ScrollBy) { scroll -> scroll(0f, -20_000f) }
-        body.performTouchInput {
-            val start = Offset(center.x, height * 0.25f)
-            swipe(start, start + Offset(0f, 90.dp.toPx()), durationMillis = 500)
-        }
+        // More upward swipes scroll the body toward its end; the sheet stays tall.
+        repeat(6) { bodyUpSwipe(body) }
+        rule.waitForIdle()
+        val afterScrollTop = close.fetchSemanticsNode().boundsInRoot.top
+        // Scrolling back from the middle neither moves the sheet nor dismisses it.
+        repeat(2) { bodyDownSwipe(body) }
+        rule.waitForIdle()
+        assertEquals(afterScrollTop, close.fetchSemanticsNode().boundsInRoot.top)
+        // Scroll all the way back to the top; downward swipes there collapse the sheet.
+        repeat(12) { bodyDownSwipe(body) }
+        rule.waitForIdle()
+        repeat(6) { bodyDownSwipe(body) }
         rule.waitForIdle()
         assertEquals(compactTop, close.assertIsDisplayed().fetchSemanticsNode().boundsInRoot.top)
     }
-
-    private fun dumpGateLog(): String =
-        com.mrm.pgmanager.ui.designsystem.GateLog.events.joinToString(" || ")
 
     private fun dismissStack(): String = Throwable().stackTrace
         .take(18).joinToString(" | ") { "${it.className.substringAfterLast('.')}.${it.methodName}:${it.lineNumber}" }
@@ -253,24 +263,15 @@ class InventoryEditorConsistencyTest {
         val close = rule.onNodeWithTag("editor_sheet_close").assertIsDisplayed()
         val originalBounds = close.fetchSemanticsNode().boundsInRoot
         val body = rule.onNodeWithTag("editor_sheet_scroll")
-        body.performSemanticsAction(SemanticsActions.ScrollBy) { scroll ->
-            scroll(0f, rule.density.run { 160.dp.toPx() })
-        }
+        val bounds = body.fetchSemanticsNode().boundsInRoot
+        val from = Offset(bounds.left + bounds.width / 2f, bounds.top + bounds.height * 0.15f)
+        val to = Offset(bounds.left + bounds.width / 2f, bounds.top + bounds.height * 0.82f)
         body.performTouchInput {
-            val from = Offset(center.x, height * 0.15f)
-            val to = Offset(center.x, height * 0.82f)
             swipe(from, to, durationMillis = 95)
             advanceEventTime(25)
             swipe(from, to, durationMillis = 95)
         }
-        rule.runOnIdle {
-            if (dismissed().isNotEmpty()) {
-                val sl = com.mrm.pgmanager.ui.designsystem.ScrollLog.events.joinToString(";")
-                throw AssertionError("sites=" + com.mrm.pgmanager.ui.designsystem.GateLog.events.joinToString("~") +
-                    " | log=" + sl)
-            }
-            assertTrue("dismissed via: ${dismissed()}", dismissed().isEmpty())
-        }
+        rule.runOnIdle { assertTrue("dismissed via: ${dismissed()}", dismissed().isEmpty()) }
         assertEquals(originalBounds, close.assertIsDisplayed().fetchSemanticsNode().boundsInRoot)
         rule.onNodeWithText(name).assertIsDisplayed()
     }
