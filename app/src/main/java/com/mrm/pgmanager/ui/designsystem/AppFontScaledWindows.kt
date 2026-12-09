@@ -184,6 +184,10 @@ internal fun rememberAppSheetState(
 
 /** Body gesture handling for the two-detent sheet. */
 internal class AdaptiveSheetBodyScroll : NestedScrollConnection {
+    companion object {
+        val debugEvents: MutableList<String> = mutableListOf()
+        val debugLock = Any()
+    }
     var progress by mutableStateOf(0f)
         private set
     var dragging by mutableStateOf(false)
@@ -205,15 +209,15 @@ internal class AdaptiveSheetBodyScroll : NestedScrollConnection {
 
     override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
         if (source == NestedScrollSource.UserInput) {
-            println("MRMDEBUG pre src=${source} y=${available.y} canExpand=$canExpand progress=$progress imeOpen=$imeOpen")
+            synchronized(debugLock) { debugEvents.add("pre y=${available.y} canExpand=$canExpand progress=$progress") }
         }
         return Offset.Zero
     }
 
     override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
         val remainder = available.y.coerceAtLeast(0f)
-        if (source == NestedScrollSource.UserInput) {
-            println("MRMDEBUG post src=${source} consumedY=${consumed.y} y=${available.y} canExpand=$canExpand progress=$progress imeOpen=$imeOpen")
+        if (source == NestedScrollSource.UserInput && (available.y != 0f || consumed.y != 0f)) {
+            synchronized(debugLock) { debugEvents.add("post consumedY=${consumed.y} y=${available.y} progress=$progress") }
         }
         if (source != NestedScrollSource.UserInput || imeOpen) return Offset(0f, remainder)
         if (kotlin.math.abs(available.y) > maxDragStepPx) return Offset(0f, remainder)
@@ -231,9 +235,9 @@ internal class AdaptiveSheetBodyScroll : NestedScrollConnection {
 
     override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
         dragging = false
-        println("MRMDEBUG fling availY=${available.y} canExpand=$canExpand progress=$progress")
         val biasTall = available.y < -1200f && canExpand && !imeOpen
         val target = if (progress >= 0.12f || (biasTall && progress > 0.02f)) 1f else 0f
+        synchronized(debugLock) { debugEvents.add("fling y=${available.y} target=$target canExpand=$canExpand") }
         progress = target
         expanded = target == 1f
         return available
