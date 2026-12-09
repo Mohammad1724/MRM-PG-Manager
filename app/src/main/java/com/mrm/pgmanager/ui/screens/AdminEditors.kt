@@ -5,6 +5,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -28,6 +30,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
@@ -123,6 +127,50 @@ internal fun EditorPageScaffold(
     // mechanism the other editors use) stop accepting edits that the
     // in-flight request would silently drop or race.
     val busy = saving || deleting
+    val footer: @Composable (Modifier, Boolean) -> Unit = { footerModifier, floating ->
+        Column(footerModifier.fillMaxWidth()) {
+            error?.let { message ->
+                // Pinned above the footer and dismissible again: the close
+                // target is a full 48dp, the message keeps its scroll cap.
+                val closeLabel = stringResource(R.string.cd_close)
+                Row(
+                    Modifier.fillMaxWidth().padding(end = DsSpacing.Sm),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    InfraEditorError(message, modifier = Modifier.weight(1f))
+                    Box(
+                        Modifier.size(DsComponent.MinTouchTarget)
+                            .clickable { onDismissError() }
+                            .semantics { contentDescription = closeLabel },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        RoundedAppIcon(AppIcon.Close, tint = theme.mutedColor, size = DsComponent.IconSm)
+                    }
+                }
+            }
+            if (deleteLabel != null && onDelete != null) {
+                Row(Modifier.fillMaxWidth().padding(horizontal = DsSpacing.Xl)) {
+                    PGDangerButton(text = deleteLabel, onClick = onDelete,
+                        icon = AppIcon.Delete, enabled = !busy && !blocked, loading = deleting)
+                }
+            }
+            InfraEditorFooter(cancelLabel = stringResource(R.string.cancel), saveLabel = saveLabel,
+                onCancel = onBack, onSave = onSave, saveEnabled = !blocked,
+                saving = saving, busy = busy, userFormStyle = userFormStyle, saveIcon = saveIcon, floating = floating)
+        }
+    }
+    val formBody: @Composable (Modifier, androidx.compose.ui.unit.Dp, androidx.compose.ui.unit.Dp) -> Unit = { modifier, insideClearance, outsideClearance ->
+        val bodyPadding = if (userFormStyle) DsSpacing.Mid else DsSpacing.Lg
+        CompositionLocalProvider(LocalFormEnabled provides (!busy && !blocked)) {
+            Column(
+                modifier.fillMaxWidth().padding(bottom = outsideClearance).verticalScroll(rememberScrollState())
+                    .padding(horizontal = if (userFormStyle) DsSpacing.Lg else DsSpacing.Xl)
+                    .padding(top = bodyPadding, bottom = (if (sheetState == null) bodyPadding else DsSpacing.Xs) + insideClearance),
+                verticalArrangement = Arrangement.spacedBy(DsSpacing.Md),
+                content = content
+            )
+        }
+    }
     val form: @Composable () -> Unit = {
         Column(
             (if (sheetState == null) Modifier.fillMaxSize() else Modifier.fillMaxWidth()).background(theme.dialogBgColor),
@@ -130,48 +178,18 @@ internal fun EditorPageScaffold(
         ) {
             InfraEditorHeader(icon = icon, title = title, subtitle = subtitle,
                 page = true, onClose = onBack, closeEnabled = !busy)
-            CompositionLocalProvider(LocalFormEnabled provides (!busy && !blocked)) {
-                Column(
-                    Modifier.fillMaxWidth().weight(1f, fill = sheetState == null)
-                        .verticalScroll(rememberScrollState())
-                        .padding(horizontal = if (userFormStyle) DsSpacing.Lg else DsSpacing.Xl,
-                            vertical = if (userFormStyle) DsSpacing.Mid else DsSpacing.Lg),
-                    verticalArrangement = Arrangement.spacedBy(DsSpacing.Md),
-                    content = content
-                )
-            }
-            // فوترِ استانداردِ ویرایشگرها (مرحله ۳د): لغوِ شبحی ۰٫۳۵ / ذخیرهٔ
-            // اصلی ۰٫۶۵؛ حذف، اگر هست، کپسولِ خطرِ دورخطی بالای همان ردیف است
-            // تا وزن‌های لغو/ذخیره دست نخورند.
-            Column(Modifier.fillMaxWidth()) {
-                error?.let { message ->
-                    // Pinned above the footer and dismissible again: the close
-                    // target is a full 48dp, the message keeps its scroll cap.
-                    val closeLabel = stringResource(R.string.cd_close)
-                    Row(
-                        Modifier.fillMaxWidth().padding(end = DsSpacing.Sm),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        InfraEditorError(message, modifier = Modifier.weight(1f))
-                        Box(
-                            Modifier.size(DsComponent.MinTouchTarget)
-                                .clickable { onDismissError() }
-                                .semantics { contentDescription = closeLabel },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            RoundedAppIcon(AppIcon.Close, tint = theme.mutedColor, size = DsComponent.IconSm)
-                        }
-                    }
+            if (sheetState == null) {
+                formBody(Modifier.weight(1f), 0.dp, 0.dp)
+                footer(Modifier, false)
+            } else {
+                val density = LocalDensity.current
+                val floating = WindowInsets.ime.getBottom(density) == 0
+                var footerHeightPx by remember { mutableStateOf(0) }
+                val clearance = with(density) { footerHeightPx.toDp() }
+                Box(Modifier.fillMaxWidth().weight(1f, fill = false)) {
+                    formBody(Modifier, if (floating) clearance else 0.dp, if (floating) 0.dp else clearance)
+                    footer(Modifier.align(Alignment.BottomCenter).onSizeChanged { footerHeightPx = it.height }, floating)
                 }
-                if (deleteLabel != null && onDelete != null) {
-                    Row(Modifier.fillMaxWidth().padding(horizontal = DsSpacing.Xl)) {
-                        PGDangerButton(text = deleteLabel, onClick = onDelete,
-                            icon = AppIcon.Delete, enabled = !busy && !blocked, loading = deleting)
-                    }
-                }
-                InfraEditorFooter(cancelLabel = stringResource(R.string.cancel), saveLabel = saveLabel,
-                    onCancel = onBack, onSave = onSave, saveEnabled = !blocked,
-                    saving = saving, busy = busy, userFormStyle = userFormStyle, saveIcon = saveIcon)
             }
         }
     }

@@ -406,7 +406,8 @@ internal fun InfraEditorFooter(
     saveTag: String? = null,
     modifier: Modifier = Modifier,
     userFormStyle: Boolean = false,
-    saveIcon: AppIcon? = null
+    saveIcon: AppIcon? = null,
+    floating: Boolean = false
 ) {
     Row(
         modifier.fillMaxWidth().padding(horizontal = if (userFormStyle) DsSpacing.Card else DsSpacing.Xl, vertical = DsSpacing.Md),
@@ -414,7 +415,9 @@ internal fun InfraEditorFooter(
     ) {
         val cancelModifier = Modifier.weight(0.35f)
             .then(if (cancelTag != null) Modifier.testTag(cancelTag) else Modifier)
-        if (userFormStyle) PGSecondaryButton(cancelLabel, onClick = onCancel, enabled = !busy, modifier = cancelModifier)
+        if (userFormStyle) PGSecondaryButton(cancelLabel, onClick = onCancel, enabled = !busy, modifier = cancelModifier.then(
+            if (floating) Modifier.background(LocalThemeState.current.dialogBgColor, DsRadius.Full) else Modifier
+        ))
         else PGTextButton(
             cancelLabel, onClick = onCancel, enabled = !busy,
             modifier = cancelModifier
