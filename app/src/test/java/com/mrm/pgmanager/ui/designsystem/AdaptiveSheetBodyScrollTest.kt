@@ -18,13 +18,13 @@ class AdaptiveSheetBodyScrollTest {
 
     @Test fun `child leftover grows the sheet live and the settle snaps to tall`() {
         val sheet = scroll()
-        // An upward drag grows the sheet live under the finger, before the body scrolls
+        // Body exhausted: leftovers grow the sheet live under the finger
         val up = Offset(0f, -60f)
-        assertEquals(up, sheet.onPreScroll(up, input))
+        assertEquals(Offset.Zero, sheet.onPreScroll(up, input))
+        assertEquals(Offset.Zero, sheet.onPostScroll(Offset.Zero, up, input))
         assertEquals(0.3f, sheet.progress, 0.001f)
         assertTrue(sheet.dragging)
-        val up2 = Offset(0f, -80f)
-        assertEquals(up2, sheet.onPreScroll(up2, input))
+        sheet.onPostScroll(Offset.Zero, Offset(0f, -80f), input)
         assertEquals(0.7f, sheet.progress, 0.001f)
         assertFalse(sheet.expanded) // snap happens at settle
         runTest { sheet.onPostFling(Velocity.Zero, Velocity(0f, -500f)) }
@@ -34,14 +34,15 @@ class AdaptiveSheetBodyScrollTest {
 
     @Test fun `once full height is reached, upward motion reaches the body`() {
         val sheet = scroll()
-        repeat(2) { sheet.onPreScroll(Offset(0f, -250f), input) }
+        repeat(2) { sheet.onPostScroll(Offset.Zero, Offset(0f, -250f), input) }
         assertEquals(1f, sheet.progress, 0.001f)
-        assertEquals(Offset.Zero, sheet.onPreScroll(Offset(0f, -60f), input)) // at full height, body scrolls
+        sheet.onPostScroll(Offset.Zero, Offset(0f, -60f), input)
+        assertEquals(1f, sheet.progress, 0.001f)
     }
 
     @Test fun `small upward leftover settles back to compact`() {
         val sheet = scroll()
-        sheet.onPreScroll(Offset(0f, -40f), input)
+        sheet.onPostScroll(Offset.Zero, Offset(0f, -40f), input)
         runTest { sheet.onPostFling(Velocity.Zero, Velocity.Zero) }
         assertEquals(1f, sheet.progress, 0.001f)
         assertTrue(sheet.expanded)
@@ -49,7 +50,7 @@ class AdaptiveSheetBodyScrollTest {
 
     @Test fun `strong upward fling biases an almost-hidden gesture toward tall`() {
         val sheet = scroll()
-        sheet.onPreScroll(Offset(0f, -20f), input)
+        sheet.onPostScroll(Offset.Zero, Offset(0f, -20f), input)
         runTest { sheet.onPostFling(Velocity.Zero, Velocity(0f, -1500f)) }
         assertEquals(1f, sheet.progress, 0.001f)
         assertTrue(sheet.expanded)
@@ -57,7 +58,7 @@ class AdaptiveSheetBodyScrollTest {
 
     @Test fun `collapse shrinks an already expanded sheet live while dragging down`() {
         val sheet = scroll()
-        repeat(2) { sheet.onPreScroll(Offset(0f, -250f), input) }
+        repeat(2) { sheet.onPostScroll(Offset.Zero, Offset(0f, -250f), input) }
         runTest { sheet.onPostFling(Velocity.Zero, Velocity.Zero) }
         assertTrue(sheet.expanded)
         sheet.onPostScroll(Offset.Zero, Offset(0f, 80f), input)
@@ -70,10 +71,10 @@ class AdaptiveSheetBodyScrollTest {
 
     @Test fun `keyboard and short content never grow the sheet`() {
         val keyboard = AdaptiveSheetBodyScroll().apply { updateLayout(hitsCompactCap = true, imeOpen = true, expandRangePx = 200, maxDragStepPx = 4000) }
-        assertEquals(Offset.Zero, keyboard.onPreScroll(Offset(0f, -60f), input))
+        keyboard.onPostScroll(Offset.Zero, Offset(0f, -60f), input)
         assertEquals(0f, keyboard.progress, 0.001f)
         val shortContent = AdaptiveSheetBodyScroll().apply { updateLayout(hitsCompactCap = false, imeOpen = false, expandRangePx = 200, maxDragStepPx = 4000) }
-        assertEquals(Offset.Zero, shortContent.onPreScroll(Offset(0f, -60f), input))
+        shortContent.onPostScroll(Offset.Zero, Offset(0f, -60f), input)
         assertEquals(0f, shortContent.progress, 0.001f)
     }
 
@@ -81,13 +82,11 @@ class AdaptiveSheetBodyScrollTest {
         val sheet = scroll()
         assertEquals(Offset.Zero, sheet.onPreScroll(Offset(0f, -800f), NestedScrollSource.SideEffect))
         // touch delta beyond the synthetic threshold is ignored
-        assertEquals(Offset.Zero, sheet.onPreScroll(Offset(0f, -4001f), input))
+        sheet.onPostScroll(Offset.Zero, Offset(0f, -4001f), input)
         assertEquals(0f, sheet.progress, 0.001f)
         val down = Offset(0f, 40f)
         assertEquals(down, sheet.onPostScroll(Offset.Zero, down, input))
         assertEquals(Offset.Zero, sheet.onPostScroll(Offset.Zero, Offset(0f, -60f), input))
-        runTest {
-            assertEquals(Velocity.Zero, sheet.onPostFling(Velocity.Zero, Velocity(0f, -900f)))
-        }
+        runTest { assertEquals(Velocity(0f, -900f), sheet.onPostFling(Velocity.Zero, Velocity(0f, -900f))) }
     }
 }

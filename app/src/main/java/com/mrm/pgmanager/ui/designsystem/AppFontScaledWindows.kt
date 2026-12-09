@@ -206,12 +206,6 @@ internal class AdaptiveSheetBodyScroll : NestedScrollConnection {
     override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
         if (source != NestedScrollSource.UserInput || imeOpen) return Offset.Zero
         if (kotlin.math.abs(available.y) > maxDragStepPx) return Offset.Zero
-        if (available.y < 0f && canExpand && progress < 1f) {
-            dragging = true
-            // Grow live under the finger before the body sees any upward delta.
-            progress = (progress - available.y / expandRangePx).coerceIn(0f, 1f)
-            return Offset(0f, available.y)
-        }
         return Offset.Zero
     }
 
@@ -232,7 +226,6 @@ internal class AdaptiveSheetBodyScroll : NestedScrollConnection {
         return Offset(0f, remainder)
     }
 
-
     override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
         dragging = false
         // Velocity-aware settle: an upward fling biases toward the tall height so a
@@ -242,7 +235,7 @@ internal class AdaptiveSheetBodyScroll : NestedScrollConnection {
         progress = target
         expanded = target == 1f
         // Consume all leftover velocity: the sheet must never settle to Hidden from body scroll.
-        return Velocity.Zero
+        return available
     }
 }
 
