@@ -267,8 +267,7 @@ class InventoryEditorConsistencyTest {
         rule.runOnIdle {
             if (dismissed().isNotEmpty()) {
                 val sl = com.mrm.pgmanager.ui.designsystem.ScrollLog.events.joinToString(";")
-                throw AssertionError("body=" + body.fetchSemanticsNode().boundsInRoot +
-                    " | gateN=" + com.mrm.pgmanager.ui.designsystem.GateLog.events.size +
+                throw AssertionError("gateN=" + com.mrm.pgmanager.ui.designsystem.GateLog.events.size +
                     " | log=" + sl)
             }
             assertTrue("dismissed via: ${dismissed()}", dismissed().isEmpty())
