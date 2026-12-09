@@ -6,6 +6,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -134,12 +136,13 @@ class UserEditorChoiceDialogTest {
                 onSave = { _, _ -> error("Unexpected save") }, onToggle = {}, onDelete = {},
                 onResetUsage = {}, onResetExpiry = {})
         }
-        val edit = rule.onNodeWithText(str(R.string.ud_edit))
+        val edit = rule.onNode(hasText(str(R.string.ud_edit)) and hasClickAction())
         edit.performScrollTo().performClick()
         rule.onNodeWithText(str(R.string.ue_edit_title)).assertIsDisplayed()
         edit.assertDoesNotExist()
-        rule.onNodeWithContentDescription(str(R.string.cd_back)).performClick()
-        rule.onNodeWithText(str(R.string.ue_edit_title)).assertDoesNotExist()
+        val back = rule.onNodeWithContentDescription(str(R.string.cd_back))
+        back.performClick()
+        back.assertDoesNotExist()
         edit.assertIsDisplayed()
         rule.runOnIdle { org.junit.Assert.assertFalse(detailDismissed) }
     }
