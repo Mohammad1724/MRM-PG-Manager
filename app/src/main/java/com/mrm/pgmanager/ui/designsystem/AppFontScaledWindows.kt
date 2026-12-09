@@ -17,8 +17,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.snap
 import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
@@ -171,50 +171,62 @@ private class AppSheetStateRef {
     var state: SheetState? = null
 }
 
-/** Body gestures move between two open heights at gesture settle; dismissal stays with the sheet's own dismiss region and Material drag, never body scroll. */
-internal class AdaptiveSheetBodyScroll(private val resizeThreshold: Float) : NestedScrollConnection {
+/**
+ * Body gestures grow/shrink the sheet live during the drag. Once the body is
+ * at its top and the user keeps dragging toward the top, leftovers resize the
+ * sheet instead of forwarding to Material's dismiss anchor; the sheet follows
+ * the finger one-to-one and settles to the nearest height when the gesture
+ * ends. Dismissal is still owned by the dismiss handle and Material's drag,
+ * never body scroll.
+ */
+internal class AdaptiveSheetBodyScroll : NestedScrollConnection {
+    /** 0 = compact height, 1 = tall height. Set live from the gesture. */
+    var progress by mutableStateOf(0f)
+        private set
+    /** True while a drag is changing the height; controls the no-animate tracking. */
+    var dragging by mutableStateOf(false)
+        private set
+    /** Resting open height, decided at settle; drives the expanded flag. */
     var expanded by mutableStateOf(false)
         private set
 
     private var canExpand = false
     private var imeOpen = false
-    private var upwardDrag = 0f
-    private var collapseRemainder = 0f
-    // Any toward-the-top leftover during this gesture blocks growth until the gesture settles.
-    private var expandBlocked = false
+    private var expandRangePx = 1f
 
-    fun updateLayout(hitsCompactCap: Boolean, imeOpen: Boolean) {
+    fun updateLayout(hitsCompactCap: Boolean, imeOpen: Boolean, expandRangePx: Int) {
         canExpand = hitsCompactCap
         this.imeOpen = imeOpen
+        this.expandRangePx = expandRangePx.coerceAtLeast(1).toFloat()
     }
 
-    override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
-        // Track only; the child always sees every delta, so it never starves.
-        if (available.y < 0f) upwardDrag -= available.y else if (available.y > 0f) upwardDrag = 0f
-        return Offset.Zero
-    }
+    override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset = Offset.Zero
 
     override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
         val remainder = available.y.coerceAtLeast(0f)
-        if (source == NestedScrollSource.UserInput && remainder > 0f) expandBlocked = true
-        if (source == NestedScrollSource.UserInput && !imeOpen) {
-            if (expanded && remainder > 0f) collapseRemainder += remainder else collapseRemainder = 0f
+        if (source != NestedScrollSource.UserInput || imeOpen) {
+            // Keyboard or non-user input: never resize, but still keep Toward-the-top leftovers away from dismissal.
+            return Offset(0f, remainder)
+        }
+        dragging = true
+        if (available.y < 0f && canExpand) {
+            // Child exhausted (at its end): grow the sheet instead of scrolling.
+            progress = (progress - available.y / expandRangePx).coerceIn(0f, 1f)
+        } else if (available.y > 0f && progress > 0f) {
+            // Child exhausted (at its top) and the sheet is tall: shrink it.
+            progress = (progress - available.y / expandRangePx).coerceIn(0f, 1f)
         }
         // Never forward toward-the-top leftovers toward Material's dismiss anchor.
         return Offset(0f, remainder)
     }
 
     override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
-        if (!expanded && canExpand && !imeOpen && !expandBlocked && upwardDrag >= resizeThreshold) {
-            expanded = true
-        } else if (expanded && collapseRemainder >= resizeThreshold) {
-            expanded = false
-        }
-        upwardDrag = 0f
-        collapseRemainder = 0f
-        expandBlocked = false
-        // Consume all leftover velocity so the sheet never settles to Hidden from a body fling.
-        return available
+        dragging = false
+        val settled = if (progress >= 0.5f) 1f else 0f
+        progress = settled
+        expanded = settled == 1f
+        // Consume leftover velocity so the sheet never settles to Hidden from a body fling.
+        return Velocity.Zero
     }
 }
 
@@ -233,13 +245,12 @@ internal fun AppModalBottomSheet(
     val parentDensity = LocalDensity.current
     val context = LocalContext.current
     val currentOnDismiss by rememberUpdatedState(onDismissRequest)
-    val resizeThreshold = with(parentDensity) { 32.dp.toPx() }
-    val bodyScroll = remember(sheetState, resizeThreshold) { AdaptiveSheetBodyScroll(resizeThreshold) }
-    // 0 = compact, 1 = tall. Both the body cap and the upward translation read this,
-    // so the sheet grows in place without fighting AnchoredDraggable.
+    val bodyScroll = remember(sheetState) { AdaptiveSheetBodyScroll() }
+    // 0 = compact, 1 = tall. While dragging, progress tracks the finger with no
+    // animation; after release, the remaining distance animates to the resting height.
     val expansion by animateFloatAsState(
-        targetValue = if (bodyScroll.expanded) 1f else 0f,
-        animationSpec = tween(230),
+        targetValue = bodyScroll.progress,
+        animationSpec = if (bodyScroll.dragging) snap() else tween(260),
         label = "sheetTwoHeight"
     )
     // شیت با ساخته‌شدنِ این کامپوزبل باز می‌شود (قراردادِ همهٔ کال‌سایت‌ها:
@@ -253,12 +264,8 @@ internal fun AppModalBottomSheet(
         val ime = WindowInsets.ime
         // Rise the whole sheet by the same amount the cap grows, so the bottom stays flush.
         val windowHeightPx = with(LocalDensity.current) { LocalConfiguration.current.screenHeightDp.dp.roundToPx() }
-        val risePx = if (ime.getBottom(LocalDensity.current) > 0) {
-            0f
-        } else {
-            val topClearancePx = statusBars.getTop(LocalDensity.current) + with(LocalDensity.current) { 16.dp.roundToPx() }
-            0.20f * (windowHeightPx - topClearancePx) * expansion
-        }
+        val topClearancePx = statusBars.getTop(LocalDensity.current) + with(LocalDensity.current) { 16.dp.roundToPx() }
+        val risePx = if (ime.getBottom(LocalDensity.current) > 0) 0f else 0.20f * (windowHeightPx - topClearancePx) * expansion
         ModalBottomSheet(
             onDismissRequest = {
                 // بسته‌شدنِ کاملِ شیت یک تیکِ لمسی می‌گیرد؛ این تابع تنها
@@ -268,17 +275,18 @@ internal fun AppModalBottomSheet(
                 currentOnDismiss()
             },
             sheetState = sheetState.m3State,
-            modifier = Modifier.graphicsLayer { translationY = -risePx }.layout { measurable, constraints ->
+            modifier = Modifier.layout { measurable, constraints ->
                 val placeable = measurable.measure(constraints)
                 // هندسهٔ گیتِ بستن از اندازهٔ واقعیِ همین پنجره خوانده
                 // می‌شود (بیرون از لنگرهای داخلیِ متریال): ارتفاعِ قابلِ
                 // استفاده و ارتفاعِ کاملِ خودِ شیت.
+                val riseInt = risePx.toInt()
                 sheetState.dismissPolicy.updateLayout(
                     fullHeight = if (constraints.hasBoundedHeight) constraints.maxHeight else 0,
                     sheetHeight = placeable.height
                 )
                 layout(placeable.width, placeable.height) {
-                    placeable.place(0, 0)
+                    placeable.place(0, -riseInt)
                 }
             },
             containerColor = containerColor,
@@ -299,18 +307,18 @@ internal fun AppModalBottomSheet(
                 // space: both heights stay anchored to the bottom of the window.
                 val bodyHeightLimit = Modifier.layout { measurable, constraints ->
                     val keyboardOpen = ime.getBottom(this) > 0
-                    val expanded = bodyScroll.expanded
-                    val maxHeight = if (constraints.hasBoundedHeight) {
+                    val maxHeight: Int = if (constraints.hasBoundedHeight) {
                         val topClearance = statusBars.getTop(this) + 16.dp.roundToPx()
                         val available = (constraints.maxHeight - topClearance).coerceAtLeast(constraints.minHeight)
                         val cap = if (keyboardOpen) available.toFloat()
-                        else (0.65f + 0.20f * expansion) * available
+                        else (0.65f + (0.85f - 0.65f) * expansion) * available
                         cap.toInt().coerceAtLeast(constraints.minHeight).coerceAtMost(available)
                     } else constraints.maxHeight
                     val body = measurable.measure(constraints.copy(maxHeight = maxHeight))
                     bodyScroll.updateLayout(
-                        hitsCompactCap = !expanded && constraints.hasBoundedHeight && body.height == maxHeight,
-                        imeOpen = keyboardOpen
+                        hitsCompactCap = !bodyScroll.expanded && constraints.hasBoundedHeight && body.height == maxHeight,
+                        imeOpen = keyboardOpen,
+                        expandRangePx = if (constraints.hasBoundedHeight) (0.20f * (constraints.maxHeight - statusBars.getTop(this) - 16.dp.roundToPx())).toInt() else 1
                     )
                     layout(body.width, body.height) { body.place(0, 0) }
                 }

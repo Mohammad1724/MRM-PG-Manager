@@ -220,7 +220,7 @@ class InventoryEditorConsistencyTest {
         val compactTop = close.fetchSemanticsNode().boundsInRoot.top
         body.performTouchInput {
             val start = Offset(center.x, height * 0.65f)
-            swipe(start, start - Offset(0f, 55.dp.toPx()), durationMillis = 500)
+            swipe(start, start - Offset(0f, 220.dp.toPx()), durationMillis = 500)
         }
         rule.waitForIdle()
         val expandedTop = close.fetchSemanticsNode().boundsInRoot.top
