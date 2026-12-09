@@ -319,7 +319,10 @@ internal fun AppModalBottomSheet(
             GateLog.events += Throwable().stackTrace.take(26).joinToString(" | ") {
                 it.className.substringAfterLast('.') + "." + it.methodName + ":" + it.lineNumber
             }
-            if (!hiding && sheetState.confirmDismiss()) scope.launch { hide() }
+            if (!hiding && sheetState.confirmDismiss()) {
+                GateLog.events += "site=gate"
+                scope.launch { hide() }
+            }
         }
 
         Dialog(
