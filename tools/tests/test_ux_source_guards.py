@@ -23,13 +23,13 @@ class UXSourceGuardTests(unittest.TestCase):
     def test_user_editor_detects_missing_busy_dirty_or_back_wiring(self):
         source = read('ui/dialogs/UserEditorDialog.kt')
         self.assert_mutations_rejected(user_editor_guard, source, [
-            ('if (!saving) { if (isDirty)', 'if (true) { if (isDirty)'),
-            ('if (isDirty) discardConfirm = true', 'if (false) discardConfirm = true'),
-            ('AppEditorPage(onBack = requestDismiss', 'AppEditorPage(onBack = dismissDraft'),
+            ('if (!saving) { if (isDirty())', 'if (true) { if (isDirty())'),
+            ('if (isDirty()) discardConfirm = true', 'if (false) discardConfirm = true'),
+            ('detailsExit?.requestReturn = { currentRequestDismiss() }', 'detailsExit?.requestReturn = null'),
+            ('saving -> false', 'saving -> true'),
             ('onClose = requestDismiss', 'onClose = dismissDraft'),
         ])
-        self.assertTrue(user_editor_guard(source.replace(', key = "user-editor"', '')))
-        self.assertTrue(user_editor_guard(source.replace('onBack = requestDismiss', 'onBack =\n requestDismiss')))
+        self.assertTrue(user_editor_guard(source.replace('onClose = requestDismiss', 'onClose =\n requestDismiss')))
 
     def test_host_detects_visible_accessible_or_unguarded_covered_layer(self):
         source = read('ui/components/EditorPageHost.kt')

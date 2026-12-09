@@ -349,16 +349,7 @@ fun UserDetailsDialog(
         else -> currentUser.status
     }
 
-    // تا وقتی ویرایشگر باز است، ورقهٔ جزئیات پنهان می‌شود تا در مسیر
-    // «کارت ← جزئیات ← ویرایش» همیشه حداکثر یک لایه باز باشد (معیار UX).
-    if (!editOpen && !suspended && !templatePickerOpen && !notesSheetOpen && !qrOpen) {
-    val sheetState = rememberAppSheetState()
-    AppModalBottomSheet(
-        onDismissRequest = onDismiss, sheetState = sheetState,
-        containerColor = theme.dialogBgColor, contentColor = theme.inkColor, tonalElevation = 0.dp,
-        shape = DsRadius.SheetTop,
-        dragHandle = { Box(Modifier.fillMaxWidth().padding(top = DsSpacing.Mid, bottom = DsSpacing.Sm), contentAlignment = Alignment.Center) { Box(Modifier.width(36.dp).height(4.dp).clip(DsRadius.Full).background(theme.borderColor)) } }
-    ) {
+    val detailsContent: @Composable () -> Unit = {
         LiquidGlassTheme(themeState = theme, drawBackground = false) {
             Column(Modifier.fillMaxWidth().paneTitle(user.username).heightIn(max = 720.dp).navigationBarsPadding().imePadding().padding(bottom = DsSpacing.Md)) {
                 // ── هدر جدید: آواتار مینیمال 28dp بدون گرادینت
@@ -538,6 +529,26 @@ fun UserDetailsDialog(
             }
         }
     }
+
+    // Keep one window and swap its contents when opening the editor.
+    val editorExit = remember(user.id) { UserEditorSheetExit() }
+    if (!suspended && !templatePickerOpen && !notesSheetOpen && !qrOpen) {
+        val sheetState = rememberAppSheetState {
+            if (editOpen) {
+                editorExit.requestReturn?.invoke()
+                false
+            } else !editorSaving
+        }
+        UserSheet(state = sheetState, onDismiss = { if (!editOpen && !editorSaving) onDismiss() }) {
+            if (editOpen) {
+                UserEditorDialog(initial = currentUser, onDismiss = { editOpen = false }, onSave = onSave,
+                    onApplyTemplateToUser = onApplyTemplate, onRevoked = { updated -> currentUser = updated },
+                    session = session, saving = editorSaving, saveError = editorError, saveBlocked = editorSaveBlocked,
+                    detailsExit = editorExit)
+            } else {
+                detailsContent()
+            }
+        }
     }
 
     if (templatePickerOpen) {
@@ -548,7 +559,6 @@ fun UserDetailsDialog(
         }
         BulkApplyTemplateDialog(templates = availableTemplates, selectedCount = 1, onDismiss = { if (!editorSaving) templatePickerOpen = false }, onApply = { id, note -> onApplyTemplate?.invoke(id, note) }, isLoading = templatesLoading, loadFailed = templatesFailed, saving = editorSaving, saveError = editorError, saveBlocked = editorSaveBlocked, draftKey = "apply-template:${user.id}")
     }
-    if (editOpen) UserEditorDialog(initial = currentUser, onDismiss = { editOpen = false }, onSave = onSave, onApplyTemplateToUser = onApplyTemplate, onRevoked = { updated -> currentUser = updated }, session = session, saving = editorSaving, saveError = editorError, saveBlocked = editorSaveBlocked)
     if (notesSheetOpen) NotesSheetDialog(note = currentUser.note.orEmpty(), canEdit = canEdit, onDismiss = { notesSheetOpen = false }, onEdit = { notesSheetOpen = false; editOpen = true })
     if (qrOpen) SubscriptionQrDialog(user = currentUser, onDismiss = { qrOpen = false })
     if (usageConfirm) ConfirmActionDialog(title = stringResource(R.string.ud_reset_data_title), message = stringResource(R.string.ud_reset_data_msg), onDismiss = { usageConfirm = false }, onConfirm = { usageConfirm = false; currentUser = currentUser.copy(usedTraffic = 0L); onResetUsage() })

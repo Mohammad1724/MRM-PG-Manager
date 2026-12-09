@@ -51,9 +51,37 @@ import kotlinx.coroutines.launch
  *  - فاصله‌ها 8dp
  * ────────────────────────────────────────────────────────────────────────── */
 
+/** One modal surface can host either the details or the editor. */
+internal class UserEditorSheetExit {
+    var requestReturn: (() -> Unit)? = null
+}
+
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+@Composable
+internal fun UserSheet(
+    state: AppSheetState,
+    onDismiss: () -> Unit,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    val theme = LocalThemeState.current
+    AppModalBottomSheet(
+        onDismissRequest = onDismiss, sheetState = state,
+        containerColor = theme.dialogBgColor, contentColor = theme.inkColor,
+        tonalElevation = 0.dp, shape = DsRadius.SheetTop,
+        keepBelowStatusBar = true, protectBodyScroll = true,
+        dragHandle = {
+            Box(Modifier.fillMaxWidth().padding(top = DsSpacing.Mid, bottom = DsSpacing.Sm),
+                contentAlignment = Alignment.Center) {
+                Box(Modifier.width(36.dp).height(4.dp).clip(DsRadius.Full).background(theme.borderColor))
+            }
+        },
+        content = content
+    )
+}
+
 @Composable
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
-fun UserEditorDialog(
+internal fun UserEditorDialog(
     initial: PanelUser?,
     onDismiss: () -> Unit,
     onSave: (UserEditorValues, String) -> Unit,
@@ -63,7 +91,8 @@ fun UserEditorDialog(
     session: Session? = null,
     saving: Boolean = false,
     saveBlocked: Boolean = false,
-    saveError: String? = null
+    saveError: String? = null,
+    detailsExit: UserEditorSheetExit? = null
 ) {
     val theme = LocalThemeState.current
     val context = LocalContext.current
@@ -176,16 +205,21 @@ fun UserEditorDialog(
     val scope = rememberCoroutineScope()
     var discardConfirm by drafts.retain("discardConfirm") { mutableStateOf(false) }
     var revokeConfirm by remember { mutableStateOf(false) }
-    val isDirty = limitDirty || daysDirty || durationEdited || noteDirty || hwidDirty || nextPlanDirty || onHoldTimeoutDirty ||
+    fun isDirty() = limitDirty || daysDirty || durationEdited || noteDirty || hwidDirty || nextPlanDirty || onHoldTimeoutDirty ||
         username != (initial?.username ?: "") || groupIds != initialGroupIds ||
         selectedTemplate != null || editorStatus != initialEditorStatus ||
         resetStrategy != initialResetStrategy || autoDeleteDays != (initial?.autoDeleteDays?.toString() ?: "")
-    val requestDismiss: () -> Unit = { if (!saving) { if (isDirty) discardConfirm = true else dismissDraft() } }
-    com.mrm.pgmanager.ui.components.AppEditorPage(onBack = requestDismiss, key = "user-editor") {
+    val requestDismiss: () -> Unit = { if (!saving) { if (isDirty()) discardConfirm = true else dismissDraft() } }
+    val currentRequestDismiss by rememberUpdatedState(requestDismiss)
+    DisposableEffect(detailsExit) {
+        detailsExit?.requestReturn = { currentRequestDismiss() }
+        onDispose { detailsExit?.requestReturn = null }
+    }
+    val form: @Composable () -> Unit = {
         CompositionLocalProvider(com.mrm.pgmanager.ui.components.LocalFormEnabled provides !saving) {
         LiquidGlassTheme(themeState = theme, drawBackground = false) {
             Column(
-                Modifier.fillMaxSize()
+                Modifier.fillMaxWidth().navigationBarsPadding().imePadding()
                     .padding(bottom = DsSpacing.Md)
             ) {
                 com.mrm.pgmanager.ui.screens.InfraEditorHeader(
@@ -194,7 +228,7 @@ fun UserEditorDialog(
                     subtitle = stringResource(if (isCreating) R.string.ue_create_sub else R.string.ue_edit_sub),
                     onClose = requestDismiss,
                     closeEnabled = !saving,
-                    page = true
+                    page = detailsExit != null
                 )
                 Box(Modifier.fillMaxWidth().height(DsBorder.Hairline).background(theme.borderColor))
 
@@ -203,9 +237,9 @@ fun UserEditorDialog(
                 val footerHeight = with(density) { footerHeightPx.toDp() }
                 // With the keyboard open, keep the focused field in an unobstructed viewport.
                 val overlayActions = WindowInsets.ime.getBottom(density) == 0
-                Box(Modifier.weight(1f).fillMaxWidth()) {
+                Box(Modifier.weight(1f, fill = false).fillMaxWidth()) {
                 Column(
-                    Modifier.fillMaxSize().padding(bottom = if (overlayActions) 0.dp else footerHeight)
+                    Modifier.fillMaxWidth().padding(bottom = if (overlayActions) 0.dp else footerHeight)
                         .testTag("user_editor_scroll").verticalScroll(rememberScrollState())
                         .padding(horizontal = DsSpacing.Lg)
                         .padding(top = DsSpacing.Mid, bottom = DsSpacing.Mid + if (overlayActions) footerHeight else 0.dp),
@@ -648,6 +682,19 @@ fun UserEditorDialog(
         }
     }
 
+    }
+
+    if (detailsExit != null) {
+        form()
+    } else {
+        val sheetState = rememberAppSheetState {
+            when {
+                saving -> false
+                isDirty() -> { discardConfirm = true; false }
+                else -> true
+            }
+        }
+        UserSheet(state = sheetState, onDismiss = dismissDraft) { form() }
     }
 
     if (revokeConfirm && session != null && initial != null) ConfirmActionDialog(title = stringResource(R.string.ud_revoke_title), message = stringResource(R.string.ud_revoke_msg), onDismiss = { revokeConfirm = false }, onConfirm = { revokeConfirm = false; scope.launch { runCatching { PanelApi.revokeSubscription(session, initial) }.onSuccess { updated -> com.mrm.pgmanager.ui.feedback.AppFeedback.success(revokedMsg); onRevoked?.invoke(updated); dismissDraft() }.onFailure { com.mrm.pgmanager.ui.feedback.AppFeedback.error(subFailedMsg) } } })

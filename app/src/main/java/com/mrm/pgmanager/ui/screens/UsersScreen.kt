@@ -132,7 +132,8 @@ internal fun UsersScreen(
     /** درخواستِ بازکردنِ دیالوگ «ساخت گروهی» از بیرون (صفحهٔ تنظیمات). */
     openBulkCreate: Boolean = false,
     onBulkCreateHandled: () -> Unit = {},
-    onOpenSettings: () -> Unit = {}
+    onOpenSettings: () -> Unit = {},
+    onUserModalChange: (Boolean) -> Unit = {}
 ) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
@@ -170,6 +171,10 @@ internal fun UsersScreen(
     val totalHeaderDp = if (totalHeaderHeightPx.value > 0f) with(density) { totalHeaderHeightPx.value.toDp() } else fallbackTotalDp
     // با اسکرول به پایین دکمهٔ «کاربر جدید» پنهان و با اسکرول به بالا دوباره ظاهر می‌شود
     val fabVisible = remember { mutableStateOf(true) }
+
+    val reportUserModal by rememberUpdatedState(onUserModalChange)
+    SideEffect { reportUserModal(ui.createUser || ui.selectedUser != null) }
+    DisposableEffect(Unit) { onDispose { reportUserModal(false) } }
 
     val exportCsvLauncher = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.CreateDocument("text/csv")) { ui.writeExport(it) }
     val exportJsonLauncher = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.CreateDocument("application/json")) { ui.writeExport(it) }

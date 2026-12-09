@@ -259,6 +259,7 @@ fun MRMApp() {
     var panelNavigationLocked by remember { mutableStateOf(false) }
     // اکشنِ تنظیمات که پیش‌نویسِ قفل‌شدهٔ پنل را دور می‌ریزد، اول تأیید می‌گیرد.
     var pendingDiscardAction by remember { mutableStateOf<(() -> Unit)?>(null) }
+    var userModalOpen by remember { mutableStateOf(false) }
     var editorPageOpen by remember { mutableStateOf(false) }
     // نودِ انتخابی وقتی از کارتِ «آمار» باز می‌شود؛ null = هر نودِ متصل.
     var nodeLogsId by remember { mutableStateOf<Int?>(null) }
@@ -341,9 +342,9 @@ fun MRMApp() {
     // کلیدِ effect شامل «بودن نشست» است تا اگر اعلان قبل از ورود رسیده باشد، بعد از ورود پردازش شود.
     val mainActivity = context as? MainActivity
     val pending = mainActivity?.pendingDeepLink
-    LaunchedEffect(pending, session != null, editorPageOpen, panelNavigationLocked) {
+    LaunchedEffect(pending, session != null, editorPageOpen, panelNavigationLocked, userModalOpen) {
         // pending غیرنال بودن یعنی mainActivity هم غیرنال است (کامپایلر smart-cast می‌کند).
-        if (pending != null && session != null && !editorPageOpen && !panelNavigationLocked) {
+        if (pending != null && session != null && !editorPageOpen && !panelNavigationLocked && !userModalOpen) {
             mainActivity.pendingDeepLink = null
             if (pending.destination == NotificationHelper.DEST_USERS && !pending.belongsTo(session!!)) {
                 if (pending.accountKey == null || pending.userId == null) {
@@ -676,7 +677,8 @@ fun MRMApp() {
                                 onDeepLinkHandled = { deepLinkTarget = null },
                                 openBulkCreate = pendingBulkCreate,
                                 onBulkCreateHandled = { pendingBulkCreate = false },
-                                onOpenSettings = { showDashboardSettings = true }
+                                onOpenSettings = { showDashboardSettings = true },
+                                onUserModalChange = { userModalOpen = it }
                             )
                         }
                         }

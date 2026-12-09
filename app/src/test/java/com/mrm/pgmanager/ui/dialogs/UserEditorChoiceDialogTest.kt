@@ -12,6 +12,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
@@ -124,6 +125,23 @@ class UserEditorChoiceDialogTest {
             scroll(0f, 200f)
         }
         picker.performClick()
+    }
+
+    @Test fun `edit replaces details and Back restores the same details destination`() {
+        var detailDismissed = false
+        rule.setContent {
+            UserDetailsDialog(user = user, onDismiss = { detailDismissed = true },
+                onSave = { _, _ -> error("Unexpected save") }, onToggle = {}, onDelete = {},
+                onResetUsage = {}, onResetExpiry = {})
+        }
+        val edit = rule.onNodeWithText(str(R.string.ud_edit))
+        edit.performScrollTo().performClick()
+        rule.onNodeWithText(str(R.string.ue_edit_title)).assertIsDisplayed()
+        edit.assertDoesNotExist()
+        rule.onNodeWithContentDescription(str(R.string.cd_back)).performClick()
+        rule.onNodeWithText(str(R.string.ue_edit_title)).assertDoesNotExist()
+        edit.assertIsDisplayed()
+        rule.runOnIdle { org.junit.Assert.assertFalse(detailDismissed) }
     }
 
     private fun save() = rule.onNodeWithText(str(R.string.ue_save)).performClick()
