@@ -18,10 +18,8 @@ class AdaptiveSheetBodyScrollTest {
         val up = Offset(0f, -40f)
         repeat(2) { scroll.onPreScroll(up, input) }
         assertFalse(scroll.expanded)
-        assertFalse(scroll.pendingRise)
         runTest { scroll.onPostFling(Velocity.Zero, Velocity.Zero) }
         assertTrue(scroll.expanded)
-        assertTrue(scroll.pendingRise)
     }
 
     @Test fun `a mixed gesture never accumulates expansion intent`() {
@@ -31,7 +29,6 @@ class AdaptiveSheetBodyScrollTest {
         scroll.onPreScroll(Offset(0f, 10f), input)
         runTest { scroll.onPostFling(Velocity.Zero, Velocity.Zero) }
         assertFalse(scroll.expanded)
-        assertFalse(scroll.pendingRise)
     }
 
     @Test fun `collapse waits for gesture settle and needs a top remainder first`() {
@@ -46,7 +43,6 @@ class AdaptiveSheetBodyScrollTest {
         scroll.onPostScroll(Offset.Zero, topLeftover, input)
         runTest { scroll.onPostFling(Velocity.Zero, Velocity.Zero) }
         assertFalse(scroll.expanded)
-        assertTrue(scroll.pendingRise)
     }
 
     @Test fun `keyboard, short content, and mixed downward-up gestures block expansion`() {
