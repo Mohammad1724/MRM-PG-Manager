@@ -156,12 +156,33 @@ class InventoryEditorConsistencyTest {
             }
         }
         rule.onNodeWithText("Original template").performTextReplacement("Changed template")
-        rule.onNodeWithText("#999").performScrollTo().assertIsDisplayed().performTouchInput { click() }
+        val missingGroup = rule.onNodeWithText("#999").performScrollTo()
+        rule.onNodeWithTag("editor_sheet_scroll").performSemanticsAction(SemanticsActions.ScrollBy) { scroll ->
+            scroll(0f, rule.density.run { 80.dp.toPx() })
+        }
+        missingGroup.assertIsDisplayed().performTouchInput { click() }
         rule.onNodeWithText(str(R.string.save_changes)).assertIsDisplayed().performClick()
         rule.runOnIdle {
             assertEquals("Changed template", saved?.name)
             assertEquals(listOf(5), saved?.groupIds)
         }
+    }
+
+    @Test fun `create template sheet asks before discarding and keeps the draft after cancel`() {
+        var closed = false
+        render {
+            EditorPageHost {
+                UserTemplateEditorPage(initialSeed = UserTemplateItem(id = 0, name = ""),
+                    availableGroups = listOf(Group(id = 5, name = "Group")), onDismiss = { closed = true },
+                    onSave = { _, _ -> error("Unexpected save") })
+            }
+        }
+        rule.onNodeWithText(str(R.string.template_name_hint)).performTextReplacement("New template")
+        rule.onNodeWithTag("editor_sheet_close").performClick()
+        rule.onNodeWithText(str(R.string.ui_discard_changes_message)).assertIsDisplayed()
+        rule.onAllNodesWithText(str(R.string.cancel)).onLast().performClick()
+        rule.onNodeWithText("New template").assertIsDisplayed()
+        rule.runOnIdle { assertFalse(closed) }
     }
 
     @Test fun `unconfirmed group save blocks a second submission but leaves Back available`() {

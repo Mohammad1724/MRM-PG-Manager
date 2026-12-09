@@ -478,6 +478,7 @@ private fun TemplateRow(
  * فرم به دو بخش تقسیم شده: فیلدهای پرکاربرد همیشه دیده می‌شوند و بقیه پشتِ
  * «تنظیمات پیشرفته» جمع شده‌اند تا فرم در نگاهِ اول ترسناک نباشد.
  */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun UserTemplateEditorPage(
     initialSeed: UserTemplateItem,
@@ -572,12 +573,23 @@ internal fun UserTemplateEditorPage(
     )
 
     var writeBlocked by editorMemory.retain("writeBlocked") { mutableStateOf(false) }
-    val snapshot = listOf(name, dataGb, days, hwid, selectedGroups, prefix, suffix, status, resetStrategy, onHoldDays, resetUsages, isDisabled, ssMethod)
-    val baseline = editorMemory.retain("baseline") { snapshot }
+    fun draftSnapshot() = listOf(name, dataGb, days, hwid, selectedGroups, prefix, suffix, status, resetStrategy, onHoldDays, resetUsages, isDisabled, ssMethod)
+    val baseline = editorMemory.retain("baseline") { draftSnapshot() }
     var confirmDiscard by editorMemory.retain("confirmDiscard") { mutableStateOf(false) }
     fun requestDismiss() {
         if (saving) return
+        val snapshot = draftSnapshot()
         if (snapshot != baseline) confirmDiscard = true else onDismiss()
+    }
+    val sheetState = com.mrm.pgmanager.ui.designsystem.rememberAppSheetState {
+        when {
+            saving -> false
+            draftSnapshot() != baseline -> {
+                confirmDiscard = true
+                false
+            }
+            else -> true
+        }
     }
     EditorPageScaffold(
         title = stringResource(if (isCreate) R.string.create_template else R.string.edit_template),
@@ -605,7 +617,8 @@ internal fun UserTemplateEditorPage(
             }
         },
         error = errorText, onDismissError = { serverError = null; touched = false },
-        userFormStyle = true, saveIcon = if (isCreate) AppIcon.Add else AppIcon.Check
+        userFormStyle = true, saveIcon = if (isCreate) AppIcon.Add else AppIcon.Check,
+        sheetState = sheetState, onSheetDismiss = ::requestDismiss
     ) {
             Column(
                 Modifier.fillMaxWidth(),

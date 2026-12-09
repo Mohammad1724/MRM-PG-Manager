@@ -37,9 +37,8 @@ def inventory_editor_guard(source, declaration):
     if len(parts) != 2:
         return False
     text = compact(parts[1])
-    baseline = ('editorMemory.retain("baseline"){draftSnapshot()}'
-                if declaration == "GroupEditorPage" else 'editorMemory.retain("baseline"){snapshot}')
-    live_snapshot = declaration != "GroupEditorPage" or (
+    baseline = 'editorMemory.retain("baseline"){draftSnapshot()}'
+    live_snapshot = (
         'funrequestDismiss(){if(saving)returnvalsnapshot=draftSnapshot()'
         in compact(re.sub(r"//[^\n]*", "", parts[1]))
     )
