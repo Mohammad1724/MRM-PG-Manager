@@ -118,6 +118,7 @@ class InventoryEditorConsistencyTest {
             }
         }
         val save = rule.onNodeWithText(str(R.string.save_changes)).assertIsDisplayed()
+        com.mrm.pgmanager.ui.designsystem.AdaptiveSheetBodyScroll.resetAgg()
         val before = save.fetchSemanticsNode().boundsInRoot
         rule.onNodeWithTag("editor_sheet_scroll").performSemanticsAction(SemanticsActions.ScrollBy) { scroll ->
             scroll(0f, 20_000f)
@@ -126,7 +127,11 @@ class InventoryEditorConsistencyTest {
         val footer = rule.onNodeWithTag("editor_sheet_footer").fetchSemanticsNode().boundsInRoot
         assertTrue(disable.fetchSemanticsNode().boundsInRoot.bottom <= footer.top)
         disable.performTouchInput { click() }.assertIsOn()
-        assertEquals(before, save.assertIsDisplayed().fetchSemanticsNode().boundsInRoot)
+        rule.runOnIdle {
+            org.junit.Assert.assertEquals(
+                "footer moved, events: ${com.mrm.pgmanager.ui.designsystem.AdaptiveSheetBodyScroll.summary()}",
+                before, save.assertIsDisplayed().fetchSemanticsNode().boundsInRoot)
+        }
     }
 
     @Test fun `group save locks fields and a failure retains the edited values`() {
