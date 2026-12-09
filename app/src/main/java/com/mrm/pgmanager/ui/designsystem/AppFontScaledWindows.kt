@@ -16,7 +16,6 @@ import androidx.compose.foundation.clickable
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.Animatable
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.input.pointer.changedToUpOrCanceled
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.core.view.WindowCompat
@@ -541,7 +540,7 @@ internal fun AppModalBottomSheet(
                                             androidx.compose.ui.input.pointer.PointerEventPass.Final
                                         )
                                         if (event.changes.any {
-                                                it.changedToUpOrCanceled()
+                                                it.previousPressed && !it.pressed
                                             } && bodyScroll.dragging
                                         ) {
                                             scope.launch {
