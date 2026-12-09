@@ -250,7 +250,7 @@ class InventoryEditorConsistencyTest {
         body.performSemanticsAction(SemanticsActions.ScrollBy) { scroll ->
             scroll(0f, rule.density.run { 160.dp.toPx() })
         }
-        com.mrm.pgmanager.ui.designsystem.AdaptiveSheetBodyScroll.startTrace()
+        com.mrm.pgmanager.ui.designsystem.AdaptiveSheetBodyScroll.reset()
         body.performTouchInput {
             val from = Offset(center.x, height * 0.15f)
             val to = Offset(center.x, height * 0.82f)
@@ -259,8 +259,7 @@ class InventoryEditorConsistencyTest {
             swipe(from, to, durationMillis = 95)
         }
         rule.runOnIdle {
-            val trace = com.mrm.pgmanager.ui.designsystem.AdaptiveSheetBodyScroll.trace?.toString() ?: "no trace"
-            assertTrue("dismissed, trace: ${dismissed()} || events: $trace", dismissed().isEmpty())
+            assertTrue("dismissed, trace: ${dismissed()} || summary: ${com.mrm.pgmanager.ui.designsystem.AdaptiveSheetBodyScroll.summary()}", dismissed().isEmpty())
         }
         assertEquals(originalBounds, close.assertIsDisplayed().fetchSemanticsNode().boundsInRoot)
         rule.onNodeWithText(name).assertIsDisplayed()
