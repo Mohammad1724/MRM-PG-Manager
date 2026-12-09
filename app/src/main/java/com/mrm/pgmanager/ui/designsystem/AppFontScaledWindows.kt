@@ -199,11 +199,7 @@ internal fun AppModalBottomSheet(
             },
             sheetState = sheetState.m3State,
             modifier = Modifier.layout { measurable, constraints ->
-                val sheetConstraints = if (keepBelowStatusBar && constraints.hasBoundedHeight) {
-                    val topClearance = statusBars.getTop(this) + 16.dp.roundToPx()
-                    constraints.copy(maxHeight = (constraints.maxHeight - topClearance).coerceAtLeast(constraints.minHeight))
-                } else constraints
-                val placeable = measurable.measure(sheetConstraints)
+                val placeable = measurable.measure(constraints)
                 // هندسهٔ گیتِ بستن از اندازهٔ واقعیِ همین پنجره خوانده
                 // می‌شود (بیرون از لنگرهای داخلیِ متریال): ارتفاعِ قابلِ
                 // استفاده و ارتفاعِ کاملِ خودِ شیت.
@@ -234,7 +230,18 @@ internal fun AppModalBottomSheet(
                 // WindowFeedbackSurface (از خطِ اصلی) میزبانِ فیدبکِ داخلِ
                 // همان پنجره است؛ ستونِ داخلی‌اش اسکوپِ ستونیِ محتوا را مثلِ
                 // قبل نگه می‌دارد و لنگرهای شیت را دست نمی‌زند.
-                Column(Modifier.nestedScroll(SheetScrollFlingSink)) {
+                // Cap the measured body inside the draggable surface. Capping
+                // the outer modifier also shrinks the coordinate space used by
+                // the sheet anchors, leaving the clearance below the sheet.
+                val bodyHeightLimit = if (keepBelowStatusBar) Modifier.layout { measurable, constraints ->
+                    val bodyConstraints = if (constraints.hasBoundedHeight) {
+                        val topClearance = statusBars.getTop(this) + 16.dp.roundToPx()
+                        constraints.copy(maxHeight = (constraints.maxHeight - topClearance).coerceAtLeast(constraints.minHeight))
+                    } else constraints
+                    val body = measurable.measure(bodyConstraints)
+                    layout(body.width, body.height) { body.place(0, 0) }
+                } else Modifier
+                Column(bodyHeightLimit.nestedScroll(SheetScrollFlingSink)) {
                     com.mrm.pgmanager.ui.components.WindowFeedbackSurface {
                         Column(content = content)
                     }
