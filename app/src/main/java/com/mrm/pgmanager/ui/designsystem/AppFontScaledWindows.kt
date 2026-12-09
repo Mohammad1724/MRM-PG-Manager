@@ -206,12 +206,6 @@ internal class AdaptiveSheetBodyScroll : NestedScrollConnection {
     override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
         if (source != NestedScrollSource.UserInput || imeOpen) return Offset.Zero
         if (kotlin.math.abs(available.y) > maxDragStepPx) return Offset.Zero
-        // The first upward drag lifts the sheet live under the finger. Nothing is consumed:
-        // the body scrolls normally in parallel, so the sheet never steals the scroll.
-        if (available.y < 0f && canExpand && progress < 1f) {
-            dragging = true
-            progress = (progress - available.y / expandRangePx).coerceIn(0f, 1f)
-        }
         return Offset.Zero
     }
 
@@ -219,14 +213,17 @@ internal class AdaptiveSheetBodyScroll : NestedScrollConnection {
         val remainder = available.y.coerceAtLeast(0f)
         if (source != NestedScrollSource.UserInput || imeOpen) return Offset(0f, remainder)
         if (kotlin.math.abs(available.y) > maxDragStepPx) return Offset(0f, remainder)
-        if (available.y > 0f && progress > 0f) {
+        if (available.y < 0f && canExpand && progress < 1f) {
+            dragging = true
+            // Child exhausted (body at its end): grow the sheet live under the finger.
+            progress = (progress - available.y / expandRangePx).coerceIn(0f, 1f)
+        } else if (available.y > 0f && progress > 0f) {
             dragging = true
             // Body is at its top: shrink the sheet under the finger.
             progress = (progress - available.y / expandRangePx).coerceIn(0f, 1f)
         }
-        // Consume every leftover delta on both axes: Material's dismiss anchor and its
-        // upward expand anchor must never see body-scroll remainders.
-        return Offset(0f, available.y)
+        // Never forward toward-the-top leftovers toward Material's dismiss anchor.
+        return Offset(0f, remainder)
     }
 
     override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
@@ -319,14 +316,13 @@ internal fun AppModalBottomSheet(
                 // space: both heights stay anchored to the bottom of the window.
                 val bodyHeightLimit = Modifier.layout { measurable, constraints ->
                     val keyboardOpen = ime.getBottom(this) > 0
-                    val minBody = maxOf(1, constraints.minHeight)
                     val maxHeight: Int = if (constraints.hasBoundedHeight) {
                         val topClearance = statusBars.getTop(this) + 16.dp.roundToPx()
-                        val available = (constraints.maxHeight - topClearance).coerceAtLeast(minBody)
+                        val available = (constraints.maxHeight - topClearance).coerceAtLeast(constraints.minHeight)
                         val cap = if (keyboardOpen) available.toFloat()
                         else (0.65f + (0.85f - 0.65f) * expansion) * available
-                        cap.toInt().coerceAtLeast(minBody).coerceAtMost(available)
-                    } else maxOf(1, constraints.maxHeight)
+                        cap.toInt().coerceAtLeast(constraints.minHeight).coerceAtMost(available)
+                    } else constraints.maxHeight
                     val body = measurable.measure(constraints.copy(maxHeight = maxHeight))
                     bodyScroll.updateLayout(
                         hitsCompactCap = !bodyScroll.expanded && constraints.hasBoundedHeight && body.height == maxHeight,

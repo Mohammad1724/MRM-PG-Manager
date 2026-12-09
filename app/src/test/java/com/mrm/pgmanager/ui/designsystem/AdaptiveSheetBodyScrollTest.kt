@@ -18,9 +18,10 @@ class AdaptiveSheetBodyScrollTest {
 
     @Test fun `child leftover grows the sheet live and the settle snaps to tall`() {
         val sheet = scroll()
-        // An upward drag grows the sheet live under the finger, in parallel with the body scroll
+        // Body exhausted: leftovers grow the sheet live under the finger
         val up = Offset(0f, -60f)
-        assertEquals(Offset.Zero, sheet.onPreScroll(up, input)) // never steals the scroll
+        assertEquals(Offset.Zero, sheet.onPreScroll(up, input))
+        assertEquals(Offset.Zero, sheet.onPostScroll(Offset.Zero, up, input))
         assertEquals(0.3f, sheet.progress, 0.001f)
         assertTrue(sheet.dragging)
         sheet.onPostScroll(Offset.Zero, Offset(0f, -80f), input)
@@ -85,7 +86,6 @@ class AdaptiveSheetBodyScrollTest {
         assertEquals(0f, sheet.progress, 0.001f)
         val down = Offset(0f, 40f)
         assertEquals(down, sheet.onPostScroll(Offset.Zero, down, input))
-        assertEquals(Offset(0f, -60f), sheet.onPostScroll(Offset.Zero, Offset(0f, -60f), input))
         assertEquals(Offset.Zero, sheet.onPostScroll(Offset.Zero, Offset(0f, -60f), input))
         runTest { assertEquals(Velocity(0f, -900f), sheet.onPostFling(Velocity.Zero, Velocity(0f, -900f))) }
     }
