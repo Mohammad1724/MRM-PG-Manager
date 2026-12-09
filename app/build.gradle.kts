@@ -90,6 +90,10 @@ android {
                 // Robolectric resolves its instrumented SDK independently of Gradle.
                 // Use Maven Central's canonical endpoint rather than repo1.
                 it.systemProperty("robolectric.dependency.repo.url", "https://repo.maven.apache.org/maven2")
+                it.testLogging {
+                    events("failed", "standardOut", "standardError")
+                    showStandardStreams = true
+                }
             }
         }
     }
