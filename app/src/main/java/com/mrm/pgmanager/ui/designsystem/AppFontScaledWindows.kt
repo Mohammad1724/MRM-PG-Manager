@@ -21,10 +21,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -182,6 +184,15 @@ private object SheetScrollFlingSink : NestedScrollConnection {
     override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity = available
 }
 
+// Form body gestures scroll fields; only gestures outside the body (e.g. the
+// drag handle) should move the sheet toward dismissal. Keep upward deltas free.
+private object EditorSheetScrollBoundary : NestedScrollConnection {
+    override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset =
+        Offset(0f, available.y.coerceAtLeast(0f))
+
+    override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity = available
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun AppModalBottomSheet(
@@ -193,6 +204,7 @@ internal fun AppModalBottomSheet(
     shape: Shape,
     dragHandle: @Composable (() -> Unit)?,
     keepBelowStatusBar: Boolean = false,
+    protectBodyScroll: Boolean = false,
     content: @Composable ColumnScope.() -> Unit
 ) {
     val parentDensity = LocalDensity.current
@@ -263,7 +275,8 @@ internal fun AppModalBottomSheet(
                     val body = measurable.measure(bodyConstraints)
                     layout(body.width, body.height) { body.place(0, 0) }
                 } else Modifier
-                Column(bodyHeightLimit.nestedScroll(SheetScrollFlingSink)) {
+                val scrollBoundary = if (protectBodyScroll) EditorSheetScrollBoundary else SheetScrollFlingSink
+                Column(bodyHeightLimit.nestedScroll(scrollBoundary)) {
                     com.mrm.pgmanager.ui.components.WindowFeedbackSurface {
                         Column(content = content)
                     }
