@@ -243,9 +243,8 @@ class InventoryEditorConsistencyTest {
         assertEquals(compactTop, close.assertIsDisplayed().fetchSemanticsNode().boundsInRoot.top)
     }
 
-    private fun dismissStack(): String = Throwable().stackTrace.filter {
-        it.className.contains("material3") || it.className.contains("foundation") || it.className.contains("mrm")
-    }.take(10).joinToString(" | ") { "${it.className.substringAfterLast('.')}.${it.methodName}:${it.lineNumber}" }
+    private fun dismissStack(): String = Throwable().stackTrace
+        .take(30).joinToString(" | ") { "${it.className.substringAfterLast('.')}.${it.methodName}:${it.lineNumber}" }
 
     private fun assertQuickDownSwipesStayInEditor(name: String, dismissed: () -> String) {
         val close = rule.onNodeWithTag("editor_sheet_close").assertIsDisplayed()
