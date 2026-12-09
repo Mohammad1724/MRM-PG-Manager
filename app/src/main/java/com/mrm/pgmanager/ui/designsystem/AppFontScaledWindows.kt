@@ -17,7 +17,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
@@ -248,7 +248,7 @@ internal fun AppModalBottomSheet(
         val statusBars = WindowInsets.statusBars
         val ime = WindowInsets.ime
         // Rise the whole sheet by the same amount the cap grows, so the bottom stays flush.
-        val windowHeightPx = LocalWindowInfo.current.containerSize.height
+        val windowHeightPx = with(LocalDensity.current) { LocalConfiguration.current.screenHeightDp.dp.roundToPx() }
         val risePx = if (ime.getBottom(LocalDensity.current) > 0) {
             0f
         } else {
