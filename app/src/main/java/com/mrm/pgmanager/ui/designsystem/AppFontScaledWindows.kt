@@ -38,6 +38,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -151,6 +152,7 @@ internal fun AppDropdownMenu(
  * - حرکت‌ها: ورود با اسلایدِ نرم از پایین + محوِ اسکرَم؛ خروج مشابه؛
  *   پیش‌نمایش Back با کوچک‌شدنِ شیت همراه می‌شود.
  */
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 internal class AppSheetState(
     internal val dismissPolicy: SheetDismissPolicy,
     private val confirmValueChange: (SheetValue) -> Boolean
@@ -171,12 +173,85 @@ internal class AppSheetState(
 }
 
 @Composable
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 internal fun rememberAppSheetState(
     confirmValueChange: (SheetValue) -> Boolean = { true }
 ): AppSheetState {
     val policy = remember { SheetDismissPolicy() }
     val currentConfirm by rememberUpdatedState(confirmValueChange)
     return remember(policy) { AppSheetState(policy) { target -> currentConfirm(target) } }
+}
+
+/** Body gesture handling for the two-detent sheet. Tracks the gesture's dominant
+ * direction first; a gesture can only grow OR shrink the sheet, never both, so a
+ * quick downward swipe can never grow the sheet out from under its start point. */
+internal class AdaptiveSheetBodyScroll : NestedScrollConnection {
+    /** 0 = compact height, 1 = tall height. Live from the gesture. */
+    var progress by mutableStateOf(0f)
+        private set
+    /** True while a drag is resizing; controls no-animate tracking. */
+    var dragging by mutableStateOf(false)
+        private set
+    /** Resting open height, decided at settle. */
+    var expanded by mutableStateOf(false)
+        private set
+
+    private enum class GestureMode { None, Grow, Shrink }
+
+    private var mode = GestureMode.None
+    private var canExpand = false
+    private var imeOpen = false
+    private var expandRangePx = 1f
+    /** Any delta bigger than this is a synthetic script (e.g. semantics ScrollBy), not a physical frame. */
+    private var maxDragStepPx = 512f
+
+    fun updateLayout(hitsCompactCap: Boolean, imeOpen: Boolean, expandRangePx: Int, maxDragStepPx: Int = 512) {
+        canExpand = hitsCompactCap
+        this.imeOpen = imeOpen
+        this.expandRangePx = expandRangePx.coerceAtLeast(1).toFloat()
+        this.maxDragStepPx = maxDragStepPx.coerceAtLeast(1).toFloat()
+    }
+
+    override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+        if (source == NestedScrollSource.UserInput && !imeOpen && kotlin.math.abs(available.y) <= maxDragStepPx) {
+            if (mode == GestureMode.None && available.y != 0f) {
+                mode = if (available.y < 0f && canExpand) GestureMode.Grow else GestureMode.Shrink
+            }
+            // The first upward drag lifts the sheet live under the finger; the body scrolls in parallel.
+            if (mode == GestureMode.Grow && available.y < 0f && canExpand && progress < 1f) {
+                dragging = true
+                progress = (progress - available.y / expandRangePx).coerceIn(0f, 1f)
+            }
+        }
+        return Offset.Zero
+    }
+
+    override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+        if (source == NestedScrollSource.UserInput && !imeOpen && kotlin.math.abs(available.y) <= maxDragStepPx) {
+            if (mode == GestureMode.None && available.y != 0f) {
+                mode = if (available.y < 0f && canExpand) GestureMode.Grow else GestureMode.Shrink
+            }
+            if (mode == GestureMode.Shrink && available.y > 0f && progress > 0f) {
+                dragging = true
+                // Body is at its top: shrink the sheet under the finger.
+                progress = (progress - available.y / expandRangePx).coerceIn(0f, 1f)
+            }
+        }
+        // Consume every leftover delta on both axes: the body path can never reach the sheet's dismiss path.
+        return Offset(0f, available.y)
+    }
+
+    override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
+        dragging = false
+        mode = GestureMode.None
+        // Velocity-aware settle: an upward fling biases toward the tall height so a
+        // partial drag does not snap back to compact.
+        val biasTall = available.y < -1200f && canExpand && !imeOpen
+        val target = if (progress >= 0.12f || (biasTall && progress > 0.02f)) 1f else 0f
+        progress = target
+        expanded = target == 1f
+        return Velocity.Zero
+    }
 }
 
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
