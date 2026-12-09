@@ -20,7 +20,11 @@ import androidx.compose.ui.test.printToString
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextReplacement
-import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.unit.dp
 import com.mrm.pgmanager.R
@@ -112,7 +116,13 @@ class InventoryEditorConsistencyTest {
         }
         val save = rule.onNodeWithText(str(R.string.save_changes)).assertIsDisplayed()
         val before = save.fetchSemanticsNode().boundsInRoot
-        rule.onNodeWithText(str(R.string.group_is_disabled_label)).performScrollTo().assertIsDisplayed()
+        rule.onNodeWithTag("editor_sheet_scroll").performSemanticsAction(SemanticsActions.ScrollBy) { scroll ->
+            scroll(0f, 20_000f)
+        }
+        val disable = rule.onNodeWithText(str(R.string.group_is_disabled_label)).assertIsDisplayed()
+        val footer = rule.onNodeWithTag("editor_sheet_footer").fetchSemanticsNode().boundsInRoot
+        assertTrue(disable.fetchSemanticsNode().boundsInRoot.bottom <= footer.top)
+        disable.performTouchInput { click() }.assertIsOn()
         assertEquals(before, save.assertIsDisplayed().fetchSemanticsNode().boundsInRoot)
     }
 

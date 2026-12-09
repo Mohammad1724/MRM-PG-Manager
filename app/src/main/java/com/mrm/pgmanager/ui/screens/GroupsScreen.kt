@@ -209,12 +209,12 @@ fun GroupsScreen(session: Session, onOpenSettings: () -> Unit = {}) {
             modifier = Modifier.padding(horizontal = DsSpacing.Screen, vertical = DsSpacing.Mid))
         InfraScrollableContent(listTag = "groups_inventory_list", refreshing = refreshing,
             modifier = Modifier.nestedScroll(fabScroll),
-            bottomPadding = if (showAdd) 140.dp else DsSpacing.Xl,
+            bottomPadding = if (showAdd) 156.dp else DsSpacing.Xl,
             onRefresh = if (canRead) ({ scope.launch { load(true) } }) else null,
             overlay = {
                 if (showAdd) PGFAB(
                     icon = AppIcon.Add, contentDescription = addGroupLabel,
-                    modifier = Modifier.align(Alignment.BottomEnd).padding(bottom = DsSpacing.FabClearance, end = DsSpacing.Mid),
+                    modifier = Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(bottom = 96.dp, end = DsSpacing.Mid),
                     visible = fabVisible, compact = true
                 ) { editing = GroupDetail(id = 0, name = "") }
             },

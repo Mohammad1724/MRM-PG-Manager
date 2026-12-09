@@ -33,6 +33,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.Modifier
@@ -166,7 +167,9 @@ internal fun EditorPageScaffold(
         val bodyPadding = if (userFormStyle) DsSpacing.Mid else DsSpacing.Lg
         CompositionLocalProvider(LocalFormEnabled provides (!busy && !blocked)) {
             Column(
-                modifier.fillMaxWidth().padding(bottom = outsideClearance).verticalScroll(rememberScrollState())
+                modifier.fillMaxWidth().padding(bottom = outsideClearance)
+                    .then(if (sheetState != null) Modifier.testTag("editor_sheet_scroll") else Modifier)
+                    .verticalScroll(rememberScrollState())
                     .padding(horizontal = if (userFormStyle) DsSpacing.Lg else DsSpacing.Xl)
                     .padding(top = bodyPadding, bottom = (if (sheetState == null) bodyPadding else DsSpacing.Xs) + insideClearance),
                 verticalArrangement = Arrangement.spacedBy(DsSpacing.Md),
@@ -192,7 +195,7 @@ internal fun EditorPageScaffold(
                 val clearance = with(density) { footerHeightPx.toDp() }
                 Box(Modifier.fillMaxWidth().weight(1f, fill = false)) {
                     formBody(Modifier, if (floating) clearance else 0.dp, if (floating) 0.dp else clearance)
-                    footer(Modifier.align(Alignment.BottomCenter).onSizeChanged { footerHeightPx = it.height }, floating)
+                    footer(Modifier.align(Alignment.BottomCenter).testTag("editor_sheet_footer").onSizeChanged { footerHeightPx = it.height }, floating)
                 }
             }
         }
@@ -207,6 +210,7 @@ internal fun EditorPageScaffold(
             contentColor = theme.inkColor,
             tonalElevation = 0.dp,
             shape = DsRadius.SheetTop,
+            keepBelowStatusBar = true,
             dragHandle = {
                 Box(Modifier.fillMaxWidth().padding(top = DsSpacing.Mid, bottom = DsSpacing.Sm),
                     contentAlignment = Alignment.Center) {

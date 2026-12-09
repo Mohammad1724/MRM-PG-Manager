@@ -458,11 +458,9 @@ fun PGBadge(text: String, color: Color = Color.Unspecified, prominent: Boolean =
         Color(WcagContrast.forTextOn(resolvedColor.toArgb(), badgeBackground.toArgb()))
     }
     Box(
-        Modifier.clip(DsRadius.Xs).background(badgeBackground)
-            .border(BorderStroke(0.5.dp, resolvedColor.copy(0.18f)), DsRadius.Xs)
-            .then(if (prominent) Modifier.defaultMinSize(minWidth = 36.dp, minHeight = 34.dp) else Modifier)
-            .padding(horizontal = if (prominent) DsSpacing.Mid else DsSpacing.Sm,
-                vertical = if (prominent) DsSpacing.Xs else DsSpacing.Xxs),
+        Modifier.clip(if (prominent) DsRadius.Full else DsRadius.Xs).background(badgeBackground)
+            .then(if (prominent) Modifier else Modifier.border(BorderStroke(0.5.dp, resolvedColor.copy(0.18f)), DsRadius.Xs))
+            .padding(horizontal = DsSpacing.Sm, vertical = DsSpacing.Xxs),
         contentAlignment = Alignment.Center
     ) {
         Text(

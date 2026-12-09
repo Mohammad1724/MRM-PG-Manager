@@ -51,7 +51,7 @@ contracts = {
  'host and core block duplicate uncertain writes': all('current.saving || current.blocked' in read('ui/screens/' + name + '.kt') for name in ['HostEditorState', 'CoreEditorController']),
 
  'Groups and Templates keep shared inventory scrolling': all('InfraScrollableContent(' in read('ui/screens/' + name + '.kt') for name in ['GroupsScreen', 'TemplatesScreen']),
- 'Groups has one permission-gated floating add with scroll clearance': all(token in read('ui/screens/GroupsScreen.kt') for token in ['val showAdd = canRead && canCreate', 'if (showAdd) PGFAB(', 'Modifier.nestedScroll(fabScroll)', 'bottomPadding = if (showAdd) 140.dp']) and read('ui/screens/GroupsScreen.kt').count('editing = GroupDetail(id = 0, name = "")') == 1,
+ 'Groups has one permission-gated floating add with scroll clearance': all(token in read('ui/screens/GroupsScreen.kt') for token in ['val showAdd = canRead && canCreate', 'if (showAdd) PGFAB(', 'Modifier.nestedScroll(fabScroll)', 'bottomPadding = if (showAdd) 156.dp']) and read('ui/screens/GroupsScreen.kt').count('editing = GroupDetail(id = 0, name = "")') == 1,
  'Templates retains its shared inline toolbar': 'InfraSectionHeader(' in read('ui/screens/TemplatesScreen.kt') and 'PGFAB(' not in read('ui/screens/TemplatesScreen.kt'),
  'group and user-template editors retain drafts and guard dirty Back': all(inventory_editor_guard(read('ui/screens/' + name + '.kt'), declaration) for name, declaration in [('GroupsScreen', 'GroupEditorPage'), ('TemplatesScreen', 'UserTemplateEditorPage')]),
  'user bulk confirmations preserve selection until successful completion': bulk_selection_guard(users, state),

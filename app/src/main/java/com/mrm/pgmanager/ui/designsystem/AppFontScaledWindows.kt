@@ -3,6 +3,8 @@ package com.mrm.pgmanager.ui.designsystem
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
@@ -173,6 +175,7 @@ internal fun AppModalBottomSheet(
     tonalElevation: Dp,
     shape: Shape,
     dragHandle: @Composable (() -> Unit)?,
+    keepBelowStatusBar: Boolean = false,
     content: @Composable ColumnScope.() -> Unit
 ) {
     val parentDensity = LocalDensity.current
@@ -185,6 +188,7 @@ internal fun AppModalBottomSheet(
         if (!sheetState.m3State.isVisible) sheetState.m3State.show()
     }
     if (sheetState.isVisible) {
+        val statusBars = WindowInsets.statusBars
         ModalBottomSheet(
             onDismissRequest = {
                 // بسته‌شدنِ کاملِ شیت یک تیکِ لمسی می‌گیرد؛ این تابع تنها
@@ -195,7 +199,11 @@ internal fun AppModalBottomSheet(
             },
             sheetState = sheetState.m3State,
             modifier = Modifier.layout { measurable, constraints ->
-                val placeable = measurable.measure(constraints)
+                val sheetConstraints = if (keepBelowStatusBar && constraints.hasBoundedHeight) {
+                    val topClearance = statusBars.getTop(this) + 16.dp.roundToPx()
+                    constraints.copy(maxHeight = (constraints.maxHeight - topClearance).coerceAtLeast(constraints.minHeight))
+                } else constraints
+                val placeable = measurable.measure(sheetConstraints)
                 // هندسهٔ گیتِ بستن از اندازهٔ واقعیِ همین پنجره خوانده
                 // می‌شود (بیرون از لنگرهای داخلیِ متریال): ارتفاعِ قابلِ
                 // استفاده و ارتفاعِ کاملِ خودِ شیت.
