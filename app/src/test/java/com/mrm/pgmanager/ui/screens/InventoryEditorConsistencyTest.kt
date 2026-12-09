@@ -21,6 +21,7 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.assertIsOn
@@ -143,18 +144,19 @@ class InventoryEditorConsistencyTest {
         rule.onNodeWithText("Changed group").assertIsDisplayed()
     }
 
-    @Test fun `long user template keeps Save visible in a short viewport and submits all fields`() {
+    @Test fun `long user template keeps Save visible in a short viewport and can remove a missing group before saving`() {
         var saved: UserTemplateItem? = null
         render {
             Box(Modifier.size(320.dp, 480.dp)) {
                 EditorPageHost {
-                    UserTemplateEditorPage(initialSeed = UserTemplateItem(id = 4, name = "Original template", groupIds = listOf(5)),
-                        availableGroups = listOf(Group(id = 5, name = "Group")), onDismiss = {},
+                    UserTemplateEditorPage(initialSeed = UserTemplateItem(id = 4, name = "Original template", groupIds = listOf(5, 999)),
+                        availableGroups = (5..20).map { Group(id = it, name = "Group $it") }, onDismiss = {},
                         onSave = { draft, _ -> saved = draft })
                 }
             }
         }
         rule.onNodeWithText("Original template").performTextReplacement("Changed template")
+        rule.onNodeWithText("#999").performScrollTo().assertIsDisplayed().performTouchInput { click() }
         rule.onNodeWithText(str(R.string.save_changes)).assertIsDisplayed().performClick()
         rule.runOnIdle {
             assertEquals("Changed template", saved?.name)
