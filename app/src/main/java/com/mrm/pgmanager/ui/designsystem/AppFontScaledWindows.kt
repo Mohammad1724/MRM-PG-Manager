@@ -18,6 +18,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
@@ -164,31 +165,53 @@ private class AppSheetStateRef {
     var state: SheetState? = null
 }
 
-/**
- * قورت‌دهندهٔ تکانهٔ اسکرول برای همهٔ شیت‌های اپ.
- *
- * شکایتِ کاربر (۲۰۲۶-۱۲-۰۶): شیت‌ها موقعِ اسکرولِ محتوا اشتباهی بسته
- * می‌شوند. مکانیزمش این است: وقتی محتوای اسکرولی به ابتدای خودش می‌رسد،
- * سرعتِ باقی‌ماندهٔ فلیک از پلِ اسکرولِ تودرتو (onPostFling) به
- * AnchoredDraggable شیت می‌رسد و شیت روی لنگرِ بسته می‌نشیند. انتخابِ
- * کاربر: فقط همین انتقالِ تکانه کشته شود و بقیهٔ رفتار استوک بماند.
- *
- * این اتصال روی ریشهٔ محتوای شیت می‌نشیند — بینِ مدیریتِ اسکرولِ تودرتوی
- * خودِ متریال و محتوای اسکرولی — و در onPostFling همهٔ سرعتِ موجود را
- * مصرف‌شده برمی‌گرداند تا هیچ تکانه‌ای به درگِ شیت نرسد. درگِ عمدی دست
- * نخورده می‌ماند: درگ از دلتاهای اسکرول (onPostScroll) و settleِ خودِ
- * درگیبل تغذیه می‌شود، نه از onPostFling؛ و درگِ دستگیره هم بیرون از
- * محتواست. شیءِ بدونِ وضعیت و تک‌نمونه است تا بازترکیبی ساخته نشود.
- */
-private object SheetScrollFlingSink : NestedScrollConnection {
-    override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity = available
-}
+/** Body gestures have two open heights; the Material surface still owns dismissal. */
+internal class AdaptiveSheetBodyScroll(private val resizeThreshold: Float) : NestedScrollConnection {
+    var expanded by mutableStateOf(false)
+        private set
+    private var canExpand = false
+    private var imeOpen = false
+    private var upwardDrag = 0f
+    private var downwardRemainder = 0f
 
-// Form body gestures scroll fields; only gestures outside the body (e.g. the
-// drag handle) should move the sheet toward dismissal. Keep upward deltas free.
-private object EditorSheetScrollBoundary : NestedScrollConnection {
-    override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset =
-        Offset(0f, available.y.coerceAtLeast(0f))
+    fun updateLayout(hitsCompactCap: Boolean, imeOpen: Boolean) {
+        canExpand = hitsCompactCap
+        this.imeOpen = imeOpen
+    }
+
+    override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+        if (source != NestedScrollSource.UserInput) return Offset.Zero
+        if (available.y < 0f) downwardRemainder = 0f
+        if (available.y > 0f) upwardDrag = 0f
+        if (imeOpen || expanded || !canExpand || available.y >= 0f) return Offset.Zero
+        // Grow before the child sees the upward drag.
+        upwardDrag -= available.y
+        if (upwardDrag >= resizeThreshold) {
+            expanded = true
+            upwardDrag = 0f
+        }
+        return Offset(0f, available.y)
+    }
+
+    override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+        // Downward leftovers are only offered here after the child reaches its top.
+        val remainder = available.y.coerceAtLeast(0f)
+        if (source == NestedScrollSource.UserInput && expanded && !imeOpen && remainder > 0f) {
+            downwardRemainder += remainder
+            if (downwardRemainder >= resizeThreshold) {
+                expanded = false
+                downwardRemainder = 0f
+            }
+        }
+        // Never forward downward body motion to Material's dismiss anchor.
+        return Offset(0f, remainder)
+    }
+
+    override suspend fun onPreFling(available: Velocity): Velocity {
+        upwardDrag = 0f
+        downwardRemainder = 0f
+        return Velocity.Zero
+    }
 
     override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity = available
 }
@@ -203,12 +226,13 @@ internal fun AppModalBottomSheet(
     tonalElevation: Dp,
     shape: Shape,
     dragHandle: @Composable (() -> Unit)?,
-    protectBodyScroll: Boolean = false,
     content: @Composable ColumnScope.() -> Unit
 ) {
     val parentDensity = LocalDensity.current
     val context = LocalContext.current
     val currentOnDismiss by rememberUpdatedState(onDismissRequest)
+    val resizeThreshold = with(parentDensity) { 32.dp.toPx() }
+    val bodyScroll = remember(sheetState, resizeThreshold) { AdaptiveSheetBodyScroll(resizeThreshold) }
     // شیت با ساخته‌شدنِ این کامپوزبل باز می‌شود (قراردادِ همهٔ کال‌سایت‌ها:
     // دیالوگ فقط وقتی در کامپوزیشن است که باید دیده شود) و با رفتنش از
     // کامپوزیشن هم از بین می‌رود.
@@ -254,28 +278,25 @@ internal fun AppModalBottomSheet(
         ) {
             CompositionLocalProvider(LocalDensity provides parentDensity) {
                 SyncDialogStatusBarAppearance()
-                // ستونِ واسط فقط حاملِ اتصالِ بلعندهٔ تکانه است (نگاه کنید به
-                // SheetScrollFlingSink)؛ چیدمانِ محتوا عینِ قبل می‌ماند چون
-                // همهٔ کال‌سایت‌ها یک ریشهٔ واحد در اسکوپِ ستون می‌گذارند.
-                // WindowFeedbackSurface (از خطِ اصلی) میزبانِ فیدبکِ داخلِ
-                // همان پنجره است؛ ستونِ داخلی‌اش اسکوپِ ستونیِ محتوا را مثلِ
-                // قبل نگه می‌دارد و لنگرهای شیت را دست نمی‌زند.
-                // Cap the measured body inside the draggable surface. Capping
-                // the outer modifier also shrinks the coordinate space used by
-                // the sheet anchors, leaving the clearance below the sheet.
+                // Constrain the body, not the draggable surface's coordinate
+                // space: both heights stay anchored to the bottom of the window.
                 val bodyHeightLimit = Modifier.layout { measurable, constraints ->
-                    val bodyConstraints = if (constraints.hasBoundedHeight) {
+                    val keyboardOpen = ime.getBottom(this) > 0
+                    val expanded = bodyScroll.expanded
+                    val maxHeight = if (constraints.hasBoundedHeight) {
                         val topClearance = statusBars.getTop(this) + 16.dp.roundToPx()
                         val available = (constraints.maxHeight - topClearance).coerceAtLeast(constraints.minHeight)
-                        // Keep room for the form when the keyboard already shrinks the viewport.
-                        val maxBodyHeight = appSheetBodyHeightCap(available, imeOpen = ime.getBottom(this) > 0)
-                        constraints.copy(maxHeight = maxBodyHeight.coerceAtLeast(constraints.minHeight))
-                    } else constraints
-                    val body = measurable.measure(bodyConstraints)
+                        appSheetBodyHeightCap(available, imeOpen = keyboardOpen, expanded = expanded)
+                            .coerceAtLeast(constraints.minHeight)
+                    } else constraints.maxHeight
+                    val body = measurable.measure(constraints.copy(maxHeight = maxHeight))
+                    bodyScroll.updateLayout(
+                        hitsCompactCap = !expanded && constraints.hasBoundedHeight && body.height == maxHeight,
+                        imeOpen = keyboardOpen
+                    )
                     layout(body.width, body.height) { body.place(0, 0) }
                 }
-                val scrollBoundary = if (protectBodyScroll) EditorSheetScrollBoundary else SheetScrollFlingSink
-                Column(bodyHeightLimit.nestedScroll(scrollBoundary)) {
+                Column(bodyHeightLimit.nestedScroll(bodyScroll)) {
                     com.mrm.pgmanager.ui.components.WindowFeedbackSurface {
                         Column(content = content)
                     }
@@ -286,5 +307,5 @@ internal fun AppModalBottomSheet(
 }
 
 /** Match the compact Template starting height; short bodies may measure smaller. */
-internal fun appSheetBodyHeightCap(available: Int, imeOpen: Boolean): Int =
-    if (imeOpen) available else (available * 0.65f).toInt()
+internal fun appSheetBodyHeightCap(available: Int, imeOpen: Boolean, expanded: Boolean = false): Int =
+    if (imeOpen) available else (available * if (expanded) 0.85f else 0.65f).toInt()

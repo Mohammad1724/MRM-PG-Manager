@@ -205,6 +205,38 @@ class InventoryEditorConsistencyTest {
         assertQuickDownSwipesStayInEditor("Original template")
     }
 
+    @Test fun `group sheet grows before scrolling and shrinks only after returning to the top`() {
+        render {
+            GroupEditorPage(initialSeed = GroupDetail(id = 4, name = "Original group", inboundTags = listOf("Tag 1")),
+                availableInbounds = (1..24).map { "Tag $it" }, existingNames = emptyList(),
+                onDismiss = { error("Body scroll dismissed the group sheet") }, onSave = { _, _, _, _ -> error("Unexpected save") })
+        }
+        val close = rule.onNodeWithTag("editor_sheet_close").assertIsDisplayed()
+        val body = rule.onNodeWithTag("editor_sheet_scroll")
+        val compactTop = close.fetchSemanticsNode().boundsInRoot.top
+        body.performTouchInput {
+            val start = Offset(center.x, height * 0.65f)
+            swipe(start, start - Offset(0f, 55.dp.toPx()), durationMillis = 500)
+        }
+        val expandedTop = close.fetchSemanticsNode().boundsInRoot.top
+        assertTrue("The upward drag should grow the sheet", expandedTop < compactTop)
+        rule.onNodeWithText("Original group").assertIsDisplayed()
+        body.performSemanticsAction(SemanticsActions.ScrollBy) { scroll ->
+            scroll(0f, rule.density.run { 600.dp.toPx() })
+        }
+        body.performTouchInput {
+            val start = Offset(center.x, height * 0.25f)
+            swipe(start, start + Offset(0f, 90.dp.toPx()), durationMillis = 500)
+        }
+        assertEquals(expandedTop, close.fetchSemanticsNode().boundsInRoot.top)
+        body.performSemanticsAction(SemanticsActions.ScrollBy) { scroll -> scroll(0f, -20_000f) }
+        body.performTouchInput {
+            val start = Offset(center.x, height * 0.25f)
+            swipe(start, start + Offset(0f, 90.dp.toPx()), durationMillis = 500)
+        }
+        assertEquals(compactTop, close.assertIsDisplayed().fetchSemanticsNode().boundsInRoot.top)
+    }
+
     private fun assertQuickDownSwipesStayInEditor(name: String) {
         val close = rule.onNodeWithTag("editor_sheet_close").assertIsDisplayed()
         val originalBounds = close.fetchSemanticsNode().boundsInRoot

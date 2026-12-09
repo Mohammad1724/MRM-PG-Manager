@@ -36,6 +36,7 @@ class AppFontScaledWindowsTest {
     @Test fun `shared compact height leaves room above the sheet without shrinking the keyboard viewport again`() {
         assertEquals(520, appSheetBodyHeightCap(800, imeOpen = false))
         assertEquals(260, appSheetBodyHeightCap(400, imeOpen = false))
+        assertEquals(340, appSheetBodyHeightCap(400, imeOpen = false, expanded = true))
         assertEquals(400, appSheetBodyHeightCap(400, imeOpen = true))
     }
 
