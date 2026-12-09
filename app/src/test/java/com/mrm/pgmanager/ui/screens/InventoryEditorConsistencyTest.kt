@@ -216,7 +216,7 @@ class InventoryEditorConsistencyTest {
         val close = rule.onNodeWithTag("editor_sheet_close").assertIsDisplayed()
         val body = rule.onNodeWithTag("editor_sheet_scroll")
         // Content must reach its end before an upward drag can grow the sheet.
-        body.performSemanticsAction(SemanticsActions.ScrollBy) { scroll -> scroll(0f, -20_000f) }
+        body.performSemanticsAction(SemanticsActions.ScrollBy) { scroll -> scroll(0f, 20_000f) }
         val compactTop = close.fetchSemanticsNode().boundsInRoot.top
         body.performTouchInput {
             val start = Offset(center.x, height * 0.65f)
