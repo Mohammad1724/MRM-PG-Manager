@@ -399,6 +399,7 @@ internal fun AppModalBottomSheet(
                                                 val shouldHide = totalY > 0f &&
                                                     (sheetState.dismissPolicy.allowsHide(totalY) || velocityY > flingPx)
                                                 if (shouldHide && sheetState.confirmDismiss()) {
+                                                    GateLog.events += "site=handle total=$totalY vel=$velocityY"
                                                     hiding = true
                                                     scope.launch { hide() }
                                                 } else {

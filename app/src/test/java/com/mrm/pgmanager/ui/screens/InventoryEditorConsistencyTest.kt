@@ -246,9 +246,8 @@ class InventoryEditorConsistencyTest {
     private fun dumpGateLog(): String =
         com.mrm.pgmanager.ui.designsystem.GateLog.events.joinToString(" || ")
 
-    private fun dismissStack(): String = Throwable().stackTrace.filter {
-        it.className.contains("material3") || it.className.contains("foundation") || it.className.contains("mrm")
-    }.take(10).joinToString(" | ") { "${it.className.substringAfterLast('.')}.${it.methodName}:${it.lineNumber}" }
+    private fun dismissStack(): String = Throwable().stackTrace
+        .take(18).joinToString(" | ") { "${it.className.substringAfterLast('.')}.${it.methodName}:${it.lineNumber}" }
 
     private fun assertQuickDownSwipesStayInEditor(name: String, dismissed: () -> String) {
         val close = rule.onNodeWithTag("editor_sheet_close").assertIsDisplayed()
