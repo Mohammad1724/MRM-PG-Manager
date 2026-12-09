@@ -182,27 +182,18 @@ internal fun rememberAppSheetState(
     return remember(policy) { AppSheetState(policy) { target -> currentConfirm(target) } }
 }
 
-/** Body gesture handling for the two-detent sheet. Tracks the gesture's dominant
- * direction first; a gesture can only grow OR shrink the sheet, never both, so a
- * quick downward swipe can never grow the sheet out from under its start point. */
+/** Body gesture handling for the two-detent sheet. */
 internal class AdaptiveSheetBodyScroll : NestedScrollConnection {
-    /** 0 = compact height, 1 = tall height. Live from the gesture. */
     var progress by mutableStateOf(0f)
         private set
-    /** True while a drag is resizing; controls no-animate tracking. */
     var dragging by mutableStateOf(false)
         private set
-    /** Resting open height, decided at settle. */
     var expanded by mutableStateOf(false)
         private set
 
-    private enum class GestureMode { None, Grow, Shrink }
-
-    private var mode = GestureMode.None
     private var canExpand = false
     private var imeOpen = false
     private var expandRangePx = 1f
-    /** Any delta bigger than this is a synthetic script (e.g. semantics ScrollBy), not a physical frame. */
     private var maxDragStepPx = 512f
 
     fun updateLayout(hitsCompactCap: Boolean, imeOpen: Boolean, expandRangePx: Int, maxDragStepPx: Int = 512) {
@@ -213,54 +204,39 @@ internal class AdaptiveSheetBodyScroll : NestedScrollConnection {
     }
 
     override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
-        // The approved gesture order: the FIRST upward finger drag grows the sheet live
-        // under the finger (consuming deltas here, before the body may scroll); only once
-        // the sheet reaches its tall height does the body start scrolling. An upward drag
-        // is a positive scroll delta in Compose; a downward drag is negative.
-        if (source == NestedScrollSource.UserInput && !imeOpen && kotlin.math.abs(available.y) <= maxDragStepPx) {
-            if (mode == GestureMode.None && available.y != 0f) {
-                mode = if (available.y > 0f && canExpand) GestureMode.Grow else GestureMode.Shrink
-            }
-            if (mode == GestureMode.Grow && available.y > 0f && canExpand && progress < 1f) {
-                dragging = true
-                val needed = (1f - progress) * expandRangePx
-                val delta = available.y.coerceAtMost(needed)
-                progress = (progress + delta / expandRangePx).coerceIn(0f, 1f)
-                // Consume only the portion needed to grow; the rest scrolls the body.
-                return Offset(0f, delta)
-            }
+        if (source == NestedScrollSource.UserInput) {
+            println("MRMDEBUG pre src=${source} y=${available.y} canExpand=$canExpand progress=$progress imeOpen=$imeOpen")
         }
         return Offset.Zero
     }
 
     override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
-        if (source == NestedScrollSource.UserInput && !imeOpen && kotlin.math.abs(available.y) <= maxDragStepPx) {
-            if (mode == GestureMode.None && available.y != 0f) {
-                mode = if (available.y > 0f && canExpand) GestureMode.Grow else GestureMode.Shrink
-            }
-            if (mode == GestureMode.Shrink && available.y < 0f && progress > 0f) {
-                dragging = true
-                // Body is at its top: shrink the sheet back toward compact under the finger.
-                val delta = (-available.y).coerceAtMost(progress * expandRangePx)
-                progress = (progress - delta / expandRangePx).coerceIn(0f, 1f)
-                return Offset(0f, -delta)
-            }
+        val remainder = available.y.coerceAtLeast(0f)
+        if (source == NestedScrollSource.UserInput) {
+            println("MRMDEBUG post src=${source} consumedY=${consumed.y} y=${available.y} canExpand=$canExpand progress=$progress imeOpen=$imeOpen")
         }
-        // Everything the body could not consume is swallowed here: the body path can
-        // never forward a leftover down/up swipe to the sheet's dismiss path.
-        return Offset(0f, available.y)
+        if (source != NestedScrollSource.UserInput || imeOpen) return Offset(0f, remainder)
+        if (kotlin.math.abs(available.y) > maxDragStepPx) return Offset(0f, remainder)
+        if (available.y < 0f && canExpand && progress < 1f) {
+            dragging = true
+            // Child exhausted (body at its end): grow the sheet live under the finger.
+            progress = (progress - available.y / expandRangePx).coerceIn(0f, 1f)
+        } else if (available.y > 0f && progress > 0f) {
+            dragging = true
+            // Body is at its top: shrink the sheet under the finger.
+            progress = (progress - available.y / expandRangePx).coerceIn(0f, 1f)
+        }
+        return Offset(0f, remainder)
     }
 
     override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
         dragging = false
-        mode = GestureMode.None
-        // Velocity-aware settle: an upward fling biases toward the tall height so a
-        // partial drag does not snap back to compact.
-        val biasTall = available.y > 1200f && canExpand && !imeOpen
+        println("MRMDEBUG fling availY=${available.y} canExpand=$canExpand progress=$progress")
+        val biasTall = available.y < -1200f && canExpand && !imeOpen
         val target = if (progress >= 0.12f || (biasTall && progress > 0.02f)) 1f else 0f
         progress = target
         expanded = target == 1f
-        return Velocity.Zero
+        return available
     }
 }
 
