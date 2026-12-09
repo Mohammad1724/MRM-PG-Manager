@@ -183,17 +183,6 @@ internal fun rememberAppSheetState(
 }
 
 /** Body gesture handling for the two-detent sheet. */
-internal object GateLog {
-    val events = mutableListOf<String>()
-}
-
-internal object ScrollLog {
-    val events = mutableListOf<String>()
-    fun log(message: String) {
-        if (events.size < 400) events += message
-    }
-}
-
 internal class AdaptiveSheetBodyScroll : NestedScrollConnection {
     var progress by mutableStateOf(0f)
         private set
@@ -215,9 +204,6 @@ internal class AdaptiveSheetBodyScroll : NestedScrollConnection {
     }
 
     override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
-        if (source == NestedScrollSource.UserInput && kotlin.math.abs(available.y) <= maxDragStepPx) {
-            ScrollLog.log("pre y=${available.y} canExpand=$canExpand progress=$progress ime=$imeOpen")
-        }
         // The first upward drag raises the sheet live under the finger: deltas are
         // consumed here, before the body may scroll, until the sheet reaches its
         // tall height. Only the portion needed to finish the rise is consumed;
@@ -236,9 +222,6 @@ internal class AdaptiveSheetBodyScroll : NestedScrollConnection {
 
     override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
         val remainder = available.y.coerceAtLeast(0f)
-        if (source == NestedScrollSource.UserInput && kotlin.math.abs(available.y) <= maxDragStepPx) {
-            ScrollLog.log("post c=${consumed.y} y=${available.y} progress=$progress")
-        }
         if (source != NestedScrollSource.UserInput || imeOpen) return Offset(0f, remainder)
         if (kotlin.math.abs(available.y) > maxDragStepPx) return Offset(0f, remainder)
         if (available.y < 0f && canExpand && progress < 1f) {
@@ -255,7 +238,6 @@ internal class AdaptiveSheetBodyScroll : NestedScrollConnection {
 
     override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
         dragging = false
-        ScrollLog.log("fling y=${available.y} progress=$progress")
         val biasTall = available.y < -1200f && canExpand && !imeOpen
         val target = if (progress >= 0.12f || (biasTall && progress > 0.02f)) 1f else 0f
         progress = target
@@ -315,14 +297,7 @@ internal fun AppModalBottomSheet(
             currentOnDismiss()
         }
         val dismissViaGate: () -> Unit = {
-            // TEMP-DIAGNOSTIC: record who launched the dismiss gate
-            GateLog.events += Throwable().stackTrace.take(26).joinToString(" | ") {
-                it.className.substringAfterLast('.') + "." + it.methodName + ":" + it.lineNumber
-            }
-            if (!hiding && sheetState.confirmDismiss()) {
-                GateLog.events += "site=gate"
-                scope.launch { hide() }
-            }
+            if (!hiding && sheetState.confirmDismiss()) scope.launch { hide() }
         }
 
         Dialog(
@@ -399,7 +374,6 @@ internal fun AppModalBottomSheet(
                                                 val shouldHide = totalY > 0f &&
                                                     (sheetState.dismissPolicy.allowsHide(totalY) || velocityY > flingPx)
                                                 if (shouldHide && sheetState.confirmDismiss()) {
-                                                    GateLog.events += "site=handle total=$totalY vel=$velocityY"
                                                     hiding = true
                                                     scope.launch { hide() }
                                                 } else {
