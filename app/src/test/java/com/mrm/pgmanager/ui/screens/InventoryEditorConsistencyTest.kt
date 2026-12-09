@@ -261,7 +261,7 @@ class InventoryEditorConsistencyTest {
             advanceEventTime(25)
             swipe(from, to, durationMillis = 95)
         }
-        rule.runOnIdle { assertTrue("dismissed via body scroll", dismissed().isEmpty()) }
+        rule.runOnIdle { assertTrue("dismissed via: ${dismissed()}", dismissed().isEmpty()) }
         assertEquals(originalBounds, close.assertIsDisplayed().fetchSemanticsNode().boundsInRoot)
         rule.onNodeWithText(name).assertIsDisplayed()
     }
