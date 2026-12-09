@@ -243,6 +243,9 @@ class InventoryEditorConsistencyTest {
         assertEquals(compactTop, close.assertIsDisplayed().fetchSemanticsNode().boundsInRoot.top)
     }
 
+    private fun dumpGateLog(): String =
+        com.mrm.pgmanager.ui.designsystem.GateLog.events.joinToString(" || ")
+
     private fun dismissStack(): String = Throwable().stackTrace.filter {
         it.className.contains("material3") || it.className.contains("foundation") || it.className.contains("mrm")
     }.take(10).joinToString(" | ") { "${it.className.substringAfterLast('.')}.${it.methodName}:${it.lineNumber}" }
@@ -261,7 +264,12 @@ class InventoryEditorConsistencyTest {
             advanceEventTime(25)
             swipe(from, to, durationMillis = 95)
         }
-        rule.runOnIdle { assertTrue("dismissed via: ${dismissed()}", dismissed().isEmpty()) }
+        rule.runOnIdle {
+            if (dismissed().isNotEmpty()) {
+                throw AssertionError("dismissed via: " + dismissed() + " | gate=" + dumpGateLog())
+            }
+            assertTrue("dismissed via: ${dismissed()}", dismissed().isEmpty())
+        }
         assertEquals(originalBounds, close.assertIsDisplayed().fetchSemanticsNode().boundsInRoot)
         rule.onNodeWithText(name).assertIsDisplayed()
     }

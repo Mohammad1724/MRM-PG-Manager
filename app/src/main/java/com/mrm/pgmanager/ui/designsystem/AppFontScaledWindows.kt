@@ -183,6 +183,10 @@ internal fun rememberAppSheetState(
 }
 
 /** Body gesture handling for the two-detent sheet. */
+internal object GateLog {
+    val events = mutableListOf<String>()
+}
+
 internal class AdaptiveSheetBodyScroll : NestedScrollConnection {
     var progress by mutableStateOf(0f)
         private set
@@ -297,6 +301,10 @@ internal fun AppModalBottomSheet(
             currentOnDismiss()
         }
         val dismissViaGate: () -> Unit = {
+            // TEMP-DIAGNOSTIC: record who launched the dismiss gate
+            GateLog.events += Throwable().stackTrace.take(26).joinToString(" | ") {
+                it.className.substringAfterLast('.') + "." + it.methodName + ":" + it.lineNumber
+            }
             if (!hiding && sheetState.confirmDismiss()) scope.launch { hide() }
         }
 
