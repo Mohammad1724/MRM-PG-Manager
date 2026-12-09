@@ -226,10 +226,6 @@ internal class AdaptiveSheetBodyScroll : NestedScrollConnection {
         return Offset(0f, remainder)
     }
 
-    override suspend fun onPreFling(consumed: Velocity, available: Velocity): Velocity =
-        // Consume the fling before it can reach ancestor connections (the sheet's surface):
-        // dismissal is owned by the dismiss handle and Material's drag, never body scroll.
-        Velocity.Zero
 
     override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
         dragging = false

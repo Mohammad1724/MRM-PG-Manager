@@ -87,7 +87,6 @@ class AdaptiveSheetBodyScrollTest {
         assertEquals(down, sheet.onPostScroll(Offset.Zero, down, input))
         assertEquals(Offset.Zero, sheet.onPostScroll(Offset.Zero, Offset(0f, -60f), input))
         runTest {
-            assertEquals(Velocity.Zero, sheet.onPreFling(Velocity.Zero, Velocity(0f, -900f)))
             assertEquals(Velocity.Zero, sheet.onPostFling(Velocity.Zero, Velocity(0f, -900f)))
         }
     }
