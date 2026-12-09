@@ -215,6 +215,8 @@ class InventoryEditorConsistencyTest {
         }
         val close = rule.onNodeWithTag("editor_sheet_close").assertIsDisplayed()
         val body = rule.onNodeWithTag("editor_sheet_scroll")
+        // Content must reach its end before an upward drag can grow the sheet.
+        body.performSemanticsAction(SemanticsActions.ScrollBy) { scroll -> scroll(0f, -20_000f) }
         val compactTop = close.fetchSemanticsNode().boundsInRoot.top
         body.performTouchInput {
             val start = Offset(center.x, height * 0.65f)
@@ -231,11 +233,12 @@ class InventoryEditorConsistencyTest {
             swipe(start, start + Offset(0f, 90.dp.toPx()), durationMillis = 500)
         }
         assertEquals(expandedTop, close.fetchSemanticsNode().boundsInRoot.top)
-        body.performSemanticsAction(SemanticsActions.ScrollBy) { scroll -> scroll(0f, -20_000f) }
+        body.performSemanticsAction(SemanticsActions.ScrollBy) { scroll -> scroll(0f, 20_000f) }
         body.performTouchInput {
             val start = Offset(center.x, height * 0.25f)
             swipe(start, start + Offset(0f, 90.dp.toPx()), durationMillis = 500)
         }
+        rule.waitForIdle()
         assertEquals(compactTop, close.assertIsDisplayed().fetchSemanticsNode().boundsInRoot.top)
     }
 

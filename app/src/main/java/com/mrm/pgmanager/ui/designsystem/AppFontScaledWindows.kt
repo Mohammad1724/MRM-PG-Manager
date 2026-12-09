@@ -167,19 +167,17 @@ private class AppSheetStateRef {
 }
 
 /** Body gestures have two open heights; the Material surface still owns dismissal. */
-// Body gestures collapse an expanded sheet; dismissal still belongs to the
-// existing dismiss region and to the Material drag, not to body scroll.
+/** Body gestures move between two open heights; dismissal stays with the sheet's own dismiss region and Material drag, never body scroll. */
 internal class AdaptiveSheetBodyScroll(private val resizeThreshold: Float) : NestedScrollConnection {
-    companion object {
-        var expandEnabled = false
-    }
     var expanded by mutableStateOf(false)
         private set
     private var canExpand = false
     private var imeOpen = false
-    private var upwardDrag = 0f
-    private var downwardRemainder = 0f
-    private var mixedDirectionGesture = false
+
+    // Accumulated only from leftovers the scrollable child could not consume.
+    private var expandRemainder = 0f
+    // Positive (toward-the-top) leftovers, collapsed once the gesture ends.
+    private var collapseRemainder = 0f
 
     fun updateLayout(hitsCompactCap: Boolean, imeOpen: Boolean) {
         canExpand = hitsCompactCap
@@ -187,42 +185,35 @@ internal class AdaptiveSheetBodyScroll(private val resizeThreshold: Float) : Nes
     }
 
     override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
-        if (available.y < 0f) downwardRemainder = 0f
-        if (available.y > 0f) upwardDrag = 0f
-        if (imeOpen || expanded || !canExpand || available.y >= 0f) return Offset.Zero
-        if (!expandEnabled) return Offset.Zero
-        // Grow before the child sees the upward drag, but never on a mixed-direction gesture.
-        if (available.y >= 0f) {
-            mixedDirectionGesture = true
-            upwardDrag = 0f
-            return Offset.Zero
-        }
-        if (mixedDirectionGesture) return Offset.Zero
-        upwardDrag -= available.y
-        if (upwardDrag >= resizeThreshold) {
-            expanded = true
-            upwardDrag = 0f
-        }
-        return Offset(0f, available.y)
+        if (available.y >= 0f) expandRemainder = 0f else collapseRemainder = 0f
+        return Offset.Zero
     }
 
     override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
         val remainder = available.y.coerceAtLeast(0f)
-        if (source == NestedScrollSource.UserInput && expanded && !imeOpen && remainder > 0f) {
-            downwardRemainder += remainder
-            if (downwardRemainder >= resizeThreshold) {
-                expanded = false
-                downwardRemainder = 0f
+        if (source == NestedScrollSource.UserInput && !imeOpen) {
+            if (!expanded && canExpand && available.y < 0f) {
+                // The child reached its end (can't scroll forward): grow the sheet
+                // instead of forwarding motion toward the sheet's drag surface.
+                expandRemainder += -available.y
+                if (expandRemainder >= resizeThreshold) {
+                    expanded = true
+                    expandRemainder = 0f
+                }
+            } else if (available.y >= 0f) {
+                expandRemainder = 0f
             }
+            if (expanded && remainder > 0f) collapseRemainder += remainder else collapseRemainder = 0f
         }
-        // Never forward downward body motion to Material's dismiss anchor.
+        // Never forward toward-the-top leftovers toward Material's dismiss anchor.
         return Offset(0f, remainder)
     }
 
     override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
-        upwardDrag = 0f
-        mixedDirectionGesture = false
-        downwardRemainder = 0f
+        // Collapse only once the gesture settles: never resize the draggable surface mid-drag.
+        if (expanded && collapseRemainder >= resizeThreshold) expanded = false
+        expandRemainder = 0f
+        collapseRemainder = 0f
         return available
     }
 }
