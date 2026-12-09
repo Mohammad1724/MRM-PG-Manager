@@ -226,7 +226,8 @@ class InventoryEditorConsistencyTest {
         }
         rule.waitForIdle()
         val expandedTop = close.fetchSemanticsNode().boundsInRoot.top
-        assertTrue("The upward drag should grow the sheet; events=" + AdaptiveSheetBodyScroll.debugEvents.toList(), expandedTop < compactTop)
+        // TEMP-DIAGNOSTIC: force failure to dump captured nested-scroll events
+        throw AssertionError("EVENTS=" + AdaptiveSheetBodyScroll.debugEvents.toList() + " expandedTop=" + expandedTop + " compactTop=" + compactTop)
         close.assertIsDisplayed()
         body.performSemanticsAction(SemanticsActions.ScrollBy) { scroll ->
             scroll(0f, -rule.density.run { 600.dp.toPx() })
