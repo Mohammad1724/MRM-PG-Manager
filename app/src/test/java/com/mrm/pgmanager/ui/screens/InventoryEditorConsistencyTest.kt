@@ -83,23 +83,18 @@ class InventoryEditorConsistencyTest {
     }
 
 
-    private fun editorBounds(node: androidx.compose.ui.test.SemanticsNodeInteraction) =
-        node.fetchSemanticsNode().boundsInRoot
-
     private fun bodyUpSwipe(body: androidx.compose.ui.test.SemanticsNodeInteraction) {
-        val b = editorBounds(body)
         body.performTouchInput {
-            swipe(Offset(b.left + b.width / 2f, b.top + b.height * 0.82f),
-                  Offset(b.left + b.width / 2f, b.top + b.height * 0.18f),
+            swipe(Offset(center.x, height * 0.80f),
+                  Offset(center.x, height * 0.20f),
                   durationMillis = 240)
         }
     }
 
-    private fun bodyDownSwipe(body: androidx.compose.ui.test.SemanticsNodeInteraction, fraction: Float = 0.7f) {
-        val b = editorBounds(body)
+    private fun bodyDownSwipe(body: androidx.compose.ui.test.SemanticsNodeInteraction, fraction: Float = 0.75f) {
         body.performTouchInput {
-            swipe(Offset(b.left + b.width / 2f, b.top + b.height * 0.18f),
-                  Offset(b.left + b.width / 2f, b.top + b.height * fraction),
+            swipe(Offset(center.x, height * 0.20f),
+                  Offset(center.x, height * fraction),
                   durationMillis = 240)
         }
     }
@@ -263,10 +258,9 @@ class InventoryEditorConsistencyTest {
         val close = rule.onNodeWithTag("editor_sheet_close").assertIsDisplayed()
         val originalBounds = close.fetchSemanticsNode().boundsInRoot
         val body = rule.onNodeWithTag("editor_sheet_scroll")
-        val bounds = body.fetchSemanticsNode().boundsInRoot
-        val from = Offset(bounds.left + bounds.width / 2f, bounds.top + bounds.height * 0.15f)
-        val to = Offset(bounds.left + bounds.width / 2f, bounds.top + bounds.height * 0.82f)
         body.performTouchInput {
+            val from = Offset(center.x, height * 0.15f)
+            val to = Offset(center.x, height * 0.82f)
             swipe(from, to, durationMillis = 95)
             advanceEventTime(25)
             swipe(from, to, durationMillis = 95)
