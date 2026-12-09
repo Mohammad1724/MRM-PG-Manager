@@ -177,8 +177,9 @@ internal class AdaptiveSheetBodyScroll(private val resizeThreshold: Float) : Nes
         var postPos = 0f
         var postNeg = 0f
         var canExpandSeen = false
-        fun resetAgg() { prePos = 0f; preNeg = 0f; postPos = 0f; postNeg = 0f; canExpandSeen = false }
-        fun summary(): String = "prePos=${prePos.toInt()} preNeg=${preNeg.toInt()} postPos=${postPos.toInt()} postNeg=${postNeg.toInt()} canExpand=$canExpandSeen"
+        var settleLog = ""
+        fun resetAgg() { prePos = 0f; preNeg = 0f; postPos = 0f; postNeg = 0f; canExpandSeen = false; settleLog = "" }
+        fun summary(): String = "prePos=${prePos.toInt()} preNeg=${preNeg.toInt()} postPos=${postPos.toInt()} postNeg=${postNeg.toInt()} canExpand=$canExpandSeen settle=[$settleLog]"
     }
     var expanded by mutableStateOf(false)
         private set
@@ -218,6 +219,7 @@ internal class AdaptiveSheetBodyScroll(private val resizeThreshold: Float) : Nes
         val wantCollapse = expanded && collapseRemainder >= resizeThreshold
         if (wantExpand) expanded = true
         if (wantCollapse) expanded = false
+        settleLog = "up=${upwardDrag.toInt()} can=$canExpand ime=$imeOpen collapse=${collapseRemainder.toInt()} wantE=$wantExpand wantC=$wantCollapse"
         if (wantExpand || wantCollapse) pendingRise = true
         upwardDrag = 0f
         collapseRemainder = 0f
