@@ -180,6 +180,8 @@ internal class AdaptiveSheetBodyScroll(private val resizeThreshold: Float) : Nes
     private var imeOpen = false
     private var upwardDrag = 0f
     private var collapseRemainder = 0f
+    // Any toward-the-top leftover during this gesture blocks growth until the gesture settles.
+    private var expandBlocked = false
 
     fun updateLayout(hitsCompactCap: Boolean, imeOpen: Boolean) {
         canExpand = hitsCompactCap
@@ -194,6 +196,7 @@ internal class AdaptiveSheetBodyScroll(private val resizeThreshold: Float) : Nes
 
     override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
         val remainder = available.y.coerceAtLeast(0f)
+        if (source == NestedScrollSource.UserInput && remainder > 0f) expandBlocked = true
         if (source == NestedScrollSource.UserInput && !imeOpen) {
             if (expanded && remainder > 0f) collapseRemainder += remainder else collapseRemainder = 0f
         }
@@ -202,13 +205,14 @@ internal class AdaptiveSheetBodyScroll(private val resizeThreshold: Float) : Nes
     }
 
     override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
-        if (!expanded && canExpand && !imeOpen && collapseRemainder == 0f && upwardDrag >= resizeThreshold) {
+        if (!expanded && canExpand && !imeOpen && !expandBlocked && upwardDrag >= resizeThreshold) {
             expanded = true
         } else if (expanded && collapseRemainder >= resizeThreshold) {
             expanded = false
         }
         upwardDrag = 0f
         collapseRemainder = 0f
+        expandBlocked = false
         // Consume all leftover velocity so the sheet never settles to Hidden from a body fling.
         return available
     }
