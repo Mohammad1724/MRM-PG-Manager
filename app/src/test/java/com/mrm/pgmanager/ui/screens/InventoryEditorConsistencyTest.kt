@@ -218,7 +218,6 @@ class InventoryEditorConsistencyTest {
         // Content must reach its end before an upward drag can grow the sheet.
         body.performSemanticsAction(SemanticsActions.ScrollBy) { scroll -> scroll(0f, 20_000f) }
         val compactTop = close.fetchSemanticsNode().boundsInRoot.top
-        com.mrm.pgmanager.ui.designsystem.AdaptiveSheetBodyScroll.resetAgg()
         body.performTouchInput {
             val start = Offset(center.x, height * 0.65f)
             swipe(start, start - Offset(0f, 55.dp.toPx()), durationMillis = 500)
