@@ -194,13 +194,11 @@ internal class AdaptiveSheetBodyScroll : NestedScrollConnection {
     private var canExpand = false
     private var imeOpen = false
     private var expandRangePx = 1f
-    private var maxDragStepPx = 512f
 
-    fun updateLayout(hitsCompactCap: Boolean, imeOpen: Boolean, expandRangePx: Int, maxDragStepPx: Int = 512) {
+    fun updateLayout(hitsCompactCap: Boolean, imeOpen: Boolean, expandRangePx: Int) {
         canExpand = hitsCompactCap
         this.imeOpen = imeOpen
         this.expandRangePx = expandRangePx.coerceAtLeast(1).toFloat()
-        this.maxDragStepPx = maxDragStepPx.coerceAtLeast(1).toFloat()
     }
 
     override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
@@ -208,7 +206,7 @@ internal class AdaptiveSheetBodyScroll : NestedScrollConnection {
         // consumed here, before the body may scroll, until the sheet reaches its
         // tall height. Only the portion needed to finish the rise is consumed;
         // the remaining delta flows on to the body seamlessly.
-        if (source == NestedScrollSource.UserInput && !imeOpen && kotlin.math.abs(available.y) <= maxDragStepPx) {
+        if (source == NestedScrollSource.UserInput && !imeOpen) {
             if (available.y < 0f && canExpand && progress < 1f) {
                 dragging = true
                 val needed = (1f - progress) * expandRangePx
@@ -223,7 +221,6 @@ internal class AdaptiveSheetBodyScroll : NestedScrollConnection {
     override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
         val remainder = available.y.coerceAtLeast(0f)
         if (source != NestedScrollSource.UserInput || imeOpen) return Offset(0f, remainder)
-        if (kotlin.math.abs(available.y) > maxDragStepPx) return Offset(0f, remainder)
         if (available.y < 0f && canExpand && progress < 1f) {
             dragging = true
             // Child exhausted (body at its end): grow the sheet live under the finger.
@@ -238,8 +235,17 @@ internal class AdaptiveSheetBodyScroll : NestedScrollConnection {
 
     override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
         dragging = false
-        val biasTall = available.y < -1200f && canExpand && !imeOpen
-        val target = if (progress >= 0.12f || (biasTall && progress > 0.02f)) 1f else 0f
+        // Two-detent magnet: the sheet always settles on one of its two heights.
+        // An upward fling biases toward the tall height; a downward fling biases
+        // toward the compact height; otherwise it lands on the nearest detent.
+        val upwardFling = available.y < -1200f && canExpand && !imeOpen
+        val downwardFling = available.y > 1200f
+        val target = when {
+            upwardFling && progress > 0.02f -> 1f
+            downwardFling -> 0f
+            progress >= 0.5f -> 1f
+            else -> 0f
+        }
         progress = target
         expanded = target == 1f
         return Velocity.Zero
@@ -264,10 +270,14 @@ internal fun AppModalBottomSheet(
     val currentOnDismiss by rememberUpdatedState(onDismissRequest)
     val scope = rememberCoroutineScope()
     val bodyScroll = remember(sheetState) { AdaptiveSheetBodyScroll() }
-    // 0 = compact, 1 = tall. در طولِ ژست این مقدار با snap تغییر می‌کند.
+    // 0 = compact, 1 = tall. در طولِ ژست این مقدار با snap تغییر می‌کند؛
+    // بعد از رها کردن، شیت همیشه به نزدیک‌ترینِ دو قدِ خودش می‌جهد (مغناطیس دوتایی).
     val expansion by animateFloatAsState(
-        targetValue = bodyScroll.progress,
-        animationSpec = if (bodyScroll.dragging) snap() else tween(230),
+        targetValue = if (bodyScroll.dragging) bodyScroll.progress else if (bodyScroll.progress >= 0.5f) 1f else 0f,
+        animationSpec = if (bodyScroll.dragging) snap() else spring(
+            dampingRatio = androidx.compose.animation.core.Spring.DampingRatioNoBouncy,
+            stiffness = androidx.compose.animation.core.Spring.StiffnessMediumLow
+        ),
         label = "sheetTwoHeight"
     )
     val windowHeightPx = with(density) { LocalConfiguration.current.screenHeightDp.dp.roundToPx() }
@@ -412,8 +422,7 @@ internal fun AppModalBottomSheet(
                                 bodyScroll.updateLayout(
                                     hitsCompactCap = !bodyScroll.expanded && constraints.hasBoundedHeight && body.height == maxHeight,
                                     imeOpen = keyboardOpenInner,
-                                    expandRangePx = if (constraints.hasBoundedHeight) (0.20f * (constraints.maxHeight - statusBars.getTop(this) - 16.dp.roundToPx())).toInt() else 1,
-                                    maxDragStepPx = with(parentDensity) { 128.dp.roundToPx() }
+                                    expandRangePx = if (constraints.hasBoundedHeight) (0.20f * (constraints.maxHeight - statusBars.getTop(this) - 16.dp.roundToPx())).toInt() else 1
                                 )
                                 layout(body.width, body.height) { body.place(0, 0) }
                             }

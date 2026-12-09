@@ -13,7 +13,7 @@ class AdaptiveSheetBodyScrollTest {
     private val input = NestedScrollSource.UserInput
 
     private fun scroll() = AdaptiveSheetBodyScroll().apply {
-        updateLayout(hitsCompactCap = true, imeOpen = false, expandRangePx = 200, maxDragStepPx = 4000)
+        updateLayout(hitsCompactCap = true, imeOpen = false, expandRangePx = 200)
     }
 
     @Test fun `first upward drag grows the sheet live and the settle snaps to tall`() {
@@ -40,12 +40,12 @@ class AdaptiveSheetBodyScrollTest {
         assertEquals(1f, sheet.progress, 0.001f)
     }
 
-    @Test fun `small upward leftover settles back to compact`() {
+    @Test fun `small upward leftover settles back to compact magnetically`() {
         val sheet = scroll()
         sheet.onPreScroll(Offset(0f, -40f), input)
         runTest { sheet.onPostFling(Velocity.Zero, Velocity.Zero) }
-        assertEquals(1f, sheet.progress, 0.001f)
-        assertTrue(sheet.expanded)
+        assertEquals(0f, sheet.progress, 0.001f)
+        assertFalse(sheet.expanded)
     }
 
     @Test fun `strong upward fling biases an almost-hidden gesture toward tall`() {
@@ -78,15 +78,24 @@ class AdaptiveSheetBodyScrollTest {
         assertEquals(0f, shortContent.progress, 0.001f)
     }
 
-    @Test fun `synthetic deltas never touch the sheet and toward-the-top leftovers are consumed`() {
+    @Test fun `programmatic scrolls never grow the sheet`() {
         val sheet = scroll()
         assertEquals(Offset.Zero, sheet.onPreScroll(Offset(0f, -800f), NestedScrollSource.SideEffect))
-        // touch delta beyond the synthetic threshold is ignored
-        sheet.onPostScroll(Offset.Zero, Offset(0f, -4001f), input)
+        sheet.onPostScroll(Offset.Zero, Offset(0f, -800f), NestedScrollSource.SideEffect)
         assertEquals(0f, sheet.progress, 0.001f)
+        val mid = scroll()
+        mid.onPreScroll(Offset(0f, -100f), input) // progress at 0.5
+        assertEquals(0.5f, mid.progress, 0.001f)
+        runTest { mid.onPostFling(Velocity.Zero, Velocity.Zero) } // magnetic settle at the midpoint
+        assertEquals(1f, mid.progress, 0.001f)
+        assertTrue(mid.expanded)
+        val low = scroll()
+        low.onPreScroll(Offset(0f, -80f), input) // progress at 0.4
+        runTest { low.onPostFling(Velocity.Zero, Velocity.Zero) }
+        assertEquals(0f, low.progress, 0.001f)
+        assertFalse(low.expanded)
         val down = Offset(0f, 40f)
         assertEquals(down, sheet.onPostScroll(Offset.Zero, down, input))
-        assertEquals(Offset.Zero, sheet.onPostScroll(Offset.Zero, Offset(0f, -60f), input))
         runTest { assertEquals(Velocity.Zero, sheet.onPostFling(Velocity.Zero, Velocity(0f, -900f))) }
     }
 }
