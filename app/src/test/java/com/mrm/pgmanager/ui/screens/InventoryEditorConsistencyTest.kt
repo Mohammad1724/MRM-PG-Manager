@@ -188,21 +188,21 @@ class InventoryEditorConsistencyTest {
     }
 
     @Test fun `two quick downward swipes in group body scroll without dismissing`() {
-        var dismissed = false
+        var dismissed = ""
         render {
             GroupEditorPage(initialSeed = GroupDetail(id = 4, name = "Original group", inboundTags = listOf("Tag 1")),
                 availableInbounds = (1..24).map { "Tag $it" }, existingNames = emptyList(),
-                onDismiss = { dismissed = true }, onSave = { _, _, _, _ -> error("Unexpected save") })
+                onDismiss = { dismissed = dismissStack() }, onSave = { _, _, _, _ -> error("Unexpected save") })
         }
         assertQuickDownSwipesStayInEditor("Original group") { dismissed }
     }
 
     @Test fun `two quick downward swipes in template body scroll without dismissing`() {
-        var dismissed = false
+        var dismissed = ""
         render {
             UserTemplateEditorPage(initialSeed = UserTemplateItem(id = 4, name = "Original template", groupIds = listOf(5)),
                 availableGroups = (5..24).map { Group(id = it, name = "Group $it") },
-                onDismiss = { dismissed = true }, onSave = { _, _ -> error("Unexpected save") })
+                onDismiss = { dismissed = dismissStack() }, onSave = { _, _ -> error("Unexpected save") })
         }
         assertQuickDownSwipesStayInEditor("Original template") { dismissed }
     }
@@ -239,7 +239,11 @@ class InventoryEditorConsistencyTest {
         assertEquals(compactTop, close.assertIsDisplayed().fetchSemanticsNode().boundsInRoot.top)
     }
 
-    private fun assertQuickDownSwipesStayInEditor(name: String, dismissed: () -> Boolean) {
+    private fun dismissStack(): String = Throwable().stackTrace.filter {
+        it.className.contains("material3") || it.className.contains("foundation") || it.className.contains("mrm")
+    }.take(10).joinToString(" | ") { "${it.className.substringAfterLast('.')}.${it.methodName}:${it.lineNumber}" }
+
+    private fun assertQuickDownSwipesStayInEditor(name: String, dismissed: () -> String) {
         val close = rule.onNodeWithTag("editor_sheet_close").assertIsDisplayed()
         val originalBounds = close.fetchSemanticsNode().boundsInRoot
         val body = rule.onNodeWithTag("editor_sheet_scroll")
@@ -253,7 +257,7 @@ class InventoryEditorConsistencyTest {
             advanceEventTime(25)
             swipe(from, to, durationMillis = 95)
         }
-        rule.runOnIdle { assertFalse("Quick body scroll dismissed $name", dismissed()) }
+        rule.runOnIdle { assertTrue("dismissed via: ${dismissed()}", dismissed().isEmpty()) }
         assertEquals(originalBounds, close.assertIsDisplayed().fetchSemanticsNode().boundsInRoot)
         rule.onNodeWithText(name).assertIsDisplayed()
     }
