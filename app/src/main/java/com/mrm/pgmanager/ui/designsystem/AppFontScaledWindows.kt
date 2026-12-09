@@ -168,6 +168,11 @@ private class AppSheetStateRef {
 
 /** Body gestures have two open heights; the Material surface still owns dismissal. */
 internal class AdaptiveSheetBodyScroll(private val resizeThreshold: Float) : NestedScrollConnection {
+    companion object {
+        var trace: StringBuilder? = null
+        fun startTrace() { trace = StringBuilder() }
+        private fun log(entry: String) { trace?.let { if (it.length < 3500) { it.append(entry); it.append(';') } } }
+    }
     var expanded by mutableStateOf(false)
         private set
     private var canExpand = false
@@ -181,6 +186,7 @@ internal class AdaptiveSheetBodyScroll(private val resizeThreshold: Float) : Nes
     }
 
     override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+        log("pre ${available.y.toInt()}/${available.x.toInt()} $source")
         if (source != NestedScrollSource.UserInput) return Offset.Zero
         if (available.y < 0f) downwardRemainder = 0f
         if (available.y > 0f) upwardDrag = 0f
@@ -195,8 +201,8 @@ internal class AdaptiveSheetBodyScroll(private val resizeThreshold: Float) : Nes
     }
 
     override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
-        // Downward leftovers are only offered here after the child reaches its top.
         val remainder = available.y.coerceAtLeast(0f)
+        log("post consumed=${consumed.y.toInt()} avail=${available.y.toInt()}/${available.x.toInt()} $source exp=$expanded")
         if (source == NestedScrollSource.UserInput && expanded && !imeOpen && remainder > 0f) {
             downwardRemainder += remainder
             if (downwardRemainder >= resizeThreshold) {
@@ -209,6 +215,7 @@ internal class AdaptiveSheetBodyScroll(private val resizeThreshold: Float) : Nes
     }
 
     override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
+        log("postFling c=${consumed.y.toInt()} a=${available.y.toInt()}")
         upwardDrag = 0f
         downwardRemainder = 0f
         return available
