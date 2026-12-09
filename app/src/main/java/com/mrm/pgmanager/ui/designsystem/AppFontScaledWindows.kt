@@ -166,9 +166,17 @@ private class AppSheetStateRef {
     var state: SheetState? = null
 }
 
-/** Body gestures have two open heights; the Material surface still owns dismissal. */
 /** Body gestures move between two open heights; dismissal stays with the sheet's own dismiss region and Material drag, never body scroll. */
 internal class AdaptiveSheetBodyScroll(private val resizeThreshold: Float) : NestedScrollConnection {
+    companion object {
+        var negAvail = 0f
+        var posAvail = 0f
+        var posConsumed = 0f
+        var negConsumed = 0f
+        var expandFired = false
+        fun resetAgg() { negAvail = 0f; posAvail = 0f; posConsumed = 0f; negConsumed = 0f; expandFired = false }
+        fun summary(): String = "negAvail=${negAvail.toInt()} posAvail=${posAvail.toInt()} negConsumed=${negConsumed.toInt()} posConsumed=${posConsumed.toInt()} expand=$expandFired"
+    }
     var expanded by mutableStateOf(false)
         private set
     private var canExpand = false
