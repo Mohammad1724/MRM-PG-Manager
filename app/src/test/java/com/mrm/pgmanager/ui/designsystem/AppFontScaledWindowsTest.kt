@@ -140,6 +140,37 @@ class AppFontScaledWindowsTest {
     }
 
     @OptIn(ExperimentalMaterial3Api::class)
+    @Test fun `sheet window is pinned to the display so the footer cannot run past the bottom`() {
+        var modalWindow: android.view.Window? = null
+        rule.setContent {
+            AppModalBottomSheet(onDismissRequest = {}, sheetState = rememberAppSheetState(),
+                containerColor = Color.White, contentColor = Color.Black, tonalElevation = 0.dp,
+                shape = RectangleShape, dragHandle = null) {
+                val view = LocalView.current
+                SideEffect { modalWindow = findDialogWindow(view) }
+                Text("Sheet content")
+            }
+        }
+        rule.runOnIdle {
+            val attrs = checkNotNull(modalWindow).attributes
+            assertEquals(android.view.WindowManager.LayoutParams.MATCH_PARENT, attrs.width)
+            assertEquals(android.view.WindowManager.LayoutParams.MATCH_PARENT, attrs.height)
+            assertEquals(
+                android.view.Gravity.TOP or android.view.Gravity.CENTER_HORIZONTAL,
+                attrs.gravity
+            )
+            assertEquals(
+                0,
+                attrs.flags and android.view.WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS
+            )
+            assertEquals(
+                android.view.WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+                attrs.flags and android.view.WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
+            )
+        }
+    }
+
+    @OptIn(ExperimentalMaterial3Api::class)
     @Test fun `bottom sheet content and handle inherit density as the size changes`() {
         var percent by mutableIntStateOf(AppFontScale.DEFAULT_PERCENT)
         val deviceDensity = Density(density = 2f, fontScale = 1.25f)

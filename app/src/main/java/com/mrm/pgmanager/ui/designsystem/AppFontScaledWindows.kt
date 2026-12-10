@@ -83,6 +83,41 @@ internal fun AppDialog(
     }
 }
 
+/**
+ * Pin the sheet's Dialog window to the display itself. With
+ * decorFitsSystemWindows=false the platform may size/position the dialog
+ * window taller than the visible display (observed on the user's Samsung:
+ * the bottom-pinned sheet ran ~32dp past the screen bottom, half-cutting
+ * the floating Cancel/Save footer in group/template editors even though
+ * callers apply navigationBarsPadding). MATCH_PARENT + top gravity +
+ * no NO_LIMITS flag keeps the window exactly on-screen, so the sheet's
+ * bottom edge is the screen's bottom edge and caller inset padding lifts
+ * footers clear of the gesture bar as intended.
+ */
+@Composable
+internal fun PinSheetWindowToDisplay() {
+    val view = LocalView.current
+    if (!view.isInEditMode) SideEffect {
+        findDialogWindow(view)?.let { window ->
+            val attrs = window.attributes
+            val gravity = android.view.Gravity.TOP or android.view.Gravity.CENTER_HORIZONTAL
+            val flags = attrs.flags and
+                android.view.WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS.inv() or
+                android.view.WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
+            if (attrs.width != android.view.WindowManager.LayoutParams.MATCH_PARENT ||
+                attrs.height != android.view.WindowManager.LayoutParams.MATCH_PARENT ||
+                attrs.gravity != gravity || attrs.flags != flags
+            ) {
+                attrs.width = android.view.WindowManager.LayoutParams.MATCH_PARENT
+                attrs.height = android.view.WindowManager.LayoutParams.MATCH_PARENT
+                attrs.gravity = gravity
+                attrs.flags = flags
+                window.attributes = attrs
+            }
+        }
+    }
+}
+
 /** Set icon contrast on the modal window, never on the hosting Activity. */
 @Composable
 internal fun SyncDialogStatusBarAppearance() {
@@ -715,6 +750,7 @@ internal fun AppModalBottomSheet(
             )
         ) {
             SyncDialogStatusBarAppearance()
+            PinSheetWindowToDisplay()
             androidx.activity.compose.PredictiveBackHandler(enabled = !hiding) { events ->
                 try {
                     events.collect { event -> predictiveScale = 1f - (event.progress * 0.12f) }
