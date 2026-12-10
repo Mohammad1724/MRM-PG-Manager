@@ -223,13 +223,12 @@ internal fun rememberAppSheetState(
     return remember(policy) { AppSheetState(policy) { target -> currentConfirm(target) } }
 }
 
-/** Max visible rubber-band overshoot below the compact detent. There is
- * deliberately no overshoot past tall: leftover up-scroll/fling travel at
- * the body end hard-stops at the tall detent (unconsumed, so the body's
- * own edge effect absorbs it) instead of growing the window and springing
- * back, which reads as a bounce defect. Floating-footer/end clearances
- * inside sheets still add this as end-of-form clearance so the last item
- * can always scroll fully clear of the footer and gesture bar. */
+/** End-of-form clearance added inside sheets so the last item can always
+ * scroll fully clear of the floating footer and gesture bar. (Named for
+ * the rubber-band overshoot it once matched; body scroll now hard-stops
+ * at both detents — no overshoot past tall, none below compact — so
+ * leftover travel stays unconsumed and the body's own edge effect
+ * absorbs it instead of the window bouncing or showing dismiss travel.) */
 internal val SheetRubberOvershootMaxDp = 24.dp
 
 /** Minimum bottom clearance inside a sheet, on top of the caller's own
@@ -280,14 +279,11 @@ internal class AdaptiveSheetBodyScroll : NestedScrollConnection {
     private var gestureStartProgress = 0f
 
     /**
-     * Raw finger travel below compact, signed negative. [progress] may go
-     * below 0 while dragging; the visible overshoot is the rubber-band
-     * curve of this raw travel, so the sheet follows the finger with
-     * diminishing resistance below compact and springs back on release.
-     * Growth hard-stops at tall (progress never exceeds 1 from a drag), so
-     * a positive value can only be seeded by grabbing mid-settle above
-     * tall, which the velocity-clamped settle no longer produces; the
-     * unwind paths stay as a safety net. Zero inside [0, 1].
+     * Raw overshoot travel seeded by grabbing mid-settle outside [0, 1],
+     * signed. Drags hard-stop at both detents and settle velocity is
+     * clamped to the no-overshoot bound, so this is normally always
+     * zero; the unwind paths stay as a safety net so a seeded overshoot
+     * still returns smoothly instead of jumping.
      */
     private var rawOvershootPx = 0f
     private var overshootMaxPx = 48f
@@ -400,10 +396,14 @@ internal class AdaptiveSheetBodyScroll : NestedScrollConnection {
 
     /**
      * Shrink by [deltaPx] of downward finger travel; returns consumed px.
-     * Unwinds any above-tall seed first, then shrinks inside [0, 1], then
-     * rubber-bands below compact when [allowOvershoot].
+     * Unwinds any above-tall seed first, then shrinks inside [0, 1] and
+     * hard-stops at compact, symmetric with the tall hard stop: travel
+     * past compact stays unconsumed (body edge effect) instead of
+     * rubber-banding below the detent, which moved the window down like
+     * a dismiss in progress even though body scroll can never dismiss.
+     * Dismiss travel visuals belong to the top-frame drag only.
      */
-    private fun applyShrink(deltaPx: Float, allowOvershoot: Boolean): Float {
+    private fun applyShrink(deltaPx: Float): Float {
         var remaining = deltaPx
         if (rawOvershootPx > 0f) {
             val unwind = remaining.coerceAtMost(rawOvershootPx)
@@ -415,11 +415,6 @@ internal class AdaptiveSheetBodyScroll : NestedScrollConnection {
             val used = remaining.coerceAtMost(progress * expandRangePx)
             progress = (progress - used / expandRangePx).coerceAtLeast(0f)
             remaining -= used
-        }
-        if (remaining > 0f && allowOvershoot) {
-            rawOvershootPx -= remaining
-            progress = -rubberPx(-rawOvershootPx) / expandRangePx
-            remaining = 0f
         }
         return deltaPx - remaining
     }
@@ -472,7 +467,9 @@ internal class AdaptiveSheetBodyScroll : NestedScrollConnection {
             beginGestureIfNeeded()
             return Offset(0f, -applyGrowth(-available.y))
         }
-        if (available.y > 0f && !childScrolledDownThisGesture) {
+        if (available.y > 0f && !childScrolledDownThisGesture &&
+            effectiveProgress() > 0f
+        ) {
             // Body is at its top and was already there when this touch began:
             // shrink the sheet under the finger. Only the portion that
             // actually moves the sheet is reported consumed; the excess is
@@ -481,9 +478,12 @@ internal class AdaptiveSheetBodyScroll : NestedScrollConnection {
             // unconsumed (the body's own overscroll shows the top was hit)
             // and the sheet keeps its height until the next touch.
             beginGestureIfNeeded()
-            // Past compact the sheet rubber-bands below the detent and
-            // springs back on release; body drag still never dismisses.
-            return Offset(0f, applyShrink(available.y, allowOvershoot = true))
+            // Hard stop at compact: only the shrink is consumed, excess
+            // stays unconsumed. Already compact, the gate above keeps the
+            // sheet out of the gesture entirely, so continued downward
+            // body scroll shows no dismiss travel and the end fling
+            // cannot settle-dip it below the detent either.
+            return Offset(0f, applyShrink(available.y))
         }
         return Offset.Zero
     }
@@ -505,7 +505,7 @@ internal class AdaptiveSheetBodyScroll : NestedScrollConnection {
     fun unwindOvershoot(deltaPx: Float): Float {
         if (deltaPx <= 0f || rawOvershootPx <= 0f) return 0f
         beginGestureIfNeeded()
-        return applyShrink(deltaPx, allowOvershoot = false)
+        return applyShrink(deltaPx)
     }
 
     /**

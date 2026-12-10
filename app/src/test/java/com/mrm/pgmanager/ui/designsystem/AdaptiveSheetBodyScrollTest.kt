@@ -94,12 +94,12 @@ class AdaptiveSheetBodyScrollTest {
         runTest { low.onPostFling(Velocity.Zero, Velocity.Zero) }
         assertEquals(0f, low.progress, 0.001f)
         assertFalse(low.expanded)
-        // At compact the downward remainder feeds the rubber band below the
-        // detent (consumed, progress overshoots negative) and settle springs
-        // it back to compact.
+        // At compact the downward remainder hard-stops: unconsumed, no
+        // sheet gesture, no dip below the detent (no dismiss travel).
         val down = Offset(0f, 40f)
-        assertEquals(down, sheet.onPostScroll(Offset.Zero, down, input))
-        assertTrue(sheet.progress < 0f)
+        assertEquals(Offset.Zero, sheet.onPostScroll(Offset.Zero, down, input))
+        assertEquals(0f, sheet.progress, 0.001f)
+        assertFalse(sheet.dragging)
         runTest { sheet.onPostFling(Velocity.Zero, Velocity.Zero) }
         assertEquals(0f, sheet.progress, 0.001f)
         runTest { assertEquals(Velocity.Zero, sheet.onPostFling(Velocity.Zero, Velocity(0f, -900f))) }
@@ -116,28 +116,29 @@ class AdaptiveSheetBodyScrollTest {
         assertEquals(0.6f, sheet.progress, 0.001f)
         assertEquals(Offset(0f, -40f), sheet.onPreScroll(Offset(0f, -40f), input))
         assertEquals(0.8f, sheet.progress, 0.001f)
-        // Even after shrinking past compact mid-gesture: the excess travel
-        // rubber-bands below the detent instead of stopping dead, and
-        // reversing unwinds the rubber before regrowing.
-        sheet.onPostScroll(Offset.Zero, Offset(0f, 200f), input)
-        assertTrue(sheet.progress < 0f)
-        assertTrue(sheet.progress > -0.24f)
+        // Shrinking past compact mid-gesture hard-stops at the detent:
+        // only the 160px of shrink is consumed, the excess is not, and
+        // progress never dips below 0. Reversing regrows from compact.
+        assertEquals(
+            Offset(0f, 160f),
+            sheet.onPostScroll(Offset.Zero, Offset(0f, 200f), input)
+        )
+        assertEquals(0f, sheet.progress, 0.001f)
         assertEquals(Offset(0f, -100f), sheet.onPreScroll(Offset(0f, -100f), input))
-        assertEquals(0.3f, sheet.progress, 0.001f)
+        assertEquals(0.5f, sheet.progress, 0.001f)
     }
 
     @Test fun `consumption is clamp-aware in both directions`() {
         val sheet = scroll()
         sheet.onPreScroll(Offset(0f, -20f), input) // progress 0.1, 20px of shrink left
-        // The 20px to compact plus the excess is consumed: the excess
-        // rubber-bands below the detent with diminishing resistance.
-        assertEquals(Offset(0f, 80f), sheet.onPostScroll(Offset.Zero, Offset(0f, 80f), input))
-        assertTrue(sheet.progress < 0f)
-        assertTrue(sheet.progress > -0.24f)
-        // Reversing unwinds the 60px of raw rubber, then grows 120px.
+        // Only the 20px to compact is consumed; the excess hard-stops
+        // unconsumed and progress never dips below the detent.
+        assertEquals(Offset(0f, 20f), sheet.onPostScroll(Offset.Zero, Offset(0f, 80f), input))
+        assertEquals(0f, sheet.progress, 0.001f)
+        // Reversing grows from compact; leftover past tall stays the body's.
         sheet.onPreScroll(Offset(0f, -180f), input)
-        assertEquals(0.6f, sheet.progress, 0.001f)
-        assertEquals(-80f, sheet.onPostScroll(Offset.Zero, Offset(0f, -80f), input).y, 0.01f)
+        assertEquals(0.9f, sheet.progress, 0.001f)
+        assertEquals(-20f, sheet.onPostScroll(Offset.Zero, Offset(0f, -80f), input).y, 0.01f)
         assertEquals(1f, sheet.progress, 0.001f)
     }
 
@@ -403,5 +404,40 @@ class AdaptiveSheetBodyScrollTest {
         sheet.updateLayout(hitsCompactCap = false, imeOpen = false, expandRangePx = 200)
         assertEquals(Offset(0f, -100f), sheet.onPreScroll(Offset(0f, -100f), input))
         assertEquals(1f, sheet.progress, 0.001f)
+    }
+
+    @Test fun `leftover at body top hard-stops at compact without dismiss travel`() {
+        val sheet = scroll()
+        var settleCalls = 0
+        sheet.onSettle = { _, _, _ -> settleCalls++ }
+        // Already compact, body at its top, user keeps scrolling down:
+        // leftover is NOT consumed, progress stays 0, and the sheet never
+        // joins the gesture — so no dismiss animation can appear. Only
+        // the top-frame drag may show dismiss travel.
+        assertEquals(Offset.Zero, sheet.onPostScroll(Offset.Zero, Offset(0f, 400f), input))
+        assertEquals(0f, sheet.progress, 0.001f)
+        assertFalse(sheet.dragging)
+        // The downward end fling cannot settle-dip it below compact either.
+        runTest { sheet.onPostFling(Velocity.Zero, Velocity(0f, 2000f)) }
+        assertEquals(0, settleCalls)
+        assertEquals(0f, sheet.progress, 0.001f)
+        // Shrinking tall -> compact in one touch: excess past compact is
+        // unconsumed, and a hard downward fling released exactly at
+        // compact settles with zero initial velocity (no dip).
+        val shrinking = scroll()
+        repeat(2) { shrinking.onPreScroll(Offset(0f, -250f), input) }
+        runTest { shrinking.onPostFling(Velocity.Zero, Velocity.Zero) }
+        assertEquals(
+            Offset(0f, 200f),
+            shrinking.onPostScroll(Offset.Zero, Offset(0f, 400f), input)
+        )
+        assertEquals(0f, shrinking.progress, 0.001f)
+        var release = -1f
+        var velocity = -1f
+        shrinking.onSettle = { r, _, v -> release = r; velocity = v }
+        runTest { shrinking.onPostFling(Velocity.Zero, Velocity(0f, 2000f)) }
+        assertEquals(0f, release, 0.001f)
+        assertEquals(0f, velocity, 0.001f)
+        assertEquals(0f, shrinking.progress, 0.001f)
     }
 }
