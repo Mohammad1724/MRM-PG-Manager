@@ -94,10 +94,14 @@ class AdaptiveSheetBodyScrollTest {
         runTest { low.onPostFling(Velocity.Zero, Velocity.Zero) }
         assertEquals(0f, low.progress, 0.001f)
         assertFalse(low.expanded)
-        // At compact there is nothing to shrink: the downward remainder is
-        // reported unconsumed instead of being eaten (no dead zone).
+        // At compact the downward remainder feeds the rubber band below the
+        // detent (consumed, progress overshoots negative) and settle springs
+        // it back to compact.
         val down = Offset(0f, 40f)
-        assertEquals(Offset.Zero, sheet.onPostScroll(Offset.Zero, down, input))
+        assertEquals(down, sheet.onPostScroll(Offset.Zero, down, input))
+        assertTrue(sheet.progress < 0f)
+        runTest { sheet.onPostFling(Velocity.Zero, Velocity.Zero) }
+        assertEquals(0f, sheet.progress, 0.001f)
         runTest { assertEquals(Velocity.Zero, sheet.onPostFling(Velocity.Zero, Velocity(0f, -900f))) }
     }
 
