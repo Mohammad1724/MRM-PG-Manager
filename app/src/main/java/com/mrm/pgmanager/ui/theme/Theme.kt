@@ -224,6 +224,13 @@ data class ThemeState(
         isDark -> DsNeutral.BackgroundDark
         else -> DsNeutral.BackgroundLight
     }
+    /**
+     * پس‌زمینهٔ پشتِ لایهٔ مقیاس‌پذیرِ ریشه (کوچک‌شدنِ صفحه زیر شیت).
+     * همیشه رنگِ پس‌زمینهٔ خودِ تم است — نه سیاهِ ثابت: جعبهٔ ریشه روی
+     * پس‌زمینهٔ تم می‌نشیند و هر بخشی که پس‌زمینهٔ خودش را نکشد از همین
+     * دیده می‌شود، پس سیاهِ ثابت در تمِ روشن شکاف‌های سیاه می‌ساخت.
+     */
+    val backdropColor: Color get() = backgroundColor
     val searchBgColor: Color get() = when {
         isDark && amoledDark -> Color(0xFF121212)
         isDark -> DsNeutral.SurfaceMutedDark
