@@ -1,8 +1,17 @@
 package com.mrm.pgmanager.ui.dialogs
 
 import android.content.Context
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -545,13 +554,38 @@ fun UserDetailsDialog(
             } else !editorSaving
         }
         UserSheet(state = sheetState, onDismiss = { if (!editOpen && !editorSaving) onDismiss() }) {
-            if (editOpen) {
-                UserEditorDialog(initial = currentUser, onDismiss = { editOpen = false }, onSave = onSave,
-                    onApplyTemplateToUser = onApplyTemplate, onRevoked = { updated -> currentUser = updated },
-                    session = session, saving = editorSaving, saveError = editorError, saveBlocked = editorSaveBlocked,
-                    detailsExit = editorExit, onCloseSheet = { editOpen = false; onDismiss() })
-            } else {
-                detailsContent()
+            // Details <-> edit slide inside the one sheet: edit enters from
+            // the end side, returning reverses it (direction follows the
+            // layout direction). Both states fill the detent height, so
+            // the sheet height never jumps; reduce-motion collapses the
+            // DsAnim durations to zero (instant swap).
+            val layoutDirection = LocalLayoutDirection.current
+            AnimatedContent(
+                targetState = editOpen,
+                modifier = Modifier.weight(1f),
+                transitionSpec = {
+                    val endSign = if (layoutDirection == LayoutDirection.Ltr) 1 else -1
+                    val dir = if (targetState) endSign else -endSign
+                    (slideInHorizontally(DsAnim.enter()) { width -> dir * width / 4 } +
+                        fadeIn(DsAnim.enter()))
+                        .togetherWith(
+                            slideOutHorizontally(DsAnim.exit()) { width -> -dir * width / 5 } +
+                                fadeOut(DsAnim.exit())
+                        )
+                        .using(SizeTransform(clip = false))
+                },
+                label = "userSheetDetailsEdit"
+            ) { editing ->
+                Box(Modifier.fillMaxSize()) {
+                    if (editing) {
+                        UserEditorDialog(initial = currentUser, onDismiss = { editOpen = false }, onSave = onSave,
+                            onApplyTemplateToUser = onApplyTemplate, onRevoked = { updated -> currentUser = updated },
+                            session = session, saving = editorSaving, saveError = editorError, saveBlocked = editorSaveBlocked,
+                            detailsExit = editorExit, onCloseSheet = { editOpen = false; onDismiss() })
+                    } else {
+                        detailsContent()
+                    }
+                }
             }
         }
     }

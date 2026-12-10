@@ -223,6 +223,77 @@ internal fun rememberAppSheetState(
     return remember(policy) { AppSheetState(policy) { target -> currentConfirm(target) } }
 }
 
+/**
+ * Shared backdrop depth for the iOS-style background scale-down. The sheet
+ * lives in a separate Dialog window, so the activity content behind it can
+ * only react through shared snapshot state: each open sheet publishes its
+ * depth (0 = absent, 1 = fully present and tall) under its own token, and
+ * the activity root reads the maximum in its graphicsLayer (draw phase, so
+ * per-frame updates never recompose the screens behind). Stacked sheets
+ * compose by max, never by sum, so two sheets do not double-shrink the
+ * background.
+ */
+internal object SheetBackdrop {
+    private val contributions = mutableMapOf<Any, Float>()
+    var depth by mutableFloatStateOf(0f)
+        private set
+
+    fun update(token: Any, value: Float) {
+        contributions[token] = value.coerceIn(0f, 1f)
+        depth = contributions.values.maxOrNull() ?: 0f
+    }
+
+    fun remove(token: Any) {
+        contributions.remove(token)
+        depth = contributions.values.maxOrNull() ?: 0f
+    }
+}
+
+/** Backdrop depth from sheet presence (entry/exit/dismiss-drag travel,
+ * 0..1) and detent expansion (0 compact, 1 tall): a compact sheet already
+ * pushes the background most of the way back; rising to tall deepens it
+ * the rest. */
+internal fun appSheetBackdropDepth(presence: Float, expansion: Float): Float =
+    presence.coerceIn(0f, 1f) * (0.75f + 0.25f * expansion.coerceIn(0f, 1f))
+
+/** Background scale at a backdrop depth: 1 at rest, 0.96 fully covered. */
+internal fun appSheetBackdropScale(depth: Float): Float =
+    1f - 0.04f * depth.coerceIn(0f, 1f)
+
+/** Auto-expand decision when the keyboard appears: expand once per IME
+ * show, only on the closed->open transition, never while the user is
+ * dragging the sheet or it is leaving, and not when already tall. If the
+ * user shrinks the sheet afterwards (handle tap), nothing re-expands it
+ * until the keyboard is hidden and shown again. */
+internal fun appSheetShouldExpandOnIme(
+    wasOpen: Boolean,
+    isOpen: Boolean,
+    expansion: Float,
+    dragging: Boolean,
+    hiding: Boolean
+): Boolean = !wasOpen && isOpen && expansion < 0.99f && !dragging && !hiding
+
+/** Detent toggle target for a handle tap: nearest-detent flip. */
+internal fun appSheetToggleTarget(expansion: Float): Float =
+    if (expansion >= 0.5f) 0f else 1f
+
+/** Body height cap in px. Without the keyboard this is the detent cap
+ * (65%..95% of available). With the keyboard rising, the cap grows with
+ * the IME inset on top of the compact detent (never past available), so
+ * the sheet top rises smoothly with the keyboard instead of jumping to
+ * full height the moment the inset turns non-zero; the detent cap still
+ * wins when it is taller (auto-expanded sheet). */
+internal fun appSheetBodyHeightCapPx(
+    availablePx: Int,
+    expansion: Float,
+    imeInsetPx: Int
+): Int {
+    val detent = (0.65f + 0.30f * expansion.coerceIn(0f, 1f)) * availablePx
+    val withIme = 0.65f * availablePx + imeInsetPx.coerceAtLeast(0)
+    return maxOf(detent, minOf(availablePx.toFloat(), withIme)).toInt()
+        .coerceIn(1, availablePx.coerceAtLeast(1))
+}
+
 /** End-of-form clearance added inside sheets so the last item can always
  * scroll fully clear of the floating footer and gesture bar. (Named for
  * the rubber-band overshoot it once matched; body scroll now hard-stops
@@ -686,6 +757,12 @@ internal fun AppModalBottomSheet(
     var handleJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
     var hiding by remember { mutableStateOf(false) }
     var predictiveScale by remember { mutableFloatStateOf(1f) }
+    // Token under which this sheet publishes its backdrop depth; removed
+    // when the sheet leaves composition so the background always recovers.
+    val backdropToken = remember { Any() }
+    DisposableEffect(backdropToken) {
+        onDispose { SheetBackdrop.remove(backdropToken) }
+    }
     val sheetColor = containerColor
     val contentTint = contentColor
 
@@ -707,6 +784,25 @@ internal fun AppModalBottomSheet(
                 }
             )
         }
+        // Publish backdrop depth in sync with entry/exit travel, the
+        // frame-drag dismiss travel, detent expansion and predictive back,
+        // so the activity content behind scales down as the sheet rises
+        // and recovers as it leaves. snapshotFlow reads the same snapshot
+        // states the layer phases read; the write lands in SheetBackdrop,
+        // whose only reader is the root graphicsLayer (draw phase).
+        LaunchedEffect(backdropToken) {
+            androidx.compose.runtime.snapshotFlow {
+                val travelPx = (sheetTravelPx + with(density) { 64.dp.roundToPx() })
+                    .coerceAtLeast(1).toFloat()
+                val offsetNow = sheetOffset.value +
+                    if (handleDragging) handleDragPx else handleAnim.value
+                val presence = (1f - offsetNow / travelPx).coerceIn(0f, 1f) *
+                    predictiveScale.coerceIn(0f, 1f)
+                val expansionNow =
+                    if (bodyScroll.dragging) bodyScroll.progress else expansion.value
+                appSheetBackdropDepth(presence, expansionNow)
+            }.collect { SheetBackdrop.update(backdropToken, it) }
+        }
         val travel = (sheetTravelPx + with(density) { 64.dp.roundToPx() }).coerceAtLeast(1).toFloat()
         val hide: suspend () -> Unit = {
             hiding = true
@@ -726,6 +822,52 @@ internal fun AppModalBottomSheet(
                 hiding = true
                 scope.launch { hide() }
             }
+        }
+        // Programmatic detent travel (keyboard auto-expand, handle tap):
+        // same critically-damped settle spring as a released drag. The
+        // body-scroll progress is left alone — while not dragging the
+        // layout reads this Animatable, and the next grab seeds progress
+        // from it, so there is no desync jump.
+        fun animateExpansionTo(target: Float, haptic: Boolean) {
+            expansionJob?.cancel()
+            expansionJob = scope.launch {
+                expansion.animateTo(
+                    target,
+                    if (MotionPrefs.reduceMotion) {
+                        androidx.compose.animation.core.snap()
+                    } else {
+                        spring(dampingRatio = 1f, stiffness = 480f)
+                    }
+                )
+                if (haptic) com.mrm.pgmanager.utils.Haptics.tick(context)
+            }
+        }
+        // Handle tap toggles compact<->tall with the settle spring and a
+        // tick. Ignored while dragging or leaving.
+        fun toggleDetent() {
+            if (hiding || bodyScroll.dragging) return
+            animateExpansionTo(appSheetToggleTarget(expansion.value), haptic = true)
+        }
+        // Keyboard auto-expand: once per IME show the sheet rises to tall
+        // so the focused field is not trapped under the keyboard. The cap
+        // itself also grows with the IME inset (appSheetBodyHeightCapPx),
+        // so the rise is smooth rather than a jump. A later user shrink
+        // is respected until the next keyboard show.
+        LaunchedEffect(Unit) {
+            var wasImeOpen = false
+            androidx.compose.runtime.snapshotFlow { ime.getBottom(density) > 0 }
+                .collect { isImeOpen ->
+                    val expansionNow =
+                        if (bodyScroll.dragging) bodyScroll.progress else expansion.value
+                    if (appSheetShouldExpandOnIme(
+                            wasImeOpen, isImeOpen, expansionNow,
+                            bodyScroll.dragging, hiding
+                        )
+                    ) {
+                        animateExpansionTo(1f, haptic = false)
+                    }
+                    wasImeOpen = isImeOpen
+                }
         }
 
         // Top-frame drag state machine, shared by the whole frame area
@@ -945,9 +1087,19 @@ internal fun AppModalBottomSheet(
                                         } ?: continue
                                         val id = down.id
                                         val startPos = down.position
+                                        val downUptime = down.uptimeMillis
                                         // Touch began below the top frame: body
                                         // territory — ignore this pointer entirely.
                                         val inFrame = startPos.y <= frameHeightPx
+                                        // Tap-to-toggle zone: the handle strip's
+                                        // centre. Deliberately not the whole
+                                        // header row — header buttons (X, back)
+                                        // sit in the corners and robustTap does
+                                        // not consume its tap, so a whole-frame
+                                        // tap would toggle under their taps too.
+                                        val inHandleTapZone = startPos.y <= 36.dp.toPx() &&
+                                            startPos.x >= size.width * 0.3f &&
+                                            startPos.x <= size.width * 0.7f
                                         var lastY = down.position.y
                                         var takenOver = false
                                         while (true) {
@@ -961,7 +1113,20 @@ internal fun AppModalBottomSheet(
                                                 break
                                             }
                                             if (!change.pressed) {
-                                                if (takenOver) frameDragEnd()
+                                                if (takenOver) {
+                                                    frameDragEnd()
+                                                } else if (inHandleTapZone &&
+                                                    change.uptimeMillis - downUptime < 350 &&
+                                                    (change.position - startPos).getDistance() <=
+                                                    viewConfiguration.touchSlop
+                                                ) {
+                                                    // Short, still tap on the
+                                                    // handle: flip detent. A
+                                                    // drag past slop takes over
+                                                    // above and never reaches
+                                                    // this branch.
+                                                    toggleDetent()
+                                                }
                                                 break
                                             }
                                             if (!inFrame) continue
@@ -1051,9 +1216,12 @@ internal fun AppModalBottomSheet(
                                     ).coerceAtLeast(minBody)
                                 } else minBody
                                 val maxHeight: Int = if (constraints.hasBoundedHeight) {
-                                    val cap = if (keyboardOpenInner) available.toFloat()
-                                    else (0.65f + (0.95f - 0.65f) * expansionNow) * available
-                                    cap.toInt().coerceAtLeast(minBody).coerceAtMost(available)
+                                    // Cap grows with the IME inset instead of
+                                    // jumping straight to full height when
+                                    // the keyboard appears.
+                                    appSheetBodyHeightCapPx(
+                                        available, expansionNow, ime.getBottom(this)
+                                    ).coerceAtLeast(minBody).coerceAtMost(available)
                                 } else maxOf(1, constraints.maxHeight)
                                 // Minimum body height IS the detent: short
                                 // content (template editor, QR, quick

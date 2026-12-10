@@ -378,7 +378,20 @@ fun MRMApp() {
         // جعبهٔ ریشه: همه شاخه‌ها (لاگین/قفل/اصلی) + میزبانِ بازخوردِ سراسری
         // را در یک لایهٔ واحد می‌نشاند تا پیامِ بازخورد با عوض‌شدنِ شاخه
         // (مثلاً انقضای نشست ← صفحهٔ ورود) از بین نرود.
-        Box(Modifier.fillMaxSize()) {
+        // پس‌زمینهٔ سیاه زیرِ لایهٔ مقیاس‌پذیر: وقتی شیت باز می‌شود محتوا
+        // کمی کوچک و گوشه‌گرد می‌شود (عمق از SheetBackdrop، خوانده‌شده در
+        // فاز ترسیم تا فریم‌های انیمیشن شیت، صفحه‌های پشت را recompose نکنند).
+        Box(Modifier.fillMaxSize().background(Color.Black)) {
+        Box(
+            Modifier.fillMaxSize().graphicsLayer {
+                val depth = com.mrm.pgmanager.ui.designsystem.SheetBackdrop.depth
+                val scale = com.mrm.pgmanager.ui.designsystem.appSheetBackdropScale(depth)
+                scaleX = scale
+                scaleY = scale
+                this.shape = RoundedCornerShape((24f * depth).dp)
+                clip = depth > 0.001f
+            }
+        ) {
         // سوئیچ حساب: نشست فعال بدون دست‌خوردن لیست حساب‌ها عوض می‌شود.
         val switchAccount: (com.mrm.pgmanager.data.model.Session) -> Unit = { acc ->
             // کشِ حافظه به پنلِ قبلی تعلق دارد؛ اگر پاک نشود، یک لحظه دادهٔ
@@ -793,6 +806,14 @@ fun MRMApp() {
                 PGPrimaryButton(stringResource(R.string.retry), onClick = { accessRetryToken++ }, icon = AppIcon.Refresh)
             }
         }
+        // تیرگیِ روی محتوا هم‌زمان با کوچک‌شدنِ پس‌زمینه زیر شیت؛ فقط
+        // بصری است (بدون ورودی لمسی) و آلفا در فاز ترسیم خوانده می‌شود.
+        Box(
+            Modifier.fillMaxSize().graphicsLayer {
+                alpha = 0.18f *
+                    com.mrm.pgmanager.ui.designsystem.SheetBackdrop.depth
+            }.background(Color.Black)
+        )
         // میزبانِ بازخوردِ سراسری — بالایِ کپسولِ ناوبری، رویِ همه شاخه‌ها.
         AppFeedbackHost(
             modifier = Modifier
@@ -801,6 +822,7 @@ fun MRMApp() {
                 .navigationBarsPadding()
                 .padding(bottom = 96.dp)
         )
+        }
         }
         }
     }

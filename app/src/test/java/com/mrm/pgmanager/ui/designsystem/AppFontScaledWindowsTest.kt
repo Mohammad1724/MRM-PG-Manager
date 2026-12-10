@@ -46,6 +46,59 @@ class AppFontScaledWindowsTest {
         assertEquals(400, appSheetBodyHeightCap(400, imeOpen = true))
     }
 
+    @Test fun `backdrop depth maps presence and expansion to background scale`() {
+        // Absent sheet: background untouched.
+        assertEquals(0f, appSheetBackdropDepth(0f, 0f), 0.0001f)
+        assertEquals(1f, appSheetBackdropScale(0f), 0.0001f)
+        // Compact sheet present: most of the push-back already applied.
+        assertEquals(0.75f, appSheetBackdropDepth(1f, 0f), 0.0001f)
+        assertEquals(0.97f, appSheetBackdropScale(0.75f), 0.0001f)
+        // Tall sheet present: full depth, 0.96 scale.
+        assertEquals(1f, appSheetBackdropDepth(1f, 1f), 0.0001f)
+        assertEquals(0.96f, appSheetBackdropScale(1f), 0.0001f)
+        // Mid-entry scales proportionally; out-of-range inputs clamp.
+        assertEquals(0.375f, appSheetBackdropDepth(0.5f, 0f), 0.0001f)
+        assertEquals(1f, appSheetBackdropDepth(2f, 2f), 0.0001f)
+        assertEquals(0.96f, appSheetBackdropScale(2f), 0.0001f)
+        // Stacked sheets compose by max and recover on removal.
+        val first = Any()
+        val second = Any()
+        SheetBackdrop.update(first, 0.75f)
+        SheetBackdrop.update(second, 0.4f)
+        assertEquals(0.75f, SheetBackdrop.depth, 0.0001f)
+        SheetBackdrop.remove(first)
+        assertEquals(0.4f, SheetBackdrop.depth, 0.0001f)
+        SheetBackdrop.remove(second)
+        assertEquals(0f, SheetBackdrop.depth, 0.0001f)
+    }
+
+    @Test fun `keyboard show auto-expands once and cap grows with ime inset`() {
+        // Closed -> open while compact: expand.
+        assertTrue(appSheetShouldExpandOnIme(false, true, 0f, dragging = false, hiding = false))
+        // Already open (same show): no re-expand after a user shrink.
+        assertEquals(false, appSheetShouldExpandOnIme(true, true, 0f, dragging = false, hiding = false))
+        // Closing, already tall, dragging, or hiding: never expand.
+        assertEquals(false, appSheetShouldExpandOnIme(true, false, 0f, dragging = false, hiding = false))
+        assertEquals(false, appSheetShouldExpandOnIme(false, true, 1f, dragging = false, hiding = false))
+        assertEquals(false, appSheetShouldExpandOnIme(false, true, 0f, dragging = true, hiding = false))
+        assertEquals(false, appSheetShouldExpandOnIme(false, true, 0f, dragging = false, hiding = true))
+        // Cap: detents without keyboard.
+        assertEquals(520, appSheetBodyHeightCapPx(800, 0f, 0))
+        assertEquals(760, appSheetBodyHeightCapPx(800, 1f, 0))
+        // Keyboard rising: cap grows with the inset, capped at available.
+        assertEquals(620, appSheetBodyHeightCapPx(800, 0f, 100))
+        assertEquals(800, appSheetBodyHeightCapPx(800, 0f, 400))
+        // Auto-expanded detent wins over a small inset.
+        assertEquals(760, appSheetBodyHeightCapPx(800, 1f, 100))
+    }
+
+    @Test fun `handle tap toggles to the opposite detent`() {
+        assertEquals(1f, appSheetToggleTarget(0f), 0.0001f)
+        assertEquals(1f, appSheetToggleTarget(0.49f), 0.0001f)
+        assertEquals(0f, appSheetToggleTarget(0.5f), 0.0001f)
+        assertEquals(0f, appSheetToggleTarget(1f), 0.0001f)
+    }
+
     @Test fun `available height excludes status bar top gap and gesture inset`() {
         // ~851dp phone (px values here are dp-equivalent): tall detent is
         // 95% of what remains after both system bars, so the last row
