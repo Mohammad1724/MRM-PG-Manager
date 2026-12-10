@@ -824,6 +824,12 @@
     <string name="cd_unselect">Unselect</string>
     <string name="cd_select">Select</string>
     <string name="cd_dismiss">Dismiss</string>
+    <string name="sheet_handle">Sheet handle</string>
+    <string name="sheet_expand">Expand sheet</string>
+    <string name="sheet_collapse">Collapse sheet</string>
+    <string name="sheet_dismiss">Dismiss sheet</string>
+    <string name="sheet_state_compact">Compact</string>
+    <string name="sheet_state_tall">Tall</string>
     <!-- فاز ۵ — خطا و شبکه: پیام‌های دسته‌بندی‌شده به‌جای متنِ خامِ استثنا -->
     <string name="err_offline_panel">Couldn’t reach the panel — check your connection or the panel address.</string>
     <string name="err_timeout_panel">The panel took too long to answer. Try again.</string>

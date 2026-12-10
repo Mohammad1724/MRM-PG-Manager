@@ -72,6 +72,32 @@ class AppFontScaledWindowsTest {
         assertEquals(0f, SheetBackdrop.depth, 0.0001f)
     }
 
+    @Test fun `stack depth pushes only the underlying sheet back`() {
+        val lower = Any()
+        val upper = Any()
+        SheetBackdrop.update(lower, 0.75f)
+        // Top sheet: nothing above it, no push-back.
+        assertEquals(0f, SheetBackdrop.depthAbove(lower), 0.0001f)
+        SheetBackdrop.update(upper, 0.75f)
+        // Lower sheet reacts to the covering sheet; upper stays normal.
+        assertEquals(0.75f, SheetBackdrop.depthAbove(lower), 0.0001f)
+        assertEquals(0f, SheetBackdrop.depthAbove(upper), 0.0001f)
+        // Covering sheet leaving restores the lower sheet.
+        SheetBackdrop.update(upper, 0.2f)
+        assertEquals(0.2f, SheetBackdrop.depthAbove(lower), 0.0001f)
+        SheetBackdrop.remove(upper)
+        assertEquals(0f, SheetBackdrop.depthAbove(lower), 0.0001f)
+        SheetBackdrop.remove(lower)
+        // Unknown token (not yet published) reads as on top.
+        assertEquals(0f, SheetBackdrop.depthAbove(Any()), 0.0001f)
+        // Scale/dim mapping, clamped.
+        assertEquals(1f, appSheetStackScale(0f), 0.0001f)
+        assertEquals(0.97f, appSheetStackScale(1f), 0.0001f)
+        assertEquals(0.97f, appSheetStackScale(2f), 0.0001f)
+        assertEquals(0f, appSheetStackDimAlpha(0f), 0.0001f)
+        assertEquals(0.18f, appSheetStackDimAlpha(1f), 0.0001f)
+    }
+
     @Test fun `keyboard show auto-expands once and cap grows with ime inset`() {
         // Closed -> open while compact: expand.
         assertTrue(appSheetShouldExpandOnIme(false, true, 0f, dragging = false, hiding = false))
@@ -97,6 +123,28 @@ class AppFontScaledWindowsTest {
         assertEquals(1f, appSheetToggleTarget(0.49f), 0.0001f)
         assertEquals(0f, appSheetToggleTarget(0.5f), 0.0001f)
         assertEquals(0f, appSheetToggleTarget(1f), 0.0001f)
+    }
+
+    @Test fun `talkback handle actions follow the detent`() {
+        assertEquals(
+            listOf(
+                AppSheetAccessibilityAction.Expand,
+                AppSheetAccessibilityAction.Dismiss
+            ),
+            appSheetAccessibilityActions(isTall = false, hasHandle = true)
+        )
+        assertEquals(
+            listOf(
+                AppSheetAccessibilityAction.Collapse,
+                AppSheetAccessibilityAction.Dismiss
+            ),
+            appSheetAccessibilityActions(isTall = true, hasHandle = true)
+        )
+        // Handle-less sheets have no drag-dismiss; no actions either.
+        assertEquals(
+            emptyList<AppSheetAccessibilityAction>(),
+            appSheetAccessibilityActions(isTall = false, hasHandle = false)
+        )
     }
 
     @Test fun `available height excludes status bar top gap and gesture inset`() {

@@ -63,6 +63,7 @@ import com.mrm.pgmanager.ui.dialogs.CompactGlassField
 import com.mrm.pgmanager.ui.dialogs.ConfirmActionDialog
 import com.mrm.pgmanager.ui.dialogs.SettingsInfoRow
 import com.mrm.pgmanager.ui.theme.LocalThemeState
+import com.mrm.pgmanager.ui.designsystem.rememberSheetAutoFocus
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.ensureActive
 
@@ -492,6 +493,8 @@ internal fun UserTemplateEditorPage(
     val initial = editorMemory.retain("initial") { initialSeed }
     val theme = LocalThemeState.current
     val isCreate = initial.id == 0
+    // Create only: keyboard ready on the name field once the sheet settles.
+    val nameFocus = rememberSheetAutoFocus(isCreate)
 
     var name by editorMemory.retain("name") { mutableStateOf(initial.name) }
     // حجم و مدت در فرم گیگابایت/روز هستند؛ خالی یعنی نامحدود.
@@ -632,7 +635,8 @@ internal fun UserTemplateEditorPage(
                         onValueChange = { name = it; touched = true; serverError = null },
                         placeholder = stringResource(R.string.template_name_hint),
                         keyboardType = KeyboardType.Text,
-                        leadingAppIcon = AppIcon.Template
+                        leadingAppIcon = AppIcon.Template,
+                        focusRequester = nameFocus
                     )
                 }
 

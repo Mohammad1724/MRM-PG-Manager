@@ -22,6 +22,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -346,14 +348,16 @@ fun CompactGlassField(
     leading: String = "",
     leadingAppIcon: AppIcon? = null,
     fieldHeight: androidx.compose.ui.unit.Dp = 48.dp,
-    enabled: Boolean = true
+    enabled: Boolean = true,
+    focusRequester: FocusRequester? = null
 ) {
     Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)) {
         if (leading.isNotEmpty()) Text(leading, color = LocalThemeState.current.mutedColor, fontSize = DsFont.Body)
         com.mrm.pgmanager.ui.components.PGFormInput(
             value = value, onValueChange = onValueChange, label = placeholder, placeholder = placeholder,
-            modifier = Modifier.weight(1f).heightIn(min = fieldHeight.coerceAtLeast(48.dp)),
+            modifier = Modifier.weight(1f).heightIn(min = fieldHeight.coerceAtLeast(48.dp))
+                .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier),
             enabled = enabled, leading = leadingAppIcon,
             keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
             visualTransformation = compactFieldVisualTransformation(keyboardType)

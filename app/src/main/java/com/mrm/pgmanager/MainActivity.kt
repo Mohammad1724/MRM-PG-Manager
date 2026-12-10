@@ -728,7 +728,11 @@ fun MRMApp() {
                         // یا پیش‌نویسِ کثیف نمی‌شود با نوارِ پایین رفت.
                         if (!editorPageOpen && !(selectedTab == TAB_PANEL && panelNavigationLocked)) selectedTab = it
                     },
-                    modifier = Modifier.align(Alignment.BottomCenter)
+                    modifier = Modifier.align(Alignment.BottomCenter),
+                    // Fractional page so the active pill slides with the
+                    // pager swipe, not only on settle.
+                    pageFraction = pagerState.currentPage +
+                        pagerState.currentPageOffsetFraction
                 )
                 // تنظیمات: صفحهٔ کامل روی محتوا (نه دیالوگ) تا با بقیهٔ اپ یکدست باشد.
                 // پس‌زمینهٔ مات جلوی دیده‌شدن صفحهٔ زیرین را می‌گیرد.

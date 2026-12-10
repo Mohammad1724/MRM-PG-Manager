@@ -92,6 +92,49 @@ internal val FloatingNavHideDistance = 56.dp
 internal val FloatingNavShowDistance = 24.dp
 
 /**
+ * Capsule surface alpha for the frosted-glass approximation. True backdrop
+ * blur would need capturing the pager content behind the capsule (no haze
+ * dependency in the project, and RenderEffect blurs a layer's own content,
+ * not what is behind it), so the glass read comes from a translucent tint,
+ * a top sheen, a stronger hairline and a softer shadow. Alpha stays high
+ * enough that muted icons keep their contrast over any content beneath.
+ */
+internal fun floatingNavGlassAlpha(isDark: Boolean): Float = if (isDark) 0.86f else 0.90f
+
+/** Linear interpolation between two indicator positions (px). */
+internal fun floatingNavLerp(from: Float, to: Float, fraction: Float): Float =
+    from + (to - from) * fraction.coerceIn(0f, 1f)
+
+/**
+ * Indicator x/width for a fractional page position, from measured chip
+ * offsets/widths keyed by tab index. During a pager swipe the fraction
+ * moves continuously, so the pill slides with the page; on a tap the
+ * pager's own scroll animation drives the same path. Returns null when
+ * neither neighbouring chip is measured (off-screen in the capsule's
+ * horizontal scroll) — the caller keeps the last position instead of
+ * jumping. RTL needs no special case: offsets are physical px.
+ */
+internal fun floatingNavIndicator(
+    pageFraction: Float,
+    offsetsPx: Map<Int, Float>,
+    widthsPx: Map<Int, Float>
+): Pair<Float, Float>? {
+    if (offsetsPx.isEmpty()) return null
+    val clamped = pageFraction.coerceIn(
+        offsetsPx.keys.min().toFloat(), offsetsPx.keys.max().toFloat()
+    )
+    val lower = kotlin.math.floor(clamped).toInt()
+    val upper = kotlin.math.ceil(clamped).toInt()
+    val lowerOffset = offsetsPx[lower] ?: offsetsPx[upper] ?: return null
+    val upperOffset = offsetsPx[upper] ?: lowerOffset
+    val lowerWidth = widthsPx[lower] ?: widthsPx[upper] ?: return null
+    val upperWidth = widthsPx[upper] ?: lowerWidth
+    val f = clamped - lower
+    return floatingNavLerp(lowerOffset, upperOffset, f) to
+        floatingNavLerp(lowerWidth, upperWidth, f)
+}
+
+/**
  * Accumulated-distance hysteresis for the floating nav.
  *
  * The old rule reacted to a single scroll event larger than 6px, so the
@@ -174,7 +217,11 @@ fun MrmFloatingNav(
     selectedTab: Int,
     visible: Boolean,
     onSelect: (Int) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    // Fractional pager position (currentPage + offsetFraction): the active
+    // pill slides with the swipe instead of jumping on settle. Defaults to
+    // the settled tab for callers without a pager.
+    pageFraction: Float = selectedTab.toFloat()
 ) {
     val theme = LocalThemeState.current
     val listState = androidx.compose.foundation.lazy.rememberLazyListState()
@@ -194,18 +241,106 @@ fun MrmFloatingNav(
         exit = androidx.compose.animation.fadeOut(DsAnim.exit()) +
             androidx.compose.animation.slideOutVertically(DsAnim.exit()) { it / 2 }
     ) {
+        // Frosted-glass approximation (see floatingNavGlassAlpha): the
+        // content beneath tints through the translucent capsule, a white
+        // sheen falls from the top edge, and the hairline is a step
+        // stronger than a plain card border so the capsule edge reads
+        // over busy content in both themes.
+        val glassAlpha = floatingNavGlassAlpha(theme.isDark)
+        val glassBrush = androidx.compose.ui.graphics.Brush.verticalGradient(
+            listOf(
+                theme.cardSurfaceColor.copy(alpha = glassAlpha),
+                theme.cardSurfaceColor.copy(alpha = (glassAlpha - 0.08f).coerceAtLeast(0f))
+            )
+        )
+        val sheenBrush = androidx.compose.ui.graphics.Brush.verticalGradient(
+            listOf(
+                Color.White.copy(alpha = if (theme.isDark) 0.10f else 0.35f),
+                Color.Transparent
+            )
+        )
         Box(
             Modifier
                 .navigationBarsPadding()
                 .padding(horizontal = DsSpacing.Xl, vertical = DsSpacing.Mid)
-                .shadow(4.dp, DsRadius.Full, clip = false)
+                .shadow(12.dp, DsRadius.Full, clip = false)
                 .clip(DsRadius.Full)
-                .background(theme.cardSurfaceColor)
-                .border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Full)
+                .background(glassBrush)
+                .drawBehind { drawRect(brush = sheenBrush) }
+                .border(
+                    BorderStroke(
+                        DsBorder.Hairline,
+                        if (theme.isDark) Color.White.copy(alpha = 0.22f)
+                        else theme.borderColor
+                    ),
+                    DsRadius.Full
+                )
         ) {
+            // Sliding active pill, drawn behind the chips from the
+            // LazyRow's own item offsets: it tracks the fractional pager
+            // position, so a swipe drags it between tabs and a tap slides
+            // it via the pager's scroll animation. The spring smooths
+            // label-expansion width changes; while the capsule itself is
+            // scrolling (auto-scroll to the active tab) it snaps, so it
+            // never lags behind its chip. First measurement snaps too —
+            // no slide-in from the capsule edge on app start.
+            val layoutInfo = listState.layoutInfo
+            val chipOffsets = layoutInfo.visibleItemsInfo.associate {
+                it.index to it.offset.toFloat()
+            }
+            val chipWidths = layoutInfo.visibleItemsInfo.associate {
+                it.index to it.size.toFloat()
+            }
+            val indicatorTarget = floatingNavIndicator(pageFraction, chipOffsets, chipWidths)
+            var indicatorReady by androidx.compose.runtime.remember {
+                androidx.compose.runtime.mutableStateOf(false)
+            }
+            LaunchedEffect(indicatorTarget != null) {
+                if (indicatorTarget != null) indicatorReady = true
+            }
+            val indicatorSpec = if (!indicatorReady || listState.isScrollInProgress ||
+                com.mrm.pgmanager.ui.designsystem.MotionPrefs.reduceMotion
+            ) {
+                androidx.compose.animation.core.snap<Float>()
+            } else {
+                androidx.compose.animation.core.spring(
+                    dampingRatio = 0.85f, stiffness = 500f
+                )
+            }
+            val indicatorX by animateFloatAsState(
+                indicatorTarget?.first ?: 0f, indicatorSpec, label = "navIndicatorX"
+            )
+            val indicatorWidth by animateFloatAsState(
+                indicatorTarget?.second ?: 0f, indicatorSpec, label = "navIndicatorW"
+            )
+            val indicatorBrush = theme.primaryBrush
+            val indicatorEdge = theme.primaryEdge
             androidx.compose.foundation.lazy.LazyRow(
                 state = listState,
-                modifier = Modifier.selectableGroup(),
+                modifier = Modifier
+                    .drawBehind {
+                        // Chip height = row height minus the capsule's
+                        // vertical content padding (DsSpacing.Sm each side).
+                        val chipHeightPx = size.height - DsSpacing.Sm.toPx() * 2f
+                        if (indicatorReady && indicatorWidth > 0f && chipHeightPx > 0f) {
+                            val r = CornerRadius(chipHeightPx / 2f, chipHeightPx / 2f)
+                            val top = (size.height - chipHeightPx) / 2f
+                            drawRoundRect(
+                                brush = indicatorBrush,
+                                topLeft = androidx.compose.ui.geometry.Offset(indicatorX, top),
+                                size = androidx.compose.ui.geometry.Size(indicatorWidth, chipHeightPx),
+                                cornerRadius = r
+                            )
+                            drawRoundRect(
+                                color = indicatorEdge,
+                                topLeft = androidx.compose.ui.geometry.Offset(indicatorX, top),
+                                size = androidx.compose.ui.geometry.Size(indicatorWidth, chipHeightPx),
+                                cornerRadius = r,
+                                style = Stroke(width = 1.dp.toPx())
+                            )
+                        }
+                    }
+                    .selectableGroup(),
                 contentPadding = androidx.compose.foundation.layout.PaddingValues(DsSpacing.Sm),
                 horizontalArrangement = Arrangement.spacedBy(DsSpacing.Xs),
                 verticalAlignment = Alignment.CenterVertically
@@ -246,18 +381,12 @@ private fun NavChip(
 ) {
     val theme = LocalThemeState.current
     val context = LocalContext.current
-    // پس‌زمینهٔ گرادیانیِ حالتِ فعال با آلفا محو/ظاهر می‌شود (Brush را نمی‌شود
-    // مثل Color انیمیت کرد)؛ رنگِ آیکون و متن جداگانه می‌لغزد.
-    val selectedAlpha by animateFloatAsState(
-        if (selected) 1f else 0f,
-        animationSpec = DsAnim.normal(), label = "navChipBg"
-    )
+    // پس‌زمینهٔ حالتِ فعال را قرصِ لغزانِ کپسول می‌کشد (پشتِ چیپ‌ها)؛
+    // اینجا فقط رنگِ آیکون و متن می‌لغزد.
     val tint by animateColorAsState(
         if (selected) theme.onPrimary else theme.mutedColor,
         animationSpec = DsAnim.normal(), label = "navChipTint"
     )
-    val brush = theme.primaryBrush
-    val edge = theme.primaryEdge
     Row(
         modifier
             // ۴۶dp ارتفاع + padding کپسول ⇒ هدفِ لمس بالای ۴۸dpِ توصیه‌شده.
@@ -267,16 +396,6 @@ private fun NavChip(
             .heightIn(min = 48.dp)
             .widthIn(min = 48.dp)
             .clip(DsRadius.Full)
-            .drawBehind {
-                if (selectedAlpha > 0.01f) {
-                    val r = CornerRadius(size.height / 2f, size.height / 2f)
-                    drawRoundRect(brush = brush, cornerRadius = r, alpha = selectedAlpha)
-                    drawRoundRect(
-                        color = edge, cornerRadius = r, alpha = selectedAlpha,
-                        style = Stroke(width = 1.dp.toPx())
-                    )
-                }
-            }
             // وقتی برچسب دیده می‌شود، خودِ متن نامِ بخش را می‌خواند؛ فقط در حالتِ
             // آیکون‌محور به contentDescription نیاز داریم (وگرنه TalkBack دوبار می‌خواند).
             .semantics { if (!selected) contentDescription = label }

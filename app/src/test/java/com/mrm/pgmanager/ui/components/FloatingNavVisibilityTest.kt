@@ -1,5 +1,6 @@
 package com.mrm.pgmanager.ui.components
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -73,6 +74,37 @@ class FloatingNavVisibilityTest {
         tracker.forceShow()
         assertTrue(tracker.onScroll(-50f))
         assertTrue(tracker.visible)
+    }
+
+    @Test
+    fun `glass alpha stays readable in both themes`() {
+        // Translucent enough to read as glass, opaque enough that muted
+        // icons keep contrast over content scrolling beneath.
+        assertEquals(0.86f, floatingNavGlassAlpha(isDark = true), 0.001f)
+        assertEquals(0.90f, floatingNavGlassAlpha(isDark = false), 0.001f)
+    }
+
+    @Test
+    fun `indicator interpolates between neighbouring chips`() {
+        val offsets = mapOf(0 to 10f, 1 to 70f, 2 to 190f)
+        val widths = mapOf(0 to 56f, 1 to 116f, 2 to 56f)
+        val mid = floatingNavIndicator(0.5f, offsets, widths)
+        assertEquals(40f, mid!!.first, 0.001f)
+        assertEquals(86f, mid.second, 0.001f)
+        val settled = floatingNavIndicator(1f, offsets, widths)
+        assertEquals(70f, settled!!.first, 0.001f)
+        assertEquals(116f, settled.second, 0.001f)
+    }
+
+    @Test
+    fun `indicator clamps fraction and tolerates missing chips`() {
+        val offsets = mapOf(2 to 100f, 3 to 160f)
+        val widths = mapOf(2 to 56f, 3 to 56f)
+        // Fraction below the measured range clamps to the first chip.
+        assertEquals(100f, floatingNavIndicator(0f, offsets, widths)!!.first, 0.001f)
+        assertEquals(160f, floatingNavIndicator(9f, offsets, widths)!!.first, 0.001f)
+        // Nothing measured: caller keeps the last position.
+        assertEquals(null, floatingNavIndicator(1f, emptyMap(), emptyMap()))
     }
 
     @Test

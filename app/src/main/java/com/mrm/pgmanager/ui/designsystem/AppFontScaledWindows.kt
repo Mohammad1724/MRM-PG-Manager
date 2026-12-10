@@ -23,6 +23,17 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import com.mrm.pgmanager.R
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.animation.core.Animatable
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.graphics.graphicsLayer
@@ -234,20 +245,52 @@ internal fun rememberAppSheetState(
  * background.
  */
 internal object SheetBackdrop {
-    private val contributions = mutableMapOf<Any, Float>()
+    // Token -> (open order, depth). Order lets an underlying sheet react
+    // only to sheets opened after it (stack depth), while the activity
+    // background reacts to the maximum of all of them.
+    private val contributions = mutableMapOf<Any, Pair<Int, Float>>()
+    private var nextOrder = 0
+    // Bumped on every contribution change so layer/draw-phase readers of
+    // depthAbove() invalidate in sync with the sheet above them.
+    private var version by mutableIntStateOf(0)
     var depth by mutableFloatStateOf(0f)
         private set
 
     fun update(token: Any, value: Float) {
-        contributions[token] = value.coerceIn(0f, 1f)
-        depth = contributions.values.maxOrNull() ?: 0f
+        val order = contributions[token]?.first ?: ++nextOrder
+        contributions[token] = order to value.coerceIn(0f, 1f)
+        depth = contributions.values.maxOfOrNull { it.second } ?: 0f
+        version++
     }
 
     fun remove(token: Any) {
         contributions.remove(token)
-        depth = contributions.values.maxOrNull() ?: 0f
+        depth = contributions.values.maxOfOrNull { it.second } ?: 0f
+        version++
+    }
+
+    /** Depth contributed by sheets opened after [token] (0 when this
+     * sheet is on top, or before its first publish). Read in the layer
+     * or draw phase: the version read subscribes the caller to changes
+     * from sheets above, synced with their entry/exit/drag travel. */
+    fun depthAbove(token: Any): Float {
+        version // subscribe
+        val myOrder = contributions[token]?.first ?: return 0f
+        return contributions.values
+            .filter { it.first > myOrder }
+            .maxOfOrNull { it.second } ?: 0f
     }
 }
+
+/** Underlying-sheet scale when another sheet covers it: 1 on top,
+ * 0.97 fully covered — a step shallower than the activity background's
+ * 0.96, so the stack reads as layered cards, not a collapse. */
+internal fun appSheetStackScale(depthAbove: Float): Float =
+    1f - 0.03f * depthAbove.coerceIn(0f, 1f)
+
+/** Dim over an underlying sheet, matching the background dim. */
+internal fun appSheetStackDimAlpha(depthAbove: Float): Float =
+    0.18f * depthAbove.coerceIn(0f, 1f)
 
 /** Backdrop depth from sheet presence (entry/exit/dismiss-drag travel,
  * 0..1) and detent expansion (0 compact, 1 tall): a compact sheet already
@@ -276,6 +319,29 @@ internal fun appSheetShouldExpandOnIme(
 /** Detent toggle target for a handle tap: nearest-detent flip. */
 internal fun appSheetToggleTarget(expansion: Float): Float =
     if (expansion >= 0.5f) 0f else 1f
+
+/** TalkBack custom actions offered on the sheet handle. */
+internal enum class AppSheetAccessibilityAction { Expand, Collapse, Dismiss }
+
+/**
+ * Actions for the handle's current detent: the opposite detent travel
+ * plus dismiss. Sheets without a handle (no drag-dismiss) offer none —
+ * their dismissal stays scrim/back, as for sighted users.
+ */
+internal fun appSheetAccessibilityActions(
+    isTall: Boolean,
+    hasHandle: Boolean
+): List<AppSheetAccessibilityAction> = when {
+    !hasHandle -> emptyList()
+    isTall -> listOf(
+        AppSheetAccessibilityAction.Collapse,
+        AppSheetAccessibilityAction.Dismiss
+    )
+    else -> listOf(
+        AppSheetAccessibilityAction.Expand,
+        AppSheetAccessibilityAction.Dismiss
+    )
+}
 
 /** Body height cap in px. Without the keyboard this is the detent cap
  * (65%..95% of available). With the keyboard rising, the cap grows with
@@ -320,6 +386,26 @@ internal fun appSheetBottomClearance(navigationBarInset: Dp, imeInset: Dp = 0.dp
  * insets, but with the [SheetBottomClearanceFloorDp] floor for when the
  * dialog window reports no navigation inset. Existing caller margins
  * stay in place after this, so total clearance is floor/inset + margin. */
+/**
+ * Auto-focus for create-form sheets: request focus on the first field
+ * once, after the entry spring has mostly settled, so the keyboard
+ * rises with the sheet (and the IME auto-expand takes it tall) instead
+ * of fighting the entry travel. Create only — edit/details never call
+ * this with enabled=true. One shot per composition: if the user
+ * dismisses the keyboard, nothing re-requests focus.
+ */
+@Composable
+internal fun rememberSheetAutoFocus(enabled: Boolean): FocusRequester {
+    val requester = remember { FocusRequester() }
+    LaunchedEffect(enabled) {
+        if (enabled) {
+            kotlinx.coroutines.delay(380)
+            runCatching { requester.requestFocus() }
+        }
+    }
+    return requester
+}
+
 @Composable
 internal fun Modifier.sheetBottomClearance(): Modifier {
     val density = LocalDensity.current
@@ -1038,8 +1124,17 @@ internal fun AppModalBottomSheet(
                         .graphicsLayer {
                             translationY = sheetOffset.value +
                                 if (handleDragging) handleDragPx else handleAnim.value
-                            scaleX = predictiveScale
-                            scaleY = predictiveScale
+                            // Stack depth: a sheet opened over this one
+                            // pushes it back (scale + dim below), synced
+                            // with the covering sheet's travel. Anchored
+                            // at the bottom edge so the sheet stays pinned
+                            // to the display bottom / gesture bar.
+                            val stackScale = appSheetStackScale(
+                                SheetBackdrop.depthAbove(backdropToken)
+                            )
+                            scaleX = predictiveScale * stackScale
+                            scaleY = predictiveScale * stackScale
+                            transformOrigin = TransformOrigin(0.5f, 1f)
                             // Corner morph + deepening shadow as the sheet
                             // rises: 24dp radius / 12dp elevation at compact,
                             // 8dp / 28dp at tall. Layer-phase reads, so drag
@@ -1051,6 +1146,13 @@ internal fun AppModalBottomSheet(
                             this.shape = RoundedCornerShape(topStart = radius, topEnd = radius)
                             clip = true
                             shadowElevation = (12f + 16f * morph).dp.toPx()
+                        }
+                        .drawWithContent {
+                            drawContent()
+                            val dim = appSheetStackDimAlpha(
+                                SheetBackdrop.depthAbove(backdropToken)
+                            )
+                            if (dim > 0f) drawRect(Color.Black.copy(alpha = dim))
                         }
                         .onSizeChanged { sheetTravelPx = it.height },
                     shape = shape,
@@ -1175,8 +1277,52 @@ internal fun AppModalBottomSheet(
                                 },
                                 label = "sheetHandleGrab"
                             )
+                            // TalkBack: the handle announces its detent and
+                            // offers Expand/Collapse + Dismiss as custom
+                            // actions — the same travels as handle tap and
+                            // frame drag, through the same gates (dismiss
+                            // still asks confirmDismiss, so a dirty draft
+                            // vetoes exactly as a drag would). derivedState
+                            // so drag frames do not recompose for semantics.
+                            val sheetIsTall by remember {
+                                derivedStateOf {
+                                    (if (bodyScroll.dragging) bodyScroll.progress
+                                    else expansion.value) >= 0.5f
+                                }
+                            }
+                            val handleLabel = stringResource(R.string.sheet_handle)
+                            val expandLabel = stringResource(R.string.sheet_expand)
+                            val collapseLabel = stringResource(R.string.sheet_collapse)
+                            val dismissLabel = stringResource(R.string.sheet_dismiss)
+                            val stateLabel = stringResource(
+                                if (sheetIsTall) R.string.sheet_state_tall
+                                else R.string.sheet_state_compact
+                            )
+                            val handleSemantics = if (dragHandle == null) Modifier else
+                                Modifier.semantics(mergeDescendants = true) {
+                                    contentDescription = handleLabel
+                                    stateDescription = stateLabel
+                                    customActions = appSheetAccessibilityActions(
+                                        sheetIsTall, hasHandle = true
+                                    ).map { action ->
+                                        when (action) {
+                                            AppSheetAccessibilityAction.Expand ->
+                                                CustomAccessibilityAction(expandLabel) {
+                                                    animateExpansionTo(1f, haptic = true); true
+                                                }
+                                            AppSheetAccessibilityAction.Collapse ->
+                                                CustomAccessibilityAction(collapseLabel) {
+                                                    animateExpansionTo(0f, haptic = true); true
+                                                }
+                                            AppSheetAccessibilityAction.Dismiss ->
+                                                CustomAccessibilityAction(dismissLabel) {
+                                                    dismissViaGate(); true
+                                                }
+                                        }
+                                    }
+                                }
                             Box(
-                                Modifier.fillMaxWidth().graphicsLayer {
+                                Modifier.fillMaxWidth().then(handleSemantics).graphicsLayer {
                                     scaleX = 1f + 0.4f * handleGrab
                                     scaleY = 1f + 0.6f * handleGrab
                                 },

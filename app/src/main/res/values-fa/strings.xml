@@ -824,6 +824,12 @@
     <string name="cd_unselect">لغو انتخاب</string>
     <string name="cd_select">انتخاب</string>
     <string name="cd_dismiss">بستن پیام</string>
+    <string name="sheet_handle">دستگیره پنجره</string>
+    <string name="sheet_expand">بزرگ‌کردن پنجره</string>
+    <string name="sheet_collapse">کوچک‌کردن پنجره</string>
+    <string name="sheet_dismiss">بستن پنجره</string>
+    <string name="sheet_state_compact">کوچک</string>
+    <string name="sheet_state_tall">بزرگ</string>
     <!-- فاز ۵ — خطا و شبکه: پیام‌های دسته‌بندی‌شده به‌جای متنِ خامِ استثنا -->
     <string name="err_offline_panel">به پنل دسترسی پیدا نشد — اینترنت یا آدرسِ پنل را بررسی کنید.</string>
     <string name="err_timeout_panel">پنل دیر جواب داد؛ دوباره تلاش کنید.</string>

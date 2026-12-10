@@ -16,6 +16,7 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -102,6 +103,8 @@ internal fun UserEditorDialog(
     val dismissDraft: () -> Unit = { memory.forget(draftKey); onDismiss() }
     val store = drafts.retain("store") { SessionStore(context) }
     val isCreating = initial == null
+    // Create only: keyboard ready on the username field once the sheet settles.
+    val usernameFocus = rememberSheetAutoFocus(isCreating)
 
     var username by drafts.retain("username") { mutableStateOf(initial?.username ?: "") }
     val usernameErrorKey = if (initial == null) UsernameValidation.validate(username) else null
@@ -270,7 +273,7 @@ internal fun UserEditorDialog(
                                 FieldLabel(stringResource(R.string.ue_username))
                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)) {
                                     if (isCreating) {
-                                        UserFormTextField(value = username, onValueChange = { username = it.trim() }, placeholder = stringResource(R.string.ue_username_hint), modifier = Modifier.weight(1f))
+                                        UserFormTextField(value = username, onValueChange = { username = it.trim() }, placeholder = stringResource(R.string.ue_username_hint), modifier = Modifier.weight(1f).focusRequester(usernameFocus))
                                         Box(
                                             Modifier.size(48.dp).clip(DsRadius.Md).clickable(enabled = !saving) { username = store.readUsernamePattern().randomName() }.background(theme.searchBgColor)
                                                 .border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Md)
