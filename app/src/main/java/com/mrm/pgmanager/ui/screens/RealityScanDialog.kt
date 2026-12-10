@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -39,6 +38,7 @@ import com.mrm.pgmanager.ui.components.PGPrimaryButton
 import com.mrm.pgmanager.ui.designsystem.AppModalBottomSheet
 import com.mrm.pgmanager.ui.designsystem.SheetRubberOvershootMaxDp
 import com.mrm.pgmanager.ui.designsystem.rememberAppSheetState
+import com.mrm.pgmanager.ui.designsystem.sheetBottomClearance
 import com.mrm.pgmanager.ui.designsystem.DsBorder
 import com.mrm.pgmanager.ui.designsystem.DsFont
 import com.mrm.pgmanager.ui.designsystem.DsRadius
@@ -111,7 +111,7 @@ internal fun RealityScanDialog(session: Session, onDismiss: () -> Unit) {
         dragHandle = null
     ) {
         Column(
-            Modifier.fillMaxWidth().navigationBarsPadding().verticalScroll(rememberScrollState())
+            Modifier.fillMaxWidth().sheetBottomClearance().verticalScroll(rememberScrollState())
                 .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 12.dp + SheetRubberOvershootMaxDp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {

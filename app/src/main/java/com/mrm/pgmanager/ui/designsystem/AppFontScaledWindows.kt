@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.Alignment
 import androidx.compose.foundation.clickable
 import androidx.compose.animation.core.spring
@@ -230,6 +231,32 @@ internal fun rememberAppSheetState(
  * inside sheets still add this as end-of-form clearance so the last item
  * can always scroll fully clear of the footer and gesture bar. */
 internal val SheetRubberOvershootMaxDp = 24.dp
+
+/** Minimum bottom clearance inside a sheet, on top of the caller's own
+ * margin. In the sheet's Dialog window (decorFitsSystemWindows=false)
+ * the navigation-bar inset is reported as ~0 on the user's Samsung, so
+ * navigationBarsPadding alone left the floating footer flush with the
+ * display bottom and its bottom edge clipped by the gesture bar. */
+internal val SheetBottomClearanceFloorDp = 20.dp
+
+/** Bottom clearance for sheet content: the larger of the reported
+ * navigation-bar inset, the IME inset (keyboard open: content rides
+ * above the keyboard, no extra floor stacked on top), and the floor.
+ * Max, never sum, so a correctly reported inset is not double-padded. */
+internal fun appSheetBottomClearance(navigationBarInset: Dp, imeInset: Dp = 0.dp): Dp =
+    maxOf(navigationBarInset, imeInset, SheetBottomClearanceFloorDp)
+
+/** Replaces navigationBarsPadding()+imePadding() inside sheets: same
+ * insets, but with the [SheetBottomClearanceFloorDp] floor for when the
+ * dialog window reports no navigation inset. Existing caller margins
+ * stay in place after this, so total clearance is floor/inset + margin. */
+@Composable
+internal fun Modifier.sheetBottomClearance(): Modifier {
+    val density = LocalDensity.current
+    val navigationBarInset = with(density) { WindowInsets.navigationBars.getBottom(density).toDp() }
+    val imeInset = with(density) { WindowInsets.ime.getBottom(density).toDp() }
+    return padding(bottom = appSheetBottomClearance(navigationBarInset, imeInset))
+}
 
 /**
  * Body gesture handling for the two-detent sheet.

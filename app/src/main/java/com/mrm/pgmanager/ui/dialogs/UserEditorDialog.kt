@@ -236,7 +236,7 @@ internal fun UserEditorDialog(
                 // Fill the detent body exactly (same anchoring rule as
                 // EditorPageScaffold): wrapping content floated the footer
                 // mid-sheet on short forms and past the bottom on long ones.
-                Modifier.fillMaxSize().navigationBarsPadding().imePadding()
+                Modifier.fillMaxSize().sheetBottomClearance()
                     .padding(bottom = DsSpacing.Md)
             ) {
                 com.mrm.pgmanager.ui.screens.InfraEditorHeader(

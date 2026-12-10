@@ -4,6 +4,7 @@ import android.content.Context
 import com.mrm.pgmanager.ui.designsystem.DsRadius
 import com.mrm.pgmanager.ui.designsystem.AppModalBottomSheet
 import com.mrm.pgmanager.ui.designsystem.rememberAppSheetState
+import com.mrm.pgmanager.ui.designsystem.sheetBottomClearance
 import com.mrm.pgmanager.ui.designsystem.DsSemantic
 import android.content.Intent
 import android.graphics.Bitmap
@@ -91,7 +92,7 @@ fun QuickActionSheet(
         dragHandle = { Box(Modifier.fillMaxWidth().padding(top = DsSpacing.Mid, bottom = DsSpacing.Sm), contentAlignment = Alignment.Center) { Box(Modifier.width(36.dp).height(4.dp).clip(DsRadius.Full).background(theme.borderColor)) } }
     ) {
         LiquidGlassTheme(themeState = theme, drawBackground = false) {
-            Box(Modifier.fillMaxWidth().paneTitle(user.username).navigationBarsPadding().padding(DsSpacing.Xxl)) {
+            Box(Modifier.fillMaxWidth().paneTitle(user.username).sheetBottomClearance().padding(DsSpacing.Xxl)) {
                 Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(DsSpacing.Xl)) {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         // آواتارِ حرفِ اول — همان زبانِ هدرِ شیتِ جزئیات، در ۳۶dp؛

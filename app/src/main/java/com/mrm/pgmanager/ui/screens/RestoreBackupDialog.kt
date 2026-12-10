@@ -18,6 +18,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.mrm.pgmanager.ui.designsystem.AppModalBottomSheet
 import com.mrm.pgmanager.ui.designsystem.rememberAppSheetState
+import com.mrm.pgmanager.ui.designsystem.sheetBottomClearance
 import com.mrm.pgmanager.ui.designsystem.DsFont
 import com.mrm.pgmanager.ui.designsystem.DsSpacing
 import androidx.compose.ui.unit.sp
@@ -123,7 +124,7 @@ internal fun RestoreBackupDialog(
             // تودرتوی موتور می‌گذرد و شیت را می‌بندد؛ بدون آن فقط
             // دستگیره درگ می‌شد.
             Modifier.fillMaxWidth().paneTitle(stringResource(R.string.set_rs_title))
-                .navigationBarsPadding().imePadding().verticalScroll(rememberScrollState())
+                .sheetBottomClearance().verticalScroll(rememberScrollState())
                 .padding(DsSpacing.Dialog)
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(DsSpacing.Lg)) {

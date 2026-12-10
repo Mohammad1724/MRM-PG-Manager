@@ -159,7 +159,7 @@ fun SubscriptionQrDialog(user: PanelUser, onDismiss: () -> Unit) {
                 // verticalScroll روی ریشه: کشیدن از بدنهٔ شیت از پلِ
                 // اسکرولِ تودرتوی موتور می‌گذرد و شیت را می‌بندد؛ بدون
                 // آن فقط دستگیره درگ می‌شد.
-                Box(Modifier.fillMaxWidth().paneTitle("QR ${user.username}").navigationBarsPadding().verticalScroll(rememberScrollState()).padding(DsSpacing.Xxl)) {
+                Box(Modifier.fillMaxWidth().paneTitle("QR ${user.username}").sheetBottomClearance().verticalScroll(rememberScrollState()).padding(DsSpacing.Xxl)) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(DsSpacing.Screen)) {
                         MrmText("QR ${user.username}", fontWeight = FontWeight.Bold, color = theme.inkColor, isTechnical = true)
                         // فاز ۷.۵ — لینکِ اشتراک یک «کلید» است، نه یک آدرسِ ساده؛

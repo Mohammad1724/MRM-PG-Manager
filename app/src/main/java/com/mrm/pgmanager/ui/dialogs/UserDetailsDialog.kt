@@ -22,6 +22,7 @@ import com.mrm.pgmanager.ui.designsystem.WcagContrast
 import com.mrm.pgmanager.ui.designsystem.DsRadius
 import com.mrm.pgmanager.ui.designsystem.AppModalBottomSheet
 import com.mrm.pgmanager.ui.designsystem.rememberAppSheetState
+import com.mrm.pgmanager.ui.designsystem.sheetBottomClearance
 import com.mrm.pgmanager.ui.designsystem.DsNeutral
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -355,7 +356,7 @@ fun UserDetailsDialog(
             // tall detent on tall phones, so the sheet stops growing while
             // the drag keeps being consumed and the last row stays cut
             // under the gesture bar. The sheet's detent cap governs.
-            Column(Modifier.fillMaxWidth().paneTitle(user.username).navigationBarsPadding().imePadding().padding(bottom = DsSpacing.Md)) {
+            Column(Modifier.fillMaxWidth().paneTitle(user.username).sheetBottomClearance().padding(bottom = DsSpacing.Md)) {
                 // ── هدر جدید: آواتار مینیمال 28dp بدون گرادینت
                 Row(
                     Modifier.fillMaxWidth().background(theme.cardSurfaceColor).padding(horizontal = DsSpacing.Card, vertical = DsSpacing.Mid),
@@ -613,7 +614,7 @@ private fun NotesSheetDialog(note: String, canEdit: Boolean, onDismiss: () -> Un
         shape = DsRadius.SheetTop,
         dragHandle = { Box(Modifier.fillMaxWidth().padding(top = DsSpacing.Mid, bottom = DsSpacing.Sm), contentAlignment = Alignment.Center) { Box(Modifier.width(36.dp).height(4.dp).clip(DsRadius.Full).background(theme.borderColor)) } }
     ) {
-        Column(Modifier.fillMaxWidth().navigationBarsPadding().imePadding().padding(bottom = DsSpacing.Md)) {
+        Column(Modifier.fillMaxWidth().sheetBottomClearance().padding(bottom = DsSpacing.Md)) {
             Row(Modifier.fillMaxWidth().padding(horizontal = DsSpacing.Xl, vertical = DsSpacing.Md), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DsSpacing.Mid)) {
                 Box(Modifier.size(32.dp).clip(DsRadius.Md).background(theme.accentPrimary.copy(0.12f)), contentAlignment = Alignment.Center) { RoundedAppIcon(AppIcon.Note, tint = theme.accentPrimary, size = 16.dp) }
                 Text(stringResource(R.string.ud_note_sheet_title), fontSize = DsFont.Base, fontWeight = FontWeight.ExtraBold, color = theme.inkColor, modifier = Modifier.weight(1f))

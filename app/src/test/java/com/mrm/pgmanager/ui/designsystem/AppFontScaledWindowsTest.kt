@@ -98,6 +98,17 @@ class AppFontScaledWindowsTest {
         assertEquals(28, appSheetOverflowCorrectionPx(28, 879, 0))
     }
 
+    @Test fun `sheet bottom clearance floors at gesture bar height`() {
+        // Dialog window reports no navigation inset (user's Samsung):
+        // the floor keeps the footer off the gesture bar.
+        assertEquals(20.dp, appSheetBottomClearance(0.dp))
+        // Correctly reported inset wins, not stacked with the floor.
+        assertEquals(28.dp, appSheetBottomClearance(28.dp))
+        // Keyboard open: IME inset wins, no floor added on top.
+        assertEquals(300.dp, appSheetBottomClearance(0.dp, 300.dp))
+        assertEquals(300.dp, appSheetBottomClearance(28.dp, 300.dp))
+    }
+
     @OptIn(ExperimentalMaterial3Api::class)
     @Test fun `short sheet content still opens at the compact detent height`() {
         rule.setContent {

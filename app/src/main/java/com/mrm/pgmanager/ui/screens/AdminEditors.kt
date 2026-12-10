@@ -10,8 +10,6 @@ import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.imePadding
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -49,6 +47,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import com.mrm.pgmanager.R
 import com.mrm.pgmanager.ui.designsystem.DsRadius
 import com.mrm.pgmanager.ui.designsystem.SheetRubberOvershootMaxDp
+import com.mrm.pgmanager.ui.designsystem.sheetBottomClearance
 import com.mrm.pgmanager.data.AdminAccess
 import com.mrm.pgmanager.data.api.PanelApi
 import com.mrm.pgmanager.data.model.AdminCustomVariableRow
@@ -224,7 +223,7 @@ internal fun EditorPageScaffold(
                 }
             }
         ) {
-            Box(Modifier.fillMaxSize().imePadding().navigationBarsPadding()) { form() }
+            Box(Modifier.fillMaxSize().sheetBottomClearance()) { form() }
         }
     }
 }
