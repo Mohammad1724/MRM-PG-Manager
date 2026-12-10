@@ -10,13 +10,13 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.Box
 import androidx.compose.ui.Alignment
 import androidx.compose.foundation.clickable
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.Animatable
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.core.view.WindowCompat
 import androidx.compose.material3.DropdownMenu
@@ -181,6 +181,20 @@ internal class AdaptiveSheetBodyScroll : NestedScrollConnection {
     private var gestureStartProgress = 0f
 
     /**
+     * True once the body itself has scrolled downward (toward its top) in the
+     * current touch. While set, downward leftover at the body top must NOT
+     * shrink the sheet: the touch that scrolled the body to its top ends
+     * there, and only the next touch — starting with the body already at its
+     * top — may shrink the sheet. Reset at gesture end (post-fling, settle,
+     * or the cancelled-gesture observer via [endGestureIfIdle]).
+     */
+    private var childScrolledDownThisGesture = false
+
+    /** Monotonic scroll-activity counter, for idle gesture-end detection. */
+    private var scrollActivity = 0
+    fun scrollActivityCount(): Int = scrollActivity
+
+    /**
      * Current animated height fraction, supplied by the composable. On the
      * first delta of a grab, progress is seeded from it so grabbing the sheet
      * mid-settle does not jump.
@@ -208,6 +222,7 @@ internal class AdaptiveSheetBodyScroll : NestedScrollConnection {
     }
 
     override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+        if (source == NestedScrollSource.UserInput) scrollActivity++
         // The first upward drag raises the sheet live under the finger: deltas are
         // consumed here, before the body may scroll, until the sheet reaches its
         // tall height. Only the portion needed to finish the rise is consumed;
@@ -226,6 +241,8 @@ internal class AdaptiveSheetBodyScroll : NestedScrollConnection {
 
     override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
         if (source != NestedScrollSource.UserInput || imeOpen) return Offset.Zero
+        scrollActivity++
+        if (consumed.y > 0f) childScrolledDownThisGesture = true
         if (available.y < 0f && canExpand && progress < 1f) {
             // Child exhausted (body at its end): grow the sheet live under the finger.
             beginGestureIfNeeded()
@@ -234,10 +251,14 @@ internal class AdaptiveSheetBodyScroll : NestedScrollConnection {
             progress = (progress + delta / expandRangePx).coerceIn(0f, 1f)
             return Offset(0f, -delta)
         }
-        if (available.y > 0f && progress > 0f) {
-            // Body is at its top: shrink the sheet under the finger. Only the
-            // portion that actually moves the sheet is reported consumed; the
-            // excess is not eaten, so arrival at compact has no dead zone.
+        if (available.y > 0f && progress > 0f && !childScrolledDownThisGesture) {
+            // Body is at its top and was already there when this touch began:
+            // shrink the sheet under the finger. Only the portion that
+            // actually moves the sheet is reported consumed; the excess is
+            // not eaten, so arrival at compact has no dead zone. If this same
+            // touch scrolled the body to its top, the leftover stays
+            // unconsumed (the body's own overscroll shows the top was hit)
+            // and the sheet keeps its height until the next touch.
             beginGestureIfNeeded()
             val delta = available.y.coerceAtMost(progress * expandRangePx)
             progress = (progress - delta / expandRangePx).coerceIn(0f, 1f)
@@ -260,6 +281,7 @@ internal class AdaptiveSheetBodyScroll : NestedScrollConnection {
      * a sheet that is still near tall — it lands on the nearest detent.
      */
     fun settle(velocityY: Float = 0f) {
+        childScrolledDownThisGesture = false
         if (!dragging) return
         dragging = false
         val releaseProgress = progress
@@ -277,11 +299,25 @@ internal class AdaptiveSheetBodyScroll : NestedScrollConnection {
     }
 
     override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
-        // A fling the sheet never took part in (body scrolling mid-content)
-        // must not move the sheet.
+        // Gesture end either way: the next touch may shrink the sheet again.
+        // A fling the sheet never took part in (body scrolling mid-content,
+        // including a body fling that lands on its top) must not move it.
+        childScrolledDownThisGesture = false
         if (!dragging) return Velocity.Zero
         settle(available.y)
         return Velocity.Zero
+    }
+
+    /**
+     * Cancelled-gesture safety net, called by the pointer observer after a
+     * short delay. Acts only if no scroll activity happened since the
+     * observer fired, so it can never clear state belonging to a new touch
+     * that already started.
+     */
+    fun endGestureIfIdle(activityAtUp: Int) {
+        if (activityAtUp != scrollActivity) return
+        childScrolledDownThisGesture = false
+        if (dragging) settle()
     }
 }
 
@@ -336,6 +372,12 @@ internal fun AppModalBottomSheet(
     // coroutine), animated only on spring-back via handleAnim.
     var handleDragPx by remember { mutableFloatStateOf(0f) }
     var handleDragging by remember { mutableStateOf(false) }
+    // Top-frame drag (handle strip + header): accumulated downward travel and
+    // a real velocity tracker for the flick gate.
+    var frameTotalY by remember { mutableFloatStateOf(0f) }
+    val frameVelocityTracker = remember {
+        androidx.compose.ui.input.pointer.util.VelocityTracker()
+    }
     val handleAnim = remember { Animatable(0f) }
     var handleJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
     var hiding by remember { mutableStateOf(false) }
@@ -352,7 +394,11 @@ internal fun AppModalBottomSheet(
         val travel = (sheetTravelPx + with(density) { 64.dp.roundToPx() }).coerceAtLeast(1).toFloat()
         val hide: suspend () -> Unit = {
             hiding = true
-            sheetOffset.animateTo(travel, tween(210))
+            // Travel computed at call time: the frame-drag detector captures
+            // this lambda, and the sheet may have grown since.
+            val hideTravel = (sheetTravelPx + with(density) { 64.dp.roundToPx() })
+                .coerceAtLeast(1).toFloat()
+            sheetOffset.animateTo(hideTravel, tween(210))
             sheetState.setHidden()
             com.mrm.pgmanager.utils.Haptics.tick(context)
             currentOnDismiss()
@@ -364,6 +410,67 @@ internal fun AppModalBottomSheet(
                 hiding = true
                 scope.launch { hide() }
             }
+        }
+
+        // Top-frame drag state machine, shared by the whole frame area
+        // (handle strip + header row). Down = dismiss path (25%/flick gate),
+        // up = grow, exactly as the handle-only drag behaved before.
+        fun frameSpringBack() {
+            handleDragging = false
+            handleJob?.cancel()
+            handleJob = scope.launch {
+                handleAnim.snapTo(handleDragPx)
+                handleAnim.animateTo(
+                    0f,
+                    spring(
+                        dampingRatio = androidx.compose.animation.core.Spring.DampingRatioNoBouncy,
+                        stiffness = androidx.compose.animation.core.Spring.StiffnessMediumLow
+                    )
+                )
+                handleDragPx = 0f
+            }
+        }
+        fun frameDragStart() {
+            // Seed from the current offset so re-grabbing mid-spring-back
+            // does not jump.
+            handleJob?.cancel()
+            frameTotalY = if (handleDragging) handleDragPx else handleAnim.value
+            handleDragPx = frameTotalY
+            handleDragging = true
+            frameVelocityTracker.resetTracking()
+        }
+        fun frameDrag(dy: Float, uptimeMillis: Long, position: Offset) {
+            frameVelocityTracker.addPosition(uptimeMillis, position)
+            if (dy < 0f && frameTotalY <= 0f) {
+                // Upward frame drag grows the sheet, same as a body drag.
+                bodyScroll.growFromHandle(-dy)
+            } else if (dy > 0f || frameTotalY > 0f) {
+                frameTotalY = (frameTotalY + dy).coerceAtLeast(0f)
+                handleDragPx = frameTotalY
+            }
+        }
+        fun frameDragEnd() {
+            val velocityY = frameVelocityTracker.calculateVelocity().y
+            // If this drag grew the sheet, settle it.
+            bodyScroll.settle(velocityY)
+            // Flick threshold in px/s (250dp/s), real tracker measurement.
+            val flingPxPerSec = with(parentDensity) { 250.dp.toPx() }
+            // قانونِ بستن: دست‌کم ۲۵٪ از ارتفاعِ شیت کشیده شود یا فِلیکِ
+            // سریعِ رو‌به‌پایین — همان گیتِ قبلی.
+            sheetState.dismissPolicy.updateLayout(sheetTravelPx, sheetTravelPx)
+            val shouldHide = frameTotalY > 0f &&
+                (sheetState.dismissPolicy.allowsHide(frameTotalY) || velocityY > flingPxPerSec)
+            if (shouldHide && sheetState.confirmDismiss()) {
+                hiding = true
+                handleDragging = false
+                scope.launch { hide() }
+            } else {
+                frameSpringBack()
+            }
+        }
+        fun frameDragCancel() {
+            bodyScroll.settle()
+            frameSpringBack()
         }
 
         Dialog(
@@ -420,85 +527,11 @@ internal fun AppModalBottomSheet(
                     shadowElevation = 12.dp
                 ) {
                     CompositionLocalProvider(LocalDensity provides parentDensity) {
+                      Box {
                         Column {
-                            // هندل: تنها ناحیهٔ کشیدنِ شیت برای بستن؛ با اشارهٔ لمس می‌ماند.
-                            Box(
-                                Modifier
-                                    .fillMaxWidth()
-                                    .pointerInput(hiding) {
-                                        if (hiding) return@pointerInput
-                                        var totalY = 0f
-                                        val velocityTracker =
-                                            androidx.compose.ui.input.pointer.util.VelocityTracker()
-                                        // Flick threshold in px/s (250dp/s), measured
-                                        // with a real tracker, not a frame-rate guess.
-                                        val flingPxPerSec = with(parentDensity) { 250.dp.toPx() }
-                                        fun springBack() {
-                                            handleDragging = false
-                                            handleJob?.cancel()
-                                            handleJob = scope.launch {
-                                                handleAnim.snapTo(handleDragPx)
-                                                handleAnim.animateTo(
-                                                    0f,
-                                                    spring(
-                                                        dampingRatio = androidx.compose.animation.core.Spring.DampingRatioNoBouncy,
-                                                        stiffness = androidx.compose.animation.core.Spring.StiffnessMediumLow
-                                                    )
-                                                )
-                                                handleDragPx = 0f
-                                            }
-                                        }
-                                        detectDragGestures(
-                                            onDragStart = {
-                                                // Seed from the current offset so
-                                                // re-grabbing mid-spring-back does not jump.
-                                                handleJob?.cancel()
-                                                totalY = if (handleDragging) handleDragPx else handleAnim.value
-                                                handleDragPx = totalY
-                                                handleDragging = true
-                                                velocityTracker.resetTracking()
-                                            },
-                                            onDrag = { change, dragAmount ->
-                                                val dy = dragAmount.y
-                                                velocityTracker.addPosition(
-                                                    change.uptimeMillis, change.position
-                                                )
-                                                if (dy < 0f && totalY <= 0f) {
-                                                    // Upward handle drag grows the sheet,
-                                                    // same as a body drag.
-                                                    bodyScroll.growFromHandle(-dy)
-                                                    change.consume()
-                                                } else if (dy > 0f || totalY > 0f) {
-                                                    totalY = (totalY + dy).coerceAtLeast(0f)
-                                                    handleDragPx = totalY
-                                                    change.consume()
-                                                }
-                                            },
-                                            onDragEnd = {
-                                                val velocityY = velocityTracker.calculateVelocity().y
-                                                // If this drag grew the sheet, settle it.
-                                                bodyScroll.settle(velocityY)
-                                                // قانونِ بستن: دست‌کم ۲۵٪ از ارتفاعِ شیت کشیده شود
-                                                // یا فِلیکِ سریعِ رو‌به‌پایین — همان گیتِ قبلی.
-                                                sheetState.dismissPolicy.updateLayout(sheetTravelPx, sheetTravelPx)
-                                                val shouldHide = totalY > 0f &&
-                                                    (sheetState.dismissPolicy.allowsHide(totalY) || velocityY > flingPxPerSec)
-                                                if (shouldHide && sheetState.confirmDismiss()) {
-                                                    hiding = true
-                                                    handleDragging = false
-                                                    scope.launch { hide() }
-                                                } else {
-                                                    springBack()
-                                                }
-                                            },
-                                            onDragCancel = {
-                                                bodyScroll.settle()
-                                                springBack()
-                                            }
-                                        )
-                                    },
-                                contentAlignment = Alignment.Center
-                            ) {
+                            // هندل فقط نشانهٔ بصری است؛ کشیدن از کلِ قابِ بالایی
+                            // (نوارِ هندل + ردیفِ هدر) با اورلیِ پایین انجام می‌شود.
+                            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                                 dragHandle?.invoke()
                             }
                             // محدودیتِ ارتفاعِ بدنه؛ یال پایینی همیشه به تهِ صفحه می‌چسبد.
@@ -541,11 +574,16 @@ internal fun AppModalBottomSheet(
                                         )
                                         if (event.changes.any {
                                                 it.previousPressed && !it.pressed
-                                            } && bodyScroll.dragging
+                                            }
                                         ) {
+                                            // Unconditional: also clears the
+                                            // scrolled-to-top flag when the sheet
+                                            // never joined the gesture. The idle
+                                            // check keeps a fast next touch safe.
+                                            val activityAtUp = bodyScroll.scrollActivityCount()
                                             scope.launch {
                                                 kotlinx.coroutines.delay(80)
-                                                if (bodyScroll.dragging) bodyScroll.settle()
+                                                bodyScroll.endGestureIfIdle(activityAtUp)
                                             }
                                         }
                                     }
@@ -557,6 +595,80 @@ internal fun AppModalBottomSheet(
                                 }
                             }
                         }
+                        // Top-frame drag area: handle strip (~20dp) + header row
+                        // (~68dp: 10dp padding + 48dp close target + 10dp) = 88dp.
+                        // The observer consumes nothing until a vertical drag
+                        // passes touch slop, so header buttons (X, back, actions)
+                        // keep their taps and press feedback; on takeover it
+                        // consumes in the Initial pass, which cancels the child
+                        // press/scroll, and drives the frame state machine.
+                        // Sheets without a handle opted out of drag-dismiss
+                        // (their top is a scrollable form), so no overlay there.
+                        if (dragHandle != null) {
+                            Box(
+                                Modifier
+                                    .align(Alignment.TopCenter)
+                                    .fillMaxWidth()
+                                    .height(88.dp)
+                                    .pointerInput(hiding) {
+                                        if (hiding) return@pointerInput
+                                        awaitPointerEventScope {
+                                            while (true) {
+                                                val down = awaitPointerEvent(
+                                                    androidx.compose.ui.input.pointer.PointerEventPass.Initial
+                                                ).changes.firstOrNull {
+                                                    !it.previousPressed && it.pressed
+                                                } ?: continue
+                                                val id = down.id
+                                                val startPos = down.position
+                                                var lastY = down.position.y
+                                                var takenOver = false
+                                                while (true) {
+                                                    val event = awaitPointerEvent(
+                                                        androidx.compose.ui.input.pointer.PointerEventPass.Initial
+                                                    )
+                                                    val change = event.changes
+                                                        .firstOrNull { it.id == id } ?: break
+                                                    if (event.changes.count { it.pressed } > 1) {
+                                                        if (takenOver) frameDragCancel()
+                                                        break
+                                                    }
+                                                    if (!change.pressed) {
+                                                        if (takenOver) frameDragEnd()
+                                                        break
+                                                    }
+                                                    val totalDy = change.position.y - startPos.y
+                                                    val totalDx = change.position.x - startPos.x
+                                                    if (!takenOver) {
+                                                        val slop = viewConfiguration.touchSlop
+                                                        if (kotlin.math.abs(totalDy) > slop &&
+                                                            kotlin.math.abs(totalDy) > kotlin.math.abs(totalDx)
+                                                        ) {
+                                                            takenOver = true
+                                                            frameDragStart()
+                                                            // Apply only the travel beyond
+                                                            // slop so takeover does not jump.
+                                                            frameDrag(
+                                                                totalDy - kotlin.math.sign(totalDy) * slop,
+                                                                change.uptimeMillis, change.position
+                                                            )
+                                                            change.consume()
+                                                        }
+                                                    } else {
+                                                        frameDrag(
+                                                            change.position.y - lastY,
+                                                            change.uptimeMillis, change.position
+                                                        )
+                                                        change.consume()
+                                                    }
+                                                    lastY = change.position.y
+                                                }
+                                            }
+                                        }
+                                    }
+                            )
+                        }
+                      }
                     }
                 }
             }

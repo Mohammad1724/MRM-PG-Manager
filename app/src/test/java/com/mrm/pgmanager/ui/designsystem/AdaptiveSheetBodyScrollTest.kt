@@ -154,6 +154,62 @@ class AdaptiveSheetBodyScrollTest {
         assertEquals(0f, sheet.progress, 0.001f)
     }
 
+    @Test fun `touch that scrolls body to top does not shrink the sheet`() {
+        val sheet = scroll()
+        repeat(2) { sheet.onPreScroll(Offset(0f, -250f), input) }
+        runTest { sheet.onPostFling(Velocity.Zero, Velocity.Zero) }
+        assertTrue(sheet.expanded)
+        // Same touch: body consumes 120px scrolling to its top, then 80px of
+        // leftover arrives. The sheet must keep its height; the leftover is
+        // reported unconsumed so the body's overscroll can show the top.
+        assertEquals(
+            Offset.Zero,
+            sheet.onPostScroll(Offset(0f, 120f), Offset(0f, 80f), input)
+        )
+        assertEquals(1f, sheet.progress, 0.001f)
+        assertFalse(sheet.dragging)
+        // Still the same touch: further leftover still does not shrink.
+        assertEquals(
+            Offset.Zero,
+            sheet.onPostScroll(Offset.Zero, Offset(0f, 80f), input)
+        )
+        assertEquals(1f, sheet.progress, 0.001f)
+        runTest { sheet.onPostFling(Velocity.Zero, Velocity(0f, 900f)) }
+        assertEquals(1f, sheet.progress, 0.001f)
+        // Next touch starts with the body already at its top: shrink works.
+        assertEquals(Offset(0f, 80f), sheet.onPostScroll(Offset.Zero, Offset(0f, 80f), input))
+        assertEquals(0.6f, sheet.progress, 0.001f)
+    }
+
+    @Test fun `cancelled scrolled-to-top touch clears the shrink block`() {
+        val sheet = scroll()
+        repeat(2) { sheet.onPreScroll(Offset(0f, -250f), input) }
+        runTest { sheet.onPostFling(Velocity.Zero, Velocity.Zero) }
+        sheet.onPostScroll(Offset(0f, 120f), Offset(0f, 80f), input)
+        assertEquals(1f, sheet.progress, 0.001f)
+        // Pointer observer path: gesture cancelled, no post-fling. Idle end
+        // clears the block so the next touch can shrink.
+        sheet.endGestureIfIdle(sheet.scrollActivityCount())
+        assertEquals(Offset(0f, 80f), sheet.onPostScroll(Offset.Zero, Offset(0f, 80f), input))
+        assertEquals(0.6f, sheet.progress, 0.001f)
+    }
+
+    @Test fun `idle end never clears a newer touch state`() {
+        val sheet = scroll()
+        repeat(2) { sheet.onPreScroll(Offset(0f, -250f), input) }
+        runTest { sheet.onPostFling(Velocity.Zero, Velocity.Zero) }
+        val staleActivity = sheet.scrollActivityCount()
+        // A new touch scrolls the body to its top after the observer fired.
+        sheet.onPostScroll(Offset(0f, 120f), Offset(0f, 80f), input)
+        sheet.endGestureIfIdle(staleActivity)
+        // The new touch is still blocked from shrinking.
+        assertEquals(
+            Offset.Zero,
+            sheet.onPostScroll(Offset.Zero, Offset(0f, 80f), input)
+        )
+        assertEquals(1f, sheet.progress, 0.001f)
+    }
+
     @Test fun `cancelled gesture settles instead of freezing mid-detent`() {
         val sheet = scroll()
         sheet.onPreScroll(Offset(0f, -60f), input) // progress 0.3
