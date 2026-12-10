@@ -99,23 +99,80 @@ class AppFontScaledWindowsTest {
     }
 
     @Test fun `keyboard show auto-expands once and cap grows with ime inset`() {
-        // Closed -> open while compact: expand.
-        assertTrue(appSheetShouldExpandOnIme(false, true, 0f, dragging = false, hiding = false))
+        // Closed -> open after entry with focus inside (create autofocus,
+        // tapping a field) while compact: expand.
+        assertTrue(
+            appSheetShouldExpandOnIme(
+                false, true, 0f, dragging = false, hiding = false,
+                focusInsideSheet = true
+            )
+        )
+        // Keyboard already open at entry (search behind the sheet): the
+        // first emission is the baseline, never a transition.
+        assertEquals(
+            false,
+            appSheetShouldExpandOnIme(
+                null, true, 0f, dragging = false, hiding = false,
+                focusInsideSheet = false
+            )
+        )
+        // Keyboard opens while focus is outside the sheet: no expand.
+        assertEquals(
+            false,
+            appSheetShouldExpandOnIme(
+                false, true, 0f, dragging = false, hiding = false,
+                focusInsideSheet = false
+            )
+        )
         // Already open (same show): no re-expand after a user shrink.
-        assertEquals(false, appSheetShouldExpandOnIme(true, true, 0f, dragging = false, hiding = false))
+        assertEquals(
+            false,
+            appSheetShouldExpandOnIme(
+                true, true, 0f, dragging = false, hiding = false,
+                focusInsideSheet = true
+            )
+        )
         // Closing, already tall, dragging, or hiding: never expand.
-        assertEquals(false, appSheetShouldExpandOnIme(true, false, 0f, dragging = false, hiding = false))
-        assertEquals(false, appSheetShouldExpandOnIme(false, true, 1f, dragging = false, hiding = false))
-        assertEquals(false, appSheetShouldExpandOnIme(false, true, 0f, dragging = true, hiding = false))
-        assertEquals(false, appSheetShouldExpandOnIme(false, true, 0f, dragging = false, hiding = true))
+        assertEquals(
+            false,
+            appSheetShouldExpandOnIme(
+                true, false, 0f, dragging = false, hiding = false,
+                focusInsideSheet = true
+            )
+        )
+        assertEquals(
+            false,
+            appSheetShouldExpandOnIme(
+                false, true, 1f, dragging = false, hiding = false,
+                focusInsideSheet = true
+            )
+        )
+        assertEquals(
+            false,
+            appSheetShouldExpandOnIme(
+                false, true, 0f, dragging = true, hiding = false,
+                focusInsideSheet = true
+            )
+        )
+        assertEquals(
+            false,
+            appSheetShouldExpandOnIme(
+                false, true, 0f, dragging = false, hiding = true,
+                focusInsideSheet = true
+            )
+        )
         // Cap: detents without keyboard.
-        assertEquals(520, appSheetBodyHeightCapPx(800, 0f, 0))
-        assertEquals(760, appSheetBodyHeightCapPx(800, 1f, 0))
-        // Keyboard rising: cap grows with the inset, capped at available.
-        assertEquals(620, appSheetBodyHeightCapPx(800, 0f, 100))
-        assertEquals(800, appSheetBodyHeightCapPx(800, 0f, 400))
+        assertEquals(520, appSheetBodyHeightCapPx(800, 0f, 0, imeFromSheetFocus = false))
+        assertEquals(760, appSheetBodyHeightCapPx(800, 1f, 0, imeFromSheetFocus = false))
+        // Search keyboard behind the sheet: compact stays compact even
+        // with a full IME inset present.
+        assertEquals(520, appSheetBodyHeightCapPx(800, 0f, 400, imeFromSheetFocus = false))
+        // In-sheet keyboard rising: cap grows with the inset, capped at
+        // available.
+        assertEquals(620, appSheetBodyHeightCapPx(800, 0f, 100, imeFromSheetFocus = true))
+        assertEquals(800, appSheetBodyHeightCapPx(800, 0f, 400, imeFromSheetFocus = true))
         // Auto-expanded detent wins over a small inset.
-        assertEquals(760, appSheetBodyHeightCapPx(800, 1f, 100))
+        assertEquals(760, appSheetBodyHeightCapPx(800, 1f, 100, imeFromSheetFocus = true))
     }
 
     @Test fun `handle tap toggles to the opposite detent`() {

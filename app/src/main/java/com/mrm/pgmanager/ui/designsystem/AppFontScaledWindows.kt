@@ -25,6 +25,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.onFocusEvent
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
@@ -304,17 +305,23 @@ internal fun appSheetBackdropScale(depth: Float): Float =
     1f - 0.04f * depth.coerceIn(0f, 1f)
 
 /** Auto-expand decision when the keyboard appears: expand once per IME
- * show, only on the closed->open transition, never while the user is
- * dragging the sheet or it is leaving, and not when already tall. If the
- * user shrinks the sheet afterwards (handle tap), nothing re-expands it
- * until the keyboard is hidden and shown again. */
+ * show, only on a closed->open transition observed AFTER sheet entry
+ * (wasOpen == null is the entry baseline: a keyboard already open from
+ * search behind the sheet is not a transition and must not expand it),
+ * only when focus is inside the sheet (create autofocus, tapping a
+ * field), never while the user is dragging the sheet or it is leaving,
+ * and not when already tall. If the user shrinks the sheet afterwards
+ * (handle tap), nothing re-expands it until the keyboard is hidden and
+ * shown again. */
 internal fun appSheetShouldExpandOnIme(
-    wasOpen: Boolean,
+    wasOpen: Boolean?,
     isOpen: Boolean,
     expansion: Float,
     dragging: Boolean,
-    hiding: Boolean
-): Boolean = !wasOpen && isOpen && expansion < 0.99f && !dragging && !hiding
+    hiding: Boolean,
+    focusInsideSheet: Boolean
+): Boolean = wasOpen == false && isOpen && focusInsideSheet &&
+    expansion < 0.99f && !dragging && !hiding
 
 /** Detent toggle target for a handle tap: nearest-detent flip. */
 internal fun appSheetToggleTarget(expansion: Float): Float =
@@ -352,10 +359,17 @@ internal fun appSheetAccessibilityActions(
 internal fun appSheetBodyHeightCapPx(
     availablePx: Int,
     expansion: Float,
-    imeInsetPx: Int
+    imeInsetPx: Int,
+    imeFromSheetFocus: Boolean
 ): Int {
     val detent = (0.65f + 0.30f * expansion.coerceIn(0f, 1f)) * availablePx
-    val withIme = 0.65f * availablePx + imeInsetPx.coerceAtLeast(0)
+    // A keyboard left open behind the sheet (search) must not inflate
+    // the compact detent: only an in-sheet focus earns the IME growth.
+    val withIme = if (imeFromSheetFocus) {
+        0.65f * availablePx + imeInsetPx.coerceAtLeast(0)
+    } else {
+        detent
+    }
     return maxOf(detent, minOf(availablePx.toFloat(), withIme)).toInt()
         .coerceIn(1, availablePx.coerceAtLeast(1))
 }
@@ -842,6 +856,7 @@ internal fun AppModalBottomSheet(
     val handleAnim = remember { Animatable(0f) }
     var handleJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
     var hiding by remember { mutableStateOf(false) }
+    var focusInsideSheet by remember { mutableStateOf(false) }
     var predictiveScale by remember { mutableFloatStateOf(1f) }
     // Token under which this sheet publishes its backdrop depth; removed
     // when the sheet leaves composition so the background always recovers.
@@ -940,14 +955,17 @@ internal fun AppModalBottomSheet(
         // so the rise is smooth rather than a jump. A later user shrink
         // is respected until the next keyboard show.
         LaunchedEffect(Unit) {
-            var wasImeOpen = false
+            // Null until the first emission: that emission is the entry
+            // baseline, not a transition — a search keyboard already
+            // open when the sheet appears must not auto-expand it.
+            var wasImeOpen: Boolean? = null
             androidx.compose.runtime.snapshotFlow { ime.getBottom(density) > 0 }
                 .collect { isImeOpen ->
                     val expansionNow =
                         if (bodyScroll.dragging) bodyScroll.progress else expansion.value
                     if (appSheetShouldExpandOnIme(
                             wasImeOpen, isImeOpen, expansionNow,
-                            bodyScroll.dragging, hiding
+                            bodyScroll.dragging, hiding, focusInsideSheet
                         )
                     ) {
                         animateExpansionTo(1f, haptic = false)
@@ -1154,6 +1172,7 @@ internal fun AppModalBottomSheet(
                             )
                             if (dim > 0f) drawRect(Color.Black.copy(alpha = dim))
                         }
+                        .onFocusEvent { focusInsideSheet = it.hasFocus }
                         .onSizeChanged { sheetTravelPx = it.height },
                     shape = shape,
                     color = sheetColor,
@@ -1366,7 +1385,8 @@ internal fun AppModalBottomSheet(
                                     // jumping straight to full height when
                                     // the keyboard appears.
                                     appSheetBodyHeightCapPx(
-                                        available, expansionNow, ime.getBottom(this)
+                                        available, expansionNow, ime.getBottom(this),
+                                        focusInsideSheet
                                     ).coerceAtLeast(minBody).coerceAtMost(available)
                                 } else maxOf(1, constraints.maxHeight)
                                 // Minimum body height IS the detent: short
