@@ -684,7 +684,7 @@ internal fun AppModalBottomSheet(
                                 if (bodyScroll.dragging) bodyScroll.progress else expansion.value
                             val morph = expansionNow.coerceIn(0f, 1f)
                             val radius = (24f - 16f * morph).dp
-                            shape = RoundedCornerShape(topStart = radius, topEnd = radius)
+                            this.shape = RoundedCornerShape(topStart = radius, topEnd = radius)
                             clip = true
                             shadowElevation = (12f + 16f * morph).dp.toPx()
                         }
