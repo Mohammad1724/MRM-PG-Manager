@@ -81,13 +81,15 @@ class FloatingNavVisibilityTest {
     fun `dark pill is near-white with a subtle accent tint`() {
         val accent = Color(0xFF2F6FED)
         val pill = navPillColor(accent, isDark = true)
-        // 15% of the way from white to the accent: still near-white,
-        // every channel between the accent's and white. Compose colour
-        // lerp quantises channels, so allow ~2/255 of slack.
-        assertEquals(0.85f + 0.15f * accent.red, pill.red, 0.01f)
-        assertEquals(0.85f + 0.15f * accent.green, pill.green, 0.01f)
-        assertEquals(0.85f + 0.15f * accent.blue, pill.blue, 0.01f)
+        // Near-white with a whisper of accent. Compose colour lerp works
+        // in a different colour space and quantises channels, so assert
+        // ranges and tint direction, never exact lerped channels.
         assertTrue(pill.red > 0.85f && pill.green > 0.85f && pill.blue > 0.85f)
+        assertTrue(0.2126f * pill.red + 0.7152f * pill.green + 0.0722f * pill.blue > 0.85f)
+        // Tinted toward the blue accent: blue stays highest, red is
+        // pulled down from white the most.
+        assertTrue(pill.blue >= pill.green && pill.green >= pill.red)
+        assertTrue(pill.red < 0.95f)
         // A different accent only whispers: pills stay close to white.
         val yellowPill = navPillColor(Color(0xFFFACC15), isDark = true)
         assertTrue(yellowPill.red > 0.95f && yellowPill.blue > 0.85f)
@@ -98,11 +100,15 @@ class FloatingNavVisibilityTest {
         val accent = Color(0xFF2F6FED)
         val pill = navPillColor(accent, isDark = false)
         val navy = Color(0xFF0D1526)
-        assertEquals(navy.red + 0.18f * (accent.red - navy.red), pill.red, 0.01f)
-        assertEquals(navy.green + 0.18f * (accent.green - navy.green), pill.green, 0.01f)
-        assertEquals(navy.blue + 0.18f * (accent.blue - navy.blue), pill.blue, 0.01f)
-        // Still dark enough for white content.
-        assertTrue(pill.red < 0.2f && pill.green < 0.3f && pill.blue < 0.45f)
+        // Deep navy, still dark enough for white content. Ranges and
+        // tint direction only — exact lerped channels are not stable
+        // across Compose colour-space conversion and quantisation.
+        assertTrue(pill.red < 0.35f && pill.green < 0.35f && pill.blue < 0.35f)
+        assertTrue(0.2126f * pill.red + 0.7152f * pill.green + 0.0722f * pill.blue < 0.2f)
+        // Moved from navy toward the blue accent, without reaching it.
+        assertTrue(pill.red > navy.red && pill.green > navy.green && pill.blue > navy.blue)
+        assertTrue(pill.red < accent.red && pill.green < accent.green && pill.blue < accent.blue)
+        assertTrue(pill.blue > pill.green && pill.green > pill.red)
     }
 
     @Test
