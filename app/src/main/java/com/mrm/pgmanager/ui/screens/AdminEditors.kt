@@ -195,8 +195,8 @@ internal fun EditorPageScaffold(
                 var footerHeightPx by remember { mutableStateOf(0) }
                 val clearance = with(density) { footerHeightPx.toDp() }
                 Box(Modifier.fillMaxWidth().weight(1f, fill = false)) {
-                    // Floating clearance also covers rubber overshoot: settle shrink
-                    // after overshoot must not leave the last item under the footer.
+                    // Floating clearance plus end-of-form clearance: the last
+                    // item must scroll fully clear of the floating footer.
                     formBody(Modifier, if (floating) clearance + SheetRubberOvershootMaxDp else 0.dp, if (floating) 0.dp else clearance)
                     footer(Modifier.align(Alignment.BottomCenter).testTag("editor_sheet_footer").onSizeChanged { footerHeightPx = it.height }, floating)
                 }

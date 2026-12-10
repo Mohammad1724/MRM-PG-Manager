@@ -141,19 +141,75 @@ class AdaptiveSheetBodyScrollTest {
         assertEquals(1f, sheet.progress, 0.001f)
     }
 
-    @Test fun `rubber band past tall is bounded and springs back on settle`() {
+    @Test fun `leftover at body end hard-stops at tall without bounce`() {
         val sheet = scroll()
         repeat(2) { sheet.onPreScroll(Offset(0f, -250f), input) }
         runTest { sheet.onPostFling(Velocity.Zero, Velocity.Zero) }
         assertEquals(1f, sheet.progress, 0.001f)
-        // Body exhausted at its end: leftover travel rubber-bands past tall,
-        // fully consumed, bounded by the overshoot cap (48px of 200px range).
-        assertEquals(Offset(0f, -400f), sheet.onPostScroll(Offset.Zero, Offset(0f, -400f), input))
-        assertTrue(sheet.progress > 1f)
-        assertTrue(sheet.progress < 1.24f)
-        runTest { sheet.onPostFling(Velocity.Zero, Velocity.Zero) }
+        // Body exhausted at its end while already tall: the leftover is NOT
+        // consumed and progress never exceeds 1, so the window top does not
+        // move up and spring back; the body's own edge effect absorbs it.
+        // The sheet also stays out of the gesture entirely.
+        assertEquals(Offset.Zero, sheet.onPostScroll(Offset.Zero, Offset(0f, -400f), input))
+        assertEquals(1f, sheet.progress, 0.001f)
+        assertFalse(sheet.dragging)
+        // The end fling therefore cannot settle-spring the sheet either.
+        var settleCalls = 0
+        sheet.onSettle = { _, _, _ -> settleCalls++ }
+        runTest { sheet.onPostFling(Velocity.Zero, Velocity(0f, -2000f)) }
+        assertEquals(0, settleCalls)
         assertEquals(1f, sheet.progress, 0.001f)
         assertTrue(sheet.expanded)
+        // Below tall, body-end leftover still grows the sheet — but only
+        // up to tall; the excess stays unconsumed.
+        val rising = scroll()
+        rising.onPreScroll(Offset(0f, -100f), input) // progress 0.5
+        assertEquals(
+            Offset(0f, -100f),
+            rising.onPostScroll(Offset.Zero, Offset(0f, -400f), input)
+        )
+        assertEquals(1f, rising.progress, 0.001f)
+    }
+
+    @Test fun `frame drag up hard-stops at tall`() {
+        val sheet = scroll()
+        sheet.growFromHandle(400f) // more than the whole expand range
+        assertEquals(1f, sheet.progress, 0.001f)
+        runTest { sheet.onPostFling(Velocity.Zero, Velocity.Zero) }
+        assertTrue(sheet.expanded)
+        // Already tall: further upward frame drag moves nothing and does
+        // not even start a sheet gesture.
+        sheet.growFromHandle(200f)
+        assertEquals(1f, sheet.progress, 0.001f)
+        assertFalse(sheet.dragging)
+    }
+
+    @Test fun `settle velocity cannot carry the sheet past its detent`() {
+        val sheet = scroll()
+        sheet.onPreScroll(Offset(0f, -180f), input) // progress 0.9
+        var release = -1f
+        var target = -1f
+        var velocity = -1f
+        sheet.onSettle = { r, t, v -> release = r; target = t; velocity = v }
+        // Hard upward fling: raw velocity would be 10 progress/s, enough
+        // for the critically-damped spring to overshoot past tall and
+        // bounce back. It is clamped to omega * distance (sqrt(480)*0.1).
+        runTest { sheet.onPostFling(Velocity.Zero, Velocity(0f, -2000f)) }
+        assertEquals(0.9f, release, 0.001f)
+        assertEquals(1f, target, 0.001f)
+        assertEquals(2.19f, velocity, 0.01f)
+        // Released exactly at tall with upward velocity: no initial
+        // velocity at all, so the window cannot rise past the detent.
+        val tall = scroll()
+        repeat(2) { tall.onPreScroll(Offset(0f, -250f), input) }
+        tall.onPostScroll(Offset.Zero, Offset(0f, 20f), input) // joins gesture, 0.9
+        tall.onPreScroll(Offset(0f, -20f), input) // back to exactly tall
+        assertEquals(1f, tall.progress, 0.001f)
+        var tallVelocity = -1f
+        tall.onSettle = { _, _, v -> tallVelocity = v }
+        runTest { tall.onPostFling(Velocity.Zero, Velocity(0f, -2000f)) }
+        assertEquals(0f, tallVelocity, 0.001f)
+        assertEquals(1f, tall.progress, 0.001f)
     }
 
     @Test fun `projection chooses the detent the throw lands on`() {
