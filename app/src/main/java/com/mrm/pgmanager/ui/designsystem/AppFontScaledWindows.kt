@@ -10,10 +10,8 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.Box
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.foundation.clickable
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.Animatable
@@ -528,10 +526,85 @@ internal fun AppModalBottomSheet(
                     shadowElevation = 12.dp
                 ) {
                     CompositionLocalProvider(LocalDensity provides parentDensity) {
-                      Box {
-                        Column {
+                        // Top-frame drag (handle strip ~20dp + header row ~68dp
+                        // = top 88dp), attached to the sheet Column itself as
+                        // part of layout — NOT an overlay sibling above the
+                        // content. The overlay design broke the discard dialog
+                        // in sheet-editor tests (dialog never opened), so it
+                        // was replaced, not patched. This ancestor observer
+                        // consumes nothing until a vertical drag starting in
+                        // the top frame passes touch slop, so header buttons
+                        // (X, back, actions) keep their taps and press
+                        // feedback; on takeover it consumes in the Initial
+                        // pass, which cancels the child press/scroll, and
+                        // drives the frame state machine. Sheets without a
+                        // handle opted out of drag-dismiss (their top is a
+                        // scrollable form), so no detector there.
+                        val topFrameDrag = if (dragHandle == null) Modifier else
+                            Modifier.pointerInput(hiding) {
+                                if (hiding) return@pointerInput
+                                val frameHeightPx = 88.dp.toPx()
+                                awaitPointerEventScope {
+                                    while (true) {
+                                        val down = awaitPointerEvent(
+                                            androidx.compose.ui.input.pointer.PointerEventPass.Initial
+                                        ).changes.firstOrNull {
+                                            !it.previousPressed && it.pressed
+                                        } ?: continue
+                                        val id = down.id
+                                        val startPos = down.position
+                                        // Touch began below the top frame: body
+                                        // territory — ignore this pointer entirely.
+                                        val inFrame = startPos.y <= frameHeightPx
+                                        var lastY = down.position.y
+                                        var takenOver = false
+                                        while (true) {
+                                            val event = awaitPointerEvent(
+                                                androidx.compose.ui.input.pointer.PointerEventPass.Initial
+                                            )
+                                            val change = event.changes
+                                                .firstOrNull { it.id == id } ?: break
+                                            if (event.changes.count { it.pressed } > 1) {
+                                                if (takenOver) frameDragCancel()
+                                                break
+                                            }
+                                            if (!change.pressed) {
+                                                if (takenOver) frameDragEnd()
+                                                break
+                                            }
+                                            if (!inFrame) continue
+                                            val totalDy = change.position.y - startPos.y
+                                            val totalDx = change.position.x - startPos.x
+                                            if (!takenOver) {
+                                                val slop = viewConfiguration.touchSlop
+                                                if (kotlin.math.abs(totalDy) > slop &&
+                                                    kotlin.math.abs(totalDy) > kotlin.math.abs(totalDx)
+                                                ) {
+                                                    takenOver = true
+                                                    frameDragStart()
+                                                    // Apply only the travel beyond
+                                                    // slop so takeover does not jump.
+                                                    frameDrag(
+                                                        totalDy - kotlin.math.sign(totalDy) * slop,
+                                                        change.uptimeMillis, change.position
+                                                    )
+                                                    change.consume()
+                                                }
+                                            } else {
+                                                frameDrag(
+                                                    change.position.y - lastY,
+                                                    change.uptimeMillis, change.position
+                                                )
+                                                change.consume()
+                                            }
+                                            lastY = change.position.y
+                                        }
+                                    }
+                                }
+                            }
+                        Column(topFrameDrag) {
                             // هندل فقط نشانهٔ بصری است؛ کشیدن از کلِ قابِ بالایی
-                            // (نوارِ هندل + ردیفِ هدر) با اورلیِ پایین انجام می‌شود.
+                            // (نوارِ هندل + ردیفِ هدر) با آشکارسازِ روی ستون انجام می‌شود.
                             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                                 dragHandle?.invoke()
                             }
@@ -596,84 +669,6 @@ internal fun AppModalBottomSheet(
                                 }
                             }
                         }
-                        // Top-frame drag area: handle strip (~20dp) + header row
-                        // (~68dp: 10dp padding + 48dp close target + 10dp) = 88dp.
-                        // The observer consumes nothing until a vertical drag
-                        // passes touch slop, so header buttons (X, back, actions)
-                        // keep their taps and press feedback; on takeover it
-                        // consumes in the Initial pass, which cancels the child
-                        // press/scroll, and drives the frame state machine.
-                        // Sheets without a handle opted out of drag-dismiss
-                        // (their top is a scrollable form), so no overlay there.
-                        if (dragHandle != null) {
-                            Box(
-                                Modifier
-                                    .align(Alignment.TopCenter)
-                                    .fillMaxWidth()
-                                    .height(88.dp)
-                                    // Pure gesture observer: never a semantics
-                                    // node, so it cannot merge with or occlude
-                                    // the header buttons underneath it.
-                                    .clearAndSetSemantics { }
-                                    .pointerInput(hiding) {
-                                        if (hiding) return@pointerInput
-                                        awaitPointerEventScope {
-                                            while (true) {
-                                                val down = awaitPointerEvent(
-                                                    androidx.compose.ui.input.pointer.PointerEventPass.Initial
-                                                ).changes.firstOrNull {
-                                                    !it.previousPressed && it.pressed
-                                                } ?: continue
-                                                val id = down.id
-                                                val startPos = down.position
-                                                var lastY = down.position.y
-                                                var takenOver = false
-                                                while (true) {
-                                                    val event = awaitPointerEvent(
-                                                        androidx.compose.ui.input.pointer.PointerEventPass.Initial
-                                                    )
-                                                    val change = event.changes
-                                                        .firstOrNull { it.id == id } ?: break
-                                                    if (event.changes.count { it.pressed } > 1) {
-                                                        if (takenOver) frameDragCancel()
-                                                        break
-                                                    }
-                                                    if (!change.pressed) {
-                                                        if (takenOver) frameDragEnd()
-                                                        break
-                                                    }
-                                                    val totalDy = change.position.y - startPos.y
-                                                    val totalDx = change.position.x - startPos.x
-                                                    if (!takenOver) {
-                                                        val slop = viewConfiguration.touchSlop
-                                                        if (kotlin.math.abs(totalDy) > slop &&
-                                                            kotlin.math.abs(totalDy) > kotlin.math.abs(totalDx)
-                                                        ) {
-                                                            takenOver = true
-                                                            frameDragStart()
-                                                            // Apply only the travel beyond
-                                                            // slop so takeover does not jump.
-                                                            frameDrag(
-                                                                totalDy - kotlin.math.sign(totalDy) * slop,
-                                                                change.uptimeMillis, change.position
-                                                            )
-                                                            change.consume()
-                                                        }
-                                                    } else {
-                                                        frameDrag(
-                                                            change.position.y - lastY,
-                                                            change.uptimeMillis, change.position
-                                                        )
-                                                        change.consume()
-                                                    }
-                                                    lastY = change.position.y
-                                                }
-                                            }
-                                        }
-                                    }
-                            )
-                        }
-                      }
                     }
                 }
             }
