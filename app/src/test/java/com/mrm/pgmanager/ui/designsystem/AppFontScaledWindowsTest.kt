@@ -78,6 +78,26 @@ class AppFontScaledWindowsTest {
         assertEquals(883, appSheetRootHeightPx(883, 0))
     }
 
+    @Test fun `measured overflow correction lands root bottom on display bottom`() {
+        // Root correctly sized (851) but placed a status bar too low:
+        // measured bottom 879 on an 851 display -> shift up 28.
+        assertEquals(28, appSheetOverflowCorrectionPx(0, 879, 851))
+        // After shifting, measured bottom includes the correction:
+        // settled, no oscillation.
+        assertEquals(28, appSheetOverflowCorrectionPx(28, 851, 851))
+        // Partial first measurement accumulates to the full shift.
+        assertEquals(28, appSheetOverflowCorrectionPx(10, 869, 851))
+        // Overcorrected (rotation to a taller display): relaxes back.
+        assertEquals(0, appSheetOverflowCorrectionPx(28, 823, 851))
+        // Split-screen top window: root ends above display bottom,
+        // never pushed down.
+        assertEquals(0, appSheetOverflowCorrectionPx(0, 425, 851))
+        // 1px deadband: sub-pixel rounding does not churn state.
+        assertEquals(28, appSheetOverflowCorrectionPx(28, 852, 851))
+        // Unknown display bottom: keep current correction.
+        assertEquals(28, appSheetOverflowCorrectionPx(28, 879, 0))
+    }
+
     @OptIn(ExperimentalMaterial3Api::class)
     @Test fun `short sheet content still opens at the compact detent height`() {
         rule.setContent {

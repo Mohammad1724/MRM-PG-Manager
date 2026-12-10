@@ -50,7 +50,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.positionOnScreen
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
@@ -637,6 +640,10 @@ internal fun AppModalBottomSheet(
     // آفستِ عمودیِ شیت (px): صفر = حالتِ استراحت؛ >۰ = به‌سوی پایین رفته.
     val sheetOffset = remember { Animatable(windowHeightPx.toFloat()) }
     var sheetTravelPx by remember { mutableIntStateOf(windowHeightPx) }
+    // Measured-overflow correction (px): how far the sheet root is shifted
+    // up so its bottom edge lands exactly on the display's bottom edge.
+    // Written only from the root's onGloballyPositioned measurement.
+    var rootCorrectionPx by remember { mutableIntStateOf(0) }
     // Handle-drag offset: written synchronously during the drag (no per-event
     // coroutine), animated only on spring-back via handleAnim.
     var handleDragPx by remember { mutableFloatStateOf(0f) }
@@ -787,29 +794,48 @@ internal fun AppModalBottomSheet(
                     predictiveScale = 1f
                 }
             }
-            // Root height is capped at the physical display height, never
-            // trusted to the dialog window: on the user's Samsung the
-            // decorFitsSystemWindows=false dialog window measures taller
-            // than the display (footer buttons landed ~24dp past the
-            // visible bottom in BOTH detents, measured from screenshots:
-            // button top 827dp of an 851dp screen, 48dp tall), and pinning
-            // the window attributes alone did not change that. With the
-            // root capped and top-anchored, the bottom-pinned sheet's
-            // bottom edge is the display's bottom edge by construction,
-            // and caller navigationBarsPadding lifts footers clear of
-            // the gesture bar. In split-screen the window is shorter
-            // than the display and the cap is a no-op.
+            // MEASURED anchoring, not metrics arithmetic. Three metric
+            // fixes (window pin, root height cap, display-derived detent
+            // heights) all left the footer clipped identically on the
+            // user's Samsung, because they only ever sized the root —
+            // none measured where the root actually sits on screen. A
+            // correctly-sized root placed a status-bar-height too low
+            // (window positioned below the status bar, or gravity TOP
+            // inside a window taller than the display) still puts the
+            // bottom-pinned sheet and its footer past the visible
+            // bottom, intact. So: measure the root's real bottom edge
+            // on screen (positionOnScreen + height) against the real
+            // display bottom (maximumWindowMetrics bounds, API 30+;
+            // displayMetrics before that) and shift the root up by the
+            // measured overflow. Self-correcting whatever the cause —
+            // shifted window, inflated metrics, or both. Split-screen:
+            // root bottom is above the display bottom, correction
+            // clamps to 0. IME: root bottom does not move, no jump.
+            // The offset is inside the measured coordinates, so the
+            // correction accumulates (see appSheetOverflowCorrectionPx)
+            // and settles when the measured bottom hits the target.
             Box(
                 // fillMaxWidth, NOT fillMaxSize: fillMaxSize would coerce
                 // the reported root height back up to the inflated window
                 // height, undoing the cap below.
-                Modifier.fillMaxWidth().layout { measurable, constraints ->
-                    val rootHeight = appSheetRootHeightPx(constraints.maxHeight, displayHeightPx)
-                    val placeable = measurable.measure(
-                        constraints.copy(minHeight = rootHeight, maxHeight = rootHeight)
-                    )
-                    layout(placeable.width, placeable.height) { placeable.place(0, 0) }
-                }
+                Modifier.fillMaxWidth()
+                    .offset { IntOffset(0, -rootCorrectionPx) }
+                    .onGloballyPositioned { coords ->
+                        val measuredBottomPx =
+                            (coords.positionOnScreen().y + coords.size.height).toInt()
+                        val displayBottomPx = appSheetDisplayBottomPx(context)
+                        val next = appSheetOverflowCorrectionPx(
+                            rootCorrectionPx, measuredBottomPx, displayBottomPx
+                        )
+                        if (next != rootCorrectionPx) rootCorrectionPx = next
+                    }
+                    .layout { measurable, constraints ->
+                        val rootHeight = appSheetRootHeightPx(constraints.maxHeight, displayHeightPx)
+                        val placeable = measurable.measure(
+                            constraints.copy(minHeight = rootHeight, maxHeight = rootHeight)
+                        )
+                        layout(placeable.width, placeable.height) { placeable.place(0, 0) }
+                    }
             ) {
                 // اسکرَم: لمسِ بیرونِ شیت با همان قانونِ گیت (پیش از بستن می‌پرسد).
                 Box(
@@ -1118,3 +1144,34 @@ internal fun appSheetBodyHeightCap(available: Int, imeOpen: Boolean, expanded: B
 internal fun appSheetRootHeightPx(constraintsMaxHeightPx: Int, displayHeightPx: Int): Int =
     if (displayHeightPx > 0) minOf(constraintsMaxHeightPx, displayHeightPx)
     else constraintsMaxHeightPx
+
+/** Real display bottom edge in screen px: maximumWindowMetrics bounds
+ * (the largest window the display can host — trustworthy physical
+ * pixels, unlike displayMetrics which may describe an inflated area)
+ * on API 30+, displayMetrics height before that. */
+internal fun appSheetDisplayBottomPx(context: android.content.Context): Int {
+    if (android.os.Build.VERSION.SDK_INT >= 30) {
+        val windowManager = context.getSystemService(android.view.WindowManager::class.java)
+        val bottom = windowManager?.maximumWindowMetrics?.bounds?.bottom ?: 0
+        if (bottom > 0) return bottom
+    }
+    return context.resources.displayMetrics.heightPixels
+}
+
+/** Next measured-overflow correction for the sheet root. The measured
+ * bottom already includes the current correction (the offset is inside
+ * the measured coordinates), so the correction accumulates the
+ * remaining overflow and settles at exactly the shift that lands the
+ * root bottom on the display bottom. Clamped at 0: a root ending
+ * above the display bottom (split-screen top window) is never pushed
+ * down. A 1px deadband keeps sub-pixel rounding from oscillating. */
+internal fun appSheetOverflowCorrectionPx(
+    currentCorrectionPx: Int,
+    measuredRootBottomOnScreenPx: Int,
+    displayBottomPx: Int
+): Int {
+    if (displayBottomPx <= 0) return currentCorrectionPx
+    val overflowPx = measuredRootBottomOnScreenPx - displayBottomPx
+    if (kotlin.math.abs(overflowPx) <= 1) return currentCorrectionPx
+    return (currentCorrectionPx + overflowPx).coerceAtLeast(0)
+}
