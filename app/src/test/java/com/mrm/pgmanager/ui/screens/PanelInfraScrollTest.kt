@@ -1,5 +1,6 @@
 package com.mrm.pgmanager.ui.screens
 
+import android.content.Context
 import android.os.Looper
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
@@ -8,6 +9,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -28,6 +30,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipe
 import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.test.swipeRight
 import androidx.compose.ui.test.swipeUp
@@ -48,6 +51,7 @@ import com.mrm.pgmanager.data.model.PanelCore
 import com.mrm.pgmanager.data.model.PanelHost
 import com.mrm.pgmanager.data.model.PanelNode
 import com.mrm.pgmanager.data.model.Session
+import com.mrm.pgmanager.data.storage.SessionStore
 import com.mrm.pgmanager.ui.designsystem.MotionPrefs
 import kotlinx.coroutines.runBlocking
 import okhttp3.mockwebserver.MockResponse
@@ -77,6 +81,10 @@ class PanelInfraScrollTest {
 
     @Before fun setUp() {
         MotionPrefs.reduceMotion = true
+        // Robolectric AndroidKeyStore ندارد؛ هر مسیری که در این صفحه به
+        // SessionStore برسد (مثلاً تمِ ویرایشگر) باید prefs ساده بگیرد.
+        SessionStore.resetPrefsForTests()
+        SessionStore.prefsFactory = { it.getSharedPreferences("panel_infra_scroll_test", Context.MODE_PRIVATE) }
         AdminAccess.reset()
         runBlocking { AdminAccess.refreshWith(session) { AdminSelf(id = 1, username = session.username, isOwner = true) } }
         PanelCache.clear()
@@ -86,6 +94,7 @@ class PanelInfraScrollTest {
 
     @After fun tearDown() {
         PanelApi.allowCleartextLoopbackForTests = false
+        SessionStore.resetPrefsForTests()
         AdminAccess.reset()
         PanelCache.clear()
         PanelCache.resetClockForTests()
@@ -222,7 +231,7 @@ class PanelInfraScrollTest {
         rule.runOnIdle { assertEquals(1, backs) }
     }
 
-    @Test fun `tab bar stays fixed and swiping the content switches tabs`() {
+    @Test fun `tab bar stays fixed and content swipe does not switch tabs but tap does`() {
         render()
         openHosts()
         val headerBefore = titleBounds()
@@ -237,12 +246,25 @@ class PanelInfraScrollTest {
         assertEquals("Tabs must stay fixed above the pager", tabsBefore.top, tabsAfter.top, 1f)
         rule.onNodeWithTag("infra_page_header", useUnmergedTree = true).assertIsDisplayed()
         assertEquals(headerBefore.top, titleBounds().top, 1f)
-        // سوایپِ افقی روی محتوا به تبِ بعدی (Client Templates) می‌رود.
+        // سوایپِ افقی مالِ منوهای اصلی است، نه تب‌های داخلی: روی محتوا
+        // نباید تب عوض شود. حرکت روی ناحیهٔ غیرتعاملیِ سرِبخش انجام می‌شود
+        // تا در این تستِ بدونِ پیجرِ اصلی، ردیفِ هاست ویرایشگر باز نکند.
         rule.onNodeWithTag("infra_hosts_list").performTouchInput {
-            swipeLeft(startX = width * 0.85f, endX = width * 0.15f, durationMillis = 400)
+            swipe(
+                start = Offset(width * 0.70f, height * 0.08f),
+                end = Offset(width * 0.15f, height * 0.08f),
+                durationMillis = 400
+            )
         }
+        rule.onNodeWithContentDescription(str(R.string.search_hosts)).assertIsDisplayed()
+        rule.onNodeWithContentDescription(str(R.string.search_ct)).assertIsNotDisplayed()
+        // تب‌های داخلی فقط با ضربه عوض می‌شوند.
+        openTemplates()
         rule.onNodeWithContentDescription(str(R.string.search_ct)).assertIsDisplayed()
         rule.onNodeWithContentDescription(str(R.string.search_hosts)).assertIsNotDisplayed()
+        val tabsFinal = rule.onNodeWithTag("infra_scrollable_tabs", useUnmergedTree = true)
+            .fetchSemanticsNode().boundsInRoot
+        assertEquals("Tabs must stay fixed above the pager", tabsBefore.top, tabsFinal.top, 1f)
     }
 
     @Test fun `back remains interactive while the list is scrolled`() {
