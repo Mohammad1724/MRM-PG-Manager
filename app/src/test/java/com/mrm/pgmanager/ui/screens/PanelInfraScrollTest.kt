@@ -151,17 +151,33 @@ class PanelInfraScrollTest {
      * ایندکسِ تب به مجوزها بستگی دارد: تبِ بخشی که مجوزِ خواندنش نیست اصلاً ساخته نمی‌شود،
      * پس سناریوهای محدود ایندکسِ خودشان را می‌دهند (پیش‌فرض: مالک با هر پنج تب).
      */
-    private fun openHosts(tabIndex: Int = 3) =
-        rule.onNodeWithTag("pg_tab_visual_$tabIndex", useUnmergedTree = true).performClick()
-
-    /** تبِ قالب‌ها آخرین تب است و بیرون از قابِ ردیفِ تب‌هاست؛ اول ردیف را می‌لغزانیم. */
-    private fun openTemplates(rtl: Boolean = false, tabIndex: Int = 4) {
-        rule.onNodeWithTag("infra_scrollable_tabs", useUnmergedTree = true).performTouchInput {
-            if (rtl) swipeRight(startX = width * 0.15f, endX = width * 0.85f, durationMillis = 300)
-            else swipeLeft(startX = width * 0.85f, endX = width * 0.15f, durationMillis = 300)
+    /**
+     * ردیفِ تب‌ها اسکرول‌خور است و با متنِ بزرگ (مثلاً برچسبِ لاتینِ
+     * WireGuard در RTL) تبِ هاست بیرون از قاب می‌افتد؛ ضربه روی مرکزِ
+     * بیرون‌ازقاب به هیچ‌جا نمی‌رسد. اول ردیف را تا دیده‌شدنِ تب می‌لغزانیم،
+     * همان کاری که کاربر می‌کند.
+     */
+    private fun openTab(tabIndex: Int) {
+        val container = rule.onNodeWithTag("infra_scrollable_tabs", useUnmergedTree = true)
+            .fetchSemanticsNode().boundsInRoot
+        val tab = rule.onNodeWithTag("pg_tab_visual_$tabIndex", useUnmergedTree = true)
+            .fetchSemanticsNode().boundsInRoot
+        if (tab.left < container.left || tab.right > container.right) {
+            rule.onNodeWithTag("infra_scrollable_tabs", useUnmergedTree = true).performTouchInput {
+                if (tab.left < container.left) {
+                    swipeRight(startX = width * 0.15f, endX = width * 0.85f, durationMillis = 300)
+                } else {
+                    swipeLeft(startX = width * 0.85f, endX = width * 0.15f, durationMillis = 300)
+                }
+            }
         }
         rule.onNodeWithTag("pg_tab_visual_$tabIndex", useUnmergedTree = true).performClick()
     }
+
+    private fun openHosts(tabIndex: Int = 3) = openTab(tabIndex)
+
+    /** تبِ قالب‌ها آخرین تب است و بیرون از قابِ ردیفِ تب‌هاست؛ اول ردیف را می‌لغزانیم. */
+    private fun openTemplates(rtl: Boolean = false, tabIndex: Int = 4) = openTab(tabIndex)
 
     private fun titleBounds(): Rect =
         rule.onNodeWithTag("infra_page_header", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
@@ -223,7 +239,7 @@ class PanelInfraScrollTest {
         rule.onNodeWithText(str(R.string.infra_tab_hosts)).assertWidthIsAtLeast(48.dp).assertHeightIsAtLeast(48.dp)
         openHosts()
         checkSectionScroll("infra_hosts_list", "Host 19", R.string.search_hosts)
-        rule.onNodeWithTag("pg_tab_visual_1", useUnmergedTree = true).performClick()
+        openTab(1)
         checkSectionScroll("infra_cores_list", "Core 19", R.string.search_cores)
         openTemplates()
         checkSectionScroll("infra_templates_list", "Template 19", R.string.search_ct)
@@ -325,7 +341,7 @@ class PanelInfraScrollTest {
         render(direction = LayoutDirection.Rtl, fontScale = 2f)
         openHosts()
         checkSectionScroll("infra_hosts_list", "Host 19", R.string.search_hosts)
-        rule.onNodeWithTag("pg_tab_visual_1", useUnmergedTree = true).performClick()
+        openTab(1)
         checkSectionScroll("infra_cores_list", "Core 19", R.string.search_cores)
         openTemplates(rtl = true)
         checkSectionScroll("infra_templates_list", "Template 19", R.string.search_ct)
