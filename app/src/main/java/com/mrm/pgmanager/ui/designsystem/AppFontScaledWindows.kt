@@ -626,7 +626,14 @@ internal fun AppModalBottomSheet(
             }
         }
     }
-    val windowHeightPx = with(density) { LocalConfiguration.current.screenHeightDp.dp.roundToPx() }
+    // Entry offset seed, capped at the physical display like every other
+    // sheet height: screenHeightDp can describe the inflated dialog
+    // window, not the visible display.
+    val displayHeightPx = context.resources.displayMetrics.heightPixels
+    val windowHeightPx = appSheetRootHeightPx(
+        with(density) { LocalConfiguration.current.screenHeightDp.dp.roundToPx() },
+        displayHeightPx
+    )
     // آفستِ عمودیِ شیت (px): صفر = حالتِ استراحت؛ >۰ = به‌سوی پایین رفته.
     val sheetOffset = remember { Animatable(windowHeightPx.toFloat()) }
     var sheetTravelPx by remember { mutableIntStateOf(windowHeightPx) }
@@ -792,9 +799,11 @@ internal fun AppModalBottomSheet(
             // and caller navigationBarsPadding lifts footers clear of
             // the gesture bar. In split-screen the window is shorter
             // than the display and the cap is a no-op.
-            val displayHeightPx = context.resources.displayMetrics.heightPixels
             Box(
-                Modifier.fillMaxSize().layout { measurable, constraints ->
+                // fillMaxWidth, NOT fillMaxSize: fillMaxSize would coerce
+                // the reported root height back up to the inflated window
+                // height, undoing the cap below.
+                Modifier.fillMaxWidth().layout { measurable, constraints ->
                     val rootHeight = appSheetRootHeightPx(constraints.maxHeight, displayHeightPx)
                     val placeable = measurable.measure(
                         constraints.copy(minHeight = rootHeight, maxHeight = rootHeight)
@@ -982,6 +991,7 @@ internal fun AppModalBottomSheet(
                                 val available = if (constraints.hasBoundedHeight) {
                                     appSheetAvailableHeight(
                                         constraints.maxHeight,
+                                        displayHeightPx,
                                         statusBars.getTop(this),
                                         navigationBars.getBottom(this),
                                         16.dp.roundToPx()
@@ -1080,15 +1090,22 @@ internal fun AppModalBottomSheet(
     }
 }
 
-/** Usable sheet height: full window minus status bar, top gap, and the
- * navigation/gesture-bar inset the bottom-pinned sheet would otherwise
- * run under. Detent fractions apply to this, never to the raw window. */
+/** Usable sheet height: the SMALLER of window and physical display
+ * height (the dialog window measures taller than the display on the
+ * user's Samsung — detents computed from it put the body, and the
+ * footer anchored to its bottom, past the visible bottom in both
+ * states), minus status bar, top gap, and the navigation/gesture-bar
+ * inset. In split-screen the window is shorter and wins. Detent
+ * fractions, the IME cap and the expansion range all derive from
+ * this, never from the raw window height. */
 internal fun appSheetAvailableHeight(
     maxHeightPx: Int,
+    displayHeightPx: Int,
     statusTopPx: Int,
     navigationBottomPx: Int,
     topGapPx: Int
-): Int = (maxHeightPx - statusTopPx - topGapPx - navigationBottomPx).coerceAtLeast(1)
+): Int = (appSheetRootHeightPx(maxHeightPx, displayHeightPx) -
+    statusTopPx - topGapPx - navigationBottomPx).coerceAtLeast(1)
 
 /** Detent body height; also the minimum, so short bodies open full-size. */
 internal fun appSheetBodyHeightCap(available: Int, imeOpen: Boolean, expanded: Boolean = false): Int =

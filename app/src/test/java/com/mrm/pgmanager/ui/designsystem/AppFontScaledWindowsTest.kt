@@ -50,9 +50,22 @@ class AppFontScaledWindowsTest {
         // ~851dp phone (px values here are dp-equivalent): tall detent is
         // 95% of what remains after both system bars, so the last row
         // clears the gesture bar instead of running under it.
-        assertEquals(851 - 28 - 16 - 20, appSheetAvailableHeight(851, 28, 20, 16))
-        assertEquals(851 - 28 - 16, appSheetAvailableHeight(851, 28, 0, 16))
-        assertEquals(1, appSheetAvailableHeight(40, 28, 20, 16))
+        assertEquals(851 - 28 - 16 - 20, appSheetAvailableHeight(851, 851, 28, 20, 16))
+        assertEquals(851 - 28 - 16, appSheetAvailableHeight(851, 851, 28, 0, 16))
+        assertEquals(1, appSheetAvailableHeight(40, 851, 28, 20, 16))
+        // Window taller than the display (user's Samsung, ~883 vs 851):
+        // detents must derive from the display, or the body and its
+        // bottom-anchored footer land past the visible bottom.
+        assertEquals(851 - 28 - 16 - 20, appSheetAvailableHeight(883, 851, 28, 20, 16))
+        // Split-screen: window shorter than the display wins.
+        assertEquals(500 - 28 - 16 - 20, appSheetAvailableHeight(500, 851, 28, 20, 16))
+        // Unknown display height: fall back to the window height.
+        assertEquals(883 - 28 - 16 - 20, appSheetAvailableHeight(883, 0, 28, 20, 16))
+        // Body caps from the display-derived available fit the capped
+        // root (851) with handle room to spare in both detents.
+        val available = appSheetAvailableHeight(883, 851, 28, 20, 16)
+        assertTrue(appSheetBodyHeightCap(available, imeOpen = false) < 851)
+        assertTrue(appSheetBodyHeightCap(available, imeOpen = false, expanded = true) < 851)
     }
 
     @Test fun `sheet root height never exceeds the physical display`() {
