@@ -180,7 +180,11 @@ internal fun EditorPageScaffold(
     }
     val form: @Composable () -> Unit = {
         Column(
-            (if (sheetState == null) Modifier.fillMaxSize() else Modifier.fillMaxWidth()).background(theme.dialogBgColor),
+            // Sheet mode must fill the detent body exactly: wrapping content
+            // left the floating footer mid-sheet on short forms (empty
+            // detent space below it) and past the visible bottom on long
+            // ones. Page mode already filled its page.
+            Modifier.fillMaxSize().background(theme.dialogBgColor),
             verticalArrangement = Arrangement.spacedBy(if (userFormStyle) DsSpacing.Xs else DsSpacing.Mid)
         ) {
             InfraEditorHeader(icon = icon, title = title, subtitle = subtitle,
@@ -194,10 +198,10 @@ internal fun EditorPageScaffold(
                 val floating = WindowInsets.ime.getBottom(density) == 0
                 var footerHeightPx by remember { mutableStateOf(0) }
                 val clearance = with(density) { footerHeightPx.toDp() }
-                Box(Modifier.fillMaxWidth().weight(1f, fill = false)) {
+                Box(Modifier.fillMaxWidth().weight(1f)) {
                     // Floating clearance plus end-of-form clearance: the last
                     // item must scroll fully clear of the floating footer.
-                    formBody(Modifier, if (floating) clearance + SheetRubberOvershootMaxDp else 0.dp, if (floating) 0.dp else clearance)
+                    formBody(Modifier.fillMaxSize(), if (floating) clearance + SheetRubberOvershootMaxDp else 0.dp, if (floating) 0.dp else clearance)
                     footer(Modifier.align(Alignment.BottomCenter).testTag("editor_sheet_footer").onSizeChanged { footerHeightPx = it.height }, floating)
                 }
             }
@@ -220,7 +224,7 @@ internal fun EditorPageScaffold(
                 }
             }
         ) {
-            Box(Modifier.fillMaxWidth().imePadding().navigationBarsPadding()) { form() }
+            Box(Modifier.fillMaxSize().imePadding().navigationBarsPadding()) { form() }
         }
     }
 }

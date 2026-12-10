@@ -157,8 +157,29 @@ class InventoryEditorConsistencyTest {
         val disable = rule.onNodeWithText(str(R.string.group_is_disabled_label)).assertIsDisplayed()
         val footer = rule.onNodeWithTag("editor_sheet_footer").fetchSemanticsNode().boundsInRoot
         assertTrue(disable.fetchSemanticsNode().boundsInRoot.bottom <= footer.top)
+        // Long form: footer anchored inside the sheet body, never past
+        // the visible bottom of the 800dp viewport.
+        assertTrue("footer bottom ${footer.bottom} past viewport", footer.bottom <= 800f)
         disable.performTouchInput { click() }.assertIsOn()
         save.assertIsDisplayed()
+    }
+
+    @Test fun `short group form footer anchors to the sheet bottom not the content bottom`() {
+        render {
+            EditorPageHost {
+                GroupEditorPage(initialSeed = GroupDetail(id = 4, name = "Original group", inboundTags = listOf("tag")),
+                    availableInbounds = listOf("tag"), existingNames = emptyList(),
+                    onDismiss = {}, onSave = { _, _, _, _ -> error("Unexpected save") })
+            }
+        }
+        rule.onNodeWithText(str(R.string.save_changes)).assertIsDisplayed()
+        val footer = rule.onNodeWithTag("editor_sheet_footer").fetchSemanticsNode().boundsInRoot
+        // Compact detent body is min-height sized; the scaffold fills it,
+        // so the footer sits at the sheet bottom (800dp viewport, no
+        // system-bar insets under Robolectric), not mid-sheet with empty
+        // detent space below it.
+        assertTrue("footer bottom ${footer.bottom} not at sheet bottom", footer.bottom > 750f)
+        assertTrue("footer bottom ${footer.bottom} past viewport", footer.bottom <= 800f)
     }
 
     @Test fun `group save locks fields and a failure retains the edited values`() {

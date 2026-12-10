@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.width
@@ -1063,7 +1064,12 @@ internal fun AppModalBottomSheet(
                             }
                             Column(bodyHeightLimit.nestedScroll(bodyScroll).then(settleOnGestureEnd)) {
                                 com.mrm.pgmanager.ui.components.WindowFeedbackSurface {
-                                    Column(content = content)
+                                    // Content column fills the detent body so
+                                    // fillMaxHeight/fillMaxSize callers (editor
+                                    // scaffolds anchoring floating footers)
+                                    // measure against the cap, not wrapped
+                                    // content height.
+                                    Column(Modifier.fillMaxHeight(), content = content)
                                 }
                             }
                         }

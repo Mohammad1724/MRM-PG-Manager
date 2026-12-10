@@ -233,7 +233,10 @@ internal fun UserEditorDialog(
         CompositionLocalProvider(com.mrm.pgmanager.ui.components.LocalFormEnabled provides !saving) {
         LiquidGlassTheme(themeState = theme, drawBackground = false) {
             Column(
-                Modifier.fillMaxWidth().navigationBarsPadding().imePadding()
+                // Fill the detent body exactly (same anchoring rule as
+                // EditorPageScaffold): wrapping content floated the footer
+                // mid-sheet on short forms and past the bottom on long ones.
+                Modifier.fillMaxSize().navigationBarsPadding().imePadding()
                     .padding(bottom = DsSpacing.Md)
             ) {
                 com.mrm.pgmanager.ui.screens.InfraEditorHeader(
@@ -252,9 +255,9 @@ internal fun UserEditorDialog(
                 val footerHeight = with(density) { footerHeightPx.toDp() }
                 // With the keyboard open, keep the focused field in an unobstructed viewport.
                 val overlayActions = WindowInsets.ime.getBottom(density) == 0
-                Box(Modifier.weight(1f, fill = false).fillMaxWidth()) {
+                Box(Modifier.weight(1f).fillMaxWidth()) {
                 Column(
-                    Modifier.fillMaxWidth().padding(bottom = if (overlayActions) 0.dp else footerHeight)
+                    Modifier.fillMaxSize().padding(bottom = if (overlayActions) 0.dp else footerHeight)
                         .testTag("user_editor_scroll").verticalScroll(rememberScrollState())
                         .padding(horizontal = DsSpacing.Lg)
                         .padding(top = DsSpacing.Mid, bottom = DsSpacing.Mid + if (overlayActions) footerHeight + SheetRubberOvershootMaxDp else 0.dp),
