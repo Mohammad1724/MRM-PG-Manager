@@ -120,26 +120,26 @@ internal val FloatingNavShowDistance = 24.dp
  * Reduce-motion zeroes every deformation; position still tracks.
  */
 internal fun dropletStretch(velocityTabsPerSec: Float, reduceMotion: Boolean): Float =
-    if (reduceMotion) 0f else (abs(velocityTabsPerSec) * 0.10f).coerceIn(0f, 0.34f)
+    if (reduceMotion) 0f else (abs(velocityTabsPerSec) * 0.08f).coerceIn(0f, 0.22f)
 
 /** Height scale for a stretch: (1+s)^-0.6, near volume-preserving. */
 internal fun dropletScaleY(stretch: Float, wobble: Float, reduceMotion: Boolean): Float {
     if (reduceMotion) return 1f
     val squash = (1f + stretch.coerceAtLeast(0f)).pow(-0.6f)
-    return (squash * (1f - wobble * 0.7f)).coerceIn(0.72f, 1.18f)
+    return (squash * (1f - wobble * 0.7f)).coerceIn(0.80f, 1.12f)
 }
 
 /** Width scale including the settle wobble (positive = elongated). */
 internal fun dropletScaleX(stretch: Float, wobble: Float, reduceMotion: Boolean): Float =
-    if (reduceMotion) 1f else (1f + stretch + wobble).coerceIn(0.82f, 1.45f)
+    if (reduceMotion) 1f else (1f + stretch + wobble).coerceIn(0.86f, 1.30f)
 
 /** Highlight centre shift as a fraction of droplet width, toward travel. */
 internal fun dropletHighlightShift(velocityTabsPerSec: Float, reduceMotion: Boolean): Float =
-    if (reduceMotion) 0f else (velocityTabsPerSec * 0.045f).coerceIn(-0.22f, 0.22f)
+    if (reduceMotion) 0f else (velocityTabsPerSec * 0.03f).coerceIn(-0.14f, 0.14f)
 
 /** Wobble amplitude seeded on arrival from the stretch just before stop. */
 internal fun dropletSettleInitial(peakStretch: Float, reduceMotion: Boolean): Float =
-    if (reduceMotion) 0f else (peakStretch * 0.6f).coerceIn(0f, 0.20f)
+    if (reduceMotion) 0f else (peakStretch * 0.45f).coerceIn(0f, 0.10f)
 
 /** Arrival: fraction essentially on a tab after real travel. */
 internal fun dropletShouldSettle(pageFraction: Float, wasMoving: Boolean): Boolean =
@@ -270,8 +270,14 @@ fun MrmFloatingNav(
     val theme = LocalThemeState.current
     val listState = androidx.compose.foundation.lazy.rememberLazyListState()
     LaunchedEffect(selectedTab) {
-        // بخشِ فعال را وسطِ دید بیاور.
+        // بخشِ فعال را وسطِ دید بیاور — فقط اگر کامل دیده نمی‌شود؛ اسکرولِ
+        // بی‌دلیلِ کپسول هم‌زمان با پیجر، حرکتِ قطره را کند و ناهموار می‌کرد.
         val index = selectedTab.coerceIn(0, TAB_COUNT - 1)
+        val info = listState.layoutInfo
+        val item = info.visibleItemsInfo.firstOrNull { it.index == index }
+        if (item != null && item.offset >= info.viewportStartOffset &&
+            item.offset + item.size <= info.viewportEndOffset
+        ) return@LaunchedEffect
         if (com.mrm.pgmanager.ui.designsystem.MotionPrefs.reduceMotion) listState.scrollToItem(index, scrollOffset = -80)
         else listState.animateScrollToItem(index, scrollOffset = -80)
     }
@@ -304,10 +310,10 @@ fun MrmFloatingNav(
                 val dtSec = ((now - lastNanos) / 1_000_000_000f).coerceIn(0.001f, 0.1f)
                 val instant = (fraction - lastFraction) / dtSec
                 // EMA: finger jitter must not make the droplet tremble.
-                velocity = velocity * 0.55f + instant * 0.45f
+                velocity = velocity * 0.25f + instant * 0.75f
                 if (abs(velocity) > 0.4f) wasMoving = true
                 peakStretch = maxOf(
-                    dropletStretch(velocity, reduceMotion), peakStretch * 0.92f
+                    dropletStretch(velocity, reduceMotion), peakStretch * 0.80f
                 )
                 velocityState.floatValue = velocity
                 if (dropletShouldSettle(fraction, wasMoving)) {
@@ -321,7 +327,7 @@ fun MrmFloatingNav(
                             wobble.snapTo(initial)
                             wobble.animateTo(
                                 0f,
-                                spring(dampingRatio = 0.58f, stiffness = 420f)
+                                spring(dampingRatio = 0.70f, stiffness = 650f)
                             )
                         }
                     }
@@ -331,12 +337,41 @@ fun MrmFloatingNav(
             }
         }
         val accent = theme.primaryFill
-        val dropletLight = lerp(accent, Color.White, 0.55f)
-        val dropletDeep = lerp(accent, Color(0xFF0B1E4B), 0.38f)
+        val dropletLight = lerp(accent, Color.White, 0.28f)
+        val dropletDeep = lerp(accent, Color(0xFF10233F), 0.52f)
         val isDark = theme.isDark
         // Last measured geometry, kept when the active chip scrolls out
         // of the capsule's visible window mid-gesture.
         val lastGeometry = remember { floatArrayOf(0f, 0f) }
+        // Reused every frame: no Path/list allocation in the draw phase.
+        val dropletClipPath = remember { Path() }
+        val bodyColors = remember(accent, isDark) {
+            listOf(
+                dropletLight.copy(alpha = if (isDark) 0.62f else 0.78f),
+                accent.copy(alpha = if (isDark) 0.52f else 0.68f),
+                dropletDeep.copy(alpha = if (isDark) 0.60f else 0.74f)
+            )
+        }
+        val innerLightColors = remember {
+            listOf(Color.White.copy(alpha = 0.12f), Color.Transparent)
+        }
+        val refractionColors = remember(dropletDeep) {
+            listOf(Color.Transparent, dropletDeep.copy(alpha = 0.32f))
+        }
+        val rimColors = remember(dropletLight, dropletDeep) {
+            listOf(
+                Color.White.copy(alpha = 0.32f),
+                dropletLight.copy(alpha = 0.18f),
+                dropletDeep.copy(alpha = 0.35f)
+            )
+        }
+        val specularColors = remember {
+            listOf(
+                Color.White.copy(alpha = 0.32f),
+                Color.White.copy(alpha = 0.10f),
+                Color.Transparent
+            )
+        }
         Box(
             Modifier
                 .navigationBarsPadding()
@@ -353,16 +388,35 @@ fun MrmFloatingNav(
                         // Everything per-frame lives here (draw phase):
                         // pager fraction, velocity, wobble. Chips never
                         // recompose during a swipe.
-                        val info = listState.layoutInfo
-                        val offsets = info.visibleItemsInfo.associate {
-                            it.index to it.offset.toFloat()
+                        // Scan visible chips directly — building two maps
+                        // per frame was allocation churn during swipes.
+                        val fraction = pageFraction()
+                        var lowerItem: androidx.compose.foundation.lazy.LazyListItemInfo? = null
+                        var upperItem: androidx.compose.foundation.lazy.LazyListItemInfo? = null
+                        var minIndex = Int.MAX_VALUE
+                        var maxIndex = Int.MIN_VALUE
+                        for (item in listState.layoutInfo.visibleItemsInfo) {
+                            if (item.index < minIndex) minIndex = item.index
+                            if (item.index > maxIndex) maxIndex = item.index
                         }
-                        val widths = info.visibleItemsInfo.associate {
-                            it.index to it.size.toFloat()
+                        val clamped = if (minIndex == Int.MAX_VALUE) fraction else
+                            fraction.coerceIn(minIndex.toFloat(), maxIndex.toFloat())
+                        val lowerIndex = kotlin.math.floor(clamped).toInt()
+                        val upperIndex = kotlin.math.ceil(clamped).toInt()
+                        for (item in listState.layoutInfo.visibleItemsInfo) {
+                            if (item.index == lowerIndex) lowerItem = item
+                            if (item.index == upperIndex) upperItem = item
                         }
-                        val geometry = floatingNavIndicator(
-                            pageFraction(), offsets, widths
-                        )
+                        val geometry = if (lowerItem == null && upperItem == null) null else {
+                            val lo = lowerItem ?: upperItem!!
+                            val hi = upperItem ?: lo
+                            val f = clamped - lowerIndex
+                            floatingNavLerp(
+                                lo.offset.toFloat(), hi.offset.toFloat(), f
+                            ) to floatingNavLerp(
+                                lo.size.toFloat(), hi.size.toFloat(), f
+                            )
+                        }
                         if (geometry != null) {
                             lastGeometry[0] = geometry.first
                             lastGeometry[1] = geometry.second
@@ -390,10 +444,10 @@ fun MrmFloatingNav(
                         val dropletSize = Size(width, height)
                         val dropletTopLeft = Offset(left, top)
                         // 1. Outer glow: layered soft blue halo.
-                        for (layer in 3 downTo 1) {
+                        for (layer in 2 downTo 1) {
                             val grow = layer * 2.2.dp.toPx()
                             drawRoundRect(
-                                color = accent.copy(alpha = 0.07f),
+                                color = accent.copy(alpha = 0.025f),
                                 topLeft = Offset(left - grow, top - grow),
                                 size = Size(width + grow * 2f, height + grow * 2f),
                                 cornerRadius = CornerRadius(
@@ -405,11 +459,7 @@ fun MrmFloatingNav(
                         // the highlight, deep blue at the far rim.
                         val highlightShift = dropletHighlightShift(velocity, reduceMotion)
                         val bodyBrush = Brush.radialGradient(
-                            colors = listOf(
-                                dropletLight.copy(alpha = if (isDark) 0.78f else 0.88f),
-                                accent.copy(alpha = if (isDark) 0.58f else 0.72f),
-                                dropletDeep.copy(alpha = if (isDark) 0.66f else 0.80f)
-                            ),
+                            colors = bodyColors,
                             center = Offset(
                                 centreX + (highlightShift - 0.18f) * width,
                                 top - height * 0.25f
@@ -424,30 +474,23 @@ fun MrmFloatingNav(
                         )
                         // 3. Inner light from above + refraction shadow
                         // pooling at the bottom, clipped to the droplet.
-                        val clip = Path().apply {
-                            addRoundRect(
-                                androidx.compose.ui.geometry.RoundRect(
-                                    left, top, left + width, top + height, radius
-                                )
+                        dropletClipPath.reset()
+                        dropletClipPath.addRoundRect(
+                            androidx.compose.ui.geometry.RoundRect(
+                                left, top, left + width, top + height, radius
                             )
-                        }
-                        clipPath(clip) {
+                        )
+                        clipPath(dropletClipPath) {
                             drawRect(
                                 brush = Brush.verticalGradient(
-                                    listOf(
-                                        Color.White.copy(alpha = 0.34f),
-                                        Color.Transparent
-                                    ),
+                                    innerLightColors,
                                     startY = top, endY = top + height * 0.55f
                                 ),
                                 topLeft = dropletTopLeft, size = dropletSize
                             )
                             drawRect(
                                 brush = Brush.verticalGradient(
-                                    listOf(
-                                        Color.Transparent,
-                                        dropletDeep.copy(alpha = 0.50f)
-                                    ),
+                                    refractionColors,
                                     startY = top + height * 0.45f, endY = top + height
                                 ),
                                 topLeft = dropletTopLeft, size = dropletSize
@@ -457,38 +500,30 @@ fun MrmFloatingNav(
                         // deeper at the bottom edge.
                         drawRoundRect(
                             brush = Brush.verticalGradient(
-                                listOf(
-                                    Color.White.copy(alpha = 0.90f),
-                                    dropletLight.copy(alpha = 0.40f),
-                                    dropletDeep.copy(alpha = 0.55f)
-                                ),
+                                rimColors,
                                 startY = top, endY = top + height
                             ),
                             topLeft = dropletTopLeft,
                             size = dropletSize,
                             cornerRadius = radius,
-                            style = Stroke(width = 1.2.dp.toPx())
+                            style = Stroke(width = 1.0.dp.toPx())
                         )
                         // 5. Specular highlight: soft elongated ellipse
                         // on the upper surface, stretching and sliding
                         // toward the leading edge with velocity.
-                        val highlightWidth = width * (0.40f + stretch * 0.55f)
-                        val highlightHeight = height * 0.30f
+                        val highlightWidth = width * (0.24f + stretch * 0.35f)
+                        val highlightHeight = height * 0.16f
                         val highlightCentre = Offset(
                             centreX + (highlightShift - 0.14f) * width,
-                            top + height * 0.21f
+                            top + height * 0.18f
                         )
                         rotate(
-                            degrees = -highlightShift * 18f,
+                            degrees = -highlightShift * 10f,
                             pivot = highlightCentre
                         ) {
                             drawOval(
                                 brush = Brush.radialGradient(
-                                    colors = listOf(
-                                        Color.White.copy(alpha = 0.95f),
-                                        Color.White.copy(alpha = 0.35f),
-                                        Color.Transparent
-                                    ),
+                                    colors = specularColors,
                                     center = highlightCentre,
                                     radius = highlightWidth / 2f
                                 ),
@@ -501,8 +536,8 @@ fun MrmFloatingNav(
                         }
                         // 6. Tiny secondary sparkle, lower right rim.
                         drawCircle(
-                            color = Color.White.copy(alpha = 0.45f),
-                            radius = 1.6.dp.toPx(),
+                            color = Color.White.copy(alpha = 0.15f),
+                            radius = 1.0.dp.toPx(),
                             center = Offset(
                                 centreX + width * 0.34f, top + height * 0.72f
                             )
@@ -553,7 +588,7 @@ private fun NavChip(
     // اینجا فقط رنگِ آیکون و متن می‌لغزد.
     val tint by animateColorAsState(
         if (selected) theme.onPrimary else theme.mutedColor,
-        animationSpec = DsAnim.normal(), label = "navChipTint"
+        animationSpec = DsAnim.fast(), label = "navChipTint"
     )
     Row(
         modifier
@@ -580,10 +615,10 @@ private fun NavChip(
         // برچسب فقط برای بخشِ فعال — با باز/بسته شدنِ افقی تا پهنای کپسول نپرد.
         androidx.compose.animation.AnimatedVisibility(
             visible = selected,
-            enter = androidx.compose.animation.fadeIn(DsAnim.enter()) +
-                androidx.compose.animation.expandHorizontally(DsAnim.enter()),
-            exit = androidx.compose.animation.fadeOut(DsAnim.exit()) +
-                androidx.compose.animation.shrinkHorizontally(DsAnim.exit())
+            enter = androidx.compose.animation.fadeIn(DsAnim.fast()) +
+                androidx.compose.animation.expandHorizontally(DsAnim.fast()),
+            exit = androidx.compose.animation.fadeOut(DsAnim.fast()) +
+                androidx.compose.animation.shrinkHorizontally(DsAnim.fast())
         ) {
             Text(
                 label,
