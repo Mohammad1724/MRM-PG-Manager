@@ -1,6 +1,8 @@
 package com.mrm.pgmanager.ui.designsystem
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Text
 import androidx.compose.runtime.CompositionLocalProvider
@@ -16,7 +18,9 @@ import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
 import com.mrm.pgmanager.ui.theme.LocalThemeState
 import com.mrm.pgmanager.ui.theme.ThemeState
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import com.mrm.pgmanager.data.model.AppFontScale
@@ -48,6 +52,35 @@ class AppFontScaledWindowsTest {
         assertEquals(851 - 28 - 16 - 20, appSheetAvailableHeight(851, 28, 20, 16))
         assertEquals(851 - 28 - 16, appSheetAvailableHeight(851, 28, 0, 16))
         assertEquals(1, appSheetAvailableHeight(40, 28, 20, 16))
+    }
+
+    @Test fun `sheet root height never exceeds the physical display`() {
+        // Dialog window taller than the display (user's Samsung): capped,
+        // so the bottom-pinned sheet and its footer stay on-screen.
+        assertEquals(851, appSheetRootHeightPx(883, 851))
+        // Window shorter than the display (split-screen): untouched.
+        assertEquals(500, appSheetRootHeightPx(500, 851))
+        // Unknown display height: fall back to the window height.
+        assertEquals(883, appSheetRootHeightPx(883, 0))
+    }
+
+    @OptIn(ExperimentalMaterial3Api::class)
+    @Test fun `short sheet content still opens at the compact detent height`() {
+        rule.setContent {
+            AppModalBottomSheet(onDismissRequest = {}, sheetState = rememberAppSheetState(),
+                containerColor = Color.White, contentColor = Color.Black, tonalElevation = 0.dp,
+                shape = RectangleShape, dragHandle = null) {
+                Box(Modifier.fillMaxWidth().fillMaxHeight().testTag("short_sheet_body"))
+            }
+        }
+        // 800dp window, 16dp top gap, no system-bar insets under
+        // Robolectric: available 784, compact detent 65% = 509. The body
+        // must measure the detent, not wrap the (empty) content — the
+        // template editor opened visibly smaller than groups/users.
+        val height = rule.onNodeWithTag("short_sheet_body")
+            .fetchSemanticsNode().boundsInRoot.height
+        assertTrue("body height $height should be the compact detent ~509",
+            height in 505f..515f)
     }
 
     @Test fun `dialog and nested popup inherit the current density without multiplying it again`() {

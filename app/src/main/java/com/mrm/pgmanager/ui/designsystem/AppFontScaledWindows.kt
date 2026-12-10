@@ -332,9 +332,10 @@ internal class AdaptiveSheetBodyScroll : NestedScrollConnection {
         // form whose natural height sits between the detents, the measured
         // body stops filling the cap and hitsCompactCap flips false
         // mid-gesture — without the latch the remaining upward travel
-        // would leak into body scrolling before the sheet is tall. Short
-        // content that never started growing (progress == 0) still never
-        // expands: there is nothing to reveal.
+        // would leak into body scrolling before the sheet is tall. (The
+        // body minimum height is the detent itself, so in practice the
+        // cap is always filled and every sheet can grow; the latch stays
+        // as the guard for any future wrap-content caller.)
         canExpand = hitsCompactCap ||
             (dragging && progress > 0.01f && progress < 0.99f)
         this.imeOpen = imeOpen
@@ -778,7 +779,28 @@ internal fun AppModalBottomSheet(
                     predictiveScale = 1f
                 }
             }
-            Box(Modifier.fillMaxSize()) {
+            // Root height is capped at the physical display height, never
+            // trusted to the dialog window: on the user's Samsung the
+            // decorFitsSystemWindows=false dialog window measures taller
+            // than the display (footer buttons landed ~24dp past the
+            // visible bottom in BOTH detents, measured from screenshots:
+            // button top 827dp of an 851dp screen, 48dp tall), and pinning
+            // the window attributes alone did not change that. With the
+            // root capped and top-anchored, the bottom-pinned sheet's
+            // bottom edge is the display's bottom edge by construction,
+            // and caller navigationBarsPadding lifts footers clear of
+            // the gesture bar. In split-screen the window is shorter
+            // than the display and the cap is a no-op.
+            val displayHeightPx = context.resources.displayMetrics.heightPixels
+            Box(
+                Modifier.fillMaxSize().layout { measurable, constraints ->
+                    val rootHeight = appSheetRootHeightPx(constraints.maxHeight, displayHeightPx)
+                    val placeable = measurable.measure(
+                        constraints.copy(minHeight = rootHeight, maxHeight = rootHeight)
+                    )
+                    layout(placeable.width, placeable.height) { placeable.place(0, 0) }
+                }
+            ) {
                 // اسکرَم: لمسِ بیرونِ شیت با همان قانونِ گیت (پیش از بستن می‌پرسد).
                 Box(
                     Modifier.fillMaxSize()
@@ -969,7 +991,25 @@ internal fun AppModalBottomSheet(
                                     else (0.65f + (0.95f - 0.65f) * expansionNow) * available
                                     cap.toInt().coerceAtLeast(minBody).coerceAtMost(available)
                                 } else maxOf(1, constraints.maxHeight)
-                                val body = measurable.measure(constraints.copy(maxHeight = maxHeight))
+                                // Minimum body height IS the detent: short
+                                // content (template editor, QR, quick
+                                // action) opens at the same compact height
+                                // as long forms instead of wrapping its
+                                // content and looking like a smaller sheet.
+                                // Content stays top-aligned; floating
+                                // footers anchor to the detent bottom via
+                                // their weight Box, with empty space above
+                                // them. The body therefore always fills the
+                                // cap, so frame/body up-drag can grow any
+                                // sheet to tall and down-drag shrinks it —
+                                // one size language for every sheet.
+                                val body = measurable.measure(
+                                    constraints.copy(
+                                        minHeight = if (constraints.hasBoundedHeight) maxHeight
+                                        else constraints.minHeight,
+                                        maxHeight = maxHeight
+                                    )
+                                )
                                 bodyScroll.updateLayout(
                                     // Content fills the cap (2px tolerance: exact
                                     // equality made growth flicker off). No expanded
@@ -1044,6 +1084,14 @@ internal fun appSheetAvailableHeight(
     topGapPx: Int
 ): Int = (maxHeightPx - statusTopPx - topGapPx - navigationBottomPx).coerceAtLeast(1)
 
-/** Match the compact starting height; short bodies may measure smaller. */
+/** Detent body height; also the minimum, so short bodies open full-size. */
 internal fun appSheetBodyHeightCap(available: Int, imeOpen: Boolean, expanded: Boolean = false): Int =
     if (imeOpen) available else (available * if (expanded) 0.95f else 0.65f).toInt()
+
+/** Sheet root height: the dialog window's height, capped at the physical
+ * display height so a window that measures taller than the display can
+ * never push the bottom-pinned sheet (and its footer) past the visible
+ * bottom edge. */
+internal fun appSheetRootHeightPx(constraintsMaxHeightPx: Int, displayHeightPx: Int): Int =
+    if (displayHeightPx > 0) minOf(constraintsMaxHeightPx, displayHeightPx)
+    else constraintsMaxHeightPx
