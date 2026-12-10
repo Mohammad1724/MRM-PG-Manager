@@ -68,6 +68,25 @@ class InventoryEditorConsistencyTest {
         }
     }
 
+
+    /**
+     * The discard confirmation is composed in the activity root via
+     * TestChoiceWindow.Overlay while the editor lives in the sheet's Dialog
+     * window. Opening it is therefore a cross-window composition + layout:
+     * a single waitForIdle after the Close click can return before the
+     * overlay node is placed (absent, or present with zero bounds), which
+     * is exactly how both discard tests failed. Poll until the message is
+     * actually laid out, then assert displayed as before — no weaker check.
+     */
+    private fun awaitDiscardMessage(): androidx.compose.ui.test.SemanticsNodeInteraction {
+        val messageText = str(R.string.ui_discard_changes_message)
+        rule.waitUntil(timeoutMillis = 5_000) {
+            rule.onAllNodesWithText(messageText).fetchSemanticsNodes()
+                .any { it.boundsInRoot.height > 0f && it.boundsInRoot.width > 0f }
+        }
+        return rule.onNodeWithText(messageText).assertIsDisplayed()
+    }
+
     @Before fun setUp() {
         MotionPrefs.reduceMotion = true
         // The discard confirmation wraps LiquidGlassTheme, which builds a
@@ -110,9 +129,8 @@ class InventoryEditorConsistencyTest {
         }
         rule.onNodeWithText("Original group").performTextReplacement("Changed group")
         rule.onNodeWithTag("editor_sheet_close").performClick()
-        val message = rule.onNodeWithText(str(R.string.ui_discard_changes_message))
-        try {
-            message.assertExists()
+        val message = try {
+            awaitDiscardMessage()
         } catch (failure: AssertionError) {
             throw AssertionError("Discard confirmation missing; closed=$closed; tree=" +
                 rule.onRoot(useUnmergedTree = true).printToString(), failure)
@@ -195,7 +213,7 @@ class InventoryEditorConsistencyTest {
         }
         rule.onNodeWithText(str(R.string.template_name_hint)).performTextReplacement("New template")
         rule.onNodeWithTag("editor_sheet_close").performClick()
-        rule.onNodeWithText(str(R.string.ui_discard_changes_message)).assertIsDisplayed()
+        awaitDiscardMessage()
         rule.onAllNodesWithText(str(R.string.cancel)).onLast().performClick()
         rule.onNodeWithText("New template").assertIsDisplayed()
         rule.runOnIdle { assertFalse(closed) }
