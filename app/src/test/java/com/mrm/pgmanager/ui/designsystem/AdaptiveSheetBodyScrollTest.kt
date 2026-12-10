@@ -112,22 +112,65 @@ class AdaptiveSheetBodyScrollTest {
         assertEquals(0.6f, sheet.progress, 0.001f)
         assertEquals(Offset(0f, -40f), sheet.onPreScroll(Offset(0f, -40f), input))
         assertEquals(0.8f, sheet.progress, 0.001f)
-        // Even after shrinking all the way to compact mid-gesture.
-        sheet.onPostScroll(Offset.Zero, Offset(0f, 400f), input)
-        assertEquals(0f, sheet.progress, 0.001f)
+        // Even after shrinking past compact mid-gesture: the excess travel
+        // rubber-bands below the detent instead of stopping dead, and
+        // reversing unwinds the rubber before regrowing.
+        sheet.onPostScroll(Offset.Zero, Offset(0f, 200f), input)
+        assertTrue(sheet.progress < 0f)
+        assertTrue(sheet.progress > -0.24f)
         assertEquals(Offset(0f, -100f), sheet.onPreScroll(Offset(0f, -100f), input))
-        assertEquals(0.5f, sheet.progress, 0.001f)
+        assertEquals(0.3f, sheet.progress, 0.001f)
     }
 
     @Test fun `consumption is clamp-aware in both directions`() {
         val sheet = scroll()
         sheet.onPreScroll(Offset(0f, -20f), input) // progress 0.1, 20px of shrink left
-        // Only the 20px that actually moves the sheet is consumed.
-        assertEquals(Offset(0f, 20f), sheet.onPostScroll(Offset.Zero, Offset(0f, 80f), input))
-        assertEquals(0f, sheet.progress, 0.001f)
-        sheet.onPreScroll(Offset(0f, -180f), input) // progress 0.9, 20px of growth left
-        assertEquals(-20f, sheet.onPostScroll(Offset.Zero, Offset(0f, -80f), input).y, 0.01f)
+        // The 20px to compact plus the excess is consumed: the excess
+        // rubber-bands below the detent with diminishing resistance.
+        assertEquals(Offset(0f, 80f), sheet.onPostScroll(Offset.Zero, Offset(0f, 80f), input))
+        assertTrue(sheet.progress < 0f)
+        assertTrue(sheet.progress > -0.24f)
+        // Reversing unwinds the 60px of raw rubber, then grows 120px.
+        sheet.onPreScroll(Offset(0f, -180f), input)
+        assertEquals(0.6f, sheet.progress, 0.001f)
+        assertEquals(-80f, sheet.onPostScroll(Offset.Zero, Offset(0f, -80f), input).y, 0.01f)
         assertEquals(1f, sheet.progress, 0.001f)
+    }
+
+    @Test fun `rubber band past tall is bounded and springs back on settle`() {
+        val sheet = scroll()
+        repeat(2) { sheet.onPreScroll(Offset(0f, -250f), input) }
+        runTest { sheet.onPostFling(Velocity.Zero, Velocity.Zero) }
+        assertEquals(1f, sheet.progress, 0.001f)
+        // Body exhausted at its end: leftover travel rubber-bands past tall,
+        // fully consumed, bounded by the overshoot cap (48px of 200px range).
+        assertEquals(Offset(0f, -400f), sheet.onPostScroll(Offset.Zero, Offset(0f, -400f), input))
+        assertTrue(sheet.progress > 1f)
+        assertTrue(sheet.progress < 1.24f)
+        runTest { sheet.onPostFling(Velocity.Zero, Velocity.Zero) }
+        assertEquals(1f, sheet.progress, 0.001f)
+        assertTrue(sheet.expanded)
+    }
+
+    @Test fun `projection chooses the detent the throw lands on`() {
+        // Released below the midpoint but thrown upward: lands tall, where
+        // nearest-detent would have snapped back to compact.
+        val thrownUp = scroll()
+        thrownUp.onPreScroll(Offset(0f, -70f), input) // progress 0.35
+        runTest { thrownUp.onPostFling(Velocity.Zero, Velocity(0f, -400f)) }
+        assertEquals(1f, thrownUp.progress, 0.001f)
+        // Released above the midpoint but thrown downward: lands compact.
+        val thrownDown = scroll()
+        repeat(2) { thrownDown.onPreScroll(Offset(0f, -250f), input) }
+        runTest { thrownDown.onPostFling(Velocity.Zero, Velocity.Zero) }
+        thrownDown.onPostScroll(Offset.Zero, Offset(0f, 70f), input) // progress 0.65
+        runTest { thrownDown.onPostFling(Velocity.Zero, Velocity(0f, 400f)) }
+        assertEquals(0f, thrownDown.progress, 0.001f)
+        // Slow release still lands on the nearest detent.
+        val slow = scroll()
+        slow.onPreScroll(Offset(0f, -70f), input) // progress 0.35
+        runTest { slow.onPostFling(Velocity.Zero, Velocity(0f, -50f)) }
+        assertEquals(0f, slow.progress, 0.001f)
     }
 
     @Test fun `downward fling without sheet movement never collapses the sheet`() {
