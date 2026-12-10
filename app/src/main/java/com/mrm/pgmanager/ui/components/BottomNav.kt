@@ -116,6 +116,36 @@ internal fun navPillContentColor(accent: Color): Color {
 internal fun navChipActivation(pageFraction: Float, tab: Int): Float =
     (1f - abs(pageFraction - tab)).coerceIn(0f, 1f)
 
+/** Linear interpolation between two indicator positions (px). */
+internal fun floatingNavLerp(from: Float, to: Float, fraction: Float): Float =
+    from + (to - from) * fraction.coerceIn(0f, 1f)
+
+/**
+ * Indicator x/width for a fractional page position, from measured chip
+ * offsets/widths keyed by tab index. Returns null when neither
+ * neighbouring chip is measured. RTL needs no special case: offsets
+ * are physical px.
+ */
+internal fun floatingNavIndicator(
+    pageFraction: Float,
+    offsetsPx: Map<Int, Float>,
+    widthsPx: Map<Int, Float>
+): Pair<Float, Float>? {
+    if (offsetsPx.isEmpty()) return null
+    val clamped = pageFraction.coerceIn(
+        offsetsPx.keys.min().toFloat(), offsetsPx.keys.max().toFloat()
+    )
+    val lower = kotlin.math.floor(clamped).toInt()
+    val upper = kotlin.math.ceil(clamped).toInt()
+    val lowerOffset = offsetsPx[lower] ?: offsetsPx[upper] ?: return null
+    val upperOffset = offsetsPx[upper] ?: lowerOffset
+    val lowerWidth = widthsPx[lower] ?: widthsPx[upper] ?: return null
+    val upperWidth = widthsPx[upper] ?: lowerWidth
+    val f = clamped - lower
+    return floatingNavLerp(lowerOffset, upperOffset, f) to
+        floatingNavLerp(lowerWidth, upperWidth, f)
+}
+
 /**
  * Accumulated-distance hysteresis for the floating nav.
  *
