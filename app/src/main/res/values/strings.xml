@@ -2740,4 +2740,15 @@
     <string name="infra_clear_inbounds">Clear inbounds</string>
     <string name="us_bulk_invalid_days">Enter a non-zero whole number of days between -2147483647 and 2147483647.</string>
     <string name="us_bulk_invalid_data">Enter a non-zero amount of data, at least one byte in magnitude and less than 8589934592 GiB. Use a minus sign to subtract.</string>
+    <string name="panel_hub_infrastructure">Infrastructure</string>
+    <string name="panel_hub_panel_access">Panel &amp; Access</string>
+    <string name="panel_hub_online">Panel online</string>
+    <string name="panel_hub_nodes_sub">Nodes and their status</string>
+    <string name="panel_hub_wireguard_sub">WireGuard peers</string>
+    <string name="panel_hub_templates_sub">Subscription client templates</string>
+    <string name="panel_hub_settings_sub">Panel settings</string>
+    <string name="panel_hub_api_sub">Access keys</string>
+    <string name="panel_hub_admins_sub">Admins and roles</string>
+    <string name="panel_hub_logs_sub">Live node logs</string>
+    <string name="panel_hub_back">Back to Manage Panel</string>
 </resources>

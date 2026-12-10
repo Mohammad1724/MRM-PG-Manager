@@ -13,16 +13,18 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onParent
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
-import androidx.compose.ui.test.swipeRight
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.mrm.pgmanager.data.AdminAccess
@@ -40,6 +42,7 @@ import com.mrm.pgmanager.ui.designsystem.MotionPrefs
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -48,7 +51,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
-/** Real PanelScreen + real infra tabs, enclosed in a main-pager test harness. */
+/** Hub redesign: swipe always moves main menus; inner tabs are tap-only. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], qualifiers = "w360dp-h800dp")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -78,7 +81,6 @@ class PanelSwipeNavigationTest {
         runBlocking { AdminAccess.refreshWith(session) { permissions() } }
         PanelCache.clear()
         PanelCache.clock = { 1_000L }
-        // No live panel, delayed request, spinner, or periodic refresh is needed.
         PanelCache.put(PanelCache.nodesKey(session), emptyList<PanelNode>())
         PanelCache.put(PanelCache.coresKey(session), emptyList<PanelCore>())
         PanelCache.put(PanelCache.hostsKey(session), emptyList<PanelHost>())
@@ -101,7 +103,7 @@ class PanelSwipeNavigationTest {
                 Box(Modifier.size(360.dp, 720.dp)) {
                     HorizontalPager(
                         state = outer,
-                        userScrollEnabled = mainPagerSwipeEnabled(outer.settledPage, outer.settledPage, 1)
+                        userScrollEnabled = mainPagerSwipeEnabled(navigationLocked = false)
                     ) { page ->
                         if (page == 1) {
                             CompositionLocalProvider(LocalPageActive provides (outer.settledPage == 1)) {
@@ -123,73 +125,66 @@ class PanelSwipeNavigationTest {
         useUnmergedTree = true
     ).onParent()
 
-    private fun select(group: String, index: Int) {
-        tab(group, index).performSemanticsAction(SemanticsActions.OnClick) { it() }
-        rule.waitForIdle()
-    }
-
-    private fun swipe(forward: Boolean, direction: LayoutDirection) {
-        rule.onNodeWithTag("panel_entry_pager").performTouchInput {
-            if (forward == (direction == LayoutDirection.Ltr)) {
-                swipeLeft(startX = width * 0.85f, endX = width * 0.15f, durationMillis = 400)
-            } else {
-                swipeRight(startX = width * 0.15f, endX = width * 0.85f, durationMillis = 400)
-            }
-        }
-        rule.waitForIdle()
-    }
-
-    private fun checkOwnership(direction: LayoutDirection) {
-        render(direction)
-        // Drag past the first inner tab: neither shell nor main may move.
-        swipe(forward = false, direction)
-        tab("infra_scrollable_tabs", 0).assertIsSelected()
-        tab("panel_entry_tabs", 0).assertIsSelected()
-        // Normal forward/reverse gestures still move the innermost pager.
-        swipe(forward = true, direction)
-        tab("infra_scrollable_tabs", 1).assertIsSelected()
-        swipe(forward = false, direction)
-        tab("infra_scrollable_tabs", 0).assertIsSelected()
-        select("infra_scrollable_tabs", 4)
-        swipe(forward = true, direction)
-        tab("infra_scrollable_tabs", 4).assertIsSelected()
-        tab("panel_entry_tabs", 0).assertIsSelected()
-        rule.runOnIdle { assertEquals(1, outer.settledPage) }
-        // Shell navigation still works by tab; body swipes on a non-pager
-        // entry cannot fall through to the shell/main pagers either.
-        select("panel_entry_tabs", 1)
-        swipe(forward = false, direction)
-        tab("panel_entry_tabs", 1).assertIsSelected()
-        rule.runOnIdle { assertEquals(1, outer.settledPage) }
-    }
-
-    @Test fun `LTR swipes belong only to innermost tabs including both boundaries`() =
-        checkOwnership(LayoutDirection.Ltr)
-
-    @Test fun `RTL swipes belong only to innermost tabs including both boundaries`() =
-        checkOwnership(LayoutDirection.Rtl)
-
-    @Test fun `shell tab does not snap back and stays selected after permission reindex`() {
+    @Test fun `hub cards flatten infra sections and open directly`() {
         render()
-        select("panel_entry_tabs", 1)
-        tab("panel_entry_tabs", 1).assertIsSelected()
-        rule.runOnIdle {
-            runBlocking { AdminAccess.refreshWith(session, force = true) { permissions(infra = false) } }
+        rule.onNodeWithTag("panel_hub").assertIsDisplayed()
+        rule.onNodeWithTag("panel_hub_card_hosts").performClick()
+        rule.waitForIdle()
+        // Hosts is infra tab index 3, opened in one tap from the hub.
+        tab("infra_scrollable_tabs", 3).assertIsSelected()
+    }
+
+    @Test fun `back from section returns to hub`() {
+        render()
+        rule.onNodeWithTag("panel_hub_card_nodes").performClick()
+        rule.waitForIdle()
+        rule.onNodeWithContentDescription("Back").performClick()
+        rule.waitForIdle()
+        rule.onNodeWithTag("panel_hub").assertIsDisplayed()
+    }
+
+    @Test fun `swipe on hub moves main pager`() {
+        render()
+        rule.onNodeWithTag("panel_hub").performTouchInput {
+            swipeLeft(startX = width * 0.85f, endX = width * 0.15f, durationMillis = 400)
         }
         rule.waitForIdle()
-        // API keys moved from index 1 to 0, but remain the selected entry.
-        tab("panel_entry_tabs", 0).assertIsSelected()
+        rule.runOnIdle { assertEquals(2, outer.settledPage) }
+    }
+
+    @Test fun `inner infra tabs switch by tap only`() {
+        render()
+        rule.onNodeWithTag("panel_hub_card_nodes").performClick()
+        rule.waitForIdle()
+        tab("infra_scrollable_tabs", 0).assertIsSelected()
+        tab("infra_scrollable_tabs", 1).performSemanticsAction(SemanticsActions.OnClick) { it() }
+        rule.waitForIdle()
+        tab("infra_scrollable_tabs", 1).assertIsSelected()
         rule.runOnIdle { assertEquals(1, outer.settledPage) }
     }
 
-    @Test fun `deep link is consumed once and subsequent shell taps remain usable`() {
+    @Test fun `deep link opens section once`() {
         render()
         rule.runOnIdle { request = "api_keys"; nonce++ }
         rule.waitForIdle()
-        tab("panel_entry_tabs", 1).assertIsSelected()
         rule.runOnIdle { assertEquals(1, handled) }
-        select("panel_entry_tabs", 0)
-        tab("panel_entry_tabs", 0).assertIsSelected()
-        rule.runOnIdle { assertEquals(1, handled) }
+        rule.onNodeWithTag("panel_hub").assertDoesNotExist()
+    }
+
+    @Test fun `hub sections are permission filtered`() {
+        val all = panelHubSectionIds { _, _ -> true }
+        assertEquals(
+            listOf("nodes", "cores", "wireguard", "hosts", "settings",
+                "templates", "api_keys", "admins", "logs"), all
+        )
+        val none = panelHubSectionIds { _, _ -> false }
+        assertTrue(none.isEmpty())
+        val logsOnly = panelHubSectionIds { resource, action ->
+            resource == "nodes" && action == "logs"
+        }
+        assertEquals(listOf("logs"), logsOnly)
+        assertEquals("logs", panelHubRouteForEntry("logs"))
+        assertEquals("nodes", panelHubRouteForEntry("infra"))
+        assertEquals(null, panelHubRouteForEntry("bogus"))
     }
 }

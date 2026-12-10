@@ -47,9 +47,8 @@ internal fun rememberTabPagerNavigation(
 }
 
 /**
- * Manage Panel owns horizontal gestures below the main navigation. Keep the
- * outer pager disabled until a tab-button transition OUT of Panel has settled.
- * Do not use currentPage: it changes halfway through an incoming user gesture.
+ * Horizontal swipe always belongs to the main menus, including inside
+ * Manage Panel (its inner tab pagers are tap-only). The only exception is
+ * the navigation lock: an open editor or dirty draft must not be swiped away.
  */
-internal fun mainPagerSwipeEnabled(selectedPage: Int, settledPage: Int, panelPage: Int): Boolean =
-    selectedPage != panelPage && settledPage != panelPage
+internal fun mainPagerSwipeEnabled(navigationLocked: Boolean): Boolean = !navigationLocked

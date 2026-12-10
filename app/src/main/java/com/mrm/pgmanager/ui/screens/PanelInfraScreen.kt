@@ -46,6 +46,7 @@ import com.mrm.pgmanager.ui.theme.LocalThemeState
 fun PanelInfraScreen(
     session: Session,
     onBack: (() -> Unit)?,
+    initialTabId: String = "nodes",
     onModalOpenChange: (Boolean) -> Unit = {}
 ) {
     val theme = LocalThemeState.current
@@ -72,7 +73,7 @@ fun PanelInfraScreen(
     // ایندکسِ تب با rememberSaveable نگه داشته می‌شود تا با چرخشِ صفحه یا
     // بازسازیِ activity (تغییرِ زبان) کاربر به تبِ اول برنگردد؛ پیجر از همان
     // ایندکس شروع می‌کند و صفحهٔ تثبیت‌شده را در آن می‌نویسد.
-    var selectedTabId by rememberSaveable { mutableStateOf("nodes") }
+    var selectedTabId by rememberSaveable(initialTabId) { mutableStateOf(initialTabId) }
     // پرش از جزئیاتِ یک اینباند به ویرایشگرِ کورش: تبِ کورها باز می‌شود و
     // CoresSection به‌محضِ آماده‌شدنِ فهرست، ویرایشگرِ همان کور را باز می‌کند.
     var pendingCoreEditId by remember { mutableStateOf<Int?>(null) }
@@ -200,7 +201,7 @@ fun PanelInfraScreen(
             state = pagerState,
             modifier = Modifier.fillMaxWidth().weight(1f),
             beyondViewportPageCount = 1,
-            userScrollEnabled = !editorOpen,
+            userScrollEnabled = false, // swipe belongs to main menus; tabs by tap
             key = { tabIds[it] }
         ) { page ->
             CompositionLocalProvider(

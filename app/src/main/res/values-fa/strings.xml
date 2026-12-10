@@ -2739,4 +2739,15 @@
     <string name="infra_clear_inbounds">پاک‌کردن اینباندها</string>
     <string name="us_bulk_invalid_days">تعداد روز را به‌صورت عدد صحیح غیرصفر بین ‎-۲۱۴۷۴۸۳۶۴۷ و ۲۱۴۷۴۸۳۶۴۷ وارد کنید.</string>
     <string name="us_bulk_invalid_data">حجم غیرصفر با قدرمطلق حداقل یک بایت و کمتر از ۸۵۸۹۹۳۴۵۹۲ گیبی‌بایت وارد کنید. برای کاهش از علامت منفی استفاده کنید.</string>
+    <string name="panel_hub_infrastructure">زیرساخت</string>
+    <string name="panel_hub_panel_access">پنل و دسترسی</string>
+    <string name="panel_hub_online">پنل آنلاین</string>
+    <string name="panel_hub_nodes_sub">گره‌ها و وضعیتشان</string>
+    <string name="panel_hub_wireguard_sub">همتایان WireGuard</string>
+    <string name="panel_hub_templates_sub">قالب‌های کلاینت اشتراک</string>
+    <string name="panel_hub_settings_sub">تنظیمات پنل</string>
+    <string name="panel_hub_api_sub">کلیدهای دسترسی</string>
+    <string name="panel_hub_admins_sub">مدیرها و نقش‌ها</string>
+    <string name="panel_hub_logs_sub">لاگ زنده گره‌ها</string>
+    <string name="panel_hub_back">برگشت به مدیریت پنل</string>
 </resources>

@@ -322,7 +322,7 @@ fun PanelSettingsScreen(
                         state = pagerState,
                         modifier = Modifier.fillMaxSize(),
                         beyondViewportPageCount = (tabIds.size - 1).coerceAtLeast(0),
-                        userScrollEnabled = !saving,
+                        userScrollEnabled = false,
                         key = { tabIds.getOrNull(it) ?: it }
                     ) { page ->
                         androidx.compose.runtime.key(session, tabIds[page]) {

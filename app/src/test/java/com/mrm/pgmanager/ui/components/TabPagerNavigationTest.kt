@@ -113,12 +113,8 @@ class TabPagerNavigationTest {
         rule.runOnIdle { assertEquals(1, pager.settledPage) }
     }
 
-    @Test fun `outer swipes stay disabled throughout panel entry and exit`() {
-        val panel = 5
-        assertFalse(mainPagerSwipeEnabled(panel, panel, panel))
-        assertFalse(mainPagerSwipeEnabled(panel, 4, panel)) // entering by button
-        assertFalse(mainPagerSwipeEnabled(4, panel, panel)) // leaving by button
-        assertTrue(mainPagerSwipeEnabled(4, 4, panel))
-        assertTrue(mainPagerSwipeEnabled(0, 1, panel))
+    @Test fun `main swipe always enabled except navigation lock`() {
+        assertTrue(mainPagerSwipeEnabled(navigationLocked = false))
+        assertFalse(mainPagerSwipeEnabled(navigationLocked = true))
     }
 }

@@ -640,10 +640,11 @@ fun MRMApp() {
                     androidx.compose.foundation.pager.HorizontalPager(
                         state = pagerState,
                         modifier = Modifier.fillMaxSize(),
-                        // Body swipes in Manage Panel belong only to its inner
-                        // tabs. Keep this off through the entire exit animation.
+                        // Swipe always moves between main menus, Manage
+                        // Panel included; only the editor/dirty-draft
+                        // navigation lock disables it.
                         userScrollEnabled = com.mrm.pgmanager.ui.components.mainPagerSwipeEnabled(
-                            selectedTab, pagerState.settledPage, TAB_PANEL
+                            selectedTab == TAB_PANEL && panelNavigationLocked
                         ),
                         // یک صفحه از هر طرف از قبل ساخته می‌شود تا سوایپ محتوای
                         // آماده را نشان بدهد، نه صفحه‌ای که وسطِ انیمیشن دارد

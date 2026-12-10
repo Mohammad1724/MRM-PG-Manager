@@ -433,7 +433,7 @@ fun AdminsRolesScreen(
             modifier = Modifier.padding(horizontal = DsSpacing.Screen, vertical = DsSpacing.Mid))
         androidx.compose.foundation.pager.HorizontalPager(state = pagerState,
             modifier = Modifier.fillMaxWidth().weight(1f), beyondViewportPageCount = 1,
-            userScrollEnabled = !editorOpen, key = { it }) { page ->
+            userScrollEnabled = false, key = { it }) { page ->
             Box(Modifier.fillMaxSize()) {
                 if (page == 0) {
                     val intro = rememberListIntro()

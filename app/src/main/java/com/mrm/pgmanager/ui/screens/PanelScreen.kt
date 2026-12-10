@@ -1,63 +1,81 @@
 package com.mrm.pgmanager.ui.screens
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
-import com.mrm.pgmanager.ui.components.rememberTabPagerNavigation
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
 import com.mrm.pgmanager.R
 import com.mrm.pgmanager.data.AdminAccess
 import com.mrm.pgmanager.data.AdminAccessState
+import com.mrm.pgmanager.data.PanelSupport
+import com.mrm.pgmanager.data.cache.PanelCache
 import com.mrm.pgmanager.data.model.Session
+import com.mrm.pgmanager.data.model.SystemStats
 import com.mrm.pgmanager.ui.components.AppIcon
 import com.mrm.pgmanager.ui.components.LocalEmbeddedInShell
 import com.mrm.pgmanager.ui.components.LocalPageActive
-import com.mrm.pgmanager.ui.components.PGScreenHeader
 import com.mrm.pgmanager.ui.components.MrmEmptyState
-import com.mrm.pgmanager.ui.components.PGTabBar
+import com.mrm.pgmanager.ui.components.PGBackButton
+import com.mrm.pgmanager.ui.components.PGScreenHeader
+import com.mrm.pgmanager.ui.components.RoundedAppIcon
+import com.mrm.pgmanager.ui.designsystem.DsBorder
 import com.mrm.pgmanager.ui.designsystem.DsComponent
+import com.mrm.pgmanager.ui.designsystem.DsFont
+import com.mrm.pgmanager.ui.designsystem.DsRadius
 import com.mrm.pgmanager.ui.designsystem.DsSpacing
-import com.mrm.pgmanager.ui.designsystem.MrmBusyIndicator
 import com.mrm.pgmanager.ui.designsystem.MotionPrefs
+import com.mrm.pgmanager.ui.designsystem.MrmBusyIndicator
 import com.mrm.pgmanager.ui.theme.LocalThemeState
-import kotlinx.coroutines.flow.collect
-import kotlinx.coroutines.launch
+import com.mrm.pgmanager.utils.formatBytes
+import com.mrm.pgmanager.utils.uptimeText
 
 /**
- * **«مدیریتِ پنل»** — شلِ پنج ورودیِ مدیریتِ همان پنل: زیرساخت، تنظیماتِ
- * پنل، کلیدهای API، اپراتورها و نقش‌ها، لاگِ نودها.
- *
- * ورودی‌ها دیگر کارت‌هایی نیستند که صفحهٔ رویی باز کنند: خودشان صفحه‌های یک
- * پیجرند و با ضربه روی نوارِ تب عوض می‌شوند. سوایپِ محتوا فقط متعلق به
- * تب‌های داخلی است، نه ورودی‌های شل یا صفحات اصلی اپ.
- * ترتیب، برچسب و آیکونِ تب‌ها همان کارت‌های قبلی است و
- * فیلترِ مجوز هم همان: ورودیِ بدونِ مجوز اصلاً صفحه نمی‌شود.
- *
- * قفلِ ناوبری: ویرایشگرِ درختیِ باز (کور، ادمین/نقش) یا پیش‌نویسِ
- * ذخیره‌نشدهٔ تنظیماتِ پنل، سوایپ و ضربهٔ تب را می‌بندد و به MainActivity
- * هم گزارش می‌شود تا پیجرِ اصلی و نوارِ پایین هم صفحه را از زیرِ ویرایشگر
- * نکشند. شیت‌ها و دیالوگ‌ها پنجرهٔ جدا هستند و خودشان مودال‌اند.
- *
- * @param entryRequest ورودیِ مقصدِ دیپ‌لینک (مثلاً «logs» از آمار)؛ با
- *   [entryRequestNonce] هر درخواست یک‌بار مصرف می‌شود.
- * @param onExitToDashboard پس از تأییدِ دورریختنِ پیش‌نویس‌های تنظیماتِ پنل.
+ * Manage Panel hub: status header + grouped section cards, one tap to any
+ * section (flattened — Core Configs/Hosts/WireGuard/Client Templates are no
+ * longer buried under a Nodes entry). Horizontal swipe always belongs to the
+ * main menus; inner tab pagers are tap-only. Back from a section returns to
+ * the hub. Editors/dirty drafts lock navigation exactly as before.
  */
 @Composable
 fun PanelScreen(
@@ -75,94 +93,44 @@ fun PanelScreen(
     val context = androidx.compose.ui.platform.LocalContext.current
     val mainPageActive = LocalPageActive.current
 
-    // همان ترتیب و همان گیتِ مجوزِ کارت‌های قبلی؛ هر ورودی فقط با مجوزِ
-    // خواندنِ خودش می‌آید. زیرساخت هم گیت دارد (مرحله ۳د، تنها ورودیِ
-    // بی‌گیت بود): دست‌کم یکی از خواندن‌های تب‌هایش — نود/کور/هاست/قالبِ
-    // کلاینت (وایِرگارد روی cores.read است).
-    val canReadInfra = AdminAccess.can("nodes", "read") || AdminAccess.can("cores", "read") ||
-        AdminAccess.can("hosts", "read") || AdminAccess.can("client_templates", "read")
-    val entries = buildList {
-        if (session != null) {
-            if (canReadInfra) {
-                add(PanelEntry("infra", AppIcon.Server, R.string.infra_settings_entry_title))
-            }
-            if (AdminAccess.can("settings", "read")) {
-                // Tune، نه چرخ‌دنده: چرخ‌دنده مالِ تنظیماتِ خودِ اپ در سربرگ است.
-                add(PanelEntry("settings", AppIcon.Tune, R.string.panel_settings_entry_title))
-            }
-            if (AdminAccess.can("api_keys", "read")) {
-                add(PanelEntry("api_keys", AppIcon.Key, R.string.ak_entry_title))
-            }
-            if (AdminAccess.can("admins", "read")) {
-                add(PanelEntry("admins", AppIcon.Users, R.string.ar_entry_title))
-            }
-            if (AdminAccess.can("nodes", "logs")) {
-                add(PanelEntry("logs", AppIcon.Terminal, R.string.nl_entry_title))
-            }
-        }
-    }
+    val sectionIds = if (session == null) emptyList()
+        else panelHubSectionIds { resource, action -> AdminAccess.can(resource, action) }
     val accessResolved = AdminAccess.state == AdminAccessState.Ready ||
         AdminAccess.state == AdminAccessState.Unavailable
 
-    var selectedEntryId by rememberSaveable { mutableStateOf("infra") }
-    val pagerState = androidx.compose.foundation.pager.rememberPagerState(
-        initialPage = entries.indexOfFirst { it.id == selectedEntryId }.coerceAtLeast(0)
-    ) { maxOf(1, entries.size) }
+    var selectedSection by rememberSaveable { mutableStateOf<String?>(null) }
+    // A section whose permission vanished falls back to the hub.
+    LaunchedEffect(sectionIds, accessResolved) {
+        if (accessResolved && selectedSection != null && selectedSection !in sectionIds) {
+            selectedSection = null
+        }
+    }
+    // Deep link (Statistics -> Node Log, legacy entry ids) opens the section.
+    LaunchedEffect(entryRequestNonce) {
+        val request = entryRequest?.takeIf { entryRequestNonce != 0 } ?: return@LaunchedEffect
+        panelHubRouteForEntry(request)?.let { selectedSection = it }
+        onEntryRequestHandled()
+    }
 
     var infraModal by remember(session) { mutableStateOf(false) }
     var adminsModal by remember(session) { mutableStateOf(false) }
     var settingsLock by remember(session) { mutableStateOf(false) }
     val panelMemory: SessionMemory = androidx.lifecycle.viewmodel.compose.viewModel()
     var apiCreating by panelMemory.bucket("panel-api-keys").retain("creating") { mutableStateOf(false) }
-    // اگر ورودیِ کلیدهای API (یا مجوزِ ساختش) رفت، پرچمِ retained «در حال ساخت»
-    // نباید قفلِ ناوبری را برای همیشه نگه دارد؛ هیچ صفحه‌ای نیست که پاکش کند.
-    val apiEntryPresent = entries.any { it.id == "api_keys" } && AdminAccess.can("api_keys", "create")
+    val apiEntryPresent = "api_keys" in sectionIds && AdminAccess.can("api_keys", "create")
     LaunchedEffect(apiEntryPresent, accessResolved) {
         if (accessResolved && !apiEntryPresent && apiCreating) apiCreating = false
     }
     val navigationLocked = infraModal || adminsModal || settingsLock ||
         (apiCreating && apiEntryPresent)
-
-    // Restore only when the available entry IDs change, never on each settled
-    // page. A single coroutine then records idle selections; it cannot race a
-    // second effect trying to scroll back to the previously selected entry.
-    val entryIds = entries.map { it.id }
-    // بازیابیِ انتخابِ ذخیره‌شده فقط یک‌بار برای هر مجموعهٔ ورودی؛ بازشدنِ قفل
-    // نباید پیجر را به انتخابِ کهنه برگرداند (snap-back بعد از بستنِ ویرایشگر).
-    var restoredEntryIds by remember { mutableStateOf<List<String>?>(null) }
-    LaunchedEffect(entryIds, accessResolved, entryRequestNonce, navigationLocked) {
-        if (entries.isEmpty() || !accessResolved || navigationLocked) return@LaunchedEffect
-        val request = entryRequest?.takeIf { entryRequestNonce != 0 }
-        val requestedIndex = entries.indexOfFirst { it.id == request }
-        val restoredIndex = entries.indexOfFirst { it.id == selectedEntryId }
-        val needsRestore = restoredEntryIds != entryIds
-        val destination = when {
-            requestedIndex >= 0 -> requestedIndex
-            needsRestore && restoredIndex >= 0 -> restoredIndex
-            else -> pagerState.settledPage.coerceIn(entries.indices)
-        }
-        restoredEntryIds = entryIds
-        selectedEntryId = entries[destination].id
-        // A user tab tap may interrupt this movement. Cancel only the child
-        // animation, not the long-lived selection observer below it.
-        if (requestedIndex >= 0 || needsRestore) launch {
-            if (requestedIndex >= 0 && !MotionPrefs.reduceMotion) {
-                pagerState.animateScrollToPage(destination)
-            } else {
-                pagerState.scrollToPage(destination)
-            }
-        }.join()
-        if (request != null) onEntryRequestHandled()
-        snapshotFlow {
-            if (pagerState.isScrollInProgress) null else pagerState.settledPage
-        }.collect { page ->
-            page?.let { entries.getOrNull(it) }?.let { selectedEntryId = it.id }
-        }
-    }
-
-    val navigateToEntry = rememberTabPagerNavigation(pagerState, !navigationLocked)
     LaunchedEffect(navigationLocked) { onNavigationLockChange(navigationLocked) }
     DisposableEffect(Unit) { onDispose { onNavigationLockChange(false) } }
+
+    // Back returns to the hub; when locked (editor/dirty draft) the section's
+    // own back handling owns the press.
+    BackHandler(enabled = mainPageActive && selectedSection != null && !navigationLocked) {
+        selectedSection = null
+    }
 
     Column(
         Modifier.fillMaxSize().background(theme.backgroundColor).statusBarsPadding()
@@ -176,8 +144,6 @@ fun PanelScreen(
                 compact = true,
                 modifier = Modifier.testTag("manage_panel_header"),
                 refreshing = false, onRefresh = {}, showRefresh = false,
-                // چرخ‌دنده راهِ دورزدنِ قفل نیست: با پیش‌نویسِ کثیف/ویرایشگرِ باز
-                // غیرفعال است، مثل تب‌ها و نوارِ پایین.
                 onOpenSettings = { if (!navigationLocked) onOpenSettings() },
                 settingsEnabled = !navigationLocked,
                 settingsLabel = stringResource(R.string.app_settings),
@@ -185,86 +151,295 @@ fun PanelScreen(
             )
         }
 
-        if (entries.isEmpty()) {
-            // بدونِ نشست یا بدونِ هیچ مجوزی صفحهٔ خالیِ بی‌توضیح نمی‌ماند؛
-            // تا مجوزها معلوم نشده‌اند فقط نشانگرِ بارگذاری است.
-            Box(
-                Modifier.fillMaxWidth().weight(1f).padding(horizontal = DsSpacing.Screen)
-            ) {
+        if (sectionIds.isEmpty()) {
+            Box(Modifier.fillMaxWidth().weight(1f).padding(horizontal = DsSpacing.Screen)) {
                 if (accessResolved) MrmEmptyState(
                     title = stringResource(R.string.err_forbidden_panel),
                     subtitle = stringResource(R.string.common_forbidden_hint),
                     icon = AppIcon.Lock
-                ) else Box(Modifier.fillMaxSize(), contentAlignment = androidx.compose.ui.Alignment.Center) {
+                ) else Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     MrmBusyIndicator(color = theme.accentPrimary, size = DsComponent.SpinnerLarge)
                 }
             }
-        } else {
-            Box(Modifier.fillMaxWidth().padding(horizontal = DsSpacing.Screen)) {
-                PGTabBar(
-                    labels = entries.map { stringResource(it.titleRes) },
-                    icons = entries.map { it.icon },
-                    selectedIndex = pagerState.currentPage.coerceIn(entries.indices),
-                    onSelect = { index ->
-                        if (!navigationLocked) {
-                            com.mrm.pgmanager.utils.Haptics.tick(context)
-                            navigateToEntry(index)
-                        }
-                    },
-                    compact = true, singleRow = true,
-                    modifier = Modifier.testTag("panel_entry_tabs")
-                )
-            }
+            return@Column
+        }
 
-            androidx.compose.foundation.pager.HorizontalPager(
-                state = pagerState,
-                modifier = Modifier.fillMaxWidth().weight(1f)
-                    .padding(bottom = DsSpacing.NavClearance).testTag("panel_entry_pager"),
-                beyondViewportPageCount = 1,
-                // Shell entries are selected with their tab bar. Only the
-                // innermost tab pager owns body swipes, including at its edges.
-                userScrollEnabled = false,
-                // کلید با نشست گره خورده تا با سوئیچِ حساب، وضعیتِ صفحهٔ حسابِ
-                // قبلی (ویرایشگرِ باز، فیلترها) به حسابِ تازه نیاید.
-                key = { page ->
-                    "${session?.baseUrl}|${session?.username}|${entries.getOrNull(page)?.id ?: page}"
+        val activeSession = session ?: return@Column
+        AnimatedContent(
+            targetState = selectedSection,
+            transitionSpec = {
+                if (MotionPrefs.reduceMotion) fadeIn() togetherWith fadeOut()
+                else if (targetState != null) {
+                    (slideInHorizontally { it / 4 } + fadeIn()) togetherWith
+                        (slideOutHorizontally { -it / 4 } + fadeOut())
+                } else {
+                    (slideInHorizontally { -it / 4 } + fadeIn()) togetherWith
+                        (slideOutHorizontally { it / 4 } + fadeOut())
                 }
-            ) { page ->
-                val activeSession = session
-                if (activeSession != null) {
-                    CompositionLocalProvider(
-                        LocalPageActive provides (mainPageActive && pagerState.settledPage == page),
-                        LocalEmbeddedInShell provides true
-                    ) {
-                        when (entries.getOrNull(page)?.id) {
-                            "infra" -> PanelInfraScreen(
+            },
+            modifier = Modifier.fillMaxWidth().weight(1f)
+                .padding(bottom = DsSpacing.NavClearance),
+            label = "panel_hub_section"
+        ) { section ->
+            CompositionLocalProvider(
+                LocalPageActive provides mainPageActive,
+                LocalEmbeddedInShell provides true
+            ) {
+                when (section) {
+                    null -> PanelHub(
+                        session = activeSession,
+                        sectionIds = sectionIds,
+                        onOpen = { id ->
+                            if (!navigationLocked) {
+                                com.mrm.pgmanager.utils.Haptics.tick(context)
+                                selectedSection = id
+                            }
+                        }
+                    )
+                    "nodes", "cores", "hosts", "wireguard", "templates" -> Column(Modifier.fillMaxSize()) {
+                        Row(
+                            Modifier.fillMaxWidth().padding(horizontal = DsSpacing.Screen),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            PGBackButton(
+                                onClick = { if (!navigationLocked) selectedSection = null },
+                                enabled = !navigationLocked
+                            )
+                            Text(
+                                stringResource(R.string.panel_hub_back),
+                                fontSize = DsFont.Body, color = theme.mutedColor
+                            )
+                        }
+                        key(section) {
+                            PanelInfraScreen(
                                 session = activeSession,
                                 onBack = null,
+                                initialTabId = section,
                                 onModalOpenChange = { infraModal = it }
-                            )
-                            "settings" -> PanelSettingsScreen(
-                                session = activeSession,
-                                onBack = onExitToDashboard,
-                                onLockChange = { settingsLock = it }
-                            )
-                            "api_keys" -> ApiKeysScreen(session = activeSession, onBack = null)
-                            "admins" -> AdminsRolesScreen(
-                                session = activeSession,
-                                onBack = null,
-                                onModalOpenChange = { adminsModal = it }
-                            )
-                            "logs" -> NodeLogsScreen(
-                                session = activeSession,
-                                nodeId = nodeLogsId,
-                                nodeRequest = nodeLogsRequestNonce,
-                                onBack = null
                             )
                         }
                     }
+                    "settings" -> PanelSettingsScreen(
+                        session = activeSession,
+                        onBack = { selectedSection = null },
+                        onLockChange = { settingsLock = it }
+                    )
+                    "api_keys" -> ApiKeysScreen(
+                        session = activeSession,
+                        onBack = { if (!navigationLocked) selectedSection = null }
+                    )
+                    "admins" -> AdminsRolesScreen(
+                        session = activeSession,
+                        onBack = { if (!navigationLocked) selectedSection = null },
+                        onModalOpenChange = { adminsModal = it }
+                    )
+                    "logs" -> NodeLogsScreen(
+                        session = activeSession,
+                        nodeId = nodeLogsId,
+                        nodeRequest = nodeLogsRequestNonce,
+                        onBack = { selectedSection = null }
+                    )
                 }
             }
         }
     }
 }
 
-private data class PanelEntry(val id: String, val icon: AppIcon, val titleRes: Int)
+/** Permission-filtered hub sections in display order. */
+internal fun panelHubSectionIds(can: (String, String) -> Boolean): List<String> = buildList {
+    if (can("nodes", "read")) add("nodes")
+    if (can("cores", "read")) { add("cores"); add("wireguard") }
+    if (can("hosts", "read")) add("hosts")
+    if (can("settings", "read")) add("settings")
+    if (can("client_templates", "read")) add("templates")
+    if (can("api_keys", "read")) add("api_keys")
+    if (can("admins", "read")) add("admins")
+    if (can("nodes", "logs")) add("logs")
+}
+
+/** Legacy entry ids (deep links) map onto hub sections. */
+internal fun panelHubRouteForEntry(entry: String): String? = when (entry) {
+    "infra" -> "nodes"
+    "settings", "api_keys", "admins", "logs",
+    "nodes", "cores", "hosts", "wireguard", "templates" -> entry
+    else -> null
+}
+
+private data class HubCard(
+    val id: String, val icon: AppIcon, val titleRes: Int, val subtitleRes: Int,
+    val count: Int?
+)
+
+@Composable
+private fun PanelHub(session: Session, sectionIds: List<String>, onOpen: (String) -> Unit) {
+    val theme = LocalThemeState.current
+    // Counts/status from already-cached data only; no new calls or polling.
+    val stats = remember(session, sectionIds) {
+        PanelCache.get<SystemStats>(PanelCache.statsKey(session))
+    }
+    fun cachedCount(key: String): Int? =
+        (PanelCache.get<List<*>>(key))?.size
+    val cards = remember(session, sectionIds) {
+        val all = listOf(
+            HubCard("nodes", AppIcon.Server, R.string.infra_tab_nodes,
+                R.string.panel_hub_nodes_sub, cachedCount(PanelCache.nodesKey(session))),
+            HubCard("cores", AppIcon.Settings, R.string.infra_tab_cores,
+                R.string.cores_subtitle, cachedCount(PanelCache.coresKey(session))),
+            HubCard("hosts", AppIcon.Folder, R.string.infra_tab_hosts,
+                R.string.hosts_subtitle, cachedCount(PanelCache.hostsKey(session))),
+            HubCard("wireguard", AppIcon.Lock, R.string.infra_tab_wireguard,
+                R.string.panel_hub_wireguard_sub, null),
+            HubCard("settings", AppIcon.Tune, R.string.panel_settings_entry_title,
+                R.string.panel_hub_settings_sub, null),
+            HubCard("templates", AppIcon.Template, R.string.infra_tab_templates,
+                R.string.panel_hub_templates_sub,
+                cachedCount(PanelCache.clientTemplatesKey(session))),
+            HubCard("api_keys", AppIcon.Key, R.string.ak_entry_title,
+                R.string.panel_hub_api_sub, cachedCount(PanelCache.apiKeysKey(session))),
+            HubCard("admins", AppIcon.Users, R.string.ar_entry_title,
+                R.string.panel_hub_admins_sub, cachedCount(PanelCache.adminsKey(session))),
+            HubCard("logs", AppIcon.Terminal, R.string.nl_entry_title,
+                R.string.panel_hub_logs_sub, null)
+        )
+        all.filter { it.id in sectionIds }
+    }
+    val infra = cards.filter { it.id in setOf("nodes", "cores", "hosts", "wireguard") }
+    val panel = cards.filter { it.id !in setOf("nodes", "cores", "hosts", "wireguard") }
+
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+            .padding(horizontal = DsSpacing.Screen)
+            .testTag("panel_hub"),
+        verticalArrangement = Arrangement.spacedBy(DsSpacing.Md)
+    ) {
+        // Status header from cached dashboard stats; omitted pieces degrade
+        // gracefully when nothing is cached yet.
+        Column(
+            Modifier.fillMaxWidth().clip(DsRadius.Xl).background(theme.cardSurfaceColor)
+                .border(DsBorder.Hairline, theme.borderColor, DsRadius.Xl)
+                .padding(DsSpacing.Card)
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    Modifier.size(9.dp).clip(CircleShape)
+                        .background(if (stats != null) Color(0xFF22C55E) else theme.mutedColor)
+                )
+                Spacer(Modifier.size(DsSpacing.Md))
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        stringResource(R.string.panel_hub_online),
+                        fontSize = DsFont.Base, fontWeight = FontWeight.Bold, color = theme.inkColor
+                    )
+                    val version = PanelSupport.label.takeIf { PanelSupport.isKnown }
+                    val detail = listOfNotNull(
+                        version?.let { "PasarGuard $it" },
+                        stats?.takeIf { it.uptimeSeconds > 0 }
+                            ?.let { "${stringResource(R.string.uptime)} ${uptimeText(it.uptimeSeconds)}" }
+                    ).joinToString(" · ")
+                    if (detail.isNotBlank()) Text(
+                        detail, fontSize = DsFont.Caption, color = theme.mutedColor
+                    )
+                }
+                if (stats != null) Column(horizontalAlignment = Alignment.End) {
+                    Text(
+                        "${stats.onlineUsers}", fontSize = DsFont.Title,
+                        fontWeight = FontWeight.Bold, color = theme.inkColor
+                    )
+                    Text(
+                        stringResource(R.string.online_users),
+                        fontSize = DsFont.Caption, color = theme.mutedColor
+                    )
+                }
+            }
+            if (stats != null) {
+                Spacer(Modifier.height(DsSpacing.Mid))
+                Row(horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md)) {
+                    val nodesCount = cards.firstOrNull { it.id == "nodes" }?.count
+                    if (nodesCount != null) HubMiniStat(
+                        "${stringResource(R.string.nodes)} $nodesCount", Modifier.weight(1f)
+                    )
+                    HubMiniStat(
+                        "${stringResource(R.string.users)} ${stats.totalUsers}",
+                        Modifier.weight(1f)
+                    )
+                    HubMiniStat(
+                        formatBytes(stats.incomingBandwidth + stats.outgoingBandwidth),
+                        Modifier.weight(1f)
+                    )
+                }
+            }
+        }
+
+        if (infra.isNotEmpty()) {
+            HubGroupTitle(R.string.panel_hub_infrastructure)
+            infra.forEach { HubSectionCard(it) { onOpen(it.id) } }
+        }
+        if (panel.isNotEmpty()) {
+            HubGroupTitle(R.string.panel_hub_panel_access)
+            panel.forEach { HubSectionCard(it) { onOpen(it.id) } }
+        }
+        Spacer(Modifier.height(DsSpacing.Md))
+    }
+}
+
+@Composable
+private fun HubMiniStat(text: String, modifier: Modifier = Modifier) {
+    val theme = LocalThemeState.current
+    Box(
+        modifier.clip(DsRadius.Md).background(theme.backgroundColor)
+            .padding(horizontal = DsSpacing.Md, vertical = DsSpacing.Md),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(text, fontSize = DsFont.Caption, color = theme.mutedColor, maxLines = 1)
+    }
+}
+
+@Composable
+private fun HubGroupTitle(titleRes: Int) {
+    val theme = LocalThemeState.current
+    Text(
+        stringResource(titleRes), fontSize = DsFont.Caption,
+        fontWeight = FontWeight.Bold, color = theme.mutedColor,
+        modifier = Modifier.padding(top = DsSpacing.Md, start = DsSpacing.Xs)
+    )
+}
+
+@Composable
+private fun HubSectionCard(card: HubCard, onClick: () -> Unit) {
+    val theme = LocalThemeState.current
+    Row(
+        Modifier.fillMaxWidth().clip(DsRadius.Xl).background(theme.cardSurfaceColor)
+            .border(DsBorder.Hairline, theme.borderColor, DsRadius.Xl)
+            .clickable(role = Role.Button, onClick = onClick)
+            .padding(DsSpacing.Card)
+            .semantics { }
+            .testTag("panel_hub_card_${card.id}"),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(DsSpacing.Mid)
+    ) {
+        Box(
+            Modifier.size(40.dp).clip(DsRadius.Md)
+                .background(theme.accentPrimary.copy(alpha = 0.16f)),
+            contentAlignment = Alignment.Center
+        ) {
+            RoundedAppIcon(card.icon, tint = theme.accentPrimary, size = 20.dp)
+        }
+        Column(Modifier.weight(1f)) {
+            Text(
+                stringResource(card.titleRes), fontSize = DsFont.Base,
+                fontWeight = FontWeight.Bold, color = theme.inkColor
+            )
+            Text(
+                stringResource(card.subtitleRes), fontSize = DsFont.Caption,
+                color = theme.mutedColor, maxLines = 1
+            )
+        }
+        if (card.count != null) Box(
+            Modifier.clip(DsRadius.Full).background(theme.backgroundColor)
+                .padding(horizontal = DsSpacing.Mid, vertical = DsSpacing.Xxs)
+        ) {
+            Text("${card.count}", fontSize = DsFont.Caption, color = theme.mutedColor)
+        }
+        Text("›", fontSize = DsFont.Headline, color = theme.mutedColor)
+    }
+}
