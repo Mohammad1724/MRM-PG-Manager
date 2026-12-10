@@ -297,10 +297,16 @@ class AdaptiveSheetBodyScrollTest {
         // …but the animated height is still travelling at 60%: an upward
         // drag now must keep growing the window, not scroll the page.
         sheet.expansionValue = { 0.6f }
-        assertEquals(Offset(0f, -40f), sheet.onPreScroll(Offset(0f, -40f), input))
+        // Component-wise with delta: consumed px derive from float progress
+        // (0.8f is not exact), so exact Offset equality fails on ~1e-5 px.
+        val consumed = sheet.onPreScroll(Offset(0f, -40f), input)
+        assertEquals(0f, consumed.x, 0.5f)
+        assertEquals(-40f, consumed.y, 0.5f) // full delta grows the sheet
         assertEquals(0.8f, sheet.progress, 0.001f)
         // Leftover beyond tall is the body's, as before.
-        assertEquals(Offset(0f, -40f), sheet.onPreScroll(Offset(0f, -100f), input))
+        val toTall = sheet.onPreScroll(Offset(0f, -100f), input)
+        assertEquals(0f, toTall.x, 0.5f)
+        assertEquals(-40f, toTall.y, 0.5f) // only the rise to tall is taken
         assertEquals(1f, sheet.progress, 0.001f)
     }
 
