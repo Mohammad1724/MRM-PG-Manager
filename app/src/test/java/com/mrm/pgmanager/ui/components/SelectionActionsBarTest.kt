@@ -16,6 +16,8 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
@@ -43,6 +45,21 @@ class SelectionActionsBarTest {
         SelectionAction("Reset records", AppIcon.Reset, Color.Blue, caption = "Reset") {},
         SelectionAction("Delete records", AppIcon.Delete, Color.Red, caption = "Delete", onClick = delete)
     )
+
+    @Test fun `real taps on selection actions are not consumed by capsule chrome`() {
+        val taps = mutableListOf<String>()
+        rule.setContent {
+            Box(Modifier.width(344.dp).padding(top = 16.dp)) {
+                SelectionActionsBar(count = 1, allSelected = false,
+                    onSelectAll = { taps += "all" }, onClear = { taps += "clear" },
+                    actions = fourActions { taps += "delete" })
+            }
+        }
+        listOf(str(R.string.cc_select_all), "Delete records", str(R.string.cd_clear_selection)).forEach { label ->
+            rule.onNodeWithContentDescription(label).performTouchInput { click() }
+        }
+        rule.runOnIdle { assertEquals(listOf("all", "delete", "clear"), taps) }
+    }
 
     @Test fun `360dp phone keeps four actions inline`() {
         rule.setContent {

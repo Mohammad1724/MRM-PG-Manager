@@ -10,6 +10,7 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
@@ -353,15 +354,21 @@ internal fun UsersScreenDialogs(
     }
 
     ui.bulkAmountKind?.let { kind ->
-        val ids = ui.selectedUserIds.toSet()
+        val ids = remember(kind) { ui.selectedUserIds.toSet() }
+        val targetUsers = remember(kind) { ui.selectedUsers() }
+        val parsedAmount = parseBulkUserAmount(ui.bulkAmountText, kind)
         val theme = LocalThemeState.current
         // پیش‌نمایشِ dry-run پنل: «چند نفر واقعاً تغییر می‌کنند؟»
         // کاربرِ بدونِ تاریخِ انقضا در «افزودن روز» و کاربرِ بی‌سقف در «افزودن حجم»
         // هدفِ معتبر نیستند؛ عددِ واقعی جلوی اشتباهِ ادمین را می‌گیرد.
-        LaunchedEffect(kind, ids) { ui.loadBulkPreview(kind, ids) }
+        DisposableEffect(kind, ids) {
+            ui.loadBulkPreview(kind, ids)
+            onDispose { ui.cancelBulkPreview() }
+        }
         AppDialog(onDismissRequest = { ui.bulkAmountKind = null }) {
             Column(
-                Modifier.fillMaxWidth().clip(DsRadius.Xxl).background(theme.dialogBgColor)
+                Modifier.fillMaxWidth().imePadding().verticalScroll(rememberScrollState())
+                    .clip(DsRadius.Xxl).background(theme.dialogBgColor)
                     .border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Xxl)
                     .padding(DsSpacing.Dialog),
                 verticalArrangement = Arrangement.spacedBy(DsSpacing.Lg)
@@ -376,7 +383,7 @@ internal fun UsersScreenDialogs(
                     fontSize = DsFont.Caption, color = theme.mutedColor
                 )
                 Text(
-                    bulkNamesPreviewText(context, ui.selectedUsers()).trim(),
+                    bulkNamesPreviewText(context, targetUsers).trim(),
                     fontSize = DsFont.Caption, color = theme.mutedColor
                 )
                 val preview = ui.bulkPreviewCount
@@ -403,8 +410,8 @@ internal fun UsersScreenDialogs(
                 }
                 // فیلدِ عددیِ اختصاصی (نه نوارِ جست‌وجو): بدونِ آیکون ذره‌بین و
                 // هینتِ «جست‌وجو». کیبورد متنی می‌ماند تا منفیِ ابتدایی (کم‌کردن)
-                // و نقطهٔ اعشارِ حجم قابلِ تایپ باشند — همان قواعدِ قبلی، فقط
-                // به تابعِ خالصِ [UsersUiState.sanitizeBulkAmount] منتقل شد.
+                // و نقطهٔ اعشارِ حجم قابلِ تایپ باشند. ورودیِ نامعتبر حذف نمی‌شود؛
+                // خطای درجا مانع تبدیلِ بی‌صدای مثلاً 1.5 روز به 15 روز می‌شود.
                 com.mrm.pgmanager.ui.dialogs.CompactGlassField(
                     value = ui.bulkAmountText,
                     onValueChange = { text ->
@@ -415,34 +422,31 @@ internal fun UsersScreenDialogs(
                     ),
                     keyboardType = androidx.compose.ui.text.input.KeyboardType.Text
                 )
+                if (ui.bulkAmountText.isNotBlank() && parsedAmount == null) InfraEditorError(
+                    message = stringResource(if (kind == "days") R.string.us_bulk_invalid_days else R.string.us_bulk_invalid_data)
+                )
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md)) {
                     PGSecondaryButton(stringResource(R.string.us_cancel), onClick = { ui.bulkAmountKind = null }, modifier = Modifier.weight(1f))
                     PGPrimaryButton(
                         text = stringResource(R.string.us_bulk_apply),
+                        enabled = parsedAmount != null && ids.isNotEmpty() && !ui.actionBusy && !ui.waitingAction,
                         modifier = Modifier.weight(1f),
                         onClick = {
-                            val normalized = com.mrm.pgmanager.utils.normalizePersianDigits(ui.bulkAmountText)
-                            val amount = normalized.toDoubleOrNull()
+                            if (ui.actionBusy || ui.waitingAction || ids.isEmpty()) return@PGPrimaryButton
+                            val amount = parseBulkUserAmount(ui.bulkAmountText, kind) ?: return@PGPrimaryButton
                             ui.bulkAmountKind = null
-                            if (amount == null || amount == 0.0) return@PGPrimaryButton
-                            // معکوسِ دقیق همان عدد: +۳۰ روز ⇄ −۳۰ روز (و همین برای حجم).
-                            // وصلهٔ فوری هم **همان معیارِ پنل** را دارد (سنجیده شد):
-                            //  • زمان: فقط کاربری که تاریخِ انقضا دارد جابه‌جا می‌شود.
-                            //  • حجم: فقط کاربری که سقفش صفر نیست.
-                            // پس عددی که کاربر روی ردیف می‌بیند با «N از M» دیالوگ یکی است.
+                            // معکوسِ عدد لزوماً معکوسِ نتیجهٔ پنل نیست؛ Undo پیشنهاد نمی‌شود.
+                            // پیش‌نمایش فقط برای تاریخ/سقف موجود است؛ در سرریز یا
+                            // سقف نامعتبر حدس نمی‌زنیم و پاسخ پنل را انتظار می‌کشیم.
                             ui.runOptimistic(
                                 ids = ids, bulk = true,
-                                undo = {
-                                    if (kind == "days") PanelApi.bulkAddDays(session, ids, -amount.toInt())
-                                    else PanelApi.bulkAddData(session, ids, -amount)
-                                },
+                                undo = null,
                                 patch = { row ->
                                     if (kind == "days") {
                                         com.mrm.pgmanager.utils.DateLogic.shiftIsoDays(row.expire, amount.toLong())
                                             ?.let { row.copy(expire = it) } ?: row
                                     } else {
-                                        if (row.dataLimit <= 0L) row
-                                        else row.copy(dataLimit = row.dataLimit + (amount * 1_073_741_824.0).toLong())
+                                        row.copy(dataLimit = previewBulkDataLimit(row.dataLimit, amount))
                                     }
                                 }
                             ) {
@@ -457,11 +461,12 @@ internal fun UsersScreenDialogs(
     }
 
     if (ui.bulkRevokeConfirm) {
-        val ids = ui.selectedUserIds.toSet()
+        val ids = remember { ui.selectedUserIds.toSet() }
+        val targetUsers = remember { ui.selectedUsers() }
         ConfirmActionDialog(
             title = stringResource(R.string.us_bulk_revoke_title, ids.size),
             message = stringResource(R.string.us_bulk_revoke_msg) +
-                bulkNamesPreviewText(context, ui.selectedUsers()),
+                bulkNamesPreviewText(context, targetUsers),
             onDismiss = { ui.bulkRevokeConfirm = false },
             onConfirm = {
                 ui.bulkRevokeConfirm = false
@@ -505,7 +510,8 @@ internal fun UsersScreenDialogs(
     }
 
     if (ui.bulkGroupPicker) {
-        val ids = ui.selectedUserIds.toSet()
+        val ids = remember { ui.selectedUserIds.toSet() }
+        val targetUsers = remember { ui.selectedUsers() }
         val theme = LocalThemeState.current
         AppDialog(onDismissRequest = { ui.bulkGroupPicker = false }) {
             Column(
@@ -523,7 +529,7 @@ internal fun UsersScreenDialogs(
                     fontSize = DsFont.Caption, color = theme.mutedColor
                 )
                 Text(
-                    bulkNamesPreviewText(context, ui.selectedUsers()).trim(),
+                    bulkNamesPreviewText(context, targetUsers).trim(),
                     fontSize = DsFont.Caption, color = theme.mutedColor
                 )
                 if (ui.groupOptions.isEmpty()) {
@@ -563,6 +569,8 @@ internal fun UsersScreenDialogs(
     }
 
     if (ui.showBulkTemplateDialog) {
+        val ids = remember { ui.selectedUserIds.toSet() }
+        val targetUsers = remember { ui.selectedUsers() }
         var templates by remember { mutableStateOf<List<UserTemplateItem>>(emptyList()) }
         var templatesLoading by remember { mutableStateOf(true) }
         var templatesFailed by remember { mutableStateOf(false) }
@@ -579,15 +587,14 @@ internal fun UsersScreenDialogs(
         }
         com.mrm.pgmanager.ui.dialogs.BulkApplyTemplateDialog(
             templates = templates,
-            selectedCount = ui.selectedUserIds.size,
+            selectedCount = ids.size,
             onDismiss = { ui.showBulkTemplateDialog = false },
             onApply = { templateId, note ->
-                val ids = ui.selectedUserIds.toSet()
                 ui.showBulkTemplateDialog = false
                 ui.pendingBulk = PendingBulk(
                     title = context.getString(R.string.cc_apply_template),
                     message = context.getString(R.string.us_bulk_group_title, ids.size) +
-                        bulkNamesPreviewText(context, ui.selectedUsers()),
+                        bulkNamesPreviewText(context, targetUsers),
                     confirmLabel = context.getString(R.string.us_bulk_apply),
                     action = {
                         ui.runAction(selectionToClear = ids, bulk = true) {

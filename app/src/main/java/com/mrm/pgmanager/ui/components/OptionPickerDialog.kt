@@ -47,6 +47,7 @@ internal fun OptionPickerDialog(
     title: String,
     onDismiss: () -> Unit,
     emptyState: (@Composable ColumnScope.() -> Unit)? = null,
+    compact: Boolean = false,
     content: @Composable ColumnScope.() -> Unit
 ) {
     val theme = LocalThemeState.current
@@ -55,7 +56,7 @@ internal fun OptionPickerDialog(
             Modifier.fillMaxWidth().clip(DsRadius.Xxl).background(theme.cardSurfaceColor)
                 .border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Xxl)
                 .padding(DsSpacing.Lg).verticalScroll(rememberScrollState()).selectableGroup(),
-            verticalArrangement = Arrangement.spacedBy(DsSpacing.Xs)
+            verticalArrangement = Arrangement.spacedBy(if (compact) 0.dp else DsSpacing.Xs)
         ) {
             Text(title, fontSize = DsFont.Base, fontWeight = FontWeight.Bold, color = theme.inkColor, modifier = Modifier.padding(bottom = DsSpacing.Xs))
             emptyState?.invoke(this)
@@ -66,20 +67,28 @@ internal fun OptionPickerDialog(
 
 /** ردیفِ گزینه در [OptionPickerDialog]: هدفِ لمسیِ کاملِ ۴۸dp؛ انتخاب‌شده با سطحِ لهجه و تیکِ پایانی. */
 @Composable
-internal fun PickerOptionRow(label: String, selected: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
+internal fun PickerOptionRow(label: String, selected: Boolean, modifier: Modifier = Modifier, compact: Boolean = false, onClick: () -> Unit) {
     val theme = LocalThemeState.current
     Box(
         modifier.fillMaxWidth().heightIn(min = 48.dp).clip(DsRadius.Sm)
-            .primarySurface(theme, selected, DsRadius.Sm, idle = theme.searchBgColor, idleBorder = theme.borderColor)
-            .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
-            .padding(horizontal = DsSpacing.FieldHorizontal),
+            .selectable(selected = selected, role = Role.RadioButton, onClick = onClick),
         contentAlignment = Alignment.CenterStart
     ) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text(label, fontSize = DsFont.Body, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium, color = if (selected) theme.onPrimary else theme.inkColor, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                .clip(DsRadius.Sm)
+                .then(if (!compact || selected) Modifier.primarySurface(theme, selected, DsRadius.Sm, idle = theme.searchBgColor, idleBorder = theme.borderColor) else Modifier)
+                .padding(horizontal = DsSpacing.FieldHorizontal, vertical = if (compact) DsSpacing.Xxs else 0.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(label, fontSize = DsFont.Body, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium, color = if (selected) theme.onPrimary else theme.inkColor, maxLines = if (compact) Int.MAX_VALUE else 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
             if (selected) {
                 RoundedAppIcon(AppIcon.Check, tint = theme.onPrimary, size = 14.dp, modifier = Modifier.padding(start = DsSpacing.Sm))
             }
+        }
+        if (compact && !selected) {
+            Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = DsSpacing.FieldHorizontal)
+                .heightIn(min = DsBorder.Hairline).background(theme.borderSubtle))
         }
     }
 }

@@ -73,7 +73,7 @@ fun SecureContent(content: @Composable () -> Unit) {
  * در Compose، والدِ ریشهٔ محتوای هر `Dialog` یک `DialogWindowProvider` است؛ ولی
  * لایه‌های میانی بسته به نسخه تفاوت دارند، پس چند سطح بالا می‌رویم.
  */
-private fun findDialogWindow(view: android.view.View): android.view.Window? {
+internal fun findDialogWindow(view: android.view.View): android.view.Window? {
     var node: android.view.ViewParent? = view.parent
     var depth = 0
     while (node != null && depth < 6) {

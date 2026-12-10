@@ -23,6 +23,7 @@ import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertHeightIsEqualTo
 import androidx.compose.ui.test.assertWidthIsEqualTo
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -146,14 +147,15 @@ class EditorPageHostTest {
         rule.onNodeWithTag("editor_page_surface").assertDoesNotExist()
     }
 
-    @Test fun `page retains caller direction and back has a 48dp target`() {
+    @Test fun `page retains caller locals and back has a 48dp target`() {
         var open by mutableStateOf(true)
-        var pageDirection: LayoutDirection? = null
+        val marker = androidx.compose.runtime.staticCompositionLocalOf { "default" }
+        var inherited: String? = null
         render {
             EditorPageHost {
-                CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
+                CompositionLocalProvider(marker provides "caller") {
                     if (open) AppEditorPage(onBack = { open = false }) {
-                        pageDirection = LocalLayoutDirection.current
+                        inherited = marker.current
                         PGBackButton(onClick = { open = false }, modifier = Modifier.testTag("back"))
                     }
                 }
@@ -161,7 +163,7 @@ class EditorPageHostTest {
         }
         rule.onNodeWithTag("back").assertIsDisplayed().assertHeightIsEqualTo(48.dp)
             .assertWidthIsEqualTo(48.dp).performClick()
-        rule.runOnIdle { assertEquals(LayoutDirection.Rtl, pageDirection); assertFalse(open) }
+        rule.runOnIdle { assertEquals("caller", inherited); assertFalse(open) }
         rule.onNodeWithTag("editor_page_surface").assertDoesNotExist()
     }
 

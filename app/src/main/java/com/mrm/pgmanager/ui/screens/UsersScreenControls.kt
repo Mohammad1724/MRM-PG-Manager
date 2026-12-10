@@ -232,7 +232,7 @@ internal fun StatsCardsRow(
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(DsSpacing.Md)) {
         // همان hierarchy پنل: شاخص‌های زنده در بالا و شمار کل در یک سطح جداگانه.
         Row(horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md), modifier = Modifier.fillMaxWidth()) {
-            StatGlassCard(icon = AppIcon.User, label = stringResource(R.string.online_users), value = "${animatedCount(onlineUsers)}", accent = GlassGreen, modifier = Modifier.weight(1f))
+            StatGlassCard(icon = AppIcon.Wifi, label = stringResource(R.string.online_users), value = "${animatedCount(onlineUsers)}", accent = GlassGreen, modifier = Modifier.weight(1f))
             StatGlassCard(icon = AppIcon.Check, label = stringResource(R.string.active_users), value = "${animatedCount(activeUsers)}", accent = theme.accentPrimary, modifier = Modifier.weight(1f))
         }
         Row(horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md), modifier = Modifier.fillMaxWidth()) {
@@ -334,10 +334,10 @@ internal fun FilterAndControlBar(
                 // (یکدست‌سازیِ ۲۰۲۶-۱۲-۰۶)؛ قبلاً منوی Material جدا بود و
                 // ظاهرش با آن دو تا فرق داشت.
                 if (groupMenu) {
-                    OptionPickerDialog(title = stringResource(R.string.us_group_filter), onDismiss = { groupMenu = false }) {
-                        PickerOptionRow(label = stringResource(R.string.us_group_all), selected = groupFilterId == null) { onGroupFilterChange(null); groupMenu = false }
+                    OptionPickerDialog(title = stringResource(R.string.us_group_filter), onDismiss = { groupMenu = false }, compact = true) {
+                        PickerOptionRow(label = stringResource(R.string.us_group_all), selected = groupFilterId == null, compact = true) { onGroupFilterChange(null); groupMenu = false }
                         groups.forEach { g ->
-                            PickerOptionRow(label = g.name, selected = groupFilterId == g.id) { onGroupFilterChange(g.id); groupMenu = false }
+                            PickerOptionRow(label = g.name, selected = groupFilterId == g.id, compact = true) { onGroupFilterChange(g.id); groupMenu = false }
                         }
                     }
                 }
@@ -380,8 +380,8 @@ internal fun FilterAndControlBar(
     }
     if (showFilterSheet) {
         // فهرست بلند است (فیلترهای سمتِ سرور + مالک)؛ روی صفحه‌های کوتاه اسکرول می‌شود.
-        OptionPickerDialog(title = stringResource(R.string.filter), onDismiss = { showFilterSheet = false }) {
-                listOf(
+        OptionPickerDialog(title = stringResource(R.string.filter), onDismiss = { showFilterSheet = false }, compact = true) {
+                val filters = listOf(
                     stringResource(R.string.all) to UserFilter.ALL,
                     stringResource(R.string.active) to UserFilter.ACTIVE,
                     stringResource(R.string.online) to UserFilter.ONLINE,
@@ -395,8 +395,33 @@ internal fun FilterAndControlBar(
                     stringResource(R.string.us_filter_no_group) to UserFilter.NO_GROUP,
                     stringResource(R.string.near_limit) to UserFilter.NEAR_LIMIT,
                     (if (debtorCount > 0) stringResource(R.string.debtor) + " ($debtorCount)" else stringResource(R.string.debtor)) to UserFilter.DEBTOR
-                ).forEach { (label, f) ->
-                    PickerOptionRow(label = label, selected = currentFilter == f) { onFilterChange(f); showFilterSheet = false }
+                )
+                val filterRow: @Composable (Pair<String, UserFilter>, Modifier) -> Unit = { (label, filter), modifier ->
+                    PickerOptionRow(label = label, selected = currentFilter == filter, modifier = modifier, compact = true) {
+                        onFilterChange(filter)
+                        showFilterSheet = false
+                    }
+                }
+                BoxWithConstraints(Modifier.fillMaxWidth()) {
+                    val twoColumns = maxWidth >= 264.dp && androidx.compose.ui.platform.LocalDensity.current.fontScale <= 1.2f
+                    Column(verticalArrangement = Arrangement.spacedBy(DsSpacing.Xxs)) {
+                        if (!twoColumns) {
+                            filters.forEach { filterRow(it, Modifier) }
+                        } else {
+                            val disabled = filters.first { it.second == UserFilter.DISABLED }
+                            val debtor = filters.first { it.second == UserFilter.DEBTOR }
+                            val expiry = filters.first { it.second == UserFilter.EXPIRING_SOON }
+                            val rows = filters.takeWhile { it != disabled }.chunked(2) +
+                                listOf(listOf(disabled, debtor), listOf(expiry)) +
+                                filters.dropWhile { it != expiry }.drop(1).filterNot { it == debtor }.chunked(2)
+                            rows.forEach { row ->
+                                if (row.size == 1) filterRow(row.single(), Modifier)
+                                else Row(horizontalArrangement = Arrangement.spacedBy(DsSpacing.Xs)) {
+                                    row.forEach { filterRow(it, Modifier.weight(1f)) }
+                                }
+                            }
+                        }
+                    }
                 }
                 // مالک (`admin=`) — فقط وقتی پنل بیش از یک ادمین دارد.
                 if (admins.size > 1) {
@@ -413,9 +438,9 @@ internal fun FilterAndControlBar(
         }
     }
     if (showSortSheet) {
-        OptionPickerDialog(title = stringResource(R.string.sort), onDismiss = { showSortSheet = false }) {
+        OptionPickerDialog(title = stringResource(R.string.sort), onDismiss = { showSortSheet = false }, compact = true) {
             listOf(stringResource(R.string.name) to UserSort.NAME, stringResource(R.string.usage_sort) to UserSort.USAGE, stringResource(R.string.expiry) to UserSort.EXPIRY, stringResource(R.string.created) to UserSort.CREATED, stringResource(R.string.us_sort_last_online) to UserSort.LAST_ONLINE).forEach { (label, s) ->
-                PickerOptionRow(label = label, selected = currentSort == s) { onSortChange(s); showSortSheet = false }
+                PickerOptionRow(label = label, selected = currentSort == s, compact = true) { onSortChange(s); showSortSheet = false }
             }
         }
     }

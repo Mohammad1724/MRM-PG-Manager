@@ -22,6 +22,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
+import com.mrm.pgmanager.ui.designsystem.WcagContrast
 import com.mrm.pgmanager.ui.designsystem.AppDropdownMenu
 import com.mrm.pgmanager.ui.designsystem.DsFont
 import com.mrm.pgmanager.ui.designsystem.DsNeutral
@@ -235,10 +237,10 @@ fun StatisticsScreen(
             resourceError?.let { InfraBanner(it, success = false) { resourceError = null } }
 
             // ── Nodes selector
-            Column(Modifier.fillMaxWidth().clip(DsRadius.Lg).background(theme.cardSurfaceColor).border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Lg).padding(DsSpacing.Card), verticalArrangement = Arrangement.spacedBy(DsSpacing.Sm)) {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                    Column { Text(stringResource(R.string.nodes), fontSize = DsFont.Body, fontWeight = FontWeight.SemiBold, color = theme.inkColor); Text(stringResource(R.string.nodes_desc), fontSize = DsFont.Caption, color = theme.mutedColor) }
-                    Box {
+            Column(Modifier.fillMaxWidth().clip(DsRadius.Lg).background(theme.cardSurfaceColor).border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Lg).padding(horizontal = DsSpacing.Card, vertical = DsSpacing.Xs), verticalArrangement = Arrangement.spacedBy(DsSpacing.Sm)) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) { Text(stringResource(R.string.nodes), fontSize = DsFont.Body, fontWeight = FontWeight.SemiBold, color = theme.inkColor); Text(stringResource(R.string.nodes_desc), fontSize = DsFont.Caption, color = theme.mutedColor) }
+                    Box(Modifier.weight(1f, fill = false)) {
                         PGDropdown(value = selectedNode?.name ?: stringResource(R.string.all_nodes), onClick = { nodeMenuOpen = true })
                         AppDropdownMenu(expanded = nodeMenuOpen, onDismissRequest = { nodeMenuOpen = false }) {
                             DropdownMenuItem(
@@ -423,6 +425,8 @@ fun StatisticsScreen(
                             color = if (nodesError != null) DsSemantic.Danger else theme.mutedColor
                         )
                     }
+                    val nodeActionSurface = theme.cardSurfaceColor
+                    val nodeActionText = Color(WcagContrast.forTextOn(theme.accentPrimary.toArgb(), nodeActionSurface.toArgb()))
                     nodes.forEach { n ->
                         val live = nodeStats[n.id]
                         val statusColor = when (n.status) {
@@ -443,8 +447,8 @@ fun StatisticsScreen(
                         Column(
                             Modifier.fillMaxWidth().clip(DsRadius.Sm).background(theme.searchBgColor)
                                 .border(BorderStroke(DsBorder.Hairline, theme.borderSubtle), DsRadius.Sm)
-                                .padding(horizontal = DsSpacing.Mid, vertical = DsSpacing.Md),
-                            verticalArrangement = Arrangement.spacedBy(DsSpacing.Sm)
+                                .padding(horizontal = DsSpacing.Mid, vertical = DsSpacing.Xs),
+                            verticalArrangement = Arrangement.spacedBy(DsSpacing.Xxs)
                         ) {
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md)) {
                                 Box(Modifier.size(7.dp).clip(DsRadius.Full).background(statusColor))
@@ -471,15 +475,14 @@ fun StatisticsScreen(
                                                         }
                                                     reconnecting = null
                                                 }
-                                            }.background(theme.cardSurfaceColor)
-                                            .border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Sm)
-                                            .pressScale(0.94f)
-
-                                            .padding(horizontal = DsSpacing.Md, vertical = DsSpacing.Xs)
+                                            }
+                                            .pressScale(0.94f),
+                                        contentAlignment = Alignment.Center
                                     ) {
-                                        Text(
-                                            stringResource(if (reconnecting == n.id) R.string.st_node_reconnecting else R.string.st_node_reconnect),
-                                            fontSize = DsFont.Caption, fontWeight = FontWeight.Bold, color = theme.accentTextColor, maxLines = 1
+                                        StatsNodeActionLabel(
+                                            surface = nodeActionSurface, border = theme.borderColor,
+                                            label = stringResource(if (reconnecting == n.id) R.string.st_node_reconnecting else R.string.st_node_reconnect),
+                                            color = nodeActionText
                                         )
                                     }
                                 }
@@ -489,15 +492,13 @@ fun StatisticsScreen(
                                     Box(
                                         Modifier.heightIn(min = 48.dp).clip(DsRadius.Sm)
                                             .clickable { onOpenNodeLogs(n.id) }
-                                            .background(theme.cardSurfaceColor)
-                                            .border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Sm)
-                                            .pressScale(0.94f)
-                                            .padding(horizontal = DsSpacing.Md, vertical = DsSpacing.Xs)
+                                            .pressScale(0.94f),
+                                        contentAlignment = Alignment.Center
                                     ) {
-                                        Text(
-                                            stringResource(R.string.nl_open),
-                                            fontSize = DsFont.Caption, fontWeight = FontWeight.Bold,
-                                            color = theme.accentTextColor, maxLines = 1
+                                        StatsNodeActionLabel(
+                                            surface = nodeActionSurface, border = theme.borderColor,
+                                            label = stringResource(R.string.nl_open),
+                                            color = nodeActionText
                                         )
                                     }
                                 }
@@ -674,19 +675,31 @@ private fun NodeTrafficCard(
 }
 
 @Composable
+private fun StatsNodeActionLabel(label: String, surface: Color, border: Color, color: Color) {
+    Box(
+        Modifier.heightIn(min = 32.dp).clip(DsRadius.Sm).background(surface)
+            .border(BorderStroke(DsBorder.Hairline, border), DsRadius.Sm)
+            .padding(horizontal = DsSpacing.Md, vertical = DsSpacing.Xs),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(label, fontSize = DsFont.Caption, fontWeight = FontWeight.Bold, color = color, maxLines = 1)
+    }
+}
+
+@Composable
 private fun StatsRangeChip(label: String, selected: Boolean, onClick: () -> Unit) {
     val theme = LocalThemeState.current
     val shape = DsRadius.Sm
     // چیپِ بازه ۴۰dp است؛ با ۴۸dp + پدینگ، برچسبِ کوچکِ «24h» مثلِ سنگ‌قبر
     // دیده می‌شد.
-    // هدفِ لمسی ۴۸dp، کپسولِ دیده‌شده ۳۶dp (مثل PGFilterChip).
+    // هدفِ لمسی ۴۸dp، کپسولِ دیده‌شده حداقل ۳۲dp.
     Box(
         Modifier.heightIn(min = 48.dp)
             .selectable(selected = selected, role = Role.RadioButton, onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
         Box(
-            Modifier.heightIn(min = 36.dp).clip(shape)
+            Modifier.heightIn(min = 32.dp).clip(shape)
                 .primarySurface(theme, selected, shape, idle = theme.searchBgColor, idleBorder = theme.borderColor)
                 .padding(horizontal = DsSpacing.Mid, vertical = DsSpacing.Xs),
             contentAlignment = Alignment.Center
@@ -699,10 +712,20 @@ private fun StatsRangeChip(label: String, selected: Boolean, onClick: () -> Unit
 
 @Composable private fun PGDropdown(value: String, onClick: () -> Unit) {
     val theme = LocalThemeState.current
-    Row(Modifier.heightIn(min = 48.dp).clip(DsRadius.Sm).background(theme.searchBgColor).border(BorderStroke(1.dp, theme.borderColor), DsRadius.Sm).clickable(onClick = onClick).padding(horizontal = DsSpacing.Mid, vertical = DsSpacing.Xs),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)) {
-        Text(value, fontSize = DsFont.Caption, color = theme.inkColor, fontWeight = FontWeight.Medium)
-        Text("▾", fontSize = DsFont.Caption, color = theme.mutedColor)
+    Box(
+        Modifier.heightIn(min = 48.dp).clip(DsRadius.Sm).clickable(role = Role.Button, onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        Row(
+            Modifier.heightIn(min = 32.dp).background(theme.searchBgColor, DsRadius.Sm)
+                .border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Sm)
+                .padding(horizontal = DsSpacing.Mid, vertical = DsSpacing.Xs),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)
+        ) {
+            Text(value, modifier = Modifier.weight(1f, fill = false), fontSize = DsFont.Caption,
+                color = theme.inkColor, fontWeight = FontWeight.Medium)
+            Text("▾", fontSize = DsFont.Caption, color = theme.mutedColor)
+        }
     }
 }
-

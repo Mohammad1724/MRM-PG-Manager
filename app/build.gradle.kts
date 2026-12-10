@@ -11,8 +11,8 @@ android {
         applicationId = "com.mrm.pgmanager"
         minSdk = 26
         targetSdk = 35
-        versionCode = 37
-        versionName = "0.16.9"
+        versionCode = 41
+        versionName = "0.16.13"
         // فقط برای «نمایش»: کامیتِ سازندهٔ همین APK (در CI = GITHUB_SHA). versionName عمداً
         // دست‌نخورده می‌ماند چون در متادیتای بک‌آپ هم نوشته می‌شود.
         buildConfigField("String", "BUILD_SHA", "\"${System.getenv("GITHUB_SHA")?.take(7) ?: "dev"}\"")
@@ -85,7 +85,12 @@ android {
     testOptions {
         unitTests {
             isIncludeAndroidResources = true
-            all { it.jvmArgs("--add-opens=java.base/java.io=ALL-UNNAMED") }
+            all {
+                it.jvmArgs("--add-opens=java.base/java.io=ALL-UNNAMED")
+                // Robolectric resolves its instrumented SDK independently of Gradle.
+                // Use Maven Central's canonical endpoint rather than repo1.
+                it.systemProperty("robolectric.dependency.repo.url", "https://repo.maven.apache.org/maven2")
+            }
         }
     }
 

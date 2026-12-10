@@ -30,6 +30,8 @@ import androidx.compose.ui.unit.dp
 import com.mrm.pgmanager.ui.designsystem.AppDialog
 import com.mrm.pgmanager.ui.designsystem.DsSpacing
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.res.stringResource
 import com.mrm.pgmanager.R
 import com.mrm.pgmanager.ui.dialogs.paneTitle
@@ -69,22 +71,32 @@ fun ConfirmActionDialog(
 ) {
     val theme = LocalThemeState.current
     val context = LocalContext.current
-    var typed by remember(confirmWord) { mutableStateOf("") }
+    var typed by remember(title, message, confirmWord) { mutableStateOf("") }
+    var submitted by remember(title, message, confirmWord) { mutableStateOf(false) }
+    val submission = remember(title, message, confirmWord) { ConfirmationSubmission() }
     val wordSatisfied = confirmWord == null || typed.trim() == confirmWord
-    AppDialog(onDismissRequest = onDismiss) {
+    val confirm: () -> Unit = {
+        if (submission.tryClaim(typed, confirmWord)) {
+            submitted = true
+            if (danger) Haptics.warn(context) else Haptics.tick(context)
+            onConfirm()
+        }
+    }
+    LocalChoiceWindow.current.Show(onDismiss = onDismiss) {
         LiquidGlassTheme(themeState = theme, drawBackground = false) {
             Box(Modifier.fillMaxWidth().paneTitle(title).imePadding().verticalScroll(rememberScrollState()).clip(DsRadius.Xxl).background(theme.dialogBgColor).border(BorderStroke(1.dp, theme.borderColor), DsRadius.Xxl).padding(DsSpacing.Xxxl)) {
                 Column(verticalArrangement = Arrangement.spacedBy(DsSpacing.Xl)) {
                     Text(title, fontWeight = FontWeight.ExtraBold, fontSize = DsFont.BaseLg, color = theme.inkColor)
                     Text(message, fontSize = 13.5.sp, color = theme.mutedColor, lineHeight = 20.sp)
                     if (confirmWord != null) {
+                        val typeHint = stringResource(R.string.us_confirm_type_hint, confirmWord)
                         Column(verticalArrangement = Arrangement.spacedBy(DsSpacing.Sm)) {
                             Text(
-                                stringResource(R.string.us_confirm_type_hint, confirmWord),
+                                typeHint,
                                 fontSize = DsFont.Caption, fontWeight = FontWeight.SemiBold, color = theme.mutedColor
                             )
                             Box(
-                                Modifier.fillMaxWidth().heightIn(min = 44.dp).clip(DsRadius.Md)
+                                Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(DsRadius.Md)
                                     .background(theme.searchBgColor)
                                     .border(BorderStroke(DsBorder.Hairline, if (wordSatisfied) theme.controlBorderColor else theme.accentPrimary), DsRadius.Md)
                                     .padding(horizontal = DsSpacing.FieldHorizontal),
@@ -94,8 +106,10 @@ fun ConfirmActionDialog(
                                     value = typed,
                                     onValueChange = { typed = it },
                                     singleLine = true,
+                                    enabled = !submitted,
                                     textStyle = TextStyle(fontSize = DsFont.BodyLg, color = theme.inkColor),
-                                    modifier = Modifier.fillMaxWidth()
+                                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                                        .semantics { contentDescription = typeHint }
                                 )
                             }
                         }
@@ -105,9 +119,9 @@ fun ConfirmActionDialog(
                         // بی‌وزن تا متنِ دکمه بریده نشود؛ «لغو» باقیِ جا را می‌گیرد
                         // (برچسبِ تأیید اینجا پویاست: «حذفِ <نام>» و طولانی‌ترین‌ها را می‌سازد).
                         if (danger) {
-                            PGDangerButton(confirmLabel, onClick = { com.mrm.pgmanager.utils.Haptics.warn(context); onConfirm() }, enabled = wordSatisfied)
+                            PGDangerButton(confirmLabel, onClick = confirm, enabled = wordSatisfied && !submitted)
                         } else {
-                            PGPrimaryButton(confirmLabel, onClick = { com.mrm.pgmanager.utils.Haptics.tick(context); onConfirm() }, enabled = wordSatisfied)
+                            PGPrimaryButton(confirmLabel, onClick = confirm, enabled = wordSatisfied && !submitted)
                         }
                     }
                 }

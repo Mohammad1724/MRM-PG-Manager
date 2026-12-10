@@ -36,6 +36,8 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.toArgb
 import com.mrm.pgmanager.ui.designsystem.DsNeutral
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -63,7 +65,6 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.onFocusChanged
-import kotlin.math.roundToInt
 import androidx.compose.ui.window.Dialog
 import com.mrm.pgmanager.data.api.PanelApi
 import com.mrm.pgmanager.data.storage.SessionStore
@@ -146,11 +147,17 @@ internal fun DebtorBadge(compact: Boolean = false) {
  * @param iconOnly برای ردیفِ micro که جای افقی‌اش تنگ است: فقط آیکون + عدد
  *   (توضیحِ کامل در `contentDescription` می‌ماند تا TalkBack همان را بخواند).
  */
+internal fun metaTextOn(color: Color, surface: Color): Color = Color(
+    com.mrm.pgmanager.ui.designsystem.WcagContrast.forTextOn(color.toArgb(), surface.toArgb())
+)
+
 @Composable
-internal fun DeviceBadge(count: Int, compact: Boolean = false, iconOnly: Boolean = false) {
+internal fun DeviceBadge(count: Int, compact: Boolean = false, iconOnly: Boolean = false, cardSurface: Color = LocalThemeState.current.cardSurfaceColor) {
     val theme = LocalThemeState.current
     // صفر = «دستگاهی ثبت نشده»؛ رنگِ خنثی تا با «چند دستگاه فعال» قاطی نشود.
     val tint = if (count > 0) DsSemantic.Info else theme.mutedColor
+    val fill = tint.copy(alpha = 0.10f)
+    val textTint = metaTextOn(tint, fill.compositeOver(cardSurface))
     // جهتِ داخلِ کادر قفلِ LTR است: عددِ دستگاه مثلِ بقیهٔ متن‌های فنی (مصرف، GB)
     // خوانده می‌شود، وگرنه آیکون در فارسی می‌رود یک طرفِ عدد و در انگلیسی طرفِ دیگر —
     // همان «یا عقبه یا جلو» که کاربر روی ردیف‌ها دید. *محلِ خودِ کادر* را ردیفِ والد
@@ -160,7 +167,7 @@ internal fun DeviceBadge(count: Int, compact: Boolean = false, iconOnly: Boolean
             Modifier
                 .heightIn(min = if (compact) 18.dp else 24.dp)
                 .clip(DsRadius.Sm)
-                .background(tint.copy(alpha = 0.10f))
+                .background(fill)
                 .border(BorderStroke(DsBorder.Hairline, tint.copy(alpha = 0.22f)), DsRadius.Sm)
                 .padding(horizontal = if (iconOnly) DsSpacing.Xs else DsSpacing.Md),
             verticalAlignment = Alignment.CenterVertically,
@@ -176,7 +183,7 @@ internal fun DeviceBadge(count: Int, compact: Boolean = false, iconOnly: Boolean
                 text = if (iconOnly) "$count" else pluralStringResource(R.plurals.us_devices_fmt, count, count),
                 fontSize = DsFont.Caption,
                 fontWeight = FontWeight.Medium,
-                color = tint,
+                color = textTint,
                 maxLines = 1,
                 isTechnical = true
             )
@@ -203,17 +210,18 @@ internal fun UserMetaLine(
     iconSize: androidx.compose.ui.unit.Dp = 12.dp,
     badgeCompact: Boolean = false,
     badgeIconOnly: Boolean = false,
-    groupName: String? = null
+    groupName: String? = null,
+    cardSurface: Color = LocalThemeState.current.cardSurfaceColor
 ) {
     Row(
         modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(DsSpacing.Xxs)
     ) {
-        user.hwidCount?.let { DeviceBadge(it, compact = badgeCompact, iconOnly = badgeIconOnly) }
+        user.hwidCount?.let { DeviceBadge(it, compact = badgeCompact, iconOnly = badgeIconOnly, cardSurface = cardSurface) }
         OnlineOrLastSeen(user, fontSize = fontSize, iconSize = iconSize)
         if (groupName != null) {
-            Text(groupName, fontSize = fontSize, color = DsSemantic.Violet, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(groupName, fontSize = fontSize, color = metaTextOn(DsSemantic.Violet, cardSurface), maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }
@@ -226,6 +234,13 @@ internal fun cardStatusText(user: PanelUser): String = when (user.status) {
     "limited" -> stringResource(R.string.limited)
     "on_hold" -> user.onHoldDays?.let { stringResource(R.string.dl_on_hold_days, it) } ?: stringResource(R.string.on_hold_users)
     else -> daysLeftText(user.expire)
+}
+
+private fun TrafficBand.color(grid: Boolean = false): Color = when (this) {
+    TrafficBand.NO_LIMIT -> DsNeutral.MutedLight
+    TrafficBand.NORMAL -> if (grid) DsSemantic.Success else GlassGreen
+    TrafficBand.WARNING -> if (grid) DsSemantic.Warning else GlassAmber
+    TrafficBand.DANGER -> if (grid) DsSemantic.Danger else GlassRed
 }
 
 @OptIn(ExperimentalFoundationApi::class)
@@ -245,18 +260,18 @@ internal fun LuxuryGridCard(
 ) {
     // PasarGuard-faithful: compact, no glass, thin progress, subtle status. Matches reference list screenshot.
     val theme = LocalThemeState.current
-    val progressPercent = if (user.dataLimit > 0L) ((user.usedTraffic.toDouble() / user.dataLimit.toDouble()) * 100).toInt().coerceIn(0,100) else 0
-    val actualProgress = if (user.dataLimit > 0L) (user.usedTraffic.toFloat() / user.dataLimit.toFloat()).coerceIn(0f, 1f) else 0f
-    val displayProgress = if (user.dataLimit == 0L) 0f else actualProgress
-    val progressColor = when { user.dataLimit <= 0L -> DsNeutral.MutedLight; progressPercent < 70 -> DsSemantic.Success; progressPercent < 90 -> DsSemantic.Warning; else -> DsSemantic.Danger }
+    val progress = userTrafficProgress(user.usedTraffic, user.dataLimit)
+    val progressColor = progress.band.color(grid = true)
     val shape = DsRadius.Lg
+    val cardFill = if (selected) theme.accentPrimary.copy(alpha = 0.12f) else theme.cardSurfaceColor
+    val cardSurface = cardFill.compositeOver(theme.backgroundColor)
 
     // نمای گرید: کارت شیشه‌ای با سایهٔ نرم و مرز ظریف design system جدید.
     Box(
         modifier = Modifier
             .fillMaxWidth()
             .clip(shape)
-            .background(if (selected) theme.accentPrimary.copy(alpha = 0.12f) else theme.cardSurfaceColor)
+            .background(cardFill)
             .border(BorderStroke(DsBorder.Hairline, if (selected) theme.accentPrimary.copy(alpha = 0.24f) else theme.borderColor), shape)
             .combinedClickable(enabled = rowActionsEnabled, onClick = onClick, onLongClick = { onLongClick(user) })
     ) {
@@ -291,7 +306,7 @@ internal fun LuxuryGridCard(
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)) {
                 Text("${cardStatusText(user)}", fontSize = DsFont.Caption, color = theme.mutedColor, modifier = Modifier.weight(1f), maxLines = 1)
                 MrmText(
-                    text = if (user.dataLimit == 0L) "∞" else "$progressPercent%", 
+                    text = if (user.dataLimit == 0L) "∞" else "${progress.roundedPercent}%",
                     fontSize = DsFont.Caption, 
                     fontWeight = FontWeight.Bold, 
                     color = progressColor,
@@ -299,11 +314,11 @@ internal fun LuxuryGridCard(
                 )
             }
             // نوارِ نازکِ مصرف — ۴dp، انیمیت‌شونده (PGProgressBar در فازِ draw می‌کشد).
-            PGProgressBar(progress = displayProgress, modifier = Modifier.fillMaxWidth(), fill = progressColor, track = if (theme.isDark) Color.White.copy(0.12f) else DsNeutral.BackgroundAlt)
+            PGProgressBar(progress = progress.fraction, modifier = Modifier.fillMaxWidth(), fill = progressColor, track = if (theme.isDark) Color.White.copy(0.12f) else DsNeutral.BackgroundAlt)
             // فوترِ گرید دو ردیف است: اکشن‌ها + آخرین بازدید، و زیرشان چیپِ گروه
             // با ellipsis. قبلاً همه در یک ردیفِ اسکرول‌خورِ باریک بودند و چیپِ
             // گروه وسطِ کلمه در لبهٔ کارت بریده می‌شد.
-            Column(verticalArrangement = Arrangement.spacedBy(DsSpacing.Sm)) {
+            Column(verticalArrangement = Arrangement.spacedBy(DsSpacing.Xxs)) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm), verticalAlignment = Alignment.CenterVertically) {
                     IconGridAction(AppIcon.More, enabled = rowActionsEnabled, contentDesc = stringResource(R.string.us_more_actions)) { onMore(user) }
                     IconGridAction(AppIcon.Share, enabled = rowActionsEnabled, contentDesc = stringResource(R.string.us_share_subscription, user.username)) { onShareSubscription(user) }
@@ -313,19 +328,21 @@ internal fun LuxuryGridCard(
                     }
                 }
                 if (user.groupNames.isNotEmpty() || user.hwidCount != null) {
+                    val groupFill = DsSemantic.Violet.copy(0.10f)
+                    val groupText = metaTextOn(DsSemantic.Violet, groupFill.compositeOver(cardSurface))
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm), verticalAlignment = Alignment.CenterVertically) {
                         if (user.groupNames.isNotEmpty()) {
-                            Box(Modifier.weight(1f, fill = false).heightIn(min = 24.dp).clip(DsRadius.Sm).background(DsSemantic.Violet.copy(0.10f)).padding(horizontal = DsSpacing.Md), contentAlignment = Alignment.Center) {
-                                Text(user.groupNames.first(), fontSize = DsFont.Caption, color = DsSemantic.Violet, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Box(Modifier.weight(1f, fill = false).heightIn(min = 18.dp).clip(DsRadius.Sm).background(groupFill).padding(horizontal = DsSpacing.Sm), contentAlignment = Alignment.Center) {
+                                Text(user.groupNames.first(), fontSize = DsFont.Caption, color = groupText, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                         }
                         if (user.groupNames.size > 1) {
-                            Box(Modifier.heightIn(min = 24.dp).clip(DsRadius.Sm).background(DsSemantic.Violet.copy(0.10f)).padding(horizontal = DsSpacing.Md), contentAlignment = Alignment.Center) {
-                                Text("+${user.groupNames.size - 1}", fontSize = DsFont.Caption, color = DsSemantic.Violet, maxLines = 1)
+                            Box(Modifier.heightIn(min = 18.dp).clip(DsRadius.Sm).background(groupFill).padding(horizontal = DsSpacing.Sm), contentAlignment = Alignment.Center) {
+                                Text("+${user.groupNames.size - 1}", fontSize = DsFont.Caption, color = groupText, maxLines = 1)
                             }
                         }
                         // تعداد دستگاه از hwid_count پاسخِ لیست (PasarGuard v5.5).
-                        user.hwidCount?.let { DeviceBadge(it) }
+                        user.hwidCount?.let { DeviceBadge(it, compact = true, cardSurface = cardSurface) }
                     }
                 }
             }
@@ -415,13 +432,13 @@ internal fun IconCardAction(icon: AppIcon, modifier: Modifier = Modifier, conten
     val theme = LocalThemeState.current
     Box(
         modifier.clip(DsRadius.Sm)
-            .background(theme.searchBgColor)
-            .border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Sm)
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
         // ۱۳dp — هم‌اندازهٔ [IconRowAction] تا هر سه نما یک زبانِ آیکونی داشته باشند.
-        RoundedAppIcon(icon, contentDescription = contentDesc, tint = if (enabled) theme.inkColor else theme.inkColor.copy(alpha = 0.4f), size = 13.dp)
+        Box(Modifier.size(24.dp).background(theme.searchBgColor.copy(alpha = 0.55f), DsRadius.Sm), contentAlignment = Alignment.Center) {
+            RoundedAppIcon(icon, contentDescription = contentDesc, tint = if (enabled) theme.inkColor else theme.inkColor.copy(alpha = 0.4f), size = 13.dp)
+        }
     }
 }
 
@@ -443,10 +460,17 @@ internal fun IconRowAction(icon: AppIcon, modifier: Modifier = Modifier, content
 @Composable
 internal fun IconGridAction(icon: AppIcon, contentDesc: String, enabled: Boolean = true, onClick: () -> Unit) {
     val theme = LocalThemeState.current
-    // Compact 40dp visual (as in the compact/micro rows); the clickable's
-    // hit area expands beyond the visual to the minimum touch target.
-    Box(Modifier.size(40.dp).clip(DsRadius.Sm).background(theme.searchBgColor).border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Sm).clickable(enabled = enabled, role = Role.Button, onClick = onClick), contentAlignment = Alignment.Center) {
-        RoundedAppIcon(icon, contentDescription = contentDesc, tint = if (enabled) theme.inkColor else theme.inkColor.copy(alpha = 0.4f), size = 16.dp)
+    // Keep the existing hit geometry while shrinking only the painted surface.
+    Box(
+        Modifier.size(40.dp).clip(DsRadius.Sm).clickable(enabled = enabled, role = Role.Button, onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        Box(
+            Modifier.size(28.dp).background(theme.searchBgColor.copy(alpha = 0.55f), DsRadius.Sm),
+            contentAlignment = Alignment.Center
+        ) {
+            RoundedAppIcon(icon, contentDescription = contentDesc, tint = if (enabled) theme.inkColor else theme.inkColor.copy(alpha = 0.4f), size = 16.dp)
+        }
     }
 }
 
@@ -466,22 +490,17 @@ internal fun LuxuryCompactRow(
     debtorInfo: DebtorInfo? = null
 ) {
     val theme = LocalThemeState.current
-    val actualProgress = if (user.dataLimit > 0L) (user.usedTraffic.toFloat() / user.dataLimit.toFloat()).coerceIn(0f, 1f) else 0f
-    val shownProgress = actualProgress
-    val progressPercent = (actualProgress * 100).roundToInt()
-    val progressColor = when {
-        user.dataLimit <= 0L -> DsNeutral.MutedLight
-        progressPercent < 70 -> GlassGreen
-        progressPercent < 90 -> GlassAmber
-        else -> GlassRed
-    }
+    val progress = userTrafficProgress(user.usedTraffic, user.dataLimit)
+    val progressColor = progress.band.color()
     val traffic = if (user.dataLimit == 0L) "${formatBytes(user.usedTraffic)} / " + stringResource(R.string.unlimited) else "${formatBytes(user.usedTraffic)} / ${formatBytes(user.dataLimit)}"
     val shape = DsRadius.Lg
+    val cardFill = if (selected) theme.accentPrimary.copy(alpha = 0.12f) else theme.cardSurfaceColor
+    val cardSurface = cardFill.compositeOver(theme.backgroundColor)
 
     Box(
         Modifier.fillMaxWidth()
             .clip(shape)
-            .background(if (selected) theme.accentPrimary.copy(alpha = 0.12f) else theme.cardSurfaceColor)
+            .background(cardFill)
             .border(BorderStroke(DsBorder.Hairline, if (selected) theme.accentPrimary.copy(alpha = 0.24f) else theme.borderColor), shape)
             .combinedClickable(enabled = rowActionsEnabled, onClick = onClick, onLongClick = { onLongClick(user) })
             .padding(horizontal = DsSpacing.Card, vertical = DsSpacing.Mid)
@@ -498,7 +517,7 @@ internal fun LuxuryCompactRow(
                         overflow = TextOverflow.Ellipsis,
                         isTechnical = true
                     )
-                    UserMetaLine(user, fontSize = DsFont.Caption, iconSize = 13.dp, badgeCompact = true, groupName = user.groupNames.firstOrNull())
+                    UserMetaLine(user, fontSize = DsFont.Caption, iconSize = 13.dp, badgeCompact = true, groupName = user.groupNames.firstOrNull(), cardSurface = cardSurface)
                 }
                 UserStatusBadge(user)
                 if (debtorInfo != null) DebtorBadge()
@@ -522,8 +541,8 @@ internal fun LuxuryCompactRow(
             }
 
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md)) {
-                PGProgressBar(progress = shownProgress, modifier = Modifier.weight(1f), fill = progressColor, track = if (theme.isDark) Color.White.copy(0.12f) else DsNeutral.BackgroundAlt)
-                Text(if (user.dataLimit == 0L) "∞" else "$progressPercent%", fontSize = DsFont.Caption, fontWeight = FontWeight.Bold, color = progressColor)
+                PGProgressBar(progress = progress.fraction, modifier = Modifier.weight(1f), fill = progressColor, track = if (theme.isDark) Color.White.copy(0.12f) else DsNeutral.BackgroundAlt)
+                Text(if (user.dataLimit == 0L) "∞" else "${progress.roundedPercent}%", fontSize = DsFont.Caption, fontWeight = FontWeight.Bold, color = progressColor)
             }
         }
     }
@@ -554,15 +573,17 @@ internal fun LuxuryMicroRow(
     debtorInfo: DebtorInfo? = null
 ) {
     val theme = LocalThemeState.current
-    val actualProgress = if (user.dataLimit > 0L) (user.usedTraffic.toFloat() / user.dataLimit.toFloat()).coerceIn(0f, 1f) else 0f
-    val progressColor = when { user.dataLimit <= 0L -> DsNeutral.MutedLight; actualProgress < .70f -> GlassGreen; actualProgress < .90f -> GlassAmber; else -> GlassRed }
+    val progress = userTrafficProgress(user.usedTraffic, user.dataLimit)
+    val progressColor = progress.band.color()
     val traffic = "${formatBytes(user.usedTraffic)}/${if (user.dataLimit == 0L) "∞" else formatBytes(user.dataLimit)}"
     val shape = DsRadius.Lg
+    val cardFill = if (selected) theme.accentPrimary.copy(alpha = 0.12f) else theme.cardSurfaceColor
+    val cardSurface = cardFill.compositeOver(theme.backgroundColor)
 
     Box(
         Modifier.fillMaxWidth()
             .clip(shape)
-            .background(if (selected) theme.accentPrimary.copy(alpha = 0.12f) else theme.cardSurfaceColor)
+            .background(cardFill)
             .border(BorderStroke(DsBorder.Hairline, if (selected) theme.accentPrimary.copy(alpha = 0.24f) else theme.borderColor), shape)
             .combinedClickable(enabled = rowActionsEnabled, onClick = onClick, onLongClick = { onLongClick(user) })
             .padding(horizontal = DsSpacing.Card, vertical = DsSpacing.Card)
@@ -573,7 +594,7 @@ internal fun LuxuryMicroRow(
             Column(Modifier.weight(1f).testTag("micro_name"), verticalArrangement = Arrangement.spacedBy(DsSpacing.Xxs)) {
                 MrmText(user.username, fontSize = DsFont.Body, fontWeight = FontWeight.Normal, maxLines = 1, overflow = TextOverflow.Ellipsis, isTechnical = true)
                 // در ردیفِ متراکم فقط آیکون+عدد؛ متنِ «دستگاه» جا ندارد و نام را می‌بُرد.
-                UserMetaLine(user, fontSize = DsFont.Caption, iconSize = 11.dp, badgeCompact = true, badgeIconOnly = true)
+                UserMetaLine(user, fontSize = DsFont.Caption, iconSize = 11.dp, badgeCompact = true, badgeIconOnly = true, cardSurface = cardSurface)
             }
             UserStatusBadge(user, compact = true)
             if (debtorInfo != null) DebtorBadge(compact = true)
@@ -584,7 +605,7 @@ internal fun LuxuryMicroRow(
                     MrmText(traffic, modifier = Modifier.weight(1f, fill = false).testTag("micro_traffic"), fontSize = DsFont.Caption, color = theme.mutedColor, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, isTechnical = true)
                     MrmText(remainingTextShort(user), modifier = Modifier.padding(start = DsSpacing.Xs).widthIn(max = 56.dp).testTag("micro_remaining"), fontSize = DsFont.Caption, color = theme.mutedColor, maxLines = 1, overflow = TextOverflow.Ellipsis, isTechnical = false)
                 }
-                PGProgressBar(progress = actualProgress, modifier = Modifier.fillMaxWidth().testTag("micro_bar"), fill = progressColor, track = if (theme.isDark) Color.White.copy(0.12f) else DsNeutral.BackgroundAlt)
+                PGProgressBar(progress = progress.fraction, modifier = Modifier.fillMaxWidth().testTag("micro_bar"), fill = progressColor, track = if (theme.isDark) Color.White.copy(0.12f) else DsNeutral.BackgroundAlt)
             }
             // ردیفِ میکرو دکمهٔ «بیشتر» ندارد: قراردادِ چگالی‌اش (عرضِ نام و نوارِ
             // مصرف) با یک اکشنِ دوم می‌شکند؛ لمسِ طولانی همان منو را باز می‌کند.

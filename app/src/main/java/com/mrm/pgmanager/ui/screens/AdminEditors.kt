@@ -5,11 +5,17 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.padding
@@ -26,16 +32,22 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import com.mrm.pgmanager.R
+import com.mrm.pgmanager.ui.designsystem.DsRadius
 import com.mrm.pgmanager.data.AdminAccess
 import com.mrm.pgmanager.data.api.PanelApi
 import com.mrm.pgmanager.data.model.AdminCustomVariableRow
@@ -90,6 +102,7 @@ import org.json.JSONObject
 
 // ─── اسکلتِ مشترکِ صفحهٔ ویرایش ───
 
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 @Composable
 internal fun EditorPageScaffold(
     title: String,
@@ -106,6 +119,10 @@ internal fun EditorPageScaffold(
     onDelete: (() -> Unit)? = null,
     error: String?,
     onDismissError: () -> Unit,
+    userFormStyle: Boolean = false,
+    saveIcon: AppIcon? = null,
+    sheetState: com.mrm.pgmanager.ui.designsystem.AppSheetState? = null,
+    onSheetDismiss: () -> Unit = onBack,
     content: @Composable ColumnScope.() -> Unit
 ) {
     val theme = LocalThemeState.current
@@ -114,54 +131,93 @@ internal fun EditorPageScaffold(
     // mechanism the other editors use) stop accepting edits that the
     // in-flight request would silently drop or race.
     val busy = saving || deleting
-    com.mrm.pgmanager.ui.components.AppEditorPage(onBack = onBack, key = "scaffold:$title") {
+    val footer: @Composable (Modifier, Boolean) -> Unit = { footerModifier, floating ->
+        Column(footerModifier.fillMaxWidth()) {
+            error?.let { message ->
+                // Pinned above the footer and dismissible again: the close
+                // target is a full 48dp, the message keeps its scroll cap.
+                val closeLabel = stringResource(R.string.cd_close)
+                Row(
+                    Modifier.fillMaxWidth().padding(end = DsSpacing.Sm),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    InfraEditorError(message, modifier = Modifier.weight(1f))
+                    Box(
+                        Modifier.size(DsComponent.MinTouchTarget)
+                            .clickable { onDismissError() }
+                            .semantics { contentDescription = closeLabel },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        RoundedAppIcon(AppIcon.Close, tint = theme.mutedColor, size = DsComponent.IconSm)
+                    }
+                }
+            }
+            if (deleteLabel != null && onDelete != null) {
+                Row(Modifier.fillMaxWidth().padding(horizontal = DsSpacing.Xl)) {
+                    PGDangerButton(text = deleteLabel, onClick = onDelete,
+                        icon = AppIcon.Delete, enabled = !busy && !blocked, loading = deleting)
+                }
+            }
+            InfraEditorFooter(cancelLabel = stringResource(R.string.cancel), saveLabel = saveLabel,
+                onCancel = onBack, onSave = onSave, saveEnabled = !blocked,
+                saving = saving, busy = busy, userFormStyle = userFormStyle, saveIcon = saveIcon, floating = floating)
+        }
+    }
+    val formBody: @Composable (Modifier, androidx.compose.ui.unit.Dp, androidx.compose.ui.unit.Dp) -> Unit = { modifier, insideClearance, outsideClearance ->
+        val bodyPadding = if (userFormStyle) DsSpacing.Mid else DsSpacing.Lg
+        CompositionLocalProvider(LocalFormEnabled provides (!busy && !blocked)) {
+            Column(
+                modifier.fillMaxWidth().padding(bottom = outsideClearance)
+                    .then(if (sheetState != null) Modifier.testTag("editor_sheet_scroll") else Modifier)
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = if (userFormStyle) DsSpacing.Lg else DsSpacing.Xl)
+                    .padding(top = bodyPadding, bottom = (if (sheetState == null) bodyPadding else DsSpacing.Xs) + insideClearance),
+                verticalArrangement = Arrangement.spacedBy(DsSpacing.Md),
+                content = content
+            )
+        }
+    }
+    val form: @Composable () -> Unit = {
         Column(
-            Modifier.fillMaxSize().background(theme.dialogBgColor),
-            verticalArrangement = Arrangement.spacedBy(DsSpacing.Mid)
+            (if (sheetState == null) Modifier.fillMaxSize() else Modifier.fillMaxWidth()).background(theme.dialogBgColor),
+            verticalArrangement = Arrangement.spacedBy(if (userFormStyle) DsSpacing.Xs else DsSpacing.Mid)
         ) {
             InfraEditorHeader(icon = icon, title = title, subtitle = subtitle,
-                page = true, onClose = onBack, closeEnabled = !busy)
-            CompositionLocalProvider(LocalFormEnabled provides (!busy && !blocked)) {
-                Column(
-                    Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState())
-                        .padding(horizontal = DsSpacing.Xl, vertical = DsSpacing.Lg),
-                    verticalArrangement = Arrangement.spacedBy(DsSpacing.Md),
-                    content = content
-                )
-            }
-            // فوترِ استانداردِ ویرایشگرها (مرحله ۳د): لغوِ شبحی ۰٫۳۵ / ذخیرهٔ
-            // اصلی ۰٫۶۵؛ حذف، اگر هست، کپسولِ خطرِ دورخطی بالای همان ردیف است
-            // تا وزن‌های لغو/ذخیره دست نخورند.
-            Column(Modifier.fillMaxWidth()) {
-                error?.let { message ->
-                    // Pinned above the footer and dismissible again: the close
-                    // target is a full 48dp, the message keeps its scroll cap.
-                    val closeLabel = stringResource(R.string.cd_close)
-                    Row(
-                        Modifier.fillMaxWidth().padding(end = DsSpacing.Sm),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        InfraEditorError(message, modifier = Modifier.weight(1f))
-                        Box(
-                            Modifier.size(DsComponent.MinTouchTarget)
-                                .clickable { onDismissError() }
-                                .semantics { contentDescription = closeLabel },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            RoundedAppIcon(AppIcon.Close, tint = theme.mutedColor, size = DsComponent.IconSm)
-                        }
-                    }
+                page = sheetState == null, onClose = onBack, closeEnabled = !busy,
+                closeTag = if (sheetState != null) "editor_sheet_close" else null)
+            if (sheetState == null) {
+                formBody(Modifier.weight(1f), 0.dp, 0.dp)
+                footer(Modifier, false)
+            } else {
+                val density = LocalDensity.current
+                val floating = WindowInsets.ime.getBottom(density) == 0
+                var footerHeightPx by remember { mutableStateOf(0) }
+                val clearance = with(density) { footerHeightPx.toDp() }
+                Box(Modifier.fillMaxWidth().weight(1f, fill = false)) {
+                    formBody(Modifier, if (floating) clearance else 0.dp, if (floating) 0.dp else clearance)
+                    footer(Modifier.align(Alignment.BottomCenter).testTag("editor_sheet_footer").onSizeChanged { footerHeightPx = it.height }, floating)
                 }
-                if (deleteLabel != null && onDelete != null) {
-                    Row(Modifier.fillMaxWidth().padding(horizontal = DsSpacing.Xl)) {
-                        PGDangerButton(text = deleteLabel, onClick = onDelete,
-                            icon = AppIcon.Delete, enabled = !busy && !blocked, loading = deleting)
-                    }
-                }
-                InfraEditorFooter(cancelLabel = stringResource(R.string.cancel), saveLabel = saveLabel,
-                    onCancel = onBack, onSave = onSave, saveEnabled = !blocked,
-                    saving = saving, busy = busy)
             }
+        }
+    }
+    if (sheetState == null) {
+        com.mrm.pgmanager.ui.components.AppEditorPage(onBack = onBack, key = "scaffold:$title") { form() }
+    } else {
+        com.mrm.pgmanager.ui.designsystem.AppModalBottomSheet(
+            onDismissRequest = onSheetDismiss,
+            sheetState = sheetState,
+            containerColor = theme.dialogBgColor,
+            contentColor = theme.inkColor,
+            tonalElevation = 0.dp,
+            shape = DsRadius.SheetTop,
+            dragHandle = {
+                Box(Modifier.fillMaxWidth().padding(top = DsSpacing.Mid, bottom = DsSpacing.Sm),
+                    contentAlignment = Alignment.Center) {
+                    Box(Modifier.width(36.dp).height(4.dp).clip(DsRadius.Full).background(theme.borderColor))
+                }
+            }
+        ) {
+            Box(Modifier.fillMaxWidth().imePadding().navigationBarsPadding()) { form() }
         }
     }
 }

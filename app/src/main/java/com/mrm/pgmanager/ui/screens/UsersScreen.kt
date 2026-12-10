@@ -132,7 +132,8 @@ internal fun UsersScreen(
     /** درخواستِ بازکردنِ دیالوگ «ساخت گروهی» از بیرون (صفحهٔ تنظیمات). */
     openBulkCreate: Boolean = false,
     onBulkCreateHandled: () -> Unit = {},
-    onOpenSettings: () -> Unit = {}
+    onOpenSettings: () -> Unit = {},
+    onUserModalChange: (Boolean) -> Unit = {}
 ) {
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
@@ -170,6 +171,10 @@ internal fun UsersScreen(
     val totalHeaderDp = if (totalHeaderHeightPx.value > 0f) with(density) { totalHeaderHeightPx.value.toDp() } else fallbackTotalDp
     // با اسکرول به پایین دکمهٔ «کاربر جدید» پنهان و با اسکرول به بالا دوباره ظاهر می‌شود
     val fabVisible = remember { mutableStateOf(true) }
+
+    val reportUserModal by rememberUpdatedState(onUserModalChange)
+    SideEffect { reportUserModal(ui.createUser || ui.selectedUser != null) }
+    DisposableEffect(Unit) { onDispose { reportUserModal(false) } }
 
     val exportCsvLauncher = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.CreateDocument("text/csv")) { ui.writeExport(it) }
     val exportJsonLauncher = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.CreateDocument("application/json")) { ui.writeExport(it) }
@@ -402,7 +407,7 @@ internal fun UsersScreen(
                     ui.loading -> when (ui.viewMode) {
                         ViewMode.GRID -> LazyVerticalGrid(state = loadingGridState, modifier = Modifier.testTag("users_screen_loading_list"), columns = GridCells.Fixed(2), horizontalArrangement = Arrangement.spacedBy(DsSpacing.Mid), verticalArrangement = Arrangement.spacedBy(DsSpacing.Mid), contentPadding = PaddingValues(bottom = 140.dp)) { items(6) { SkeletonCard() } }
                         ViewMode.COMPACT_LIST -> LazyColumn(state = compactListState, modifier = Modifier.testTag("users_screen_loading_list"), verticalArrangement = Arrangement.spacedBy(DsSpacing.Mid), contentPadding = PaddingValues(bottom = 140.dp)) { items(6) { SkeletonRow(96.dp) } }
-                        ViewMode.MICRO_LIST -> LazyColumn(state = microListState, modifier = Modifier.testTag("users_screen_loading_list"), verticalArrangement = Arrangement.spacedBy(DsSpacing.Md), contentPadding = PaddingValues(bottom = 140.dp)) { items(8) { SkeletonRow(60.dp) } }
+                        ViewMode.MICRO_LIST -> LazyColumn(state = microListState, modifier = Modifier.testTag("users_screen_loading_list"), verticalArrangement = Arrangement.spacedBy(DsSpacing.Md), contentPadding = PaddingValues(start = DsSpacing.Md, end = DsSpacing.Md, bottom = 140.dp)) { items(8) { SkeletonRow(60.dp) } }
                     }
                     ui.error != null -> MrmErrorState(
                         modifier = Modifier,
@@ -474,7 +479,7 @@ internal fun UsersScreen(
                                 }
                             }
                         }
-                        ViewMode.MICRO_LIST -> LazyColumn(state = microListState, modifier = Modifier.testTag("users_screen_list"), verticalArrangement = Arrangement.spacedBy(DsSpacing.Md), contentPadding = PaddingValues(bottom = 140.dp)) {
+                        ViewMode.MICRO_LIST -> LazyColumn(state = microListState, modifier = Modifier.testTag("users_screen_list"), verticalArrangement = Arrangement.spacedBy(DsSpacing.Md), contentPadding = PaddingValues(start = DsSpacing.Md, end = DsSpacing.Md, bottom = 140.dp)) {
                             itemsIndexed(processedUsers, key = { _, u -> u.id }) { index, user ->
                                 if (index >= processedUsers.lastIndex - 4) {
                                     LaunchedEffect(index, processedUsers.size) { if (ui.pageError == null) ui.loadMore() }
@@ -529,6 +534,70 @@ internal fun UsersScreen(
                         .padding(bottom = DsSpacing.Lg)
                 ) {
                     TopBarHeader(onRefresh = { ui.load() }, loading = ui.loading, onOpenSettings = onOpenSettings)
+
+                    Box(Modifier.fillMaxWidth()) {
+                        SelectionBarOverlay(visible = ui.selectedUserIds.isNotEmpty(), inHeader = true) {
+                                BulkActionsBar(
+                                    selectedCount = ui.selectedUserIds.size,
+                                    busy = ui.actionBusy || ui.waitingAction,
+                                    onClear = { ui.clearSelection() },
+                                    allSelected = processedUsers.isNotEmpty() && processedUsers.all { it.id in ui.selectedUserIds },
+                                    onSelectAll = {
+                                        val allIds = processedUsers.map { it.id }.toSet()
+                                        // Nothing selectable in this scope (e.g. search
+                                        // matched nobody) but a cross-scope selection
+                                        // exists: All/None must be a no-op, never wipe
+                                        // the selection and vanish the bar.
+                                        if (allIds.isEmpty()) return@BulkActionsBar
+                                        if (ui.selectedUserIds.containsAll(allIds)) {
+                                            // توگل: «هیچ‌کدام» فقط انتخابِ همین دامنه را برمی‌دارد؛
+                                            // انتخاب‌های بیرون از این نما می‌مانند.
+                                            ui.removeFromSelection(allIds)
+                                            return@BulkActionsBar
+                                        }
+                                        ui.addToSelection(processedUsers)
+                                        // با صفحه‌بندیِ سمتِ سرور فقط ردیف‌های بارگذاری‌شده قابلِ
+                                        // انتخاب‌اند؛ اگر کلِ مطابق‌ها بیشتر بود ادمین باید بداند
+                                        // «انتخاب همه» همه‌ی نتیجه‌ها را پوشش نداده است.
+                                        if (serverMode && ui.totalMatches > processedUsers.size) {
+                                            com.mrm.pgmanager.ui.feedback.AppFeedback.info(
+                                                context.getString(
+                                                    R.string.us_select_all_limited,
+                                                    processedUsers.size,
+                                                    ui.totalMatches
+                                                )
+                                            )
+                                        }
+                                    },
+                                    onExport = { ui.exportChooserOpen = true },
+                                    onDelete = { val ids = ui.selectedUserIds.toSet(); ui.pendingBulk = PendingBulk(title = context.getString(R.string.us_bulk_delete_title, ids.size), message = context.getString(R.string.us_bulk_delete_msg) + bulkDeletePreviewText(context, ui.selectedUsers()), confirmLabel = context.getString(R.string.us_delete), danger = true, confirmWord = if (ids.size >= 5) context.getString(R.string.us_confirm_delete_word) else null, action = {
+                                        // Keep rows until server reconciliation; deletion has no safe optimistic inverse.
+                                        ui.runAction(selectionToClear = ids, bulk = true, notification = context.getString(R.string.us_n_bulk_delete) to context.getString(R.string.us_n_bulk_delete_body, ids.size)) { PanelApi.bulkDeleteUsers(session, ids) }
+                                    }) },
+                                    onResetUsage = { val ids = ui.selectedUserIds.toSet(); ui.pendingBulk = PendingBulk(title = context.getString(R.string.us_bulk_reset_title, ids.size), message = context.getString(R.string.us_bulk_reset_msg) + bulkResetPreviewText(context, ui.selectedUsers()), confirmLabel = context.getString(R.string.us_confirm), action = { ui.runOptimistic(ids = ids, bulk = true, notification = context.getString(R.string.us_n_bulk_reset) to context.getString(R.string.us_n_bulk_reset_body, ids.size), patch = { row -> row.copy(usedTraffic = 0L) }) { PanelApi.bulkResetUsersUsage(session, ids) } }) },
+                                    onDisable = { val ids = ui.selectedUserIds.toSet(); ui.pendingBulk = PendingBulk(title = context.getString(R.string.us_bulk_disable_title, ids.size), message = context.getString(R.string.us_bulk_disable_msg) + bulkDisablePreviewText(context, ui.selectedUsers()), confirmLabel = context.getString(R.string.us_confirm), action = { ui.runOptimistic(ids = ids, bulk = true, notification = context.getString(R.string.us_n_bulk_disable) to context.getString(R.string.us_n_bulk_disable_body, ids.size), undo = null, patch = { row -> row.copy(status = "disabled") }) { PanelApi.bulkDisableUsers(session, ids) } }) },
+                                    onEnable = { val ids = ui.selectedUserIds.toSet(); ui.pendingBulk = PendingBulk(title = context.getString(R.string.us_bulk_enable_title, ids.size), message = context.getString(R.string.us_bulk_enable_msg) + bulkEnablePreviewText(context, ui.selectedUsers()), confirmLabel = context.getString(R.string.us_confirm), action = { ui.runOptimistic(ids = ids, bulk = true, notification = context.getString(R.string.us_n_bulk_enable) to context.getString(R.string.us_n_bulk_enable_body, ids.size), undo = null, patch = { row -> row.copy(status = "active") }) { PanelApi.bulkEnableUsers(session, ids) } }) },
+                                    onApplyTemplate = {
+                                        ui.showBulkTemplateDialog = true
+                                    },
+                                    onGroupAdd = { ui.bulkGroupAdd = true; ui.bulkGroupPicker = true },
+                                    onGroupRemove = { ui.bulkGroupAdd = false; ui.bulkGroupPicker = true },
+                                    onAddDays = { ui.bulkAmountText = ""; ui.bulkAmountKind = "days" },
+                                    onAddData = { ui.bulkAmountText = ""; ui.bulkAmountKind = "data" },
+                                    onRevokeSubs = { ui.bulkRevokeConfirm = true },
+                                    // پنل برای bulk/expire و bulk/data_limit مجوزِ scope=ALL می‌خواهد
+                                    // (`require_scope_all("users","update")`)؛ برای ادمینِ محدود به
+                                    // کاربرانِ خودش این دو آیتم پنهان می‌شوند تا به ۴۰۳ نخورد.
+                                    showAddDays = com.mrm.pgmanager.data.AdminAccess.scopeAll("users", "update"),
+                                    showAddData = com.mrm.pgmanager.data.AdminAccess.scopeAll("users", "update"),
+                                    // اکشن‌های مخربِ گروهی — بدونِ مجوز پنهان می‌شوند (پنل ۴۰۳ می‌داد).
+                                    canDelete = com.mrm.pgmanager.data.AdminAccess.can("users", "delete"),
+                                    canToggle = com.mrm.pgmanager.data.AdminAccess.can("users", "update"),
+                                    canResetUsage = com.mrm.pgmanager.data.AdminAccess.can("users", "reset_usage"),
+                                    canRevokeSubs = com.mrm.pgmanager.data.AdminAccess.can("users", "revoke_sub")
+                                )
+                        }
+                    }
 
                     Box(
                         Modifier
@@ -675,67 +744,7 @@ internal fun UsersScreen(
                     }
                 }
             }
-            SelectionBarOverlay(visible = ui.selectedUserIds.isNotEmpty()) {
-                    BulkActionsBar(
-                        selectedCount = ui.selectedUserIds.size,
-                        busy = ui.actionBusy || ui.waitingAction,
-                        onClear = { ui.clearSelection() },
-                        allSelected = processedUsers.isNotEmpty() && processedUsers.all { it.id in ui.selectedUserIds },
-                        onSelectAll = {
-                            val allIds = processedUsers.map { it.id }.toSet()
-                            // Nothing selectable in this scope (e.g. search
-                            // matched nobody) but a cross-scope selection
-                            // exists: All/None must be a no-op, never wipe
-                            // the selection and vanish the bar.
-                            if (allIds.isEmpty()) return@BulkActionsBar
-                            if (ui.selectedUserIds.containsAll(allIds)) {
-                                // توگل: «هیچ‌کدام» فقط انتخابِ همین دامنه را برمی‌دارد؛
-                                // انتخاب‌های بیرون از این نما می‌مانند.
-                                ui.removeFromSelection(allIds)
-                                return@BulkActionsBar
-                            }
-                            ui.addToSelection(processedUsers)
-                            // با صفحه‌بندیِ سمتِ سرور فقط ردیف‌های بارگذاری‌شده قابلِ
-                            // انتخاب‌اند؛ اگر کلِ مطابق‌ها بیشتر بود ادمین باید بداند
-                            // «انتخاب همه» همه‌ی نتیجه‌ها را پوشش نداده است.
-                            if (serverMode && ui.totalMatches > processedUsers.size) {
-                                com.mrm.pgmanager.ui.feedback.AppFeedback.info(
-                                    context.getString(
-                                        R.string.us_select_all_limited,
-                                        processedUsers.size,
-                                        ui.totalMatches
-                                    )
-                                )
-                            }
-                        },
-                        onExport = { ui.exportChooserOpen = true },
-                        onDelete = { val ids = ui.selectedUserIds.toSet(); ui.pendingBulk = PendingBulk(title = context.getString(R.string.us_bulk_delete_title, ids.size), message = context.getString(R.string.us_bulk_delete_msg) + bulkDeletePreviewText(context, ui.selectedUsers()), confirmLabel = context.getString(R.string.us_delete), danger = true, confirmWord = if (ids.size >= 5) context.getString(R.string.us_confirm_delete_word) else null, action = {
-                            // Keep rows until server reconciliation; deletion has no safe optimistic inverse.
-                            ui.runAction(selectionToClear = ids, bulk = true, notification = context.getString(R.string.us_n_bulk_delete) to context.getString(R.string.us_n_bulk_delete_body, ids.size)) { PanelApi.bulkDeleteUsers(session, ids) }
-                        }) },
-                        onResetUsage = { val ids = ui.selectedUserIds.toSet(); ui.pendingBulk = PendingBulk(title = context.getString(R.string.us_bulk_reset_title, ids.size), message = context.getString(R.string.us_bulk_reset_msg) + bulkResetPreviewText(context, ui.selectedUsers()), confirmLabel = context.getString(R.string.us_confirm), action = { ui.runOptimistic(ids = ids, bulk = true, notification = context.getString(R.string.us_n_bulk_reset) to context.getString(R.string.us_n_bulk_reset_body, ids.size), patch = { row -> row.copy(usedTraffic = 0L) }) { PanelApi.bulkResetUsersUsage(session, ids) } }) },
-                        onDisable = { val ids = ui.selectedUserIds.toSet(); ui.pendingBulk = PendingBulk(title = context.getString(R.string.us_bulk_disable_title, ids.size), message = context.getString(R.string.us_bulk_disable_msg) + bulkDisablePreviewText(context, ui.selectedUsers()), confirmLabel = context.getString(R.string.us_confirm), action = { ui.runOptimistic(ids = ids, bulk = true, notification = context.getString(R.string.us_n_bulk_disable) to context.getString(R.string.us_n_bulk_disable_body, ids.size), undo = null, patch = { row -> row.copy(status = "disabled") }) { PanelApi.bulkDisableUsers(session, ids) } }) },
-                        onEnable = { val ids = ui.selectedUserIds.toSet(); ui.pendingBulk = PendingBulk(title = context.getString(R.string.us_bulk_enable_title, ids.size), message = context.getString(R.string.us_bulk_enable_msg) + bulkEnablePreviewText(context, ui.selectedUsers()), confirmLabel = context.getString(R.string.us_confirm), action = { ui.runOptimistic(ids = ids, bulk = true, notification = context.getString(R.string.us_n_bulk_enable) to context.getString(R.string.us_n_bulk_enable_body, ids.size), undo = null, patch = { row -> row.copy(status = "active") }) { PanelApi.bulkEnableUsers(session, ids) } }) },
-                        onApplyTemplate = {
-                            ui.showBulkTemplateDialog = true
-                        },
-                        onGroupAdd = { ui.bulkGroupAdd = true; ui.bulkGroupPicker = true },
-                        onGroupRemove = { ui.bulkGroupAdd = false; ui.bulkGroupPicker = true },
-                        onAddDays = { ui.bulkAmountText = ""; ui.bulkAmountKind = "days" },
-                        onAddData = { ui.bulkAmountText = ""; ui.bulkAmountKind = "data" },
-                        onRevokeSubs = { ui.bulkRevokeConfirm = true },
-                        // پنل برای bulk/expire و bulk/data_limit مجوزِ scope=ALL می‌خواهد
-                        // (`require_scope_all("users","update")`)؛ برای ادمینِ محدود به
-                        // کاربرانِ خودش این دو آیتم پنهان می‌شوند تا به ۴۰۳ نخورد.
-                        showAddDays = com.mrm.pgmanager.data.AdminAccess.scopeAll("users", "update"),
-                        showAddData = com.mrm.pgmanager.data.AdminAccess.scopeAll("users", "update"),
-                        // اکشن‌های مخربِ گروهی — بدونِ مجوز پنهان می‌شوند (پنل ۴۰۳ می‌داد).
-                        canDelete = com.mrm.pgmanager.data.AdminAccess.can("users", "delete"),
-                        canToggle = com.mrm.pgmanager.data.AdminAccess.can("users", "update"),
-                        canResetUsage = com.mrm.pgmanager.data.AdminAccess.can("users", "reset_usage"),
-                        canRevokeSubs = com.mrm.pgmanager.data.AdminAccess.can("users", "revoke_sub")
-                    )
-            }
+
         }
     }
 

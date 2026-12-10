@@ -54,6 +54,9 @@
     <string name="cpu_cores_fmt">%1$d هسته</string>
     <string name="free_fmt">%1$s آزاد</string>
     <string name="of_total_fmt">از %1$s</string>
+    <string name="db_total_users">کل کاربران</string>
+    <string name="db_users_and_usage">جزئیات کاربران و مصرف</string>
+    <string name="db_user_status">وضعیت کاربران</string>
     <string name="users_section">کاربران</string>
     <string name="active_users">کاربران فعال</string>
     <string name="online_users">کاربران آنلاین</string>
@@ -760,6 +763,7 @@
     <string name="cc_export">خروجی گرفتن</string>
     <string name="cc_select_all">انتخاب همه</string>
     <string name="cc_select_none">هیچ‌کدام</string>
+    <string name="cc_unselect_shown">لغو انتخاب این نما</string>
     <string name="cc_deselect_all">برداشتن انتخاب همه</string>
     <string name="cc_delete">حذف</string>
     <string name="cc_more">بیشتر</string>
@@ -2727,4 +2731,6 @@
     <string name="settings_appearance_hint">زبان، تم، اندازهٔ متن و دسترس‌پذیری</string>
     <string name="infra_filters_none">فیلترها · هیچ‌کدام فعال نیست</string>
     <string name="infra_clear_inbounds">پاک‌کردن اینباندها</string>
+    <string name="us_bulk_invalid_days">تعداد روز را به‌صورت عدد صحیح غیرصفر بین ‎-۲۱۴۷۴۸۳۶۴۷ و ۲۱۴۷۴۸۳۶۴۷ وارد کنید.</string>
+    <string name="us_bulk_invalid_data">حجم غیرصفر با قدرمطلق حداقل یک بایت و کمتر از ۸۵۸۹۹۳۴۵۹۲ گیبی‌بایت وارد کنید. برای کاهش از علامت منفی استفاده کنید.</string>
 </resources>

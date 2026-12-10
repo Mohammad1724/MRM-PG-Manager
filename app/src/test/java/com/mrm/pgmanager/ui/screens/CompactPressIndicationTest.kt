@@ -147,7 +147,9 @@ class CompactPressIndicationTest {
             rule.onNodeWithContentDescription(str(R.string.filter) + ": " + str(R.string.all)),
             "users_bar_visual_Filter"
         )
-        assertFeedbackIsClipped(rule.onNodeWithText(str(R.string.us_group_filter)), "users_group_visual")
+        // فیلتِرِ گروه: کاشیِ بصریِ خود اکنون همان targetِ ۴۸dp است (ویژگیِ لمسیِ
+        // استاندارد)، پس گوشه‌یِ «خارج از visual» ندارد و این سانسور صرفاً بر
+        // آیکون‌هایِ درونیِ ۳۶dpِ نوار اعمال می‌شود.
         assertFeedbackIsClipped(rule.onNodeWithContentDescription(str(R.string.us_view_compact)), "users_view_visual_ListRows")
     }
 

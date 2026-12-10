@@ -450,7 +450,7 @@ private fun PGHeaderAction(
  *  • تبدیلِ شکستِ خط به « · »: مقدارِ خامِ پنل مستقیمِ چیدمان نمی‌شود.
  */
 @Composable
-fun PGBadge(text: String, color: Color = Color.Unspecified) {
+fun PGBadge(text: String, color: Color = Color.Unspecified, prominent: Boolean = false) {
     val t = LocalThemeState.current
     val resolvedColor = if (color == Color.Unspecified) t.accentPrimary else color
     val badgeBackground = resolvedColor.copy(alpha = 0.12f).compositeOver(t.cardSurfaceColor)
@@ -458,13 +458,14 @@ fun PGBadge(text: String, color: Color = Color.Unspecified) {
         Color(WcagContrast.forTextOn(resolvedColor.toArgb(), badgeBackground.toArgb()))
     }
     Box(
-        Modifier.clip(DsRadius.Xs).background(badgeBackground)
-            .border(BorderStroke(0.5.dp, resolvedColor.copy(0.18f)), DsRadius.Xs)
-            .padding(horizontal = DsSpacing.Sm, vertical = DsSpacing.Xxs)
+        Modifier.clip(if (prominent) DsRadius.Full else DsRadius.Xs).background(badgeBackground)
+            .then(if (prominent) Modifier else Modifier.border(BorderStroke(0.5.dp, resolvedColor.copy(0.18f)), DsRadius.Xs))
+            .padding(horizontal = DsSpacing.Sm, vertical = DsSpacing.Xxs),
+        contentAlignment = Alignment.Center
     ) {
         Text(
             badgeLabel(text),
-            fontSize = DsFont.Caption,
+            fontSize = if (prominent) DsFont.BaseLg else DsFont.Caption,
             fontWeight = FontWeight.SemiBold,
             color = textColor,
             maxLines = 1,

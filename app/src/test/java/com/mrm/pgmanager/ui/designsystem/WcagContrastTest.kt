@@ -1,5 +1,9 @@
 package com.mrm.pgmanager.ui.designsystem
 
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.toArgb
+import com.mrm.pgmanager.ui.screens.metaTextOn
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -18,6 +22,29 @@ class WcagContrastTest {
 
     private val white = argb(255, 255, 255)
     private val black = argb(0, 0, 0)
+
+    @Test fun `node action text meets AA on light dark and amoled cards`() {
+        val cards = listOf(white, argb(20, 30, 51), argb(19, 19, 22))
+        val accents = listOf(argb(59, 130, 246), argb(250, 204, 21), argb(52, 119, 223), argb(24, 96, 70), white, black)
+        for (card in cards) for (accent in accents) {
+            assertTrue(WcagContrast.ratio(WcagContrast.forTextOn(accent, card), card) >= 4.5)
+        }
+    }
+
+    @Test fun `user metadata meets AA on normal and selected card surfaces`() {
+        val blue = Color(0xFF3B82F6)
+        for ((page, card) in listOf(
+            DsNeutral.BackgroundLight to DsNeutral.SurfaceLight,
+            DsNeutral.BackgroundDark to DsNeutral.SurfaceDark
+        )) {
+            for (surface in listOf(card, blue.copy(alpha = 0.12f).compositeOver(page))) {
+                for ((ink, fillAlpha) in listOf(DsSemantic.Violet to 0f, DsSemantic.Violet to 0.10f, DsSemantic.Info to 0.10f)) {
+                    val fill = ink.copy(alpha = fillAlpha).compositeOver(surface)
+                    assertTrue(WcagContrast.ratio(metaTextOn(ink, fill).toArgb(), fill.toArgb()) >= 4.5)
+                }
+            }
+        }
+    }
 
     // ── پایه ────────────────────────────────────────────────────────────
 

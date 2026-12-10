@@ -16,6 +16,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.toArgb
+import com.mrm.pgmanager.ui.designsystem.WcagContrast
 import com.mrm.pgmanager.ui.designsystem.DsRadius
 import com.mrm.pgmanager.ui.designsystem.AppModalBottomSheet
 import com.mrm.pgmanager.ui.designsystem.rememberAppSheetState
@@ -145,6 +148,9 @@ private fun MiniStat(
     }
 }
 
+private fun readableActionLabel(foreground: Color, fill: Color, surface: Color): Color =
+    Color(WcagContrast.forTextOn(foreground.toArgb(), fill.compositeOver(surface).toArgb()))
+
 @Composable
 private fun CompactAction(
     icon: AppIcon,
@@ -163,6 +169,7 @@ private fun CompactAction(
         isDestructive -> GlassRed.copy(0.18f)
         else -> theme.borderColor
     }
+    val labelColor = if (isDestructive) readableActionLabel(GlassRed, bg, theme.dialogBgColor) else theme.inkColor
     Column(
         modifier
             .clip(DsRadius.Md)
@@ -175,7 +182,7 @@ private fun CompactAction(
         verticalArrangement = Arrangement.spacedBy(DsSpacing.Xs)
     ) {
         RoundedAppIcon(icon, tint = tint ?: if (isDestructive) GlassRed else theme.inkColor, size = 14.dp)
-        Text(label, fontSize = DsFont.Caption, fontWeight = FontWeight.Bold, color = if (isDestructive) GlassRed else theme.inkColor, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
+        Text(label, fontSize = DsFont.Caption, fontWeight = FontWeight.Bold, color = labelColor, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
     }
 }
 
@@ -342,16 +349,7 @@ fun UserDetailsDialog(
         else -> currentUser.status
     }
 
-    // تا وقتی ویرایشگر باز است، ورقهٔ جزئیات پنهان می‌شود تا در مسیر
-    // «کارت ← جزئیات ← ویرایش» همیشه حداکثر یک لایه باز باشد (معیار UX).
-    if (!editOpen && !suspended && !templatePickerOpen && !notesSheetOpen && !qrOpen) {
-    val sheetState = rememberAppSheetState()
-    AppModalBottomSheet(
-        onDismissRequest = onDismiss, sheetState = sheetState,
-        containerColor = theme.dialogBgColor, contentColor = theme.inkColor, tonalElevation = 0.dp,
-        shape = DsRadius.SheetTop,
-        dragHandle = { Box(Modifier.fillMaxWidth().padding(top = DsSpacing.Mid, bottom = DsSpacing.Sm), contentAlignment = Alignment.Center) { Box(Modifier.width(36.dp).height(4.dp).clip(DsRadius.Full).background(theme.borderColor)) } }
-    ) {
+    val detailsContent: @Composable () -> Unit = {
         LiquidGlassTheme(themeState = theme, drawBackground = false) {
             Column(Modifier.fillMaxWidth().paneTitle(user.username).heightIn(max = 720.dp).navigationBarsPadding().imePadding().padding(bottom = DsSpacing.Md)) {
                 // ── هدر جدید: آواتار مینیمال 28dp بدون گرادینت
@@ -476,7 +474,7 @@ fun UserDetailsDialog(
                                         else -> stringResource(R.string.ud_devices_count, devices.size, limit)
                                     }
                                     Text(deviceCountLabel, fontSize = DsFont.Caption, fontWeight = FontWeight.Bold, color = theme.inkColor, modifier = Modifier.weight(1f))
-                                    if (onManageDevices != null) Box(Modifier.heightIn(min = 48.dp).clip(DsRadius.Full).clickable { onManageDevices() }.background(theme.accentPrimary.copy(0.10f)).border(BorderStroke(DsBorder.Hairline, theme.accentPrimary.copy(0.26f)), DsRadius.Full).pressScale(0.95f).padding(horizontal = DsSpacing.Md), contentAlignment = Alignment.Center) { Text(stringResource(R.string.ud_devices_manage), fontSize = DsFont.Caption, fontWeight = FontWeight.Bold, color = theme.accentPrimary) }
+                                    if (onManageDevices != null) Box(Modifier.heightIn(min = 48.dp).clip(DsRadius.Full).clickable { onManageDevices() }.background(theme.accentPrimary.copy(0.10f)).border(BorderStroke(DsBorder.Hairline, theme.accentPrimary.copy(0.26f)), DsRadius.Full).pressScale(0.95f).padding(horizontal = DsSpacing.Md), contentAlignment = Alignment.Center) { Text(stringResource(R.string.ud_devices_manage), fontSize = DsFont.Caption, fontWeight = FontWeight.Bold, color = readableActionLabel(theme.accentPrimary, theme.accentPrimary.copy(0.10f), theme.dialogBgColor)) }
                                 }
                                 if (devices.isEmpty()) Text(stringResource(R.string.ud_devices_empty), fontSize = DsFont.Caption, color = theme.mutedColor)
                                 devices.take(3).forEach { d ->
@@ -531,6 +529,26 @@ fun UserDetailsDialog(
             }
         }
     }
+
+    // Keep one window and swap its contents when opening the editor.
+    val editorExit = remember(user.id) { UserEditorSheetExit() }
+    if (!suspended && !templatePickerOpen && !notesSheetOpen && !qrOpen) {
+        val sheetState = rememberAppSheetState {
+            if (editOpen) {
+                editorExit.requestReturn?.invoke()
+                false
+            } else !editorSaving
+        }
+        UserSheet(state = sheetState, onDismiss = { if (!editOpen && !editorSaving) onDismiss() }) {
+            if (editOpen) {
+                UserEditorDialog(initial = currentUser, onDismiss = { editOpen = false }, onSave = onSave,
+                    onApplyTemplateToUser = onApplyTemplate, onRevoked = { updated -> currentUser = updated },
+                    session = session, saving = editorSaving, saveError = editorError, saveBlocked = editorSaveBlocked,
+                    detailsExit = editorExit, onCloseSheet = { editOpen = false; onDismiss() })
+            } else {
+                detailsContent()
+            }
+        }
     }
 
     if (templatePickerOpen) {
@@ -541,7 +559,6 @@ fun UserDetailsDialog(
         }
         BulkApplyTemplateDialog(templates = availableTemplates, selectedCount = 1, onDismiss = { if (!editorSaving) templatePickerOpen = false }, onApply = { id, note -> onApplyTemplate?.invoke(id, note) }, isLoading = templatesLoading, loadFailed = templatesFailed, saving = editorSaving, saveError = editorError, saveBlocked = editorSaveBlocked, draftKey = "apply-template:${user.id}")
     }
-    if (editOpen) UserEditorDialog(initial = currentUser, onDismiss = { editOpen = false }, onSave = onSave, onApplyTemplateToUser = onApplyTemplate, onRevoked = { updated -> currentUser = updated }, session = session, saving = editorSaving, saveError = editorError, saveBlocked = editorSaveBlocked)
     if (notesSheetOpen) NotesSheetDialog(note = currentUser.note.orEmpty(), canEdit = canEdit, onDismiss = { notesSheetOpen = false }, onEdit = { notesSheetOpen = false; editOpen = true })
     if (qrOpen) SubscriptionQrDialog(user = currentUser, onDismiss = { qrOpen = false })
     if (usageConfirm) ConfirmActionDialog(title = stringResource(R.string.ud_reset_data_title), message = stringResource(R.string.ud_reset_data_msg), onDismiss = { usageConfirm = false }, onConfirm = { usageConfirm = false; currentUser = currentUser.copy(usedTraffic = 0L); onResetUsage() })
@@ -599,7 +616,7 @@ private fun NotesSheetDialog(note: String, canEdit: Boolean, onDismiss: () -> Un
                 Box(Modifier.size(48.dp).clip(DsRadius.Full).clickable(onClick = onDismiss).background(theme.searchBgColor).pressScale(0.9f), contentAlignment = Alignment.Center) { Text("×", fontSize = DsFont.Title, fontWeight = FontWeight.Bold, color = theme.mutedColor) }
             }
             Box(Modifier.fillMaxWidth().height(DsBorder.Hairline).background(theme.borderColor))
-            Column(Modifier.fillMaxWidth().heightIn(max = 420.dp).verticalScroll(rememberScrollState()).padding(horizontal = DsSpacing.Xl, vertical = DsSpacing.Screen), verticalArrangement = Arrangement.spacedBy(DsSpacing.Lg)) {
+            Column(Modifier.fillMaxWidth().weight(1f, fill = false).heightIn(max = 420.dp).verticalScroll(rememberScrollState()).padding(horizontal = DsSpacing.Xl, vertical = DsSpacing.Screen), verticalArrangement = Arrangement.spacedBy(DsSpacing.Lg)) {
                 androidx.compose.foundation.text.selection.SelectionContainer { Text(note.trim(), fontSize = DsFont.Base, color = theme.inkColor, lineHeight = 20.sp) }
             }
             Row(Modifier.fillMaxWidth().padding(horizontal = DsSpacing.Lg, vertical = DsSpacing.Lg), horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md)) {

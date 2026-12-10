@@ -54,6 +54,9 @@
     <string name="cpu_cores_fmt">%1$d cores</string>
     <string name="free_fmt">%1$s free</string>
     <string name="of_total_fmt">of %1$s</string>
+    <string name="db_total_users">Total users</string>
+    <string name="db_users_and_usage">User details and usage</string>
+    <string name="db_user_status">User status</string>
     <string name="users_section">Users</string>
     <string name="active_users">Active Users</string>
     <string name="online_users">Online Users</string>
@@ -760,6 +763,7 @@
     <string name="cc_export">Export</string>
     <string name="cc_select_all">Select all</string>
     <string name="cc_select_none">None</string>
+    <string name="cc_unselect_shown">Unselect shown</string>
     <string name="cc_deselect_all">Deselect all</string>
     <string name="cc_delete">Delete</string>
     <string name="cc_more">More</string>
@@ -2728,4 +2732,6 @@
     <string name="settings_appearance_hint">Language, theme, text size and accessibility</string>
     <string name="infra_filters_none">Filters · none active</string>
     <string name="infra_clear_inbounds">Clear inbounds</string>
+    <string name="us_bulk_invalid_days">Enter a non-zero whole number of days between -2147483647 and 2147483647.</string>
+    <string name="us_bulk_invalid_data">Enter a non-zero amount of data, at least one byte in magnitude and less than 8589934592 GiB. Use a minus sign to subtract.</string>
 </resources>

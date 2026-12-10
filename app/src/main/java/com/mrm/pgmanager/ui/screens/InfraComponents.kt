@@ -65,12 +65,14 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.sp
 import com.mrm.pgmanager.ui.designsystem.AppDropdownMenu
 import com.mrm.pgmanager.R
 import com.mrm.pgmanager.ui.components.AppIcon
 import com.mrm.pgmanager.ui.components.PGCloseButton
 import com.mrm.pgmanager.ui.components.PGPrimaryButton
+import com.mrm.pgmanager.ui.components.PGSecondaryButton
 import com.mrm.pgmanager.ui.components.PGStartAlign
 import com.mrm.pgmanager.ui.components.PGTextButton
 import com.mrm.pgmanager.ui.components.PGBadge
@@ -102,16 +104,18 @@ internal fun InfraScrollableContent(
     overlay: @Composable androidx.compose.foundation.layout.BoxScope.() -> Unit = {},
     refreshing: Boolean = false,
     onRefresh: (() -> Unit)? = null,
+    modifier: Modifier = Modifier,
+    bottomPadding: Dp = DsSpacing.Xl,
     content: LazyListScope.() -> Unit
 ) {
     val theme = LocalThemeState.current
-    Box(Modifier.fillMaxSize()) {
+    Box(modifier.fillMaxSize()) {
         val list: @Composable () -> Unit = {
             LazyColumn(
                 modifier = Modifier.fillMaxSize().testTag(listTag),
                 contentPadding = PaddingValues(
                     start = DsSpacing.Screen, end = DsSpacing.Screen,
-                    top = DsSpacing.Xs, bottom = DsSpacing.Xl
+                    top = DsSpacing.Xs, bottom = bottomPadding
                 ),
                 verticalArrangement = Arrangement.spacedBy(DsSpacing.Xs)
             ) {
@@ -162,7 +166,8 @@ internal fun InfraSectionHeader(
     refreshEnabled: Boolean = true,
     onAdd: (() -> Unit)?,
     addLabel: String,
-    alignActionsToEnd: Boolean = false
+    alignActionsToEnd: Boolean = false,
+    prominentCount: Boolean = false
 ) {
     val theme = LocalThemeState.current
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(DsSpacing.Xxs)) {
@@ -174,11 +179,14 @@ internal fun InfraSectionHeader(
             // opts into a filled title slot to anchor refresh/add at the end.
             // Both variants leave the fixed 48dp action targets intact.
             Text(
-                title, fontSize = DsFont.BodyLg, fontWeight = FontWeight.Bold, color = theme.inkColor,
-                maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = PGStartAlign(),
+                text = title.ifBlank { subtitle },
+                fontSize = if (title.isBlank()) DsFont.Caption else DsFont.BodyLg,
+                fontWeight = if (title.isBlank()) FontWeight.Normal else FontWeight.Bold,
+                color = if (title.isBlank()) theme.mutedColor else theme.inkColor,
+                maxLines = if (title.isBlank()) 2 else 1, overflow = TextOverflow.Ellipsis, textAlign = PGStartAlign(),
                 modifier = Modifier.weight(1f, fill = alignActionsToEnd)
             )
-            if (count != null) PGBadge("$count")
+            if (count != null) PGBadge("$count", prominent = prominentCount)
             if (onRefresh != null) InfraIconButton(
                 icon = AppIcon.Refresh,
                 description = stringResource(R.string.refresh),
@@ -194,7 +202,7 @@ internal fun InfraSectionHeader(
                 onClick = onAdd
             )
         }
-        if (subtitle.isNotBlank()) Text(
+        if (title.isNotBlank() && subtitle.isNotBlank()) Text(
             subtitle, fontSize = DsFont.Caption, color = theme.mutedColor, maxLines = 2,
             textAlign = PGStartAlign()
         )
@@ -342,7 +350,8 @@ internal fun InfraEditorHeader(
     closeEnabled: Boolean = true,
     closeTag: String? = null,
     modifier: Modifier = Modifier,
-    page: Boolean = false
+    page: Boolean = false,
+    onCloseSheet: (() -> Unit)? = null
 ) {
     val theme = LocalThemeState.current
     Row(
@@ -378,9 +387,9 @@ internal fun InfraEditorHeader(
                 maxLines = 1, overflow = TextOverflow.Ellipsis
             )
         }
-        if (!page) {
+        if (!page || onCloseSheet != null) {
             PGCloseButton(
-                onClick = onClose, enabled = closeEnabled,
+                onClick = onCloseSheet ?: onClose, enabled = closeEnabled,
                 modifier = if (closeTag != null) Modifier.testTag(closeTag) else Modifier
             )
         }
@@ -399,19 +408,26 @@ internal fun InfraEditorFooter(
     busy: Boolean = saving,
     cancelTag: String? = null,
     saveTag: String? = null,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    userFormStyle: Boolean = false,
+    saveIcon: AppIcon? = null,
+    floating: Boolean = false
 ) {
     Row(
-        modifier.fillMaxWidth().padding(horizontal = DsSpacing.Xl, vertical = DsSpacing.Md),
-        horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md)
+        modifier.fillMaxWidth().padding(horizontal = if (userFormStyle) DsSpacing.Card else DsSpacing.Xl, vertical = DsSpacing.Md),
+        horizontalArrangement = Arrangement.spacedBy(if (userFormStyle) DsSpacing.Sm else DsSpacing.Md)
     ) {
-        PGTextButton(
+        val cancelModifier = Modifier.weight(0.35f)
+            .then(if (cancelTag != null) Modifier.testTag(cancelTag) else Modifier)
+        if (userFormStyle) PGSecondaryButton(cancelLabel, onClick = onCancel, enabled = !busy, modifier = cancelModifier.then(
+            if (floating) Modifier.background(LocalThemeState.current.dialogBgColor, DsRadius.Full) else Modifier
+        ))
+        else PGTextButton(
             cancelLabel, onClick = onCancel, enabled = !busy,
-            modifier = Modifier.weight(0.35f)
-                .then(if (cancelTag != null) Modifier.testTag(cancelTag) else Modifier)
+            modifier = cancelModifier
         )
         PGPrimaryButton(
-            saveLabel, onClick = onSave, icon = null,
+            saveLabel, onClick = onSave, icon = saveIcon, adorned = !userFormStyle,
             enabled = saveEnabled && !busy, loading = saving,
             modifier = Modifier.weight(0.65f)
                 .then(if (saveTag != null) Modifier.testTag(saveTag) else Modifier)

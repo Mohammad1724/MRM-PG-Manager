@@ -6,14 +6,19 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.unit.Density
 import com.mrm.pgmanager.R
 import com.mrm.pgmanager.data.AdminAccess
@@ -115,6 +120,36 @@ class UserEditorChoiceDialogTest {
         }
     }
 
+    private fun openNextPlan() {
+        val picker = rule.onNodeWithTag("user_editor_next_plan").performScrollTo()
+        // Scroll-to only clears the viewport edge, not the floating actions over that edge.
+        rule.onNodeWithTag("user_editor_scroll").performSemanticsAction(SemanticsActions.ScrollBy) { scroll ->
+            scroll(0f, 200f)
+        }
+        picker.performClick()
+    }
+
+    @Test fun `edit Back restores details and Close exits the whole sheet`() {
+        var detailDismissed = false
+        rule.setContent {
+            UserDetailsDialog(user = user, onDismiss = { detailDismissed = true },
+                onSave = { _, _ -> error("Unexpected save") }, onToggle = {}, onDelete = {},
+                onResetUsage = {}, onResetExpiry = {})
+        }
+        val edit = rule.onNode(hasText(str(R.string.ud_edit)) and hasClickAction())
+        edit.performScrollTo().performClick()
+        rule.onNodeWithText(str(R.string.ue_edit_title)).assertIsDisplayed()
+        edit.assertDoesNotExist()
+        val back = rule.onNodeWithContentDescription(str(R.string.cd_back))
+        back.performClick()
+        back.assertDoesNotExist()
+        edit.assertIsDisplayed()
+        rule.runOnIdle { org.junit.Assert.assertFalse(detailDismissed) }
+        edit.performClick()
+        rule.onNodeWithContentDescription(str(R.string.cd_close)).assertIsDisplayed().performClick()
+        rule.runOnIdle { org.junit.Assert.assertTrue(detailDismissed) }
+    }
+
     private fun save() = rule.onNodeWithText(str(R.string.ue_save)).performClick()
 
     @Test fun `creation only offers supported initial statuses`() {
@@ -163,7 +198,7 @@ class UserEditorChoiceDialogTest {
     @Test fun `unknown template remains selected without changing its original plan`() {
         val originalPlan = NextPlan(templateId = 99, dataLimit = 123L, expireSeconds = 456L, addRemainingTraffic = true)
         render(user.copy(nextPlan = originalPlan), withTemplates = true)
-        rule.onNodeWithTag("user_editor_next_plan").performScrollTo().performClick()
+        openNextPlan()
         rule.onNodeWithTag("user_editor_next_plan_dialog_option_99").assertIsSelected().performClick()
         save()
         rule.runOnIdle { assertNull(saved?.nextPlan) }
@@ -172,11 +207,11 @@ class UserEditorChoiceDialogTest {
     @Test fun `custom plan stays intact unless the user explicitly clears it`() {
         val originalPlan = NextPlan(dataLimit = 123L, expireSeconds = 456L)
         render(user.copy(nextPlan = originalPlan), withTemplates = true)
-        rule.onNodeWithTag("user_editor_next_plan").performScrollTo().performClick()
+        openNextPlan()
         rule.onNodeWithTag("user_editor_next_plan_dialog_option___current_custom_plan__").assertIsSelected().performClick()
         save()
         rule.runOnIdle { assertNull(saved?.nextPlan) }
-        rule.onNodeWithTag("user_editor_next_plan").performScrollTo().performClick()
+        openNextPlan()
         rule.onNodeWithTag("user_editor_next_plan_dialog_option_").performClick()
         save()
         rule.runOnIdle { assertEquals(NextPlan(), saved?.nextPlan) }

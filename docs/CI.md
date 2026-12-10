@@ -122,3 +122,17 @@ gh api "repos/<owner>/<repo>/check-runs/$ID/annotations" \
   انجام دهد. این هم فقط در `compileDebugKotlin` می‌سوزد، نه در هیچ اسکریپتِ پایتون.
 - helperِ تستی که عنصرِ Compose emit می‌کند باید خودش `@Composable` باشد؛ هیچ گیتی این
   را نمی‌گیرد و خطا یک دقیقه بعد از شروعِ گامِ تست ظاهر می‌شود.
+
+### ۲۰۲۶-۱۲-۰۸ — تشخیص شکست میزبان‌های Compose در PR 17
+
+دو اجرای کامل پس از رفع import همچنان در UsersMetaLineTest و UsersCompactControlsTest
+با AppNotIdleException شکست خوردند. حذف override جهت در تست EditorPageHost به‌تنهایی
+کافی نبود. این دو کلاس برخلاف تست‌های هندسه دیگر فاقد GraphicsMode.NATIVE بودند؛
+اکنون با همان renderer تست‌های هندسه اجرا می‌شوند. این تغییر فرضیهٔ اصلاح میزبان است،
+نه تأیید رفع تا سبزشدن اجرا.
+
+برای پیام discard، assertExists و boundsInRoot.height جای سنجش clipped-to-window
+گرفته شد، مطابق قاعدهٔ پنجره Robolectric در همین سند. لمس لغو و حفظ پیش‌نویس همچنان
+آزموده می‌شود. سه کلاس شکست‌خورده ابتدا در یک فراخوانی جداگانه Gradle اجرا می‌شوند
+و سپس مجموعهٔ کامل بدون exclude اجرا می‌شود؛ این کار کمک می‌کند شکست محلی از
+آلودگی JVM توسط سایر کلاس‌ها تفکیک شود. timeout زیاد نشده و تستی حذف نشده است.
