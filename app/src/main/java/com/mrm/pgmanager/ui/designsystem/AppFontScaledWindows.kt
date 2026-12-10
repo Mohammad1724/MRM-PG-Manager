@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.Box
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.foundation.clickable
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.Animatable
@@ -610,6 +611,10 @@ internal fun AppModalBottomSheet(
                                     .align(Alignment.TopCenter)
                                     .fillMaxWidth()
                                     .height(88.dp)
+                                    // Pure gesture observer: never a semantics
+                                    // node, so it cannot merge with or occlude
+                                    // the header buttons underneath it.
+                                    .clearAndSetSemantics { }
                                     .pointerInput(hiding) {
                                         if (hiding) return@pointerInput
                                         awaitPointerEventScope {

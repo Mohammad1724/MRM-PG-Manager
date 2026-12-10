@@ -590,8 +590,19 @@ fun PGCloseButton(onClick: () -> Unit, modifier: Modifier = Modifier, enabled: B
     val label = stringResource(R.string.cd_close)
     Box(
         modifier.size(DsComponent.MinTouchTarget)
-            .semantics { contentDescription = label }
-            .clickable(interactionSource = interaction, indication = null, enabled = enabled, onClick = onClick)
+            // Same starvation-proof tap as PGBackButton: sheet headers now sit
+            // under the top-frame drag overlay, and a standard clickable there
+            // can lose its tap to the overlay's hit path (the discard dialog
+            // never opened in tests). robustTap observes the Initial pass and
+            // ignores consumption by others; the explicit semantics onClick
+            // keeps TalkBack and semantics performClick working directly.
+            .semantics {
+                contentDescription = label
+                role = Role.Button
+                if (!enabled) disabled()
+                onClick { if (enabled) { onClick(); true } else false }
+            }
+            .robustTap(enabled = enabled, interaction = interaction, onClick = onClick)
             .pressScale(0.92f),
         contentAlignment = Alignment.Center
     ) {
