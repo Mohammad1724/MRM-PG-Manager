@@ -2,6 +2,7 @@ package com.mrm.pgmanager.utils
 
 import android.content.Context
 import com.mrm.pgmanager.R
+import com.mrm.pgmanager.data.api.ApiKeyWriteUnconfirmedException
 import com.mrm.pgmanager.data.api.PanelApi
 import com.mrm.pgmanager.data.api.PanelWriteUnconfirmedException
 import com.mrm.pgmanager.data.api.SessionExpiredException
@@ -69,6 +70,8 @@ object ApiErrorMapper {
 
         when (e) {
             is PanelWriteUnconfirmedException -> return ApiErrorKind.WRITE_UNCONFIRMED
+            // Same write-blocked semantics: the key write may have landed.
+            is ApiKeyWriteUnconfirmedException -> return ApiErrorKind.WRITE_UNCONFIRMED
             is UnknownHostException -> return ApiErrorKind.OFFLINE
             is SocketTimeoutException -> return ApiErrorKind.TIMEOUT
             is SSLException -> return ApiErrorKind.TLS

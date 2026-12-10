@@ -296,7 +296,7 @@ internal fun CoreEditorDialog(
                             onCancel = ::requestDismiss, onSave = { attempted = true
                 if (draft.nameError() == null && (!configEdited || draft.configError() == null) &&
                     !draft.tagsTooLong() && !draft.hasUnstorableTags() && !draft.wireGuardHasTags()) onSave() },
-                            saveEnabled = !blocked && dirty, saving = saving,
+                            saveEnabled = coreSaveEnabled(creating, dirty, blocked), saving = saving,
                             cancelTag = "core_editor_cancel", saveTag = "core_editor_save"
                         )
                 }

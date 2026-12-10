@@ -24,6 +24,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.Text
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -43,6 +44,7 @@ import androidx.compose.ui.unit.dp
 import com.mrm.pgmanager.ui.designsystem.AppDialog
 import com.mrm.pgmanager.R
 import com.mrm.pgmanager.data.AdminAccess
+import com.mrm.pgmanager.data.PanelSupport
 import com.mrm.pgmanager.data.api.PanelApi
 import com.mrm.pgmanager.data.api.ApiKeyQuotaConflictException
 import com.mrm.pgmanager.data.api.ApiKeyQuotaUnsupportedException
@@ -104,7 +106,11 @@ import kotlinx.coroutines.launch
  *    گیت می‌شود؛ ۴۰۳ پنل هم با `detail` خودش نشان داده می‌شود.
  */
 @Composable
-fun ApiKeysScreen(session: Session, onBack: (() -> Unit)?) {
+fun ApiKeysScreen(
+    session: Session,
+    onBack: (() -> Unit)?,
+    onModalOpenChange: (Boolean) -> Unit = {}
+) {
     val context = LocalContext.current
     val theme = LocalThemeState.current
     val memory: SessionMemory = androidx.lifecycle.viewmodel.compose.viewModel()
@@ -139,10 +145,29 @@ fun ApiKeysScreen(session: Session, onBack: (() -> Unit)?) {
     var selectedIds by sectionMemory.retain("selectedIds") { mutableStateOf<Set<Int>>(emptySet()) }
     var bulkDeleting by sectionMemory.retain("bulkDeleting") { mutableStateOf(false) }
     var bulkBusy by sectionMemory.retain("bulkBusy") { mutableStateOf(false) }
+    var rotateBusy by sectionMemory.retain("rotateBusy") { mutableStateOf(false) }
+    var totalKeys by sectionMemory.retain("totalKeys") { mutableStateOf(0) }
 
     val canCreate = canRead && AdminAccess.canFor(session, "api_keys", "create")
     val canUpdate = canRead && AdminAccess.canFor(session, "api_keys", "update")
     val canDelete = canRead && AdminAccess.canFor(session, "api_keys", "delete")
+
+    // Retained action dialogs must not outlive their permission: revoking
+    // delete/update unmounts and clears them instead of leaving a confirm
+    // that can only fail (or resurrect when permission returns).
+    LaunchedEffect(canDelete, canUpdate) {
+        if (!canDelete) {
+            rotating = null; deleting = null; bulkDeleting = false
+            selectedIds = emptySet()
+        }
+        if (!canUpdate) editingQuota = null
+    }
+    // Rotation in flight (and the one-time reveal after it) locks shell
+    // navigation: leaving mid-rotate would lose the only copy of the new
+    // secret, since the old one is already invalidated.
+    val secretLock = rotateBusy || revealed != null
+    LaunchedEffect(secretLock) { onModalOpenChange(secretLock) }
+    DisposableEffect(Unit) { onDispose { onModalOpenChange(false) } }
 
     val msgRotated = stringResource(R.string.ak_rotated)
     val msgDeleted = stringResource(R.string.ak_deleted)
@@ -171,13 +196,14 @@ fun ApiKeysScreen(session: Session, onBack: (() -> Unit)?) {
         val request = ++loadRequest
         refreshing = true
         try {
-            val result = PanelApi.apiKeys(session)
+            val result = PanelApi.apiKeysPage(session)
             currentCoroutineContext().ensureActive()
             if (request == loadRequest && AdminAccess.canFor(session, "api_keys", "read")) {
-                keys = result
+                keys = result.keys
+                totalKeys = result.total
                 loadError = null
                 banner = null
-                PanelCache.put(cacheKey, result)
+                PanelCache.put(cacheKey, result.keys)
             }
         } catch (error: CancellationException) {
             throw error
@@ -186,7 +212,7 @@ fun ApiKeysScreen(session: Session, onBack: (() -> Unit)?) {
             if (request == loadRequest && AdminAccess.canFor(session, "api_keys", "read")) {
                 val kind = ApiErrorMapper.kindOf(error)
                 if (kind == ApiErrorKind.FORBIDDEN || kind == ApiErrorKind.UNAUTHORIZED) {
-                    keys = emptyList()
+                    keys = emptyList(); totalKeys = 0
                     PanelCache.invalidate(cacheKey)
                 }
                 val message = ApiErrorMapper.friendly(context, error)
@@ -201,7 +227,7 @@ fun ApiKeysScreen(session: Session, onBack: (() -> Unit)?) {
     LaunchedEffect(session, canRead) {
         loadRequest++
         if (!canRead) {
-            keys = emptyList(); selectedIds = emptySet()
+            keys = emptyList(); totalKeys = 0; selectedIds = emptySet()
             refreshing = false; loading = false; banner = null; loadError = null
             PanelCache.invalidate(cacheKey)
         } else if (!PanelCache.isFresh(cacheKey)) load()
@@ -263,6 +289,10 @@ fun ApiKeysScreen(session: Session, onBack: (() -> Unit)?) {
                             onAdd = if (canCreate && !emptyStateCreate) ({ creating = true }) else null, addLabel = stringResource(R.string.ak_create))
                         toast?.let { InfraBanner(it, success = true) }
                         banner?.let { InfraBanner(it, success = false) { banner = null } }
+                        if (canRead && totalKeys > keys.size) InfraBanner(
+                            stringResource(R.string.ak_list_truncated_fmt, keys.size, totalKeys),
+                            success = false
+                        )
                         if (canRead && keys.isNotEmpty()) PGSearchBar(query, onQueryChange = { query = it },
                             placeholder = stringResource(R.string.search_cd))
                     }
@@ -333,7 +363,11 @@ fun ApiKeysScreen(session: Session, onBack: (() -> Unit)?) {
 
     // ── ساخت
     if (creating) CreateApiKeyDialog(
-        quotaSupported = keys.any { it.supportsRequestLimits },
+        // Empty list: capability cannot be proven from a key, so derive it
+        // from the panel version (unknown version stays tolerant, a known
+        // pre-5.5.1 panel hides the fields).
+        quotaSupported = keys.any { it.supportsRequestLimits } ||
+            (keys.isEmpty() && PanelSupport.supportsCurrentFeatures),
         onDismiss = { memory.forget("panel-api-key-create"); creating = false },
         // نامِ پارامتر `onCreate` نبود: با `override fun onCreate(savedInstanceState)`
         // اکتیویتی هم‌نام می‌شد و ابزارِ `kt-lambdaargs` این فراخوانی را با آن امضا
@@ -411,10 +445,12 @@ fun ApiKeysScreen(session: Session, onBack: (() -> Unit)?) {
             onDismiss = { rotating = null },
             onConfirm = {
                 rotating = null
+                if (rotateBusy) return@ConfirmActionDialog
+                rotateBusy = true
                 busyId = target.id
                 scope.launch {
                     if (!AdminAccess.canFor(session, "api_keys", "delete")) {
-                        busyId = null
+                        busyId = null; rotateBusy = false
                         return@launch
                     }
                     runCatching { PanelApi.rotateApiKey(session, target.id) }
@@ -427,9 +463,10 @@ fun ApiKeysScreen(session: Session, onBack: (() -> Unit)?) {
                         }
                         .onFailure {
                             if (it is CancellationException) throw it
-                            if (AdminAccess.canFor(session, "api_keys", "read")) banner = ApiErrorMapper.friendly(context, it)
+                            if (AdminAccess.canFor(session, "api_keys", "read")) banner = keyError(it)
                         }
                     busyId = null
+                    rotateBusy = false
                 }
             }
         )
@@ -734,7 +771,10 @@ private fun CreateApiKeyDialog(
                     ChipSelector(values = values, labels = labels, selected = days, onSelect = { days = it })
                     if (quotaSupported) {
                         InfraFieldLabel(stringResource(R.string.ak_max_requests))
-                        CompactGlassField(value = limit, onValueChange = { limit = it.trim(); error = null },
+                        CompactGlassField(value = limit, onValueChange = {
+                                limit = it.trim(); error = null
+                                if (limit.isBlank()) deleteOnLimit = false
+                            },
                             placeholder = stringResource(R.string.ak_quota_unlimited),
                             keyboardType = androidx.compose.ui.text.input.KeyboardType.Number)
                         Text(stringResource(R.string.ak_quota_hint), fontSize = DsFont.Small, color = theme.mutedColor)

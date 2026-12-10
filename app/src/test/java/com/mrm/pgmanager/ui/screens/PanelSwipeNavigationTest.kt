@@ -20,6 +20,7 @@ import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onParent
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
@@ -42,6 +43,7 @@ import com.mrm.pgmanager.ui.designsystem.MotionPrefs
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -186,5 +188,90 @@ class PanelSwipeNavigationTest {
         assertEquals("logs", panelHubRouteForEntry("logs"))
         assertEquals("nodes", panelHubRouteForEntry("infra"))
         assertEquals(null, panelHubRouteForEntry("bogus"))
+    }
+
+    @Test fun `roles only permission shows admins hub section`() {
+        val rolesOnly = panelHubSectionIds { resource, action ->
+            resource == "admin_roles" && action == "read"
+        }
+        assertEquals(listOf("admins"), rolesOnly)
+        val adminsOnly = panelHubSectionIds { resource, action ->
+            resource == "admins" && action == "read"
+        }
+        assertEquals(listOf("admins"), adminsOnly)
+    }
+
+    @Test fun `deep link guard respects permission resolution and lock`() {
+        val ids = listOf("nodes", "logs")
+        // Forbidden target once access is resolved: consumed, never applied.
+        assertEquals(
+            PanelHubEntryAction.Consume to null,
+            panelHubEntryDecision("admins", ids, true, false, null)
+        )
+        // Unresolved access: deferred, not landed blindly.
+        assertEquals(
+            PanelHubEntryAction.Defer to null,
+            panelHubEntryDecision("logs", ids, false, false, null)
+        )
+        // Locked (draft/editor): deferred instead of switching away.
+        assertEquals(
+            PanelHubEntryAction.Defer to "logs",
+            panelHubEntryDecision("logs", ids, true, true, "nodes")
+        )
+        // Permitted and unlocked: applied.
+        assertEquals(
+            PanelHubEntryAction.Apply to "logs",
+            panelHubEntryDecision("logs", ids, true, false, null)
+        )
+        assertEquals(
+            PanelHubEntryAction.Consume to null,
+            panelHubEntryDecision("bogus", ids, true, false, null)
+        )
+    }
+
+    @Test fun `permission loss fallback waits while navigation locked`() {
+        val ids = listOf("nodes")
+        // Locked: section stays mounted so its draft survives.
+        assertEquals(
+            "settings",
+            panelHubSectionAfterAccessChange("settings", ids, true, true)
+        )
+        // Unlocked: falls back to the hub.
+        assertEquals(
+            null,
+            panelHubSectionAfterAccessChange("settings", ids, true, false)
+        )
+        // Unresolved or still permitted: unchanged.
+        assertEquals(
+            "settings",
+            panelHubSectionAfterAccessChange("settings", ids, false, false)
+        )
+        assertEquals(
+            "nodes",
+            panelHubSectionAfterAccessChange("nodes", ids, true, false)
+        )
+    }
+
+    @Test fun `hub status online only with fresh stats`() {
+        assertEquals(PanelHubStatus.Online, panelHubStatus(true, true))
+        assertEquals(PanelHubStatus.Unknown, panelHubStatus(true, false))
+        assertEquals(PanelHubStatus.Unknown, panelHubStatus(false, true))
+        assertEquals(PanelHubStatus.Unknown, panelHubStatus(false, false))
+    }
+
+    @Test fun `back label is tappable from non infra section`() {
+        render()
+        rule.onNodeWithTag("panel_hub_card_api_keys").performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText("Back to Manage Panel").performClick()
+        rule.waitForIdle()
+        rule.onNodeWithTag("panel_hub").assertIsDisplayed()
+    }
+
+    @Test fun `hub status is neutral without cached stats`() {
+        render()
+        rule.onNodeWithText("Panel status").assertIsDisplayed()
+        rule.onNodeWithText("Panel online").assertDoesNotExist()
+        assertFalse(PanelCache.isFresh(PanelCache.statsKey(session)))
     }
 }

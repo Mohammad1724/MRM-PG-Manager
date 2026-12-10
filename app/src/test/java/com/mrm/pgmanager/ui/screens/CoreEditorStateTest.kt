@@ -30,6 +30,13 @@ class CoreEditorStateTest {
         assertFalse(CoreEditorDraft.from(spaced).isDirty(spaced))
     }
 
+    @Test fun `create and duplicate save unchanged but edits require dirty`() {
+        assertTrue(coreSaveEnabled(creating = true, dirty = false, blocked = false))
+        assertFalse(coreSaveEnabled(creating = false, dirty = false, blocked = false))
+        assertTrue(coreSaveEnabled(creating = false, dirty = true, blocked = false))
+        assertFalse(coreSaveEnabled(creating = true, dirty = true, blocked = true))
+    }
+
     @Test fun `name validation counts unicode code points like the panel`() {
         assertEquals(CoreNameError.EMPTY, draft.copy(name = "  ").nameError())
         assertNull(draft.copy(name = "a".repeat(256)).nameError())

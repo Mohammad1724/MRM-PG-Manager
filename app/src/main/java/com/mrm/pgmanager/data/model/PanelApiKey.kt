@@ -55,6 +55,9 @@ data class PanelApiKey(
  * [key] فقط همین یک‌بار می‌آید؛ بعد از بستنِ دیالوگ دیگر قابلِ بازیابی نیست و
  * تنها راه، چرخشِ دوباره است.
  */
+/** One page of API keys plus the panel total, so a capped list is never silent. */
+data class ApiKeyList(val keys: List<PanelApiKey>, val total: Int)
+
 data class CreatedApiKey(
     val key: String,
     val item: PanelApiKey,

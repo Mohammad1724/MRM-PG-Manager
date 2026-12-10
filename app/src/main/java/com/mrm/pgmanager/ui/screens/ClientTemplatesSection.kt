@@ -197,12 +197,15 @@ internal fun ClientTemplatesSection(session: Session) {
         } else emptySet()
     }
     val templateSlots = InfraSlots(selection = canDelete)
+    val controlsActive = query.isNotBlank() || typeFilter.isNotBlank()
+    val showControls = canRead && (templates.isNotEmpty() || controlsActive)
+    val initialLoading = loading && templates.isEmpty()
     val intro = if (filtered.isNotEmpty()) rememberListIntro() else null
     BoxWithConstraints(Modifier.fillMaxSize()) {
     val readableRows = maxWidth < 560.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)
     InfraScrollableContent(
         listTag = "infra_templates_list",
-        refreshing = refreshing,
+        refreshing = refreshing && !initialLoading,
         onRefresh = if (canRead) ({ scope.launch { load() } }) else null,
         header = {
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(DsSpacing.Mid)) {
@@ -210,13 +213,13 @@ internal fun ClientTemplatesSection(session: Session) {
                     title = stringResource(R.string.ct_title),
                     subtitle = stringResource(R.string.ct_subtitle),
                     count = when {
-                        !canRead || (loading && templates.isEmpty()) -> null
-                        query.isNotBlank() || typeFilter.isNotBlank() -> filtered.size
+                        !canRead || initialLoading || (loadError != null && templates.isEmpty()) -> null
+                        controlsActive -> filtered.size
                         else -> templates.size
                     }, alignActionsToEnd = true,
                     onRefresh = if (canRead) ({ scope.launch { loading = templates.isEmpty(); load() } }) else null,
-                    refreshing = refreshing,
-                    onAdd = if (canCreate) ({
+                    refreshing = refreshing && templates.isNotEmpty(),
+                    onAdd = if (canCreate && !bulkBusy && busyId == null) ({
                         editing = ClientTemplate(
                             id = 0, name = "", templateType = ClientTemplateType.CLASH, content = ""
                         )
@@ -228,7 +231,7 @@ internal fun ClientTemplatesSection(session: Session) {
                 if (canRead && templates.isNotEmpty()) loadError?.let {
                     InfraBanner(text = it, success = false) { loadError = null }
                 }
-                if (canRead && templates.isNotEmpty()) {
+                if (showControls) {
                     PGSearchBar(
                         query = query, onQueryChange = { query = it },
                         placeholder = stringResource(R.string.search_ct)
@@ -295,7 +298,7 @@ internal fun ClientTemplatesSection(session: Session) {
         when {
             accessState == com.mrm.pgmanager.data.AdminAccessState.Unknown ||
                 accessState == com.mrm.pgmanager.data.AdminAccessState.Loading -> item(key = "templates_access_loading") {
-                InfraSkeletonRows(slots = templateSlots)
+                InfraSkeletonRows(slots = templateSlots, readable = readableRows)
             }
             !canRead -> item(key = "templates_permission") {
                 MrmEmptyState(
@@ -305,29 +308,12 @@ internal fun ClientTemplatesSection(session: Session) {
                 )
             }
             loading && templates.isEmpty() -> item(key = "templates_loading") {
-                InfraSkeletonRows(slots = templateSlots)
+                InfraSkeletonRows(slots = templateSlots, readable = readableRows)
             }
             loadError != null && templates.isEmpty() -> item(key = "templates_error") {
                 MrmErrorState(onRetry = { scope.launch { loading = true; load() } }, message = loadError)
             }
-            templates.isEmpty() -> item(key = "templates_empty") {
-                MrmEmptyState(
-                    title = stringResource(R.string.no_ct),
-                    subtitle = stringResource(R.string.no_ct_hint),
-                    icon = AppIcon.Template
-                ) {
-                    if (canCreate) PGPrimaryButton(
-                        stringResource(R.string.ct_create),
-                        onClick = {
-                            editing = ClientTemplate(
-                                id = 0, name = "", templateType = ClientTemplateType.CLASH, content = ""
-                            )
-                        },
-                        icon = AppIcon.Add
-                    )
-                }
-            }
-            filtered.isEmpty() -> item(key = "templates_no_results") {
+            filtered.isEmpty() && controlsActive -> item(key = "templates_no_results") {
                 MrmEmptyState(
                     title = stringResource(R.string.no_results),
                     subtitle = stringResource(R.string.no_results_hint),
@@ -336,6 +322,23 @@ internal fun ClientTemplatesSection(session: Session) {
                     PGSecondaryButton(
                         stringResource(R.string.clear_filter),
                         onClick = { query = ""; typeFilter = "" }
+                    )
+                }
+            }
+            templates.isEmpty() -> item(key = "templates_empty") {
+                MrmEmptyState(
+                    title = stringResource(R.string.no_ct),
+                    subtitle = stringResource(R.string.no_ct_hint),
+                    icon = AppIcon.Template
+                ) {
+                    if (canCreate && !bulkBusy && busyId == null) PGPrimaryButton(
+                        stringResource(R.string.ct_create),
+                        onClick = {
+                            editing = ClientTemplate(
+                                id = 0, name = "", templateType = ClientTemplateType.CLASH, content = ""
+                            )
+                        },
+                        icon = AppIcon.Add
                     )
                 }
             }
@@ -349,7 +352,7 @@ internal fun ClientTemplatesSection(session: Session) {
                             selectedIds = if (template.id in selectedIds) selectedIds - template.id else selectedIds + template.id
                         }) else null,
                         selectionEnabled = !bulkBusy,
-                        onEdit = if (canUpdate && !bulkBusy) ({ editing = template }) else null,
+                        onEdit = if (canUpdate && !bulkBusy && busyId == null) ({ editing = template }) else null,
                         // پنل تکثیر را فقط برای قالب غیرسیستمی نشان می‌دهد.
                         onDuplicate = if (canCreate && !template.isSystem && busyId == null && !bulkBusy) ({
                             busyId = template.id
@@ -473,7 +476,8 @@ internal fun ClientTemplatesSection(session: Session) {
                         runCatching { PanelApi.bulkDeleteClientTemplates(session, ids) }
                             .onSuccess { count ->
                                 toast = context.getString(R.string.ct_bulk_deleted_fmt, count)
-                                selectedIds = selectedIds - ids
+                                // Partial success: keep selection unless all ids acted.
+                                if (count >= ids.size) selectedIds = selectedIds - ids
                                 load()
                             }
                             .onFailure { banner = com.mrm.pgmanager.utils.ApiErrorMapper.friendly(context, it) }
@@ -505,7 +509,7 @@ internal fun ClientTemplateRow(
         if (template.isSystem) stringResource(R.string.ct_system_badge) else null
     )
     val rowActions = buildList {
-        if (onEdit != null) add(InfraRowAction(R.string.qa_edit) { onEdit() })
+        if (onEdit != null) add(InfraRowAction(R.string.infra_modify) { onEdit() })
         if (onDuplicate != null) add(InfraRowAction(R.string.ct_duplicate) { onDuplicate() })
         if (onDelete != null) add(InfraRowAction(R.string.delete_ct, danger = true) { onDelete() })
     }

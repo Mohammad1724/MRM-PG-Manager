@@ -57,6 +57,10 @@ internal data class CoreEditorDraft(
     }
 }
 
+/** Create (incl. Duplicate) saves unchanged; only edits require dirty. */
+internal fun coreSaveEnabled(creating: Boolean, dirty: Boolean, blocked: Boolean): Boolean =
+    !blocked && (creating || dirty)
+
 internal enum class CoreNameError { EMPTY, TOO_LONG }
 
 internal enum class CoreConfigError { INVALID, EMPTY }

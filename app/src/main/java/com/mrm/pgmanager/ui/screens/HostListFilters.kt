@@ -91,7 +91,7 @@ internal fun HostFilterRow(
                 FilterOption(stringResource(R.string.infra_filter_any), filters.disabled == null, singleSelect = true) {
                     onChange(filters.copy(disabled = null))
                 }
-                FilterOption(stringResource(R.string.active), filters.disabled == false, singleSelect = true) {
+                FilterOption(stringResource(R.string.host_enabled_badge), filters.disabled == false, singleSelect = true) {
                     onChange(filters.copy(disabled = if (filters.disabled == false) null else false))
                 }
                 FilterOption(stringResource(R.string.host_disabled_badge), filters.disabled == true, singleSelect = true) {

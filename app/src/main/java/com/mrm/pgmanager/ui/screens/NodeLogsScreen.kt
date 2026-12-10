@@ -27,6 +27,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -159,6 +160,21 @@ fun NodeLogsScreen(
     // صفحهٔ همسایهٔ پیجر نباید جریانِ SSE باز کند یا فهرستِ نود بگیرد؛
     // هر دو فقط وقتی این صفحه، صفحهٔ تثبیت‌شدهٔ جاری است شروع می‌شوند.
     val pageActive = com.mrm.pgmanager.ui.components.LocalPageActive.current
+    // SSE must not run while the app is backgrounded: ON_STOP cancels the
+    // stream effect (closing the connection), ON_START reopens it.
+    var appForeground by remember { mutableStateOf(true) }
+    val lifecycleOwner = context as? androidx.lifecycle.LifecycleOwner
+    DisposableEffect(lifecycleOwner) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            when (event) {
+                androidx.lifecycle.Lifecycle.Event.ON_STOP -> appForeground = false
+                androidx.lifecycle.Lifecycle.Event.ON_START -> appForeground = true
+                else -> Unit
+            }
+        }
+        lifecycleOwner?.lifecycle?.addObserver(observer)
+        onDispose { lifecycleOwner?.lifecycle?.removeObserver(observer) }
+    }
     var pendingExport by remember(session) { mutableStateOf<String?>(null) }
     var confirmExport by remember(session) { mutableStateOf<List<NodeLogLine>?>(null) }
     val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { uri ->
@@ -212,12 +228,14 @@ fun NodeLogsScreen(
     suspend fun loadNodes() {
         val request = ++nodesRequest
         nodesLoading = nodes.isEmpty()
+        var succeeded = false
         try {
             val result = PanelApi.nodesStrict(session)
             kotlinx.coroutines.currentCoroutineContext().ensureActive()
             if (request == nodesRequest) {
                 nodes = result
                 nodesError = null
+                succeeded = true
             }
         } catch (error: CancellationException) {
             throw error
@@ -231,11 +249,14 @@ fun NodeLogsScreen(
             }
         } finally {
             // لغو (سوایپ به صفحهٔ دیگر وسطِ بارگذاری) نباید فهرستِ خالی را
-            // «آماده» علامت بزند و انتخابِ دیپ‌لینک را پاک کند.
+            // «آماده» علامت بزند و انتخابِ دیپ‌لینک را پاک کند. شکستِ اولین
+            // بارگذاری هم همین‌طور: nodesReady فقط با موفقیت true می‌شود تا
+            // انتخابِ دیپ‌لینک برای تلاشِ دوباره بماند؛ بازخوانیِ ناموفقِ
+            // بعدی فهرستِ آمادهٔ قبلی را از دست نمی‌دهد.
             if (request == nodesRequest &&
                 kotlinx.coroutines.currentCoroutineContext().isActive) {
                 nodesLoading = false
-                nodesReady = true
+                if (succeeded) nodesReady = true
             }
         }
     }
@@ -276,9 +297,13 @@ fun NodeLogsScreen(
     }
 
     val selectedConnected = connected.any { it.id == selected }
-    LaunchedEffect(session, selected, restartToken, canLogs, nodesReady, selectedConnected, pageActive) {
+    LaunchedEffect(
+        session, selected, restartToken, canLogs, nodesReady, selectedConnected,
+        pageActive, appForeground
+    ) {
         val node = selected
-        if (!pageActive || !nodesReady || !canLogs || node == null || !selectedConnected) {
+        if (!pageActive || !appForeground || !nodesReady || !canLogs ||
+            node == null || !selectedConnected) {
             stream = NodeLogStream.Idle
             return@LaunchedEffect
         }
@@ -329,8 +354,8 @@ fun NodeLogsScreen(
     }
 
     // A quiet or paused stream must still age rows out of an active time window.
-    LaunchedEffect(windowMs) {
-        if (windowMs != null) {
+    LaunchedEffect(windowMs, appForeground) {
+        if (windowMs != null && appForeground) {
             while (true) {
                 filterNow = System.currentTimeMillis()
                 delay(15_000)
@@ -614,10 +639,12 @@ internal fun NodeLogsContent(
                             Text(
                                 reconnectLabel, fontSize = DsFont.Caption,
                                 fontWeight = FontWeight.Bold, color = theme.accentTextColor,
-                                modifier = Modifier.clip(DsRadius.Sm).clickable { onReconnect() }
+                                // Visible label is the accessible name; no
+                                // redundant contentDescription on top of it.
+                                modifier = Modifier.clip(DsRadius.Sm)
+                                    .clickable(role = Role.Button) { onReconnect() }
                                     .heightIn(min = DsComponent.MinTouchTarget)
                                     .padding(horizontal = DsSpacing.Mid, vertical = DsSpacing.Xs)
-                                    .semantics { contentDescription = reconnectLabel }
                             )
                         }
                     }

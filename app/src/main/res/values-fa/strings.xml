@@ -81,8 +81,8 @@
     <!-- Statistics -->
     <string name="statistics">آمار</string>
     <string name="statistics_subtitle">پایش سرورها و کاربران</string>
-    <string name="nodes">نودها</string>
-    <string name="nodes_desc">یک نود را برای آمار دقیق انتخاب کن</string>
+    <string name="nodes">گره‌ها</string>
+    <string name="nodes_desc">یک گره را برای آمار دقیق انتخاب کن</string>
     <string name="traffic_usage">مصرف ترافیک</string>
     <string name="traffic_usage_desc">مجموع مصرف ترافیک تمام سرورها</string>
     <string name="user_count">تعداد کاربران</string>
@@ -156,7 +156,7 @@
     <string name="groups_title">گروه‌ها</string>
     <string name="templates_title">تمپلت‌ها</string>
     <string name="save_changes">ذخیرهٔ تغییرات</string>
-    <string name="all_nodes">همهٔ نودها</string>
+    <string name="all_nodes">همهٔ گره‌ها</string>
     <string name="usage_in_range">مصرف در این بازه</string>
     <string name="no_chart_data">داده‌ای برای این بازه موجود نیست</string>
     <!-- فاز ۴ — اعتماد و ایمنی: بازگردانی، پیش‌نمایش، تأییدِ تایپی -->
@@ -310,7 +310,7 @@
     <string name="set_ram_threshold">آستانهٔ RAM</string>
     <string name="set_disk_threshold">آستانهٔ Disk</string>
     <string name="set_notif_panel_offline">قطع اتصال پنل</string>
-    <string name="set_notif_node_offline">قطع اتصال نود</string>
+    <string name="set_notif_node_offline">قطع اتصال گره</string>
     <string name="set_notif_capacity">هشدار ظرفیت آنلاین</string>
     <string name="set_notif_capacity_desc">وقتی کاربران آنلاین هم‌زمان از حد مجاز عبور کنند</string>
     <string name="set_capacity_limit">حداکثر آنلاین مجاز</string>
@@ -675,10 +675,10 @@
     <string name="bc_err_session">نشست منقضی شده</string>
     <string name="bc_err_unknown">خطای نامشخص</string>
     <!-- پایش پس‌زمینه -->
-    <string name="mw_node_offline">نود آفلاین شد</string>
-    <string name="mw_node_offline_body">نود شمارهٔ %1$d در دسترس نیست</string>
-    <string name="mw_node_online">نود دوباره آنلاین شد</string>
-    <string name="mw_node_online_body">نود شمارهٔ %1$d دوباره در دسترس است</string>
+    <string name="mw_node_offline">گره آفلاین شد</string>
+    <string name="mw_node_offline_body">گره شمارهٔ %1$d در دسترس نیست</string>
+    <string name="mw_node_online">گره دوباره آنلاین شد</string>
+    <string name="mw_node_online_body">گره شمارهٔ %1$d دوباره در دسترس است</string>
     <string name="mw_cpu">هشدار پردازنده</string>
     <string name="mw_cpu_body">مصرف CPU به %1$s%% رسیده است</string>
     <string name="mw_ram">هشدار حافظه</string>
@@ -761,10 +761,9 @@
     <string name="cc_reset_data">ریست حجم</string>
     <string name="cc_apply_template">اعمال تمپلت</string>
     <string name="cc_export">خروجی گرفتن</string>
-    <string name="cc_select_all">انتخاب همه</string>
+    <string name="cc_select_shown">انتخاب این نما</string>
     <string name="cc_select_none">هیچ‌کدام</string>
     <string name="cc_unselect_shown">لغو انتخاب این نما</string>
-    <string name="cc_deselect_all">برداشتن انتخاب همه</string>
     <string name="cc_delete">حذف</string>
     <string name="cc_more">بیشتر</string>
     <string name="re_title">ریست زمان اشتراک</string>
@@ -920,7 +919,7 @@
     <string name="us_more_actions">عملیات بیشتر</string>
     <string name="us_showing_count">%1$d از %2$d</string>
     <string name="us_select_all_limited">فقط %1$d کاربرِ بارگذاری‌شده انتخاب شد — در مجموع %2$d کاربر مطابقت دارد. برای انتخابِ بیشتر اسکرول کنید و دوباره «انتخاب همه» بزنید.</string>
-    <string name="st_nodes_health">سلامت نودها</string>
+    <string name="st_nodes_health">سلامت گره‌ها</string>
     <string name="st_node_connected">متصل</string>
     <string name="st_node_connecting">در حال اتصال</string>
     <string name="st_node_error">خطا</string>
@@ -930,13 +929,13 @@
     <string name="st_node_reconnect">اتصال دوباره</string>
     <string name="st_node_reconnecting">در حال اتصال…</string>
     <string name="st_node_speed">↓ %1$s/ث  ↑ %2$s/ث</string>
-    <string name="st_node_none">این پنل نودی ندارد</string>
-    <string name="st_node_traffic">ترافیک نودها</string>
-    <string name="st_node_traffic_desc">دانلود/آپلودی که خودِ نودها گزارش کرده‌اند (با سربار پروتکل)، به تفکیک هر نود.</string>
-    <string name="st_node_traffic_empty">در این بازه ترافیکی برای نودها ثبت نشده است.</string>
+    <string name="st_node_none">این پنل گرهی ندارد</string>
+    <string name="st_node_traffic">ترافیک گره‌ها</string>
+    <string name="st_node_traffic_desc">دانلود/آپلودی که خودِ گره‌ها گزارش کرده‌اند (با سربار پروتکل)، به تفکیک هر گره.</string>
+    <string name="st_node_traffic_empty">در این بازه ترافیکی برای گره‌ها ثبت نشده است.</string>
     <string name="st_node_traffic_down">↓ %1$s</string>
     <string name="st_node_traffic_up">↑ %1$s</string>
-    <string name="st_node_unknown">نود #%1$d</string>
+    <string name="st_node_unknown">گره #%1$d</string>
     <string name="ud_devices">دستگاه‌ها</string>
     <string name="ud_devices_count">%1$d از %2$d</string>
     <string name="ud_devices_empty">هنوز دستگاهی وصل نشده</string>
@@ -1024,7 +1023,7 @@
     <string name="login_diagnose_busy">در حالِ بررسی…</string>
     <!-- سازگاری با PasarGuard 5.5.1 -->
     <string name="panel_ver_outdated_title">نسخهٔ پنل قدیمی‌تر از %1$s است</string>
-    <string name="panel_ver_outdated_body">این اپ برای PasarGuard %1$s و بالاتر ساخته شده است. پنلِ فعلی همچنان کار می‌کند، ولی قابلیت‌های نسخهٔ ۵٫۵ (پاک‌سازیِ کاربرانِ بی‌فعال، ترتیبِ نودها، شمارشِ دستگاه) تا آپدیت‌کردنِ پنل پنهان می‌مانند.</string>
+    <string name="panel_ver_outdated_body">این اپ برای PasarGuard %1$s و بالاتر ساخته شده است. پنلِ فعلی همچنان کار می‌کند، ولی قابلیت‌های نسخهٔ ۵٫۵ (پاک‌سازیِ کاربرانِ بی‌فعال، ترتیبِ گره‌ها، شمارشِ دستگاه) تا آپدیت‌کردنِ پنل پنهان می‌مانند.</string>
     <string name="set_conn_panel_compat">سازگاری با اپ</string>
     <string name="set_conn_panel_compat_ok">سازگار — این اپ %1$s و بالاتر را پشتیبانی می‌کند</string>
     <string name="set_conn_panel_compat_full">سازگار — پشتیبانیِ کامل، از جمله تنظیماتِ پاسارگارد %1$s</string>
@@ -1043,10 +1042,10 @@
     <string name="us_cleanup_inactive_confirm_title">%1$d کاربرِ بی‌فعال حذف شوند؟</string>
     <string name="us_cleanup_inactive_confirm_msg">حداقل %1$d روز بی‌فعال بوده‌اند. حذفِ این حساب‌ها برگشت‌پذیر نیست.</string>
     <string name="st_node_order">ترتیب</string>
-    <string name="st_node_order_title">ترتیبِ نمایشِ نودها</string>
+    <string name="st_node_order_title">ترتیبِ نمایشِ گره‌ها</string>
     <string name="st_node_order_desc">این ترتیب در خودِ پنل ذخیره می‌شود (مجوزِ nodes.update) و در داشبورد و لینک‌های اشتراکِ تولیدشده استفاده می‌شود.</string>
     <string name="st_node_order_save">ذخیرهٔ ترتیب</string>
-    <string name="st_node_order_saved">ترتیبِ نودها ذخیره شد</string>
+    <string name="st_node_order_saved">ترتیبِ گره‌ها ذخیره شد</string>
     <string name="st_node_move_up">یک پله بالا</string>
     <string name="st_node_move_down">یک پله پایین</string>
     <string name="ue_on_hold_action_fmt">با پایانِ مهلت، پنل این کاربر را %1$s می‌کند.</string>
@@ -1257,12 +1256,12 @@
     <string name="ar_bulk_admins_reset">مصرف %1$d مدیر بازنشانی شد.</string>
     <string name="ar_bulk_delete_roles_msg">%1$d نقشِ انتخاب‌شده حذف می‌شوند. این کار قابل بازگشت نیست.</string>
     <string name="ar_bulk_roles_deleted">%1$d نقش با موفقیت حذف شد.</string>
-    <string name="nl_select_node">انتخاب نود</string>
-    <string name="nl_waiting_hint">جریان باز است؛ خط‌ها به‌محضِ نوشته‌شدن توسط نود اینجا می‌آیند.</string>
-    <string name="nl_empty_hint">هنوز چیزی از این نود نرسیده است.</string>
-    <!-- ── لاگِ زندهٔ نود (فاز ۷) ──────────────────────────────────── -->
+    <string name="nl_select_node">انتخاب گره</string>
+    <string name="nl_waiting_hint">جریان باز است؛ خط‌ها به‌محضِ نوشته‌شدن توسط گره اینجا می‌آیند.</string>
+    <string name="nl_empty_hint">هنوز چیزی از این گره نرسیده است.</string>
+    <!-- ── لاگِ زندهٔ گره (فاز ۷) ──────────────────────────────────── -->
     <string name="nl_entry_title">لاگ‌ها</string>
-    <string name="nl_entry_desc">جریانِ زندهٔ لاگِ هر نود، مستقیم از پنل</string>
+    <string name="nl_entry_desc">جریانِ زندهٔ لاگِ هر گره، مستقیم از پنل</string>
     <string name="nl_title">لاگ‌ها</string>
     <string name="nl_subtitle">جریانِ زنده از پنل — فقط تا وقتی این صفحه باز است باز می‌ماند</string>
     <string name="nl_search">جستجوی لاگ</string>
@@ -1294,7 +1293,7 @@
     <string name="nl_timestamps">زمان</string>
     <string name="nl_lines_count">%1$d خط</string>
     <string name="nl_idle">جریانی باز نیست</string>
-    <string name="nl_connecting">در حالِ اتصال به نود…</string>
+    <string name="nl_connecting">در حالِ اتصال به گره…</string>
     <string name="nl_streaming">جریانِ زنده باز است</string>
     <string name="nl_ended">جریانِ لاگ بسته شد</string>
     <string name="nl_failed">جریانِ لاگ قطع شد</string>
@@ -1304,9 +1303,9 @@
     <string name="nl_filtered_empty">هیچ خطی با این فیلترها نیست</string>
     <string name="nl_filtered_count">%1$s از %2$s خط پنهان شد</string>
     <string name="nl_jump">رفتن به آخرین خط</string>
-    <string name="nl_no_node">هیچ نودی متصل نیست</string>
-    <string name="nl_no_node_hint">لاگ فقط از نودی می‌آید که همین حالا به پنل متصل است.</string>
-    <string name="nl_need_permission">نقشِ شما اجازهٔ خواندنِ لاگِ نود را ندارد</string>
+    <string name="nl_no_node">هیچ گرهی متصل نیست</string>
+    <string name="nl_no_node_hint">لاگ فقط از گرهی می‌آید که همین حالا به پنل متصل است.</string>
+    <string name="nl_need_permission">نقشِ شما اجازهٔ خواندنِ لاگِ گره را ندارد</string>
     <string name="nl_need_permission_hint">پنل مجوزِ nodes.logs را می‌خواهد؛ مالکِ حساب می‌تواند آن را در ویرایشگرِ نقشِ ادمین بدهد.</string>
     <string name="nl_open">لاگ‌ها</string>
     <string name="panel_settings_tab_general">عمومی</string>
@@ -1408,7 +1407,7 @@
     <string name="ps_entity_core">هسته‌ها</string>
     <string name="ps_entity_group">گروه‌ها</string>
     <string name="ps_entity_host">هاست‌ها</string>
-    <string name="ps_entity_node">نودها</string>
+    <string name="ps_entity_node">گره‌ها</string>
     <string name="ps_entity_user">کاربران</string>
     <string name="ps_entity_user_template">قالب‌های کاربر</string>
     <string name="ps_event_create">ساخته شد</string>
@@ -1469,10 +1468,10 @@
     <string name="ps_cleanup_delete_confirm">%1$d کاربر با وضعیتِ «%2$s» حذف شوند؟ این کار برگشت ندارد.</string>
     <string name="ps_cleanup_deleted_result">%1$d کاربر حذف شد.</string>
     <string name="ps_cleanup_reset_all">ریستِ مصرفِ همهٔ کاربران</string>
-    <string name="ps_cleanup_reset_confirm">مصرفِ دادهٔ همهٔ کاربران ریست شود؟ پنل همهٔ نودها را هم ری‌استارت می‌کند.</string>
+    <string name="ps_cleanup_reset_confirm">مصرفِ دادهٔ همهٔ کاربران ریست شود؟ پنل همهٔ گره‌ها را هم ری‌استارت می‌کند.</string>
     <string name="ps_cleanup_reset_done">مصرفِ همهٔ کاربران ریست شد.</string>
-    <string name="ps_cleanup_clear_user_usage">پاک‌کردنِ مصرفِ هر کاربر روی نودها</string>
-    <string name="ps_cleanup_clear_node_usage">پاک‌کردنِ مجموعِ مصرفِ نودها</string>
+    <string name="ps_cleanup_clear_user_usage">پاک‌کردنِ مصرفِ هر کاربر روی گره‌ها</string>
+    <string name="ps_cleanup_clear_node_usage">پاک‌کردنِ مجموعِ مصرفِ گره‌ها</string>
     <string name="ps_cleanup_clear_title">پاک‌کردنِ داده‌های مصرف</string>
     <string name="ps_cleanup_clear_confirm">همهٔ ردیف‌های این جدولِ مصرف حذف شوند؟ این کار برگشت ندارد.</string>
     <string name="ps_cleanup_cleared_done">داده‌های مصرف پاک شد.</string>
@@ -1484,6 +1483,10 @@
     <string name="common_forbidden_hint">از مالک بخواهید به نقشِ شما دسترسی بدهد، بعد بازخوانی کنید.</string>
     <string name="ak_bulk_delete_confirm">%1$d کلیدِ انتخاب‌شده حذف شود؟ هرچه از آن‌ها استفاده می‌کند از کار می‌افتد.</string>
     <string name="ak_bulk_deleted">%1$d کلید API با موفقیت حذف شد</string>
+    <string name="ak_list_truncated_fmt">نمایش %1$d از %2$d کلید API. بقیه در اپ بارگذاری نشده‌اند.</string>
+    <string name="ar_list_truncated_fmt">نمایش %1$d از %2$d نقش. بقیه در اپ بارگذاری نشده‌اند.</string>
+    <string name="ar_admins_cap_fmt">نمایش %1$d مدیر اول؛ ممکن است مدیران بیشتری در پنل باشند.</string>
+    <string name="ar_bulk_roles_partial_fmt">%1$d از %2$d نقش حذف شد. %3$s</string>
     <string name="ps_readonly">نقشِ شما این تنظیمات را می‌بیند ولی نمی‌تواند تغییرشان بدهد.</string>
     <string name="settings_err_var_key">کلیدِ متغیر فقط A-Z، ۰-۹ و _ و با حرف شروع می‌شود.</string>
     <string name="settings_err_var_dup">دو متغیر کلیدِ یکسان دارند.</string>
@@ -1548,7 +1551,7 @@
     <string name="host_raw_note">فیلدهای پیشرفته (transport، mux، fragment، ECH) دست‌نخورده حفظ می‌شوند.</string>
 
     <string name="cores_title">هسته‌ها</string>
-    <string name="cores_subtitle">کانفیگ‌هایی که نودها اجرا می‌کنند</string>
+    <string name="cores_subtitle">کانفیگ‌هایی که گره‌ها اجرا می‌کنند</string>
     <string name="no_cores">هیچ هسته‌ای موجود نیست</string>
     <string name="no_cores_hint">اولین کور را همین‌جا بسازید — از قالب آماده شروع کنید، یا یک کور موجود را تکثیر کنید و کانفیگ JSON آن را تنظیم کنید.</string>
     <string name="core_edit_title">ویرایش پیکربندی هسته</string>
@@ -1563,7 +1566,7 @@
     <string name="core_exclude_tags">inboundهای مستثنا</string>
     <string name="core_fallback_tags">inboundهای جایگزین</string>
     <string name="core_no_tags">تگی برای انتخاب موجود نیست</string>
-    <string name="core_restart_nodes">نودها هم ری‌استارت شوند</string>
+    <string name="core_restart_nodes">گره‌ها هم ری‌استارت شوند</string>
     <string name="core_restart_nodes_hint">برای تغییراتِ routing و outbound لازم است؛ اتصال لحظه‌ای قطع می‌شود.</string>
     <string name="core_updated">کور به‌روزرسانی شد</string>
     <string name="core_created">کور ساخته شد</string>
@@ -1575,12 +1578,12 @@
     <string name="core_config_summary">%1$d اینباند · %2$d اوت‌باند · %3$d قانون روتینگ</string>
     <string name="core_config_invalid">پیکربندی JSON معتبر نیست.</string>
     <string name="core_config_empty">پیکربندی نمی‌تواند خالی باشد.</string>
-    <string name="core_restarted">نودها ری‌استارت شدند</string>
+    <string name="core_restarted">گره‌ها ری‌استارت شدند</string>
     <string name="core_deleted">کور حذف شد</string>
     <string name="core_restart">اجرا مجدد هسته</string>
-    <string name="core_restart_confirm">همهٔ نودهایی که «%1$s» را اجرا می‌کنند ری‌استارت شوند؟ اتصال‌های فعال چند ثانیه قطع می‌شوند.</string>
+    <string name="core_restart_confirm">همهٔ گره‌هایی که «%1$s» را اجرا می‌کنند ری‌استارت شوند؟ اتصال‌های فعال چند ثانیه قطع می‌شوند.</string>
     <string name="delete_core">حذف هسته</string>
-    <string name="delete_core_confirm">«%1$s» حذف شود؟ انتساب این کور از نودهای مربوط پاک می‌شود. نودها خودکار ری‌استارت نمی‌شوند؛ پیکربندی آن‌ها را بررسی و دوباره متصل کنید.</string>
+    <string name="delete_core_confirm">«%1$s» حذف شود؟ انتساب این کور از گره‌های مربوط پاک می‌شود و گره‌ها ری‌استارت می‌شوند.</string>
     <string name="err_core_name">نام نباید خالی باشد</string>
     <string name="core_sort_fmt">ترتیب %1$d</string>
     <string name="core_tags_fmt">%1$d تگ</string>
@@ -1643,7 +1646,7 @@
     <string name="set_tab_security">قفلِ برنامه</string>
     <string name="panel_title">پنلِ من</string>
     <string name="panel_entries_label">مدیریتِ پنل</string>
-    <string name="panel_subtitle">گره‌ها، تنظیمات، کلیدهای API، مدیران و لاگ‌ها</string>
+    <string name="panel_subtitle">زیرساخت، تنظیمات پنل و دسترسی</string>
     <string name="acct_open_panel">مدیریتِ پنل</string>
 
     <!-- Host editor -->
@@ -1891,9 +1894,9 @@
     <string name="host_editor_variables_compact_hint">برای متن پویا، متغیر را لمس کنید تا کپی شود.</string>
 
     <!-- Node administration and read-only infrastructure inventories. -->
-    <string name="infra_tab_nodes">نودها</string>
+    <string name="infra_tab_nodes">گره‌ها</string>
     <string name="infra_tab_inbounds">این‌باندها</string>
-    <string name="infra_tab_wireguard">وایرگارد</string>
+    <string name="infra_tab_wireguard">WireGuard</string>
     <string name="infra_read_permission">دسترسی لازم است</string>
     <string name="infra_read_permission_hint">برای این نما مجوز %1$s لازم است.</string>
     <string name="infra_read_only_empty_hint">پنل موردی برنگرداند.</string>
@@ -1924,7 +1927,6 @@
     <string name="wg_hide_preview">مخفی کردن پیش‌نمایش</string>
     <string name="wg_no_free">IP آزاد موجود نیست</string>
     <string name="wg_no_tags">بدون تگ اینترفیس</string>
-    <string name="wg_more_fmt">+%1$d ...</string>
     <string name="wireguard_counts">مصرف‌شده: %1$s · آزاد: %2$s · ظرفیت: %3$s</string>
     <string name="wireguard_tags">تگ‌های رابط: %1$s</string>
     <string name="wireguard_free_ips">نخستین IPهای آزاد</string>
@@ -1932,7 +1934,7 @@
     <string name="wireguard_previous_ips">IPهای قبلی</string>
     <string name="wireguard_next_ips">IPهای بعدی</string>
     <string name="nl_invalid_stream">پاسخ سرور جریان لاگ نیست. پنل و پراکسی را بررسی کنید.</string>
-    <string name="node_management_hint">ساخت و مدیریت نودها؛ همگام‌سازی کاربران از به‌روزرسانی نرم‌افزار جداست.</string>
+    <string name="node_management_hint">ساخت و مدیریت گره‌ها؛ همگام‌سازی کاربران از به‌روزرسانی نرم‌افزار جداست.</string>
     <string name="node_create_title">افزودن گره</string>
     <string name="node_edit_title">ویرایش گره</string>
     <string name="node_sec_basic">مشخصات پایه</string>
@@ -1980,16 +1982,16 @@
     <string name="common_show">نمایش</string>
     <string name="common_hide">مخفی کردن</string>
     <string name="node_secret_keep_hint">گواهی و کلید فعلی نمایش داده شده‌اند — برای جایگزینی ویرایش کنید و برای نگه‌داشتن، دست‌نخورده بگذارید.</string>
-    <string name="node_secret_create_hint">گواهی و کلید API نود را وارد کنید. این ویرایشگر از محتوای حساس محافظت می‌کند.</string>
+    <string name="node_secret_create_hint">گواهی و کلید API گره را وارد کنید. این ویرایشگر از محتوای حساس محافظت می‌کند.</string>
     <string name="node_invalid_field_fmt">مقدار «%1$s» را بررسی کنید.</string>
-    <string name="node_discard_message">تغییرات ذخیره‌نشدهٔ نود از دست می‌روند.</string>
-    <string name="node_edit_conflict">نود در سرور تغییر کرده است. پیش از اعمال تغییرات، آن را ببندید و دوباره باز کنید.</string>
-    <string name="node_edit_rejected">ذخیرهٔ مقادیر نود ممکن نشد. فیلدها و نسخهٔ پنل را بررسی کنید.</string>
+    <string name="node_discard_message">تغییرات ذخیره‌نشدهٔ گره از دست می‌روند.</string>
+    <string name="node_edit_conflict">گره در سرور تغییر کرده است. پیش از اعمال تغییرات، آن را ببندید و دوباره باز کنید.</string>
+    <string name="node_edit_rejected">ذخیرهٔ مقادیر گره ممکن نشد. فیلدها و نسخهٔ پنل را بررسی کنید.</string>
     <string name="node_action_unconfirmed">ممکن است عملیات به پنل رسیده باشد، اما نتیجه مشخص نیست. ویرایشگر را ببندید و پیش از تلاش دوباره، فهرست را تازه و نتیجه را بررسی کنید.</string>
-    <string name="node_enabled_toast">نود فعال شد</string>
-    <string name="node_disabled_toast">نود غیرفعال شد</string>
+    <string name="node_enabled_toast">گره فعال شد</string>
+    <string name="node_disabled_toast">گره غیرفعال شد</string>
     <string name="node_ver_core">کور</string>
-    <string name="node_ver_node">نود</string>
+    <string name="node_ver_node">گره</string>
     <string name="node_lifetime">کل عمر</string>
     <string name="node_generate_api_key">ساخت کلید API</string>
     <string name="node_check_status">بررسی وضعیت</string>
@@ -2003,7 +2005,7 @@
     <string name="infra_bulk_more_fmt"> … و %1$d مورد دیگر</string>
     <string name="infra_filter_host_state">وضعیت هاست</string>
     <string name="infra_section_set_fmt">%1$d مورد تنظیم شده</string>
-    <string name="node_bulk_confirm">این عملیات روی %1$d نود انتخاب‌شده اعمال می‌شود.</string>
+    <string name="node_bulk_confirm">این عملیات روی %1$d گره انتخاب‌شده اعمال می‌شود.</string>
     <string name="node_bulk_success">عملیات گروهی انجام شد</string>
     <string name="node_stats">آمار</string>
     <string name="node_stats_title">آمار کاربران آنلاین</string>
@@ -2030,7 +2032,7 @@
     <string name="core_order_title">ترتیب نمایش کورها</string>
     <string name="core_order_desc">این ترتیب روی پنل ذخیره می‌شود و هر جا کورها فهرست شوند همان است.</string>
     <string name="core_order_saved">ترتیب کورها ذخیره شد</string>
-    <string name="core_bulk_confirm">%1$d کور انتخاب‌شده حذف می‌شوند و نودهایشان ریستارت می‌شود.</string>
+    <string name="core_bulk_confirm">%1$d کور انتخاب‌شده حذف می‌شوند و گره‌هایشان ریستارت می‌شود.</string>
     <string name="core_bulk_deleted_fmt">%1$d کور با موفقیت حذف شد.</string>
     <string name="core_reality_scan">اسکن Reality</string>
     <string name="rs_title">اسکن هدف Reality</string>
@@ -2317,7 +2319,7 @@
     <string name="core_visual_tls_certificate_content">محتوای گواهی</string>
     <string name="core_visual_tls_key_content">محتوای کلید</string>
     <string name="core_visual_tls_ocsp_stapling">OCSP Stapling</string>
-    <string name="core_visual_tls_serve_on_node">سرو روی نود</string>
+    <string name="core_visual_tls_serve_on_node">سرو روی گره</string>
     <string name="core_visual_tls_alpn">ALPN</string>
     <string name="core_visual_tls_min_version">حداقل نسخهٔ TLS</string>
     <string name="core_visual_tls_max_version">حداکثر نسخهٔ TLS</string>
@@ -2484,24 +2486,24 @@
     <string name="core_visual_http_allow_transparent">Allow Transparent</string>
     <string name="core_visual_mixed_udp">Enabled UDP</string>
     <string name="core_visual_mixed_ip">IP</string>
-    <string name="node_created">نود ساخته شد.</string>
-    <string name="node_saved">نود به‌روزرسانی شد.</string>
-    <string name="node_deleted">نود حذف شد.</string>
-    <string name="node_synced">درخواست همگام‌سازی کاربران نود ثبت شد.</string>
-    <string name="node_reconnected">درخواست اتصال دوبارهٔ نود ثبت شد.</string>
+    <string name="node_created">گره ساخته شد.</string>
+    <string name="node_saved">گره به‌روزرسانی شد.</string>
+    <string name="node_deleted">گره حذف شد.</string>
+    <string name="node_synced">درخواست همگام‌سازی کاربران گره ثبت شد.</string>
+    <string name="node_reconnected">درخواست اتصال دوبارهٔ گره ثبت شد.</string>
     <string name="nodes_reconnect_all">اتصال مجدد همه گره‌ها</string>
     <string name="nodes_reconnect_all_confirm">آیا مطمئن هستید که می‌خواهید همه گره‌ها را مجدداً متصل کنید؟ این عمل موقتاً تمام اتصالات فعال را قطع می‌کند و ممکن است چند لحظه طول بکشد.</string>
     <string name="nodes_reconnected_all">همه گره‌ها با موفقیت مجدداً متصل شدند</string>
-    <string name="node_search">جست‌وجوی نودها</string>
+    <string name="node_search">جست‌وجوی گره‌ها</string>
     <string name="node_empty">هیچ گره ای پیکربندی نشده</string>
-    <string name="node_empty_hint">اگر نقش شما اجازه می‌دهد، یک نود اضافه کنید.</string>
-    <string name="node_read_permission">مجوز خواندن نودها لازم است</string>
-    <string name="node_read_permission_hint">فهرست و ویرایش به مجوز nodes.read نیاز دارند. در صورت داشتن مجوز ساخت، همچنان می‌توانید نود اضافه کنید.</string>
+    <string name="node_empty_hint">اگر نقش شما اجازه می‌دهد، یک گره اضافه کنید.</string>
+    <string name="node_read_permission">مجوز خواندن گره‌ها لازم است</string>
+    <string name="node_read_permission_hint">فهرست و ویرایش به مجوز nodes.read نیاز دارند. در صورت داشتن مجوز ساخت، همچنان می‌توانید گره اضافه کنید.</string>
     <string name="node_sync_users">همگام‌سازی</string>
     <string name="node_sync_confirm">فهرست فعلی کاربران کورِ تخصیص‌یافته به «%1$s» ارسال شود؟ پنل فقط پس از همگام‌سازی موفق، به‌روزرسانی‌های پوشش‌داده‌شده در صف را کنار می‌گذارد.</string>
     <string name="node_reconnect">اتصال دوباره</string>
     <string name="node_delete">حذف گره</string>
-    <string name="node_delete_confirm">«%1$s» حذف شود؟ پنل سابقهٔ مصرف و داده‌های مرتبط این نود را نیز حذف می‌کند. این کار برگشت‌پذیر نیست.</string>
+    <string name="node_delete_confirm">«%1$s» حذف شود؟ پنل سابقهٔ مصرف و داده‌های مرتبط این گره را نیز حذف می‌کند. این کار برگشت‌پذیر نیست.</string>
     <string name="ue_data_limit_invalid">حجم معتبر و غیرمنفی وارد کنید که بر حسب بایت قابل ذخیره باشد.</string>
     <string name="ue_hwid_invalid">محدودیت دستگاه معتبر و غیرمنفی وارد کنید.</string>
     <string name="ue_auto_delete_default">پیش‌فرض پنل</string>
@@ -2513,13 +2515,13 @@
     <string name="ud_devices_count_unlimited">%1$d · نامحدود</string>
     <string name="node_reset_usage">بازنشانی مصرف</string>
     <string name="node_reset_usage_confirm">مصرف ثبت‌شدهٔ آپلود و دانلود «%1$s» بازنشانی شود؟ بازیابی مقادیر قبلی از اینجا ممکن نیست.</string>
-    <string name="node_usage_reset">مصرف نود بازنشانی شد.</string>
+    <string name="node_usage_reset">مصرف گره بازنشانی شد.</string>
     <string name="node_update_software">به‌روزرسانی گره</string>
-    <string name="node_update_software_confirm">برای «%1$s» درخواست به‌روزرسانی نرم‌افزار ثبت شود؟ ممکن است اتصال‌ها قطع شوند. پس از آن نسخه و وضعیت نود را بررسی کنید.</string>
+    <string name="node_update_software_confirm">برای «%1$s» درخواست به‌روزرسانی نرم‌افزار ثبت شود؟ ممکن است اتصال‌ها قطع شوند. پس از آن نسخه و وضعیت گره را بررسی کنید.</string>
     <string name="node_update_core">به‌روزرسانی هسته</string>
     <string name="node_update_geofiles">به‌روزرسانی فایل‌های جغرافیایی</string>
-    <string name="node_maintenance_warning">این درخواست برای «%1$s» ارسال شود؟ ممکن است اتصال‌ها قطع شوند. پس از آن وضعیت و نسخهٔ نود را بررسی کنید.</string>
-    <string name="node_maintenance_requested">درخواست نگهداری پذیرفته شد. وضعیت و نسخهٔ نود را بررسی کنید.</string>
+    <string name="node_maintenance_warning">این درخواست برای «%1$s» ارسال شود؟ ممکن است اتصال‌ها قطع شوند. پس از آن وضعیت و نسخهٔ گره را بررسی کنید.</string>
+    <string name="node_maintenance_requested">درخواست نگهداری پذیرفته شد. وضعیت و نسخهٔ گره را بررسی کنید.</string>
     <string name="node_core_version">نسخهٔ کور</string>
     <string name="node_core_version_hint">latest یا نسخه‌ای مانند v25.8.31 وارد کنید.</string>
     <string name="node_geofiles_region">منطقه</string>
@@ -2546,28 +2548,28 @@
     <string name="ps_clients_limit_hint">صفر یا کمتر همهٔ به‌روزرسانی‌های ثبت‌شدهٔ کلاینت را نگه می‌دارد.</string>
     <string name="ps_advanced_unavailable">پنل این تنظیمات را گزارش نکرده است. برای استفاده از آن‌ها پنل سازگار، مانند PasarGuard 5.6، لازم است.</string>
     <string name="ps_runtime_usage">ثبت مصرف</string>
-    <string name="ps_record_node_usage">ثبت مصرف نود</string>
-    <string name="ps_record_node_stats">ثبت آمار سیستم نود</string>
+    <string name="ps_record_node_usage">ثبت مصرف گره</string>
+    <string name="ps_record_node_stats">ثبت آمار سیستم گره</string>
     <string name="ps_postgres_only">در پنل فقط با PostgreSQL پشتیبانی می‌شود.</string>
     <string name="ps_record_outbound">ثبت مصرف خروجی‌ها</string>
     <string name="ps_record_outbound_hint">تاریخچهٔ مصرف خروجی‌ها را از این پس ثبت می‌کند؛ داده‌های قبلی بازسازی نمی‌شوند.</string>
     <string name="ps_reset_chart">پاک‌کردن تاریخچه هنگام بازنشانی مصرف</string>
     <string name="ps_reset_chart_hint">این گزینه می‌تواند هنگام بازنشانی مصرف، تاریخچهٔ نمودار را حذف کند.</string>
     <string name="ps_reset_chart_confirm">با فعال‌کردن این گزینه ممکن است تاریخچهٔ نمودار مصرف در بازنشانی‌های بعدی برای همیشه حذف شود. ادامه می‌دهید؟</string>
-    <string name="ps_node_health">سلامت و خاموشی نودها</string>
+    <string name="ps_node_health">سلامت و خاموشی گره‌ها</string>
     <string name="ps_health_fail">تعداد بررسی ناموفق تا اعلام خطا</string>
     <string name="ps_health_recover">تعداد بررسی موفق تا بازیابی</string>
     <string name="ps_health_timeout">مهلت بررسی (ثانیه)</string>
     <string name="ps_health_backoff">بیشترین فاصلهٔ بررسی مجدد (ثانیه)</string>
     <string name="ps_health_hint">آستانه‌ها و مهلت باید حداقل ۱ باشند. فاصلهٔ صفر یعنی بررسی در هر اجرا.</string>
-    <string name="ps_stop_nodes">توقف نودها هنگام خاموش‌شدن پنل</string>
+    <string name="ps_stop_nodes">توقف گره‌ها هنگام خاموش‌شدن پنل</string>
     <string name="ps_runtime_invalid">عدد صحیح معتبر وارد کنید: آستانه‌ها و مهلت حداقل ۱ و فاصلهٔ بررسی حداقل ۰ باشند.</string>
     <string name="ps_cleanup_title">نگهداری و تجمیع داده‌ها</string>
     <string name="ps_cleanup_hint">خالی‌بودن هر فیلد آن سیاست نگهداری را غیرفعال می‌کند؛ سیاست‌های حذف عمومی یا هر کاربر همچنان ممکن است اجرا شوند. صفر برای کاربران منقضی یعنی واجد شرایط حذف فوری.</string>
     <string name="ps_cleanup_expired">نگهداری کاربران منقضی (روز)</string>
     <string name="ps_cleanup_limited">شامل کاربران دارای حجم تمام‌شده</string>
     <string name="ps_cleanup_history">نگهداری تاریخچهٔ مصرف (روز)</string>
-    <string name="ps_cleanup_nodes">نگهداری آمار نود (روز)</string>
+    <string name="ps_cleanup_nodes">نگهداری آمار گره (روز)</string>
     <string name="ps_rollup_hint">زمان‌های اختیاری تجمیع بر حسب روز. مقادیر فعال باید از ساعتی به ۱۲ساعته و روزانه افزایشی باشند. تجمیع، جزئیات تاریخچه را کاهش می‌دهد.</string>
     <string name="ps_rollup_hourly">تجمیع ساعتی پس از (روز)</string>
     <string name="ps_rollup_half_day">تجمیع ۱۲ساعته پس از (روز)</string>
@@ -2589,7 +2591,7 @@
     <string name="ak_quota_capability_hint">کنترل‌های سقف پس از گزارش پشتیبانی پنل برای یک کلید موجود نمایش داده می‌شوند. پس از وجود کلید سازگار، فهرست را تازه‌سازی کنید.</string>
     <string name="ak_quota_confirm">سقفی برابر یا کمتر از شمارندهٔ فعلی می‌تواند این کلید را فوراً از کار بیندازد. حذف خودکار دائمی است. برداشتن سقف اجازهٔ درخواست نامحدود می‌دهد. شمارنده بازنشانی نمی‌شود. ادامه می‌دهید؟</string>
     <string name="st_outbound_traffic">ترافیک خروجی‌ها</string>
-    <string name="st_outbound_desc">ترافیک گزارش‌شدهٔ نود به تفکیک برچسب خروجی، برای بازه و نود انتخاب‌شده. ثبت خروجی‌ها باید در تنظیمات پنل فعال باشد.</string>
+    <string name="st_outbound_desc">ترافیک گزارش‌شدهٔ گره به تفکیک برچسب خروجی، برای بازه و گره انتخاب‌شده. ثبت خروجی‌ها باید در تنظیمات پنل فعال باشد.</string>
     <string name="st_outbound_unsupported">مسیر آمار خروجی پیدا نشد. این قابلیت به پنل سازگار، مانند PasarGuard 5.6، نیاز دارد.</string>
     <string name="st_outbound_empty">برای این بازه تاریخچه‌ای از خروجی‌ها دریافت نشد. ممکن است ثبت غیرفعال باشد یا هنوز داده‌ای موجود نباشد.</string>
     <string name="st_outbound_untagged">(بدون برچسب)</string>
@@ -2645,7 +2647,7 @@
     <string name="ux_backup_last_success">آخرین بک‌آپ موفق: %1$s</string>
     <string name="ux_plan_applied_refresh_failed">پلن فعال شد، اما تازه‌سازی کاربر شکست خورد. پیش از اقدام دوباره وضعیت فعلی سرور را بررسی کنید.</string>
     <string name="ux_saving">در حال ذخیره… ویرایش موقتاً متوقف است.</string>
-    <string name="node_bulk_update_confirm">این عملیات روی %1$d نودِ متصلِ انتخاب‌شده اعمال می‌شود و %2$d نودِ قطع‌شده نادیده گرفته می‌شود.</string>
+    <string name="node_bulk_update_confirm">این عملیات روی %1$d گرهٔ متصلِ انتخاب‌شده اعمال می‌شود و %2$d گرهٔ قطع‌شده نادیده گرفته می‌شود.</string>
     <string name="settings_err_hwid_limit">سقف‌های HWID باید عدد صحیحِ حداکثر ۴ رقمی باشند یا خالی بمانند.</string>
     <string name="settings_err_chat_topic_id">شناسهٔ چت و شناسهٔ تاپیک باید عدد صحیح باشند (شناسهٔ چت می‌تواند با «-» شروع شود) یا برای پاک‌کردن خالی بمانند.</string>
     <string name="settings_err_warning_percentages">درصدهای هشدار باید عددهای صحیحِ ۱ تا ۱۰۰ باشند و با کاما (,) از هم جدا شوند.</string>
@@ -2712,6 +2714,9 @@
     <string name="ar_permission_overrides">بازنویسی‌های دسترسی</string>
     <string name="ar_permission_overrides_hint">برای ارث‌بری محدودیت‌ها از نقش انتخاب‌شده، خالی بگذارید. برای غیرفعال‌سازی ۰ بگذارید.</string>
     <string name="host_bulk_delete_title">حذف هاست‌های انتخاب‌شده</string>
+    <string name="host_bulk_enable_title">فعال‌کردن هاست‌های انتخاب‌شده</string>
+    <string name="host_bulk_disable_title">غیرفعال‌کردن هاست‌های انتخاب‌شده</string>
+    <string name="infra_modify">ویرایش</string>
     <string name="infra_inventory_count">کل: %1$d</string>
     <string name="node_traffic_used">مصرف ترافیک</string>
     <string name="node_filter_all_statuses">همه وضعیت‌ها</string>
@@ -2750,4 +2755,7 @@
     <string name="panel_hub_admins_sub">مدیرها و نقش‌ها</string>
     <string name="panel_hub_logs_sub">لاگ زنده گره‌ها</string>
     <string name="panel_hub_back">برگشت به مدیریت پنل</string>
+    <string name="panel_hub_status_unknown">وضعیت پنل</string>
+    <string name="panel_hub_count_fmt">%1$d مورد</string>
+    <string name="tab_unsaved_changes">تغییرات ذخیره‌نشده</string>
 </resources>

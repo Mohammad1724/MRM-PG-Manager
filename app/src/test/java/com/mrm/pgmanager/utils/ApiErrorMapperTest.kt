@@ -1,5 +1,6 @@
 package com.mrm.pgmanager.utils
 
+import com.mrm.pgmanager.data.api.ApiKeyWriteUnconfirmedException
 import com.mrm.pgmanager.data.api.PanelWriteUnconfirmedException
 import com.mrm.pgmanager.data.api.SessionExpiredException
 import org.junit.Assert.assertEquals
@@ -46,6 +47,14 @@ class ApiErrorMapperTest {
         assertEquals(ApiErrorKind.WRITE_UNCONFIRMED, ApiErrorMapper.kindOf(error))
         assertFalse(ApiErrorMapper.isTransient(ApiErrorMapper.kindOf(error)))
         assertEquals(ApiErrorKind.LOCAL_STORAGE, ApiErrorMapper.kindOf(error, ErrorOrigin.LOCAL))
+    }
+
+    @Test fun `an unconfirmed api key write engages the write blocked kind`() {
+        assertEquals(
+            ApiErrorKind.WRITE_UNCONFIRMED,
+            ApiErrorMapper.kindOf(ApiKeyWriteUnconfirmedException())
+        )
+        assertFalse(ApiErrorMapper.isTransient(ApiErrorKind.WRITE_UNCONFIRMED))
     }
 
     @Test fun `session expiry wins over everything`() {

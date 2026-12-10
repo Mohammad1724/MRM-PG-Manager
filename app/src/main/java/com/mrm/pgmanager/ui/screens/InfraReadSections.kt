@@ -181,6 +181,22 @@ private fun <T> InfraReadSection(
 internal fun WireGuardSubnetCard(item: WireGuardSubnet, query: String = "") {
     val theme = LocalThemeState.current
     var showFree by remember(item.subnet) { mutableStateOf(false) }
+    var ipPageRequest by remember(item.subnet) { mutableIntStateOf(0) }
+    // Search matches must be visible: matched tags render first (all of
+    // them, not just the first four) and a matched free IP auto-expands
+    // the paged IP list, which shows the matches via pageWireGuardIps.
+    val matchedTags = if (query.isBlank()) emptyList()
+        else item.interfaceTags.filter { it.contains(query, ignoreCase = true) }
+    val displayedTags = if (matchedTags.isEmpty()) item.interfaceTags.take(4)
+        else (matchedTags + item.interfaceTags.filter { it !in matchedTags })
+            .take(maxOf(4, matchedTags.size))
+    val hasIpMatch = query.isNotBlank() &&
+        item.freeIps.any { it.contains(query, ignoreCase = true) }
+    val ipPage = pageWireGuardIps(item.freeIps, query, ipPageRequest)
+    LaunchedEffect(query, item.subnet) {
+        ipPageRequest = 0
+        if (hasIpMatch) showFree = true
+    }
     val percent = if (item.capacity.signum() > 0) {
         (item.used.toDouble() / item.capacity.toDouble() * 100).coerceIn(0.0, 100.0)
     } else 0.0
@@ -214,11 +230,11 @@ internal fun WireGuardSubnetCard(item: WireGuardSubnet, query: String = "") {
             Text(stringResource(R.string.wg_no_tags), fontSize = DsFont.Body, color = theme.mutedColor)
         } else {
             com.mrm.pgmanager.ui.components.PGWrapRow {
-                item.interfaceTags.take(4).forEach { tag ->
+                displayedTags.forEach { tag ->
                     WireGuardChip(text = tag)
                 }
-                if (item.interfaceTags.size > 4) {
-                    WireGuardChip(text = "+${item.interfaceTags.size - 4}")
+                if (item.interfaceTags.size > displayedTags.size) {
+                    WireGuardChip(text = "+${item.interfaceTags.size - displayedTags.size}")
                 }
             }
         }
@@ -261,7 +277,7 @@ internal fun WireGuardSubnetCard(item: WireGuardSubnet, query: String = "") {
                     Column(Modifier.weight(1f)) {
                         Text(stringResource(R.string.wg_free_ips_title, item.free.toString()),
                             fontSize = DsFont.BodyLg, fontWeight = FontWeight.SemiBold, color = theme.inkColor)
-                        Text(stringResource(R.string.wg_free_preview, minOf(10, item.freeIps.size)),
+                        Text(stringResource(R.string.wg_free_preview, minOf(20, ipPage.total)),
                             fontSize = DsFont.Caption, color = theme.mutedColor)
                     }
                     PGSecondaryButton(
@@ -271,11 +287,29 @@ internal fun WireGuardSubnetCard(item: WireGuardSubnet, query: String = "") {
                 }
                 if (showFree) {
                     com.mrm.pgmanager.ui.components.PGWrapRow {
-                        item.freeIps.take(10).forEach { ip ->
+                        ipPage.ips.forEach { ip ->
                             WireGuardChip(text = ip)
                         }
-                        if (item.freeIps.size > 10) {
-                            WireGuardChip(text = stringResource(R.string.wg_more_fmt, item.freeIps.size - 10))
+                    }
+                    if (ipPage.total > ipPage.ips.size) {
+                        Text(
+                            stringResource(
+                                R.string.wireguard_ip_page,
+                                ipPage.start + 1, ipPage.end, ipPage.total
+                            ),
+                            fontSize = DsFont.Caption, color = theme.mutedColor
+                        )
+                        Row(horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)) {
+                            PGSecondaryButton(
+                                stringResource(R.string.wireguard_previous_ips),
+                                onClick = { ipPageRequest = ipPage.page - 1 },
+                                enabled = ipPage.page > 0
+                            )
+                            PGSecondaryButton(
+                                stringResource(R.string.wireguard_next_ips),
+                                onClick = { ipPageRequest = ipPage.page + 1 },
+                                enabled = ipPage.page < ipPage.lastPage
+                            )
                         }
                     }
                 }

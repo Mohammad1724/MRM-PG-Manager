@@ -52,7 +52,7 @@ class PanelSettingsStage6Test {
         assertNull(polling.validate())
     }
 
-    @Test fun `webhook entries keep stored secrets by index and validate enable`() {
+    @Test fun `webhook entries keep stored secrets by identity and validate enable`() {
         val raw = JSONObject(
             """{"enable":false,"webhooks":[{"url":"https://a.example/hook","secret":"aaa"},{"url":"https://b.example/hook","secret":"bbb"}],"days_left":[1,7],"usage_percent":[90],"timeout":5,"recurrent":30}"""
         )
@@ -71,6 +71,19 @@ class PanelSettingsStage6Test {
         ).toJson().getJSONArray("webhooks")
         assertEquals("new-secret", replaced.getJSONObject(0).getString("secret"))
         assertEquals("bbb", replaced.getJSONObject(1).getString("secret"))
+
+        // Deleting the first entry must not shift its secret onto the next.
+        val afterDelete = section.copy(entries = listOf(section.entries[1]))
+            .toJson().getJSONArray("webhooks")
+        assertEquals(1, afterDelete.length())
+        assertEquals("https://b.example/hook", afterDelete.getJSONObject(0).getString("url"))
+        assertEquals("bbb", afterDelete.getJSONObject(0).getString("secret"))
+
+        // Editing a URL keeps that entry's own stored secret.
+        val afterUrlEdit = section.copy(
+            entries = listOf(section.entries[0].copy(url = "https://a2.example/hook"))
+        ).toJson().getJSONArray("webhooks")
+        assertEquals("aaa", afterUrlEdit.getJSONObject(0).getString("secret"))
 
         assertEquals(
             PanelSettingsErrors.WEBHOOK_NEEDS_ENTRY,

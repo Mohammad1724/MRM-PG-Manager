@@ -5,8 +5,11 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
@@ -20,6 +23,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -30,11 +34,13 @@ import com.mrm.pgmanager.data.api.PanelApi
 import com.mrm.pgmanager.data.model.OnlineIp
 import com.mrm.pgmanager.data.model.PanelNode
 import com.mrm.pgmanager.data.model.Session
+import com.mrm.pgmanager.ui.components.PGCloseButton
 import com.mrm.pgmanager.ui.components.PGFormInput
 import com.mrm.pgmanager.ui.components.PGPrimaryButton
 import com.mrm.pgmanager.ui.components.PGSecondaryButton
 import com.mrm.pgmanager.ui.designsystem.DsFont
 import com.mrm.pgmanager.ui.designsystem.DsRadius
+import com.mrm.pgmanager.ui.designsystem.DsSpacing
 import com.mrm.pgmanager.ui.designsystem.AppModalBottomSheet
 import com.mrm.pgmanager.ui.designsystem.SheetRubberOvershootMaxDp
 import com.mrm.pgmanager.ui.designsystem.rememberAppSheetState
@@ -121,14 +127,17 @@ internal fun NodeOnlineStatsDialog(session: Session, node: PanelNode, onDismiss:
         sheetState = rememberAppSheetState(),
         containerColor = theme.dialogBgColor, contentColor = theme.inkColor,
         tonalElevation = 0.dp, shape = DsRadius.SheetTop,
-        dragHandle = null
+        dragHandle = { Box(Modifier.fillMaxWidth().padding(top = DsSpacing.Mid, bottom = DsSpacing.Sm), contentAlignment = Alignment.Center) { Box(Modifier.width(36.dp).height(4.dp).clip(DsRadius.Full).background(theme.borderColor)) } }
     ) {
         Column(
             Modifier.fillMaxWidth().sheetBottomClearance().verticalScroll(rememberScrollState())
                 .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 12.dp + SheetRubberOvershootMaxDp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Text(stringResource(R.string.node_stats_title), fontSize = DsFont.Headline, fontWeight = FontWeight.Bold, color = theme.inkColor)
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                Text(stringResource(R.string.node_stats_title), fontSize = DsFont.Headline, fontWeight = FontWeight.Bold, color = theme.inkColor, modifier = Modifier.weight(1f))
+                PGCloseButton(onClick = onDismiss)
+            }
             Text(stringResource(R.string.node_stats_node_fmt, node.name), fontSize = DsFont.Body, color = theme.mutedColor)
             if (ips == null) {
                 PGFormInput(

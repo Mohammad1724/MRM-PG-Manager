@@ -17,6 +17,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -65,14 +66,15 @@ internal fun CleanupSettingsTab(
     canEdit: Boolean,
     saving: Boolean,
     onSaveCleanup: (PanelCleanupSettings, PanelCleanupSettings) -> Unit,
-    session: Session
+    session: Session,
+    onToolsBusyChange: (Boolean) -> Unit = {}
 ) {
     Column(
         Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).imePadding(),
         verticalArrangement = Arrangement.spacedBy(DsSpacing.SectionGap)
     ) {
         CleanupSettingsForm(cleanup, canEdit, saving, onSaveCleanup)
-        CleanupToolsCard(session, saving)
+        CleanupToolsCard(session, saving, onToolsBusyChange)
         Box(Modifier.heightIn(min = DsSpacing.Xl))
     }
 }
@@ -93,14 +95,19 @@ private fun cleanupTargetLabel(target: String): String = stringResource(
  * مصرفِ همه و پاک‌کردنِ جدول‌های مصرفِ نود. هر سه مخرب‌اند و پشتِ تأیید می‌مانند.
  */
 @Composable
-private fun CleanupToolsCard(session: Session, saving: Boolean) {
+private fun CleanupToolsCard(
+    session: Session,
+    saving: Boolean,
+    onBusyChange: (Boolean) -> Unit = {}
+) {
     val context = androidx.compose.ui.platform.LocalContext.current
     val theme = LocalThemeState.current
     val scope = rememberCoroutineScope()
-    val canDeleteUsers = AdminAccess.can("users", "delete")
-    val canResetUsage = AdminAccess.can("users", "reset_usage")
-    val canClearUsage = AdminAccess.can("nodes", "delete")
-    if (!canDeleteUsers && !canResetUsage && !canClearUsage) return
+    // Session-bound gates: another account's permissions never authorize
+    // these destructive tools for this session.
+    val canDeleteUsers = AdminAccess.canFor(session, "users", "delete")
+    val canResetUsage = AdminAccess.canFor(session, "users", "reset_usage")
+    val canClearUsage = AdminAccess.canFor(session, "nodes", "delete")
 
     var target by remember(session) { mutableStateOf("expired") }
     var picker by remember(session) { mutableStateOf(false) }
@@ -112,13 +119,32 @@ private fun CleanupToolsCard(session: Session, saving: Boolean) {
     var confirmReset by remember(session) { mutableStateOf(false) }
     var clearTable by remember(session) { mutableStateOf<String?>(null) }
 
-    fun run(action: suspend () -> String) {
+    // Busy cleanup tools lock shell navigation (like a settings save):
+    // leaving mid-delete/reset must not strand the operation unseen.
+    LaunchedEffect(busy) { onBusyChange(busy) }
+    DisposableEffect(Unit) { onDispose { onBusyChange(false) } }
+    // Permission revocation clears retained confirms/picker/preview.
+    LaunchedEffect(canDeleteUsers, canResetUsage, canClearUsage) {
+        if (!canDeleteUsers) { confirmDelete = false; picker = false; preview = null }
+        if (!canResetUsage) confirmReset = false
+        if (!canClearUsage) clearTable = null
+    }
+    if (!canDeleteUsers && !canResetUsage && !canClearUsage) return
+
+    fun run(allowed: () -> Boolean, action: suspend () -> String) {
+        if (busy || saving || !allowed()) return
         busy = true
         scope.launch {
             try {
-                notice = action()
-                failure = null
+                // Re-check at execution time, not only when the button drew.
+                if (!allowed()) {
+                    failure = context.getString(R.string.err_forbidden_panel)
+                } else {
+                    notice = action()
+                    failure = null
+                }
             } catch (error: kotlinx.coroutines.CancellationException) {
+                busy = false
                 throw error
             } catch (error: Exception) {
                 failure = ApiErrorMapper.friendly(context, error)
@@ -155,7 +181,7 @@ private fun CleanupToolsCard(session: Session, saving: Boolean) {
                     modifier = Modifier.weight(0.35f),
                     onClick = {
                         preview = null
-                        run {
+                        run({ AdminAccess.canFor(session, "users", "delete") }) {
                             val names = PanelApi.expiredUsernames(session, target)
                             preview = names
                             context.getString(R.string.ps_cleanup_preview_result, names.size)
@@ -224,7 +250,7 @@ private fun CleanupToolsCard(session: Session, saving: Boolean) {
             onDismiss = { confirmDelete = false },
             onConfirm = {
                 confirmDelete = false
-                run {
+                run({ AdminAccess.canFor(session, "users", "delete") }) {
                     val removed = PanelApi.deleteExpiredUsers(session, target)
                     preview = null
                     context.getString(R.string.ps_cleanup_deleted_result, removed)
@@ -241,7 +267,7 @@ private fun CleanupToolsCard(session: Session, saving: Boolean) {
             onDismiss = { confirmReset = false },
             onConfirm = {
                 confirmReset = false
-                run {
+                run({ AdminAccess.canFor(session, "users", "reset_usage") }) {
                     PanelApi.resetAllUsersUsage(session)
                     context.getString(R.string.ps_cleanup_reset_done)
                 }
@@ -257,7 +283,7 @@ private fun CleanupToolsCard(session: Session, saving: Boolean) {
             onDismiss = { clearTable = null },
             onConfirm = {
                 clearTable = null
-                run {
+                run({ AdminAccess.canFor(session, "nodes", "delete") }) {
                     PanelApi.clearUsageData(session, table)
                     context.getString(R.string.ps_cleanup_cleared_done)
                 }
@@ -424,12 +450,15 @@ private fun AdvancedFooter(
     onRevert: () -> Unit,
     onSave: () -> Unit
 ) {
-    TrackSettingsDraft(dirty && canEdit, tab)
+    // Callers pass canEdit=false while saving; the footer must stay with a
+    // loading save button, not vanish or flash the read-only note.
+    val editable = canEdit || saving
+    TrackSettingsDraft(dirty && editable, tab)
     val theme = LocalThemeState.current
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(DsSpacing.Sm)) {
         if (error) InfraBanner(text = stringResource(errorRes), success = false)
-        if (!canEdit) Text(stringResource(R.string.ps_readonly), fontSize = DsFont.Small, color = theme.mutedColor)
-        if (canEdit) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md),
+        if (!editable) Text(stringResource(R.string.ps_readonly), fontSize = DsFont.Small, color = theme.mutedColor)
+        if (editable) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md),
             verticalAlignment = Alignment.CenterVertically) {
             PGTextButton(text = stringResource(R.string.ps_revert), onClick = onRevert,
                 enabled = dirty && !saving, modifier = Modifier.weight(0.35f))

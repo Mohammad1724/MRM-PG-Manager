@@ -135,7 +135,7 @@ internal fun SelectionActionsBar(
             ) {
                 SelectionBarAction(AppIcon.Users, theme.inkColor,
                     stringResource(if (allSelected) R.string.cc_unselect_shown else R.string.all),
-                    stringResource(if (allSelected) R.string.cc_deselect_all else R.string.cc_select_all),
+                    stringResource(if (allSelected) R.string.cc_unselect_shown else R.string.cc_select_shown),
                     enabled = true, width = columnWidth, dividerAfter = true, action = onSelectAll)
                 inline.forEach { action ->
                     SelectionBarAction(action.icon, action.tint, action.caption, action.label,

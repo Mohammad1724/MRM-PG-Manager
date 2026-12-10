@@ -61,7 +61,10 @@ fun PanelSettingsScreen(
     // null داخلِ شلِ Manage Panel: شورونِ برگشت نیست؛ این کال‌بک فقط پس از
     // تأییدِ دورریختنِ پیش‌نویس‌ها صدا زده می‌شود (ترکِ صفحه).
     onBack: (() -> Unit)?,
-    onLockChange: (Boolean) -> Unit = {}
+    onLockChange: (Boolean) -> Unit = {},
+    // Hub back-row requests: routed through requestBack so a dirty draft
+    // gets its discard confirmation instead of being dropped silently.
+    backRequestNonce: Int = 0
 ) {
     val context = LocalContext.current
     val theme = LocalThemeState.current
@@ -77,13 +80,17 @@ fun PanelSettingsScreen(
     var loadRequest by remember(session) { mutableStateOf(0L) }
     var banner by remember(session, canRead) { mutableStateOf<String?>(null) }
     var saving by remember(session, canRead) { mutableStateOf(false) }
+    var toolsBusy by remember(session) { mutableStateOf(false) }
+    // Fresh settings that arrived while a draft was dirty: applied only
+    // once the draft is saved/reverted, never over the user's edits.
+    var pendingSettings by remember(session) { mutableStateOf<PanelSettings?>(null) }
 
     val canEdit = canRead && AdminAccess.canFor(session, "settings", "update")
     val focusManager = androidx.compose.ui.platform.LocalFocusManager.current
     val drafts = remember(session) { SettingsDraftRegistry() }
     var confirmDiscard by remember(session) { mutableStateOf(false) }
     val requestBack: () -> Unit = {
-        if (!saving) {
+        if (!saving && !toolsBusy) {
             if (drafts.isDirty) confirmDiscard = true else onBack?.invoke()
         }
     }
@@ -92,19 +99,36 @@ fun PanelSettingsScreen(
     // رفتارِ برگشتِ تبِ اصلی حاکم است.
     val pageActive = com.mrm.pgmanager.ui.components.LocalPageActive.current
     androidx.activity.compose.BackHandler(
-        enabled = pageActive && (drafts.isDirty || saving),
+        enabled = pageActive && (drafts.isDirty || saving || toolsBusy),
         onBack = requestBack
     )
     // پیش‌نویسِ کثیف یا ذخیرهٔ در جریان، ناوبریِ ورودی‌ها را قفل می‌کند تا
     // صفحه با سوایپِ دور از دسترس خارج و پیش‌نویس‌ها بی‌صدا گم نشوند.
-    LaunchedEffect(drafts.isDirty, saving) { onLockChange(drafts.isDirty || saving) }
+    LaunchedEffect(drafts.isDirty, saving, toolsBusy) {
+        onLockChange(drafts.isDirty || saving || toolsBusy)
+    }
+    // Apply a deferred fresh load as soon as no draft would be reset by it.
+    LaunchedEffect(drafts.isDirty, pendingSettings) {
+        val pending = pendingSettings
+        if (!drafts.isDirty && pending != null) {
+            settings = pending
+            pendingSettings = null
+        }
+    }
+    var handledBackNonce by remember { mutableStateOf(backRequestNonce) }
+    LaunchedEffect(backRequestNonce) {
+        if (backRequestNonce != handledBackNonce) {
+            handledBackNonce = backRequestNonce
+            requestBack()
+        }
+    }
     DisposableEffect(Unit) { onDispose { onLockChange(false) } }
     if (confirmDiscard) com.mrm.pgmanager.ui.dialogs.ConfirmActionDialog(
         title = stringResource(R.string.host_editor_discard_title),
         message = stringResource(R.string.ui_discard_changes_message),
         confirmLabel = stringResource(R.string.host_editor_discard), danger = true,
         onDismiss = { confirmDiscard = false },
-        onConfirm = { confirmDiscard = false; if (!saving) onBack?.invoke() }
+        onConfirm = { confirmDiscard = false; if (!saving && !toolsBusy) onBack?.invoke() }
     )
     val savedMessage = stringResource(R.string.ps_saved)
     // Tab ids keep the order stable while optional sections come and go.
@@ -131,7 +155,9 @@ fun PanelSettingsScreen(
     val pagerState = androidx.compose.foundation.pager.rememberPagerState(
         initialPage = 0
     ) { tabIds.size }
-    val navigateToTab = com.mrm.pgmanager.ui.components.rememberTabPagerNavigation(pagerState, !saving)
+    val navigateToTab = com.mrm.pgmanager.ui.components.rememberTabPagerNavigation(
+        pagerState, !saving && !toolsBusy
+    )
     // پاک‌کردنِ فوکوس هنگامِ تثبیتِ صفحه، مثلِ مسیرِ ضربه روی تب.
     LaunchedEffect(pagerState.settledPage) { focusManager.clearFocus(force = true) }
 
@@ -142,7 +168,11 @@ fun PanelSettingsScreen(
             val result = PanelApi.panelSettings(session)
             currentCoroutineContext().ensureActive()
             if (request == loadRequest && AdminAccess.canFor(session, "settings", "read")) {
-                settings = result
+                // Initial load finishing after the user started editing the
+                // cached copy must not reset their drafts (tabs key their
+                // draft state on the section). Defer until clean.
+                if (drafts.isDirty && settings != null) pendingSettings = result
+                else settings = result
                 loadError = null
                 banner = null
                 PanelCache.put(cacheKey, result)
@@ -155,6 +185,7 @@ fun PanelSettingsScreen(
                 val kind = ApiErrorMapper.kindOf(error)
                 if (kind == ApiErrorKind.FORBIDDEN || kind == ApiErrorKind.UNAUTHORIZED) {
                     settings = null
+                    pendingSettings = null
                     PanelCache.invalidate(cacheKey)
                 }
                 val message = ApiErrorMapper.friendly(context, error)
@@ -182,6 +213,8 @@ fun PanelSettingsScreen(
      */
     fun persistAll(calls: List<Pair<String, suspend () -> PanelSettings>>) {
         if (saving || calls.isEmpty() || !AdminAccess.canFor(session, "settings", "update")) return
+        // A save supersedes any deferred load; its result is fresher.
+        pendingSettings = null
         saving = true
         focusManager.clearFocus()
         scope.launch {
@@ -239,10 +272,10 @@ fun PanelSettingsScreen(
                 subtitle = stringResource(R.string.panel_settings_subtitle),
                 count = null, alignActionsToEnd = true,
                 onRefresh = if (canRead) ({
-                    if (!saving && !drafts.isDirty) scope.launch { loading = settings == null; load() }
+                    if (!saving && !toolsBusy && !drafts.isDirty) scope.launch { loading = settings == null; load() }
                 }) else null,
                 refreshing = loading && settings != null,
-                refreshEnabled = !saving && !drafts.isDirty,
+                refreshEnabled = !saving && !toolsBusy && !drafts.isDirty,
                 onAdd = null, addLabel = ""
             )
         } else {
@@ -256,8 +289,8 @@ fun PanelSettingsScreen(
                     icon = AppIcon.Refresh,
                     description = stringResource(R.string.refresh),
                     tint = theme.mutedColor,
-                    enabled = !saving && !drafts.isDirty,
-                    onClick = { if (!saving && !drafts.isDirty) scope.launch { loading = settings == null; load() } }
+                    enabled = !saving && !toolsBusy && !drafts.isDirty,
+                    onClick = { if (!saving && !toolsBusy && !drafts.isDirty) scope.launch { loading = settings == null; load() } }
                 )
             }
         }
@@ -270,12 +303,14 @@ fun PanelSettingsScreen(
             },
             selectedIndex = pagerState.currentPage.coerceIn(tabs.indices),
             onSelect = { index ->
-                if (!saving) {
+                if (!saving && !toolsBusy) {
                     focusManager.clearFocus(force = true)
                     navigateToTab(index)
                 }
             },
-            compact = true, singleRow = true
+            compact = true, singleRow = true,
+            dirtyIndices = tabIds.indices
+                .filter { tabIds[it] in drafts.dirtyTabs }.toSet()
         )
 
         if (drafts.isDirty && !saving) {
@@ -407,7 +442,8 @@ fun PanelSettingsScreen(
                             canEdit = canEdit && !saving,
                             saving = saving,
                             onSaveCleanup = { base, draft -> persist("cleanup") { PanelApi.savePanelCleanup(session, base, draft) } },
-                            session = session
+                            session = session,
+                            onToolsBusyChange = { toolsBusy = it }
                         )
                     }
                                 }

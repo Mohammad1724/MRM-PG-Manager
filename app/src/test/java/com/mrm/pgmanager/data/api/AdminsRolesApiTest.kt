@@ -145,6 +145,52 @@ class AdminsRolesApiTest {
         assertEquals("""{"ids":[2]}""", request.body.readUtf8())
     }
 
+    @Test fun `roles paginate past the first page`() = runBlocking {
+        server.enqueue(MockResponse().setBody(
+            """{"roles":[{"id":1,"name":"A"},{"id":2,"name":"B"}],"total":3}"""
+        ))
+        server.enqueue(MockResponse().setBody(
+            """{"roles":[{"id":3,"name":"C"}],"total":3}"""
+        ))
+        val list = PanelApi.adminRoles(session, limit = 2)
+        assertEquals(3, list.roles.size)
+        assertEquals(3, list.total)
+        assertEquals("/api/admin-roles?offset=0&limit=2", server.takeRequest().path)
+        assertEquals("/api/admin-roles?offset=2&limit=2", server.takeRequest().path)
+    }
+
+    @Test fun `admin json null text fields parse as empty not the string null`() = runBlocking {
+        server.enqueue(MockResponse().setBody(
+            """{"admins":[{"id":2,"username":"ops","status":"active",
+                 "discord_webhook":null,"note":null,"profile_title":null,
+                 "support_url":null,"sub_domain":null,"sub_template":null,
+                 "role":{"id":2,"name":"Operator","is_owner":false}}],"total":1}"""
+        ))
+        val admin = PanelApi.admins(session).single()
+        assertEquals("", admin.discordWebhook)
+        assertEquals("", admin.note)
+        assertEquals("", admin.profileTitle)
+        assertEquals("", admin.supportUrl)
+        assertEquals("", admin.subDomain)
+        assertEquals("", admin.subTemplate)
+    }
+
+    @Test fun `bulk role delete reports the partial count on failure`() = runBlocking {
+        server.enqueue(MockResponse().setResponseCode(204))
+        server.enqueue(MockResponse().setResponseCode(409).setBody(
+            """{"detail":"role in use"}"""
+        ))
+        server.enqueue(MockResponse().setResponseCode(204))
+        val error = runCatching {
+            PanelApi.bulkDeleteAdminRoles(session, listOf(7, 8, 9))
+        }.exceptionOrNull()
+        assertTrue(error is BulkRoleDeleteException)
+        error as BulkRoleDeleteException
+        assertEquals(2, error.deleted)
+        assertEquals(3, error.total)
+        assertEquals(3, server.requestCount)
+    }
+
     @Test fun `bulk role delete has no panel endpoint and deletes one by one`() = runBlocking {
         server.enqueue(MockResponse().setResponseCode(204))
         server.enqueue(MockResponse().setResponseCode(204))

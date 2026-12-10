@@ -147,4 +147,17 @@ class InfrastructurePresentationTest {
         rule.onNodeWithText("old-inbound").performClick()
         rule.runOnIdle { assertTrue(filters.inbounds.isEmpty()) }
     }
+
+    @Test fun `cancelled drag restores the pre-drag order`() {
+        val order = mutableListOf(1, 2, 3, 4)
+        val move = { from: Int, to: Int -> order.add(to, order.removeAt(from)); Unit }
+        // Live drag moved 1 to the end, then the gesture was cancelled.
+        move(0, 3)
+        assertEquals(listOf(2, 3, 4, 1), order)
+        restoreDragOrder(listOf(1, 2, 3, 4), { key -> order.indexOf(key) }, { order.size }, move)
+        assertEquals(listOf(1, 2, 3, 4), order)
+        // A list that changed size mid-drag is left to the refresh.
+        restoreDragOrder(listOf(1, 2), { key -> order.indexOf(key) }, { order.size }, move)
+        assertEquals(listOf(1, 2, 3, 4), order)
+    }
 }

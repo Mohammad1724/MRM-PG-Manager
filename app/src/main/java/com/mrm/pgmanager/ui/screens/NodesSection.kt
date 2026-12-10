@@ -410,7 +410,7 @@ private fun NodesSectionContent(session: Session) {
                     modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                     icon = AppIcon.Refresh,
                     onClick = { reconnectAllConfirm = true },
-                    enabled = !reconnectAllBusy && action == null,
+                    enabled = !reconnectAllBusy && action == null && !bulkBusy,
                     loading = reconnectAllBusy
                 )
             }
@@ -503,9 +503,9 @@ private fun NodesSectionContent(session: Session) {
                     "error" -> stringResource(R.string.node_status_error)
                     else -> node.status.ifBlank { "—" }
                 }
-                val onEdit: (() -> Unit)? = if (canUpdate && action == null && !bulkBusy) ({ state.open(session, node.id)?.let(::loadEditor) }) else null
+                val onEdit: (() -> Unit)? = if (canUpdate && action == null && !bulkBusy && togglingId == null) ({ state.open(session, node.id)?.let(::loadEditor) }) else null
                 val rowActions = buildList {
-                        if (onEdit != null) add(InfraRowAction(R.string.qa_edit) { onEdit() })
+                        if (onEdit != null) add(InfraRowAction(R.string.infra_modify) { onEdit() })
                         if (canUpdate && action == null && !bulkBusy) {
                             add(InfraRowAction(if (node.isDisabled) R.string.node_enable else R.string.node_disable) { toggleNode(node) })
                         }
@@ -647,6 +647,7 @@ private fun NodesSectionContent(session: Session) {
             onDismiss = { reconnectAllConfirm = false },
             onConfirm = {
                 reconnectAllConfirm = false
+                if (bulkBusy || reconnectAllBusy) return@ConfirmActionDialog
                 reconnectAllBusy = true
                 scope.launch {
                     try {
@@ -727,7 +728,12 @@ private fun NodesSectionContent(session: Session) {
             onConfirm = { bulkConfirm = null; runBulk(actionName) }
         )
     }
-    statsNode?.takeIf { canStats }?.let { target ->
+    // Permission loss unmounts the sheet and clears the retained target,
+    // so it cannot resurrect when permission returns.
+    LaunchedEffect(canRead, canStats) {
+        if (!canRead || !canStats) statsNode = null
+    }
+    statsNode?.takeIf { canRead && canStats }?.let { target ->
         NodeOnlineStatsDialog(session = session, node = target, onDismiss = { statsNode = null })
     }
 }

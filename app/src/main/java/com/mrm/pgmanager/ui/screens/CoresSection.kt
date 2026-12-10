@@ -513,7 +513,7 @@ internal fun CoreRow(
 ) {
     val tagCount = core.excludeInboundTags.size + core.fallbacksInboundTags.size
     val rowActions = buildList {
-        if (onEdit != null) add(InfraRowAction(R.string.qa_edit) { onEdit() })
+        if (onEdit != null) add(InfraRowAction(R.string.infra_modify) { onEdit() })
         if (onDuplicate != null) add(InfraRowAction(R.string.core_duplicate) { onDuplicate() })
         if (onRestart != null) add(InfraRowAction(R.string.core_restart) { onRestart() })
         if (onDelete != null) add(InfraRowAction(R.string.delete_core, danger = true) { onDelete() })

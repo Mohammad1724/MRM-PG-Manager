@@ -307,7 +307,7 @@ class HostResponsiveRowTest {
         var toggles = 0
         var deletions = 0
         val actions = hostRowActions(host, { edits++ }, { toggles++ }, { deletions++ })
-        assertEquals(listOf(R.string.qa_edit, R.string.host_toggle_disable, R.string.delete_host), actions.map { it.labelRes })
+        assertEquals(listOf(R.string.infra_modify, R.string.host_toggle_disable, R.string.delete_host), actions.map { it.labelRes })
         assertTrue(actions.last().danger)
         actions.forEach { it.run() }
         assertEquals(1, edits)

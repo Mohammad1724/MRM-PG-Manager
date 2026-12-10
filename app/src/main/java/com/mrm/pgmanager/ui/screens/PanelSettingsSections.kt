@@ -1480,15 +1480,18 @@ private fun DraftFooter(
     onSave: () -> Unit,
     onRevert: () -> Unit
 ) {
-    TrackSettingsDraft(dirty && canEdit, tab)
+    // Callers pass canEdit=false while saving; keep the footer (with its
+    // loading save button) instead of vanishing / flashing read-only.
+    val editable = canEdit || saving
+    TrackSettingsDraft(dirty && editable, tab)
     val theme = LocalThemeState.current
     val saveLabel = stringResource(R.string.ps_save)
     val revertLabel = stringResource(R.string.ps_revert)
     val readOnly = stringResource(R.string.ps_readonly)
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(DsSpacing.Sm)) {
-        if (!canEdit && !saving) Text(readOnly, fontSize = DsFont.Small, color = theme.mutedColor)
+        if (!editable) Text(readOnly, fontSize = DsFont.Small, color = theme.mutedColor)
         error?.let { InfraBanner(text = settingsErrorText(it), success = false) }
-        if (canEdit) Row(
+        if (editable) Row(
             Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md),
             verticalAlignment = Alignment.CenterVertically

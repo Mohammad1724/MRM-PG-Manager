@@ -249,9 +249,23 @@ fun PGTabBar(
     singleRow: Boolean = false,
     // آیکونِ اختیاریِ هر تب (شلِ Manage Panel همان آیکونِ کارت‌های ورودی را
     // نشان می‌دهد)؛ null یعنی فقط برچسب، مثلِ همهٔ مصرف‌کننده‌های قبلی.
-    icons: List<AppIcon>? = null
+    icons: List<AppIcon>? = null,
+    // Tabs with unsaved changes: the visual dot alone is invisible to
+    // TalkBack, so these get an explicit spoken suffix.
+    dirtyIndices: Set<Int> = emptySet()
 ) {
     val theme = LocalThemeState.current
+    val unsavedLabel = stringResource(R.string.tab_unsaved_changes)
+    // 12sp SemiBold is not WCAG "large text", so the selected label needs
+    // the 4.5:1 readable-content logic, not onPrimary's 3:1 button rule.
+    val selectedContent = remember(theme.accentPrimary) {
+        Color(WcagContrast.contentOnAccent(
+            theme.accentPrimary.toArgb(), DsAccent.OnAccentWarm.toArgb()))
+    }
+    fun dirtyDescription(index: Int, label: String): String? =
+        if (index in dirtyIndices) {
+            label.removeSuffix(" \u2022") + ", " + unsavedLabel
+        } else null
     val pageActive = LocalPageActive.current
     // تک‌ردیفه: تب‌ها در یک ردیفِ افقیِ اسکرول‌خور می‌مانند و به ردیفِ دوم
     // نمی‌شکنند (زیرساخت ۶ تب دارد و شکستنِ ۵+۱ هم زشت بود هم جای عمودی می‌گرفت).
@@ -277,7 +291,10 @@ fun PGTabBar(
                 }
                 Box(
                     Modifier.bringIntoViewRequester(bringIntoView).heightIn(min = DsComponent.MinTouchTarget).widthIn(min = DsComponent.MinTouchTarget)
-                        .selectable(selected = selected, interactionSource = interaction, indication = null, role = Role.Tab, onClick = { onSelect(index) }),
+                        .selectable(selected = selected, interactionSource = interaction, indication = null, role = Role.Tab, onClick = { onSelect(index) })
+                        .then(dirtyDescription(index, label)?.let { desc ->
+                            Modifier.semantics { contentDescription = desc }
+                        } ?: Modifier),
                     contentAlignment = Alignment.Center
                 ) {
                     Box(
@@ -296,13 +313,13 @@ fun PGTabBar(
                             icons?.getOrNull(index)?.let { icon ->
                                 RoundedAppIcon(
                                     icon,
-                                    tint = if (selected) theme.onPrimary else theme.mutedColor,
+                                    tint = if (selected) selectedContent else theme.tertiaryColor,
                                     size = 16.dp
                                 )
                             }
                             Text(
                                 label, fontSize = DsFont.Body, fontWeight = FontWeight.SemiBold,
-                                color = if (selected) theme.onPrimary else theme.mutedColor,
+                                color = if (selected) selectedContent else theme.tertiaryColor,
                                 maxLines = 1, overflow = TextOverflow.Ellipsis
                             )
                         }
@@ -346,13 +363,13 @@ fun PGTabBar(
                     icons?.getOrNull(index)?.let { icon ->
                         RoundedAppIcon(
                             icon,
-                            tint = if (selected) theme.onPrimary else theme.mutedColor,
+                            tint = if (selected) selectedContent else theme.tertiaryColor,
                             size = 16.dp
                         )
                     }
                     Text(
                         label, fontSize = DsFont.Body, fontWeight = FontWeight.SemiBold,
-                        color = if (selected) theme.onPrimary else theme.mutedColor,
+                        color = if (selected) selectedContent else theme.tertiaryColor,
                         maxLines = 2, overflow = TextOverflow.Ellipsis
                     )
                 }
@@ -362,7 +379,10 @@ fun PGTabBar(
                 Box(
                     Modifier.bringIntoViewRequester(bringIntoView)
                         .heightIn(min = DsComponent.MinTouchTarget).widthIn(min = DsComponent.MinTouchTarget)
-                        .selectable(selected = selected, interactionSource = interaction, indication = null, role = Role.Tab, onClick = { onSelect(index) }),
+                        .selectable(selected = selected, interactionSource = interaction, indication = null, role = Role.Tab, onClick = { onSelect(index) })
+                        .then(dirtyDescription(index, label)?.let { desc ->
+                            Modifier.semantics { contentDescription = desc }
+                        } ?: Modifier),
                     contentAlignment = Alignment.Center
                 ) {
                     Box(
@@ -378,6 +398,9 @@ fun PGTabBar(
                     Modifier.bringIntoViewRequester(bringIntoView).heightIn(min = DsComponent.MinTouchTarget)
                         .clip(DsRadius.concentric(12.dp, DsSpacing.Xs)).primarySurface(theme, selected, DsRadius.concentric(12.dp, DsSpacing.Xs), idle = Color.Transparent)
                         .selectable(selected = selected, role = Role.Tab, onClick = { onSelect(index) })
+                        .then(dirtyDescription(index, label)?.let { desc ->
+                            Modifier.semantics { contentDescription = desc }
+                        } ?: Modifier)
                         .padding(horizontal = DsSpacing.Lg, vertical = DsSpacing.Md),
                     contentAlignment = Alignment.Center
                 ) { labelContent() }
@@ -403,7 +426,7 @@ private fun PGHeaderAction(
             Modifier.size(DsComponent.MinTouchTarget)
                 .alpha(if (enabled) 1f else 0.45f)
                 .semantics { contentDescription = label }
-                .clickable(interactionSource = interaction, indication = null, enabled = enabled, onClick = onClick)
+                .clickable(interactionSource = interaction, indication = null, enabled = enabled, role = Role.Button, onClick = onClick)
                 .pressScale(0.92f),
             contentAlignment = Alignment.Center
         ) {
@@ -427,7 +450,7 @@ private fun PGHeaderAction(
                 .background(theme.searchBgColor)
                 .border(BorderStroke(DsBorder.Hairline, theme.controlBorderColor), DsRadius.Md)
                 .semantics { contentDescription = label }
-                .clickable(onClick = onClick)
+                .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
                 .pressScale(0.92f),
             contentAlignment = Alignment.Center
         ) {
@@ -493,6 +516,11 @@ fun PGSegmentedControl(
     // Same form-wide gate the other controls honour: while a form saves,
     // segments must not accept edits that the in-flight save would lose.
     val active = enabled && LocalFormEnabled.current
+    // 12sp label: readable 4.5:1 content on the accent, like PGTabBar.
+    val selectedContent = remember(theme.accentPrimary) {
+        Color(WcagContrast.contentOnAccent(
+            theme.accentPrimary.toArgb(), DsAccent.OnAccentWarm.toArgb()))
+    }
     val segmentShape = DsRadius.concentric(12.dp, DsSpacing.Xs)
     Row(
         modifier.fillMaxWidth().alpha(if (active) 1f else 0.55f).clip(DsRadius.Lg).background(theme.searchBgColor)
@@ -513,7 +541,7 @@ fun PGSegmentedControl(
             ) {
                 Text(
                     label, fontSize = DsFont.Body, fontWeight = FontWeight.SemiBold,
-                    color = if (selected) theme.onPrimary else theme.mutedColor,
+                    color = if (selected) selectedContent else theme.tertiaryColor,
                     maxLines = 1, overflow = TextOverflow.Ellipsis
                 )
             }
@@ -917,7 +945,7 @@ fun PGSearchBar(query: String, onQueryChange: (String) -> Unit, placeholder: Str
                 Box(
                     Modifier.size(DsComponent.MinTouchTarget).clip(DsRadius.Sm)
                         .semantics { contentDescription = clearLabel }
-                        .clickable { onQueryChange("") },
+                        .clickable(role = Role.Button) { onQueryChange("") },
                     contentAlignment = Alignment.Center
                 ) {
                     Text("×", fontSize = DsFont.Display, fontWeight = FontWeight.SemiBold, color = t.mutedColor)

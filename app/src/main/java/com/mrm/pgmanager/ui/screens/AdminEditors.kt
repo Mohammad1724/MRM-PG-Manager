@@ -345,13 +345,15 @@ fun AdminEditorPage(
     // همان فیلد قرمز و خطایش زیرش بیاید — نه یک بنرِ کلیِ بالای فرم.
     var fieldErrors by editorMemory.retain("fieldErrors") { mutableStateOf(emptySet<String>()) }
 
-    val snapshot = listOf(
+    // List equality, not a joined string: "a|b"+"c" must not collide with
+    // "a"+"b|c" and hide a real edit from the dirty check.
+    val snapshot = listOf<Any?>(
         username, password, passwordConfirm, roleId, active, dataLimitText, telegramText,
         discord, profileTitle, supportUrl, subDomain, subTemplate, note,
         customVarRows, notifToggles,
         ovMaxUsersText, ovDlMinText, ovDlMaxText, ovExpMinText, ovExpMaxText,
         ovHwidMinText, ovHwidMaxText, ovHoldMinText, ovHoldMaxText
-    ).joinToString("|")
+    )
     val initialSnapshot = editorMemory.retain("initialSnapshot") { snapshot }
     val dirty = snapshot != initialSnapshot
     val guardedBack: () -> Unit = {
@@ -1221,12 +1223,13 @@ fun RoleEditorPage(
     var confirmDiscard by editorMemory.retain("confirmDiscard") { mutableStateOf(false) }
     var fieldErrors by editorMemory.retain("fieldErrors") { mutableStateOf(emptySet<String>()) }
 
-    val snapshot = listOf(
+    // List equality, not a joined string (see AdminEditorPage).
+    val snapshot = listOf<Any?>(
         name, maxUsersText, dlMinText, dlMaxText, expMinText, expMaxText, hwidMinText, hwidMaxText,
         holdMinText, holdMaxText, featReset, featNext, requireTemplate, templateIds, groupIds,
         hwidMode, hwidEnabled, hwidForced, hwidRequireManual, hwidFallbackText, hwidLimMinText,
         hwidLimMaxText, disabledWhenLimited, disconnectLimited, disconnectDisabled, perms
-    ).joinToString("|")
+    )
     val initialSnapshot = editorMemory.retain("initialSnapshot") { snapshot }
     val dirty = snapshot != initialSnapshot
     val guardedBack: () -> Unit = {

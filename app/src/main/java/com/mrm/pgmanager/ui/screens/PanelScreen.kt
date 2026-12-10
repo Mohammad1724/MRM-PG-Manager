@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -38,10 +39,11 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -63,6 +65,7 @@ import com.mrm.pgmanager.ui.designsystem.DsBorder
 import com.mrm.pgmanager.ui.designsystem.DsComponent
 import com.mrm.pgmanager.ui.designsystem.DsFont
 import com.mrm.pgmanager.ui.designsystem.DsRadius
+import com.mrm.pgmanager.ui.designsystem.DsSemantic
 import com.mrm.pgmanager.ui.designsystem.DsSpacing
 import com.mrm.pgmanager.ui.designsystem.MotionPrefs
 import com.mrm.pgmanager.ui.designsystem.MrmBusyIndicator
@@ -99,30 +102,63 @@ fun PanelScreen(
         AdminAccess.state == AdminAccessState.Unavailable
 
     var selectedSection by rememberSaveable { mutableStateOf<String?>(null) }
-    // A section whose permission vanished falls back to the hub.
-    LaunchedEffect(sectionIds, accessResolved) {
-        if (accessResolved && selectedSection != null && selectedSection !in sectionIds) {
-            selectedSection = null
-        }
-    }
-    // Deep link (Statistics -> Node Log, legacy entry ids) opens the section.
-    LaunchedEffect(entryRequestNonce) {
-        val request = entryRequest?.takeIf { entryRequestNonce != 0 } ?: return@LaunchedEffect
-        panelHubRouteForEntry(request)?.let { selectedSection = it }
-        onEntryRequestHandled()
-    }
-
     var infraModal by remember(session) { mutableStateOf(false) }
     var adminsModal by remember(session) { mutableStateOf(false) }
+    var apiModal by remember(session) { mutableStateOf(false) }
     var settingsLock by remember(session) { mutableStateOf(false) }
+    var settingsBackNonce by remember(session) { mutableStateOf(0) }
     val panelMemory: SessionMemory = androidx.lifecycle.viewmodel.compose.viewModel()
     var apiCreating by panelMemory.bucket("panel-api-keys").retain("creating") { mutableStateOf(false) }
     val apiEntryPresent = "api_keys" in sectionIds && AdminAccess.can("api_keys", "create")
-    LaunchedEffect(apiEntryPresent, accessResolved) {
-        if (accessResolved && !apiEntryPresent && apiCreating) apiCreating = false
+    // A retained create draft keeps navigation locked even if its permission
+    // vanished mid-edit; closing it unlocks and the fallback below then runs.
+    val navigationLocked = infraModal || adminsModal || apiModal || settingsLock ||
+        (apiCreating && (apiEntryPresent || selectedSection == "api_keys"))
+    // Clear a retained create flag only when its section is not mounted;
+    // clearing it under the open editor would destroy the draft.
+    LaunchedEffect(apiEntryPresent, accessResolved, selectedSection) {
+        if (accessResolved && !apiEntryPresent && apiCreating &&
+            selectedSection != "api_keys"
+        ) apiCreating = false
     }
-    val navigationLocked = infraModal || adminsModal || settingsLock ||
-        (apiCreating && apiEntryPresent)
+    // A section whose permission vanished falls back to the hub, but never
+    // while navigation is locked (editor/dirty draft): the section stays
+    // mounted and the fallback runs as soon as it unlocks.
+    LaunchedEffect(sectionIds, accessResolved, navigationLocked) {
+        selectedSection = panelHubSectionAfterAccessChange(
+            selectedSection, sectionIds, accessResolved, navigationLocked
+        )
+    }
+    // Deep link (Statistics -> Node Log, legacy entry ids) opens the section
+    // only once access is resolved and the target is permitted; while locked
+    // it is deferred instead of switching away from a draft.
+    var lastHandledEntryNonce by rememberSaveable { mutableStateOf(0) }
+    LaunchedEffect(entryRequestNonce, accessResolved, sectionIds, navigationLocked) {
+        if (entryRequestNonce == 0 || entryRequestNonce == lastHandledEntryNonce) {
+            return@LaunchedEffect
+        }
+        val request = entryRequest
+        if (request == null) {
+            lastHandledEntryNonce = entryRequestNonce
+            onEntryRequestHandled()
+            return@LaunchedEffect
+        }
+        val (action, target) = panelHubEntryDecision(
+            request, sectionIds, accessResolved, navigationLocked, selectedSection
+        )
+        when (action) {
+            PanelHubEntryAction.Defer -> Unit
+            PanelHubEntryAction.Consume -> {
+                lastHandledEntryNonce = entryRequestNonce
+                onEntryRequestHandled()
+            }
+            PanelHubEntryAction.Apply -> {
+                selectedSection = target
+                lastHandledEntryNonce = entryRequestNonce
+                onEntryRequestHandled()
+            }
+        }
+    }
     LaunchedEffect(navigationLocked) { onNavigationLockChange(navigationLocked) }
     DisposableEffect(Unit) { onDispose { onNavigationLockChange(false) } }
 
@@ -151,7 +187,7 @@ fun PanelScreen(
             )
         }
 
-        if (sectionIds.isEmpty()) {
+        if (sectionIds.isEmpty() && !(navigationLocked && selectedSection != null)) {
             Box(Modifier.fillMaxWidth().weight(1f).padding(horizontal = DsSpacing.Screen)) {
                 if (accessResolved) MrmEmptyState(
                     title = stringResource(R.string.err_forbidden_panel),
@@ -196,49 +232,64 @@ fun PanelScreen(
                             }
                         }
                     )
-                    "nodes", "cores", "hosts", "wireguard", "templates" -> Column(Modifier.fillMaxSize()) {
-                        Row(
-                            Modifier.fillMaxWidth().padding(horizontal = DsSpacing.Screen),
-                            verticalAlignment = Alignment.CenterVertically
+                    "nodes", "cores", "hosts", "wireguard", "templates" ->
+                        PanelSectionWithBack(
+                            enabled = !navigationLocked,
+                            onBack = { if (!navigationLocked) selectedSection = null }
                         ) {
-                            PGBackButton(
-                                onClick = { if (!navigationLocked) selectedSection = null },
-                                enabled = !navigationLocked
-                            )
-                            Text(
-                                stringResource(R.string.panel_hub_back),
-                                fontSize = DsFont.Body, color = theme.mutedColor
-                            )
+                            key(section) {
+                                PanelInfraScreen(
+                                    session = activeSession,
+                                    onBack = null,
+                                    initialTabId = section,
+                                    onModalOpenChange = { infraModal = it }
+                                )
+                            }
                         }
-                        key(section) {
-                            PanelInfraScreen(
-                                session = activeSession,
-                                onBack = null,
-                                initialTabId = section,
-                                onModalOpenChange = { infraModal = it }
-                            )
-                        }
+                    // Settings keeps its own discard confirmation: the visible
+                    // back row asks the section, it does not drop drafts.
+                    "settings" -> PanelSectionWithBack(
+                        enabled = true,
+                        onBack = { settingsBackNonce++ }
+                    ) {
+                        PanelSettingsScreen(
+                            session = activeSession,
+                            onBack = { selectedSection = null },
+                            onLockChange = { settingsLock = it },
+                            backRequestNonce = settingsBackNonce
+                        )
                     }
-                    "settings" -> PanelSettingsScreen(
-                        session = activeSession,
-                        onBack = { selectedSection = null },
-                        onLockChange = { settingsLock = it }
-                    )
-                    "api_keys" -> ApiKeysScreen(
-                        session = activeSession,
+                    "api_keys" -> PanelSectionWithBack(
+                        enabled = !navigationLocked,
                         onBack = { if (!navigationLocked) selectedSection = null }
-                    )
-                    "admins" -> AdminsRolesScreen(
-                        session = activeSession,
-                        onBack = { if (!navigationLocked) selectedSection = null },
-                        onModalOpenChange = { adminsModal = it }
-                    )
-                    "logs" -> NodeLogsScreen(
-                        session = activeSession,
-                        nodeId = nodeLogsId,
-                        nodeRequest = nodeLogsRequestNonce,
-                        onBack = { selectedSection = null }
-                    )
+                    ) {
+                        ApiKeysScreen(
+                            session = activeSession,
+                            onBack = { if (!navigationLocked) selectedSection = null },
+                            onModalOpenChange = { apiModal = it }
+                        )
+                    }
+                    "admins" -> PanelSectionWithBack(
+                        enabled = !navigationLocked,
+                        onBack = { if (!navigationLocked) selectedSection = null }
+                    ) {
+                        AdminsRolesScreen(
+                            session = activeSession,
+                            onBack = { if (!navigationLocked) selectedSection = null },
+                            onModalOpenChange = { adminsModal = it }
+                        )
+                    }
+                    "logs" -> PanelSectionWithBack(
+                        enabled = !navigationLocked,
+                        onBack = { if (!navigationLocked) selectedSection = null }
+                    ) {
+                        NodeLogsScreen(
+                            session = activeSession,
+                            nodeId = nodeLogsId,
+                            nodeRequest = nodeLogsRequestNonce,
+                            onBack = { if (!navigationLocked) selectedSection = null }
+                        )
+                    }
                 }
             }
         }
@@ -253,9 +304,54 @@ internal fun panelHubSectionIds(can: (String, String) -> Boolean): List<String> 
     if (can("settings", "read")) add("settings")
     if (can("client_templates", "read")) add("templates")
     if (can("api_keys", "read")) add("api_keys")
-    if (can("admins", "read")) add("admins")
+    if (can("admins", "read") || can("admin_roles", "read")) add("admins")
     if (can("nodes", "logs")) add("logs")
 }
+
+internal enum class PanelHubEntryAction { Apply, Consume, Defer }
+
+/**
+ * Deep-link decision: never land in a forbidden section once access is
+ * resolved, wait while access is unresolved, and defer (do not consume)
+ * while navigation is locked so a draft is not switched away from.
+ */
+internal fun panelHubEntryDecision(
+    request: String,
+    sectionIds: List<String>,
+    accessResolved: Boolean,
+    navigationLocked: Boolean,
+    currentSection: String?
+): Pair<PanelHubEntryAction, String?> {
+    if (!accessResolved) return PanelHubEntryAction.Defer to null
+    val target = panelHubRouteForEntry(request)
+    if (target == null || target !in sectionIds) {
+        return PanelHubEntryAction.Consume to null
+    }
+    if (navigationLocked && target != currentSection) {
+        return PanelHubEntryAction.Defer to target
+    }
+    return PanelHubEntryAction.Apply to target
+}
+
+/**
+ * Permission-loss fallback: return to the hub only when unlocked; while
+ * locked the current section (and its draft) stays mounted.
+ */
+internal fun panelHubSectionAfterAccessChange(
+    currentSection: String?,
+    sectionIds: List<String>,
+    accessResolved: Boolean,
+    navigationLocked: Boolean
+): String? = if (
+    accessResolved && currentSection != null &&
+    currentSection !in sectionIds && !navigationLocked
+) null else currentSection
+
+internal enum class PanelHubStatus { Online, Unknown }
+
+/** "Panel online" is claimed only from present, fresh cached stats. */
+internal fun panelHubStatus(hasStats: Boolean, statsFresh: Boolean): PanelHubStatus =
+    if (hasStats && statsFresh) PanelHubStatus.Online else PanelHubStatus.Unknown
 
 /** Legacy entry ids (deep links) map onto hub sections. */
 internal fun panelHubRouteForEntry(entry: String): String? = when (entry) {
@@ -263,6 +359,38 @@ internal fun panelHubRouteForEntry(entry: String): String? = when (entry) {
     "settings", "api_keys", "admins", "logs",
     "nodes", "cores", "hosts", "wireguard", "templates" -> entry
     else -> null
+}
+
+/** Consistent visible back-to-hub row for every section; label is tappable too. */
+@Composable
+private fun PanelSectionWithBack(
+    enabled: Boolean,
+    onBack: () -> Unit,
+    content: @Composable () -> Unit
+) {
+    val theme = LocalThemeState.current
+    Column(Modifier.fillMaxSize()) {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = DsSpacing.Screen),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            PGBackButton(onClick = onBack, enabled = enabled)
+            Box(
+                Modifier.heightIn(min = DsComponent.MinTouchTarget)
+                    .clickable(enabled = enabled, role = Role.Button, onClick = onBack)
+                    .padding(horizontal = DsSpacing.Sm),
+                contentAlignment = Alignment.CenterStart
+            ) {
+                Text(
+                    stringResource(R.string.panel_hub_back),
+                    fontSize = DsFont.Body,
+                    color = if (enabled) theme.mutedColor
+                        else theme.mutedColor.copy(alpha = 0.5f)
+                )
+            }
+        }
+        Box(Modifier.fillMaxWidth().weight(1f)) { content() }
+    }
 }
 
 private data class HubCard(
@@ -277,6 +405,11 @@ private fun PanelHub(session: Session, sectionIds: List<String>, onOpen: (String
     val stats = remember(session, sectionIds) {
         PanelCache.get<SystemStats>(PanelCache.statsKey(session))
     }
+    val statsFresh = remember(session, sectionIds) {
+        PanelCache.isFresh(PanelCache.statsKey(session))
+    }
+    val status = panelHubStatus(stats != null, statsFresh)
+    val freshStats = stats?.takeIf { status == PanelHubStatus.Online }
     fun cachedCount(key: String): Int? =
         (PanelCache.get<List<*>>(key))?.size
     val cards = remember(session, sectionIds) {
@@ -297,7 +430,11 @@ private fun PanelHub(session: Session, sectionIds: List<String>, onOpen: (String
             HubCard("api_keys", AppIcon.Key, R.string.ak_entry_title,
                 R.string.panel_hub_api_sub, cachedCount(PanelCache.apiKeysKey(session))),
             HubCard("admins", AppIcon.Users, R.string.ar_entry_title,
-                R.string.panel_hub_admins_sub, cachedCount(PanelCache.adminsKey(session))),
+                R.string.panel_hub_admins_sub,
+                cachedCount(
+                    if (AdminAccess.can("admins", "read")) PanelCache.adminsKey(session)
+                    else PanelCache.adminRolesKey(session)
+                )),
             HubCard("logs", AppIcon.Terminal, R.string.nl_entry_title,
                 R.string.panel_hub_logs_sub, null)
         )
@@ -322,27 +459,33 @@ private fun PanelHub(session: Session, sectionIds: List<String>, onOpen: (String
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(
                     Modifier.size(9.dp).clip(CircleShape)
-                        .background(if (stats != null) Color(0xFF22C55E) else theme.mutedColor)
+                        .background(
+                            if (status == PanelHubStatus.Online) DsSemantic.Success
+                            else theme.mutedColor
+                        )
                 )
                 Spacer(Modifier.size(DsSpacing.Md))
                 Column(Modifier.weight(1f)) {
                     Text(
-                        stringResource(R.string.panel_hub_online),
+                        stringResource(
+                            if (status == PanelHubStatus.Online) R.string.panel_hub_online
+                            else R.string.panel_hub_status_unknown
+                        ),
                         fontSize = DsFont.Base, fontWeight = FontWeight.Bold, color = theme.inkColor
                     )
                     val version = PanelSupport.label.takeIf { PanelSupport.isKnown }
                     val detail = listOfNotNull(
                         version?.let { "PasarGuard $it" },
-                        stats?.takeIf { it.uptimeSeconds > 0 }
+                        freshStats?.takeIf { it.uptimeSeconds > 0 }
                             ?.let { "${stringResource(R.string.uptime)} ${uptimeText(it.uptimeSeconds)}" }
                     ).joinToString(" · ")
                     if (detail.isNotBlank()) Text(
                         detail, fontSize = DsFont.Caption, color = theme.mutedColor
                     )
                 }
-                if (stats != null) Column(horizontalAlignment = Alignment.End) {
+                if (freshStats != null) Column(horizontalAlignment = Alignment.End) {
                     Text(
-                        "${stats.onlineUsers}", fontSize = DsFont.Title,
+                        "${freshStats.onlineUsers}", fontSize = DsFont.Title,
                         fontWeight = FontWeight.Bold, color = theme.inkColor
                     )
                     Text(
@@ -351,7 +494,7 @@ private fun PanelHub(session: Session, sectionIds: List<String>, onOpen: (String
                     )
                 }
             }
-            if (stats != null) {
+            if (freshStats != null) {
                 Spacer(Modifier.height(DsSpacing.Mid))
                 Row(horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md)) {
                     val nodesCount = cards.firstOrNull { it.id == "nodes" }?.count
@@ -359,11 +502,11 @@ private fun PanelHub(session: Session, sectionIds: List<String>, onOpen: (String
                         "${stringResource(R.string.nodes)} $nodesCount", Modifier.weight(1f)
                     )
                     HubMiniStat(
-                        "${stringResource(R.string.users)} ${stats.totalUsers}",
+                        "${stringResource(R.string.users)} ${freshStats.totalUsers}",
                         Modifier.weight(1f)
                     )
                     HubMiniStat(
-                        formatBytes(stats.incomingBandwidth + stats.outgoingBandwidth),
+                        formatBytes(freshStats.incomingBandwidth + freshStats.outgoingBandwidth),
                         Modifier.weight(1f)
                     )
                 }
@@ -401,18 +544,23 @@ private fun HubGroupTitle(titleRes: Int) {
         stringResource(titleRes), fontSize = DsFont.Caption,
         fontWeight = FontWeight.Bold, color = theme.mutedColor,
         modifier = Modifier.padding(top = DsSpacing.Md, start = DsSpacing.Xs)
+            .semantics { heading() }
     )
 }
 
 @Composable
 private fun HubSectionCard(card: HubCard, onClick: () -> Unit) {
     val theme = LocalThemeState.current
+    val title = stringResource(card.titleRes)
+    val subtitle = stringResource(card.subtitleRes)
+    val countText = card.count?.let { stringResource(R.string.panel_hub_count_fmt, it) }
+    val description = listOfNotNull(title, subtitle, countText).joinToString(", ")
     Row(
         Modifier.fillMaxWidth().clip(DsRadius.Xl).background(theme.cardSurfaceColor)
             .border(DsBorder.Hairline, theme.borderColor, DsRadius.Xl)
             .clickable(role = Role.Button, onClick = onClick)
+            .semantics(mergeDescendants = true) { contentDescription = description }
             .padding(DsSpacing.Card)
-            .semantics { }
             .testTag("panel_hub_card_${card.id}"),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(DsSpacing.Mid)
@@ -422,15 +570,15 @@ private fun HubSectionCard(card: HubCard, onClick: () -> Unit) {
                 .background(theme.accentPrimary.copy(alpha = 0.16f)),
             contentAlignment = Alignment.Center
         ) {
-            RoundedAppIcon(card.icon, tint = theme.accentPrimary, size = 20.dp)
+            RoundedAppIcon(card.icon, tint = theme.accentTextColor, size = 20.dp)
         }
         Column(Modifier.weight(1f)) {
             Text(
-                stringResource(card.titleRes), fontSize = DsFont.Base,
+                title, fontSize = DsFont.Base,
                 fontWeight = FontWeight.Bold, color = theme.inkColor
             )
             Text(
-                stringResource(card.subtitleRes), fontSize = DsFont.Caption,
+                subtitle, fontSize = DsFont.Caption,
                 color = theme.mutedColor, maxLines = 1
             )
         }
@@ -440,6 +588,8 @@ private fun HubSectionCard(card: HubCard, onClick: () -> Unit) {
         ) {
             Text("${card.count}", fontSize = DsFont.Caption, color = theme.mutedColor)
         }
-        Text("›", fontSize = DsFont.Headline, color = theme.mutedColor)
+        // AutoMirrored Next chevron; decorative (card label carries meaning).
+        RoundedAppIcon(AppIcon.Next, contentDescription = null,
+            tint = theme.mutedColor, size = 20.dp)
     }
 }

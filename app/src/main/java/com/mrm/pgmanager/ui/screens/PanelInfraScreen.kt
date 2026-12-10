@@ -116,16 +116,20 @@ fun PanelInfraScreen(
     // را جابه‌جا کند (نه پیجرِ تب‌ها، نه پیجرِ ورودی‌های شل).
     val coreEditorOpen = editorSnapshot.active?.takeIf { it.session == session }
         ?.takeIf { if (it.initial.id == 0) canCreateCore else canUpdateCore } != null
+    // Node create mounts without nodes.read (create-only admins), so its
+    // lock must not require read. The template editor stays mounted on
+    // permission loss, so its lock stays while it is mounted.
     val editorOpen = coreEditorOpen || nodeSnapshot.active?.let {
-        it.session == session && com.mrm.pgmanager.data.AdminAccess.can("nodes", "read") &&
-            com.mrm.pgmanager.data.AdminAccess.can("nodes", if (it.nodeId == null) "create" else "update")
+        it.session == session && if (it.nodeId == null) {
+            com.mrm.pgmanager.data.AdminAccess.can("nodes", "create")
+        } else {
+            com.mrm.pgmanager.data.AdminAccess.can("nodes", "read") &&
+                com.mrm.pgmanager.data.AdminAccess.can("nodes", "update")
+        }
     } == true || hostSnapshot.active?.let {
         it.session == session && com.mrm.pgmanager.data.AdminAccess.can("hosts", "read") &&
             com.mrm.pgmanager.data.AdminAccess.can("hosts", if (it.initial.id == 0) "create" else "update")
-    } == true || templateTarget?.let {
-        com.mrm.pgmanager.data.AdminAccess.can("client_templates", "read") &&
-            com.mrm.pgmanager.data.AdminAccess.can("client_templates", if (it.id == 0) "create" else "update")
-    } == true
+    } == true || templateTarget != null
     val navigateToTab = com.mrm.pgmanager.ui.components.rememberTabPagerNavigation(pagerState, !editorOpen)
     LaunchedEffect(editorOpen) { onModalOpenChange(editorOpen) }
     DisposableEffect(Unit) { onDispose { onModalOpenChange(false) } }

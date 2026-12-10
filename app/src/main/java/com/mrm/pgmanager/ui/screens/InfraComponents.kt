@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.offset
 import androidx.compose.runtime.getValue
@@ -54,6 +55,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
@@ -61,6 +63,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -82,6 +85,7 @@ import com.mrm.pgmanager.ui.designsystem.MrmBusyIndicator
 import com.mrm.pgmanager.ui.designsystem.DsRadius
 import com.mrm.pgmanager.ui.designsystem.DsSemantic
 import com.mrm.pgmanager.ui.designsystem.DsSpacing
+import com.mrm.pgmanager.ui.designsystem.WcagContrast
 import com.mrm.pgmanager.ui.theme.LocalThemeState
 
 /**
@@ -185,6 +189,7 @@ internal fun InfraSectionHeader(
                 color = if (title.isBlank()) theme.mutedColor else theme.inkColor,
                 maxLines = if (title.isBlank()) 2 else 1, overflow = TextOverflow.Ellipsis, textAlign = PGStartAlign(),
                 modifier = Modifier.weight(1f, fill = alignActionsToEnd)
+                    .semantics { heading() }
             )
             if (count != null) PGBadge("$count", prominent = prominentCount)
             if (onRefresh != null) InfraIconButton(
@@ -198,7 +203,7 @@ internal fun InfraSectionHeader(
             if (onAdd != null) InfraIconButton(
                 icon = AppIcon.Add,
                 description = addLabel,
-                tint = theme.accentPrimary,
+                tint = theme.accentTextColor,
                 onClick = onAdd
             )
         }
@@ -237,7 +242,7 @@ internal fun InfraIconButton(
     }
     Box(
         Modifier.size(48.dp)
-            .clickable(enabled = enabled, interactionSource = interaction, indication = null) { onClick() }
+            .clickable(enabled = enabled, interactionSource = interaction, indication = null, role = Role.Button) { onClick() }
             .semantics { contentDescription = description },
         contentAlignment = Alignment.Center
     ) {
@@ -468,6 +473,10 @@ internal fun InfraBanner(text: String, success: Boolean, onClose: (() -> Unit)? 
     // برچسب باید بیرون از `semantics {}` خوانده شود؛ آن لامبدا @Composable نیست.
     val closeLabel = stringResource(R.string.cd_close)
     val color = if (success) DsSemantic.Success else DsSemantic.Danger
+    // Banner text must clear AA on its own tinted surface in both themes:
+    // raw Danger/Success on the 12% tint does not, so derive readable text.
+    val bannerBg = color.copy(0.12f).compositeOver(theme.backgroundColor)
+    val textColor = Color(WcagContrast.forTextOn(color.toArgb(), bannerBg.toArgb()))
     Row(
         Modifier.fillMaxWidth().clip(DsRadius.Md).background(color.copy(0.12f))
             .border(BorderStroke(DsBorder.Hairline, color.copy(0.26f)), DsRadius.Md)
@@ -481,11 +490,11 @@ internal fun InfraBanner(text: String, success: Boolean, onClose: (() -> Unit)? 
         )
         Text(
             text, fontSize = DsFont.Caption, fontWeight = FontWeight.SemiBold,
-            color = if (success) theme.successTextColor else color,
+            color = textColor,
             maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f)
         )
         if (onClose != null) Box(
-            Modifier.size(48.dp).clip(DsRadius.Md).clickable { onClose() }
+            Modifier.size(48.dp).clip(DsRadius.Md).clickable(role = Role.Button) { onClose() }
                 .semantics { contentDescription = closeLabel },
             contentAlignment = Alignment.Center
         ) { RoundedAppIcon(AppIcon.Close, tint = color, size = 16.dp) }
@@ -942,6 +951,7 @@ internal class DragReorderController {
         private set
     private val heights = mutableMapOf<Any, Int>()
     private var moved = false
+    private var preDragOrder: List<Any> = emptyList()
 
     private var indexOfKey: (Any) -> Int = { -1 }
     private var keyAt: (Int) -> Any = { }
@@ -1001,15 +1011,24 @@ internal class DragReorderController {
                 draggingKey = key
                 dragDelta = 0f
                 moved = false
+                preDragOrder = (0 until count()).map { keyAt(it) }
             },
             onDragEnd = {
                 draggingKey = null
                 dragDelta = 0f
                 if (moved) onDrop()
+                moved = false
+                preDragOrder = emptyList()
             },
             onDragCancel = {
+                // A cancelled drag never reached onDrop, so the live
+                // reorder must revert to the pre-drag order instead of
+                // silently keeping an unsaved arrangement.
+                if (moved) restoreDragOrder(preDragOrder, indexOfKey, count, onMove)
                 draggingKey = null
                 dragDelta = 0f
+                moved = false
+                preDragOrder = emptyList()
             },
             onVerticalDrag = { change, dragAmount ->
                 change.consume()
@@ -1038,6 +1057,24 @@ internal class DragReorderController {
     }
 }
 
+/**
+ * Reverts a live reorder to [snapshot] via remove/insert moves. No-op when
+ * the list changed size or lost a key mid-drag (a refresh owns it then).
+ */
+internal fun restoreDragOrder(
+    snapshot: List<Any>,
+    indexOfKey: (Any) -> Int,
+    count: () -> Int,
+    onMove: (Int, Int) -> Unit
+) {
+    if (snapshot.size != count()) return
+    if (snapshot.any { indexOfKey(it) < 0 }) return
+    snapshot.forEachIndexed { target, key ->
+        val current = indexOfKey(key)
+        if (current != target) onMove(current, target)
+    }
+}
+
 @Composable
 internal fun rememberDragReorder(): DragReorderController = remember { DragReorderController() }
 
@@ -1056,14 +1093,19 @@ internal fun ReorderGripHandle(
     val moveUpLabel = stringResource(R.string.st_node_move_up)
     val moveDownLabel = stringResource(R.string.st_node_move_down)
     Box(
-        modifier.size(48.dp).semantics {
-            if (enabled && (onMoveUp != null || onMoveDown != null)) {
-                customActions = buildList {
-                    if (canMoveUp) onMoveUp?.let { add(CustomAccessibilityAction(moveUpLabel) { it(); true }) }
-                    if (canMoveDown) onMoveDown?.let { add(CustomAccessibilityAction(moveDownLabel) { it(); true }) }
+        modifier.size(48.dp)
+            // A tap on the grip is inert: consume it so it cannot fall
+            // through to the row's click and open the editor. Drags past
+            // touch slop cancel this tap detector and reorder as before.
+            .pointerInput(Unit) { detectTapGestures(onTap = {}) }
+            .semantics {
+                if (enabled && (onMoveUp != null || onMoveDown != null)) {
+                    customActions = buildList {
+                        if (canMoveUp) onMoveUp?.let { add(CustomAccessibilityAction(moveUpLabel) { it(); true }) }
+                        if (canMoveDown) onMoveDown?.let { add(CustomAccessibilityAction(moveDownLabel) { it(); true }) }
+                    }
                 }
-            }
-        },
+            },
         contentAlignment = Alignment.Center
     ) {
         RoundedAppIcon(

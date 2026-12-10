@@ -192,6 +192,28 @@ class ApiKeysApiTest {
         assertEquals(3, rotated.item.id)
     }
 
+    @Test fun `rotate with a blank secret is an unconfirmed write not a success`() = runBlocking {
+        server.enqueue(MockResponse().setBody("""{"api_key":"",${keyFields()}}"""))
+        val error = runCatching { PanelApi.rotateApiKey(session, keyId = 3) }.exceptionOrNull()
+        assertTrue(error is ApiKeyWriteUnconfirmedException)
+        assertEquals(1, server.requestCount)
+    }
+
+    @Test fun `rotate without a secret field is an unconfirmed write`() = runBlocking {
+        server.enqueue(MockResponse().setBody(keyJson()))
+        val error = runCatching { PanelApi.rotateApiKey(session, keyId = 3) }.exceptionOrNull()
+        assertTrue(error is ApiKeyWriteUnconfirmedException)
+    }
+
+    @Test fun `list page carries the panel total so the cap is visible`() = runBlocking {
+        server.enqueue(MockResponse().setBody(
+            """{"api_keys":[${keyJson(3)},${keyJson(4)}],"total":250}"""
+        ))
+        val page = PanelApi.apiKeysPage(session)
+        assertEquals(2, page.keys.size)
+        assertEquals(250, page.total)
+    }
+
     @Test fun `disable is a PATCH with the status field`() = runBlocking {
         server.enqueue(MockResponse().setBody(keyJson(3, "disabled")))
         val updated = PanelApi.setApiKeyDisabled(session, keyId = 3, disabled = true)
@@ -246,11 +268,32 @@ class ApiKeysApiTest {
         assertEquals("test-secret", result.key)
     }
 
-    @Test fun `older server or empty list cannot silently create an unlimited key when a quota was requested`() = runBlocking {
+    @Test fun `older server cannot silently create an unlimited key when a quota was requested`() = runBlocking {
         server.enqueue(MockResponse().setBody("""{"api_keys":[${keyJson()}],"total":1}"""))
         val error = runCatching { PanelApi.createApiKey(session, "client", quota = ApiKeyQuota(10, false)) }.exceptionOrNull()
         assertTrue(error is ApiKeyQuotaUnsupportedException)
         assertEquals(1, server.requestCount)
+    }
+
+    @Test fun `first key on an empty list can carry a quota`() = runBlocking {
+        server.enqueue(MockResponse().setBody("""{"api_keys":[],"total":0}"""))
+        server.enqueue(MockResponse().setResponseCode(201).setBody(
+            """{"api_key":"test-secret",${keyFields()},"max_requests":10,"request_count":0,"delete_on_limit":false}"""
+        ))
+        val created = PanelApi.createApiKey(session, "client", quota = ApiKeyQuota(10, false))
+        assertEquals("test-secret", created.key)
+        assertTrue(created.requestLimitConfirmed)
+        assertEquals(2, server.requestCount)
+    }
+
+    @Test fun `first key quota ignored by the panel is reported unconfirmed`() = runBlocking {
+        server.enqueue(MockResponse().setBody("""{"api_keys":[],"total":0}"""))
+        server.enqueue(MockResponse().setResponseCode(201).setBody(
+            """{"api_key":"test-secret",${keyFields()}}"""
+        ))
+        val created = PanelApi.createApiKey(session, "client", quota = ApiKeyQuota(10, false))
+        assertEquals("test-secret", created.key)
+        assertFalse(created.requestLimitConfirmed)
     }
 
     @Test fun `created secret remains available when server ignores the requested quota`() = runBlocking {

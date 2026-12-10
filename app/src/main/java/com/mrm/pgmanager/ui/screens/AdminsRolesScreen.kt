@@ -42,6 +42,7 @@ import androidx.compose.ui.unit.dp
 import com.mrm.pgmanager.ui.designsystem.AppDialog
 import com.mrm.pgmanager.R
 import com.mrm.pgmanager.data.AdminAccess
+import com.mrm.pgmanager.data.api.BulkRoleDeleteException
 import com.mrm.pgmanager.data.api.PanelApi
 import com.mrm.pgmanager.data.cache.PanelCache
 import com.mrm.pgmanager.data.model.PanelAdmin
@@ -124,7 +125,10 @@ fun AdminsRolesScreen(
     val canReadAdmins = AdminAccess.canFor(session, "admins", "read")
     val canReadRoles = AdminAccess.canFor(session, "admin_roles", "read")
     val accessState = AdminAccess.state
-    var tab by sectionMemory.retain("tab") { mutableStateOf(0) }
+    // Roles-only access lands on the Roles tab, not the forbidden Admins tab.
+    var tab by sectionMemory.retain("tab") {
+        mutableStateOf(if (!canReadAdmins && canReadRoles) 1 else 0)
+    }
 
     val adminsCacheKey = PanelCache.adminsKey(session)
     val rolesCacheKey = PanelCache.adminRolesKey(session)
@@ -142,6 +146,7 @@ fun AdminsRolesScreen(
     }
     var adminsError by sectionMemory.retain("adminsError") { mutableStateOf<String?>(null) }
     var rolesError by sectionMemory.retain("rolesError") { mutableStateOf<String?>(null) }
+    var rolesTotal by sectionMemory.retain("rolesTotal") { mutableStateOf(0) }
     var refreshing by sectionMemory.retain("refreshing") { mutableStateOf(false) }
     // Section state and editor ids survive recreation in session-bound RAM only.
     // They are discarded on account change, never serialized into saved state.
@@ -237,14 +242,15 @@ fun AdminsRolesScreen(
                         .onSuccess {
                             kotlinx.coroutines.currentCoroutineContext().ensureActive()
                             if (request == loadRequest && AdminAccess.canFor(session, "admin_roles", "read")) {
-                                roles = it.roles; PanelCache.put(rolesCacheKey, it.roles); rolesError = null
+                                roles = it.roles; rolesTotal = it.total
+                                PanelCache.put(rolesCacheKey, it.roles); rolesError = null
                             }
                         }.onFailure {
                             if (it is kotlinx.coroutines.CancellationException) throw it
                             if (request == loadRequest) {
                                 val kind = ApiErrorMapper.kindOf(it)
                                 if (kind == ApiErrorKind.FORBIDDEN || kind == ApiErrorKind.UNAUTHORIZED) {
-                                    roles = emptyList(); PanelCache.invalidate(rolesCacheKey)
+                                    roles = emptyList(); rolesTotal = 0; PanelCache.invalidate(rolesCacheKey)
                                 }
                                 rolesError = ApiErrorMapper.friendly(context, it)
                             }
@@ -263,7 +269,7 @@ fun AdminsRolesScreen(
             adminsError = null; adminsLoading = false; PanelCache.invalidate(adminsCacheKey)
         }
         if (!canReadRoles) {
-            roles = emptyList(); selectedRoleIds = emptySet(); detailRoleId = null
+            roles = emptyList(); rolesTotal = 0; selectedRoleIds = emptySet(); detailRoleId = null
             rolesError = null; rolesLoading = false; PanelCache.invalidate(rolesCacheKey)
         }
         if ((canReadAdmins && !PanelCache.isFresh(adminsCacheKey)) ||
@@ -332,8 +338,12 @@ fun AdminsRolesScreen(
                     load()
                 }
                 .onFailure {
-                    adminsError = ApiErrorMapper.friendly(context, it)
+                    if (it is kotlinx.coroutines.CancellationException) throw it
+                    // Refresh first, then restore the error: a successful
+                    // reload clears adminsError and must not erase it.
+                    val message = ApiErrorMapper.friendly(context, it)
                     load()
+                    adminsError = message
                 }
             bulkBusy = false
         }
@@ -357,10 +367,18 @@ fun AdminsRolesScreen(
                     load()
                 }
                 .onFailure {
+                    if (it is kotlinx.coroutines.CancellationException) throw it
                     // حذفِ جزئی ممکن است رخ داده باشد؛ فهرست تازه می‌شود تا
-                    // ردیفِ حذف‌شده نماند و انتخابِ کهنه پاک شود.
-                    rolesError = ApiErrorMapper.friendly(context, it)
+                    // ردیفِ حذف‌شده نماند و انتخابِ کهنه پاک شود. پیام (با
+                    // شمارِ جزئی) بعد از بازخوانی برگردانده می‌شود تا پاک نشود.
+                    val message = if (it is BulkRoleDeleteException && it.deleted > 0) {
+                        context.getString(
+                            R.string.ar_bulk_roles_partial_fmt, it.deleted, it.total,
+                            ApiErrorMapper.friendly(context, it.cause ?: it)
+                        )
+                    } else ApiErrorMapper.friendly(context, it)
                     load()
+                    rolesError = message
                 }
             bulkBusy = false
         }
@@ -451,6 +469,10 @@ fun AdminsRolesScreen(
                                     onAdd = if (canCreateAdmins) ({ creatingAdmin = true }) else null,
                                     addLabel = stringResource(R.string.ar_add_admin))
                                 notice?.let { InfraBanner(it, success = true) { notice = null } }
+                                if (canReadAdmins && admins.size > 10_000) InfraBanner(
+                                    stringResource(R.string.ar_admins_cap_fmt, admins.size),
+                                    success = false
+                                )
                                 if (canReadAdmins && admins.isNotEmpty()) {
                                     PGSearchBar(adminQuery, onQueryChange = { adminQuery = it }, placeholder = stringResource(R.string.search_cd))
                                     adminsError?.let { InfraBanner(it, success = false) { adminsError = null } }
@@ -562,6 +584,12 @@ fun AdminsRolesScreen(
                                     onAdd = if (canCreateRoles) ({ creatingRole = true }) else null,
                                     addLabel = stringResource(R.string.ar_add_role))
                                 notice?.let { InfraBanner(it, success = true) { notice = null } }
+                                if (canReadRoles && rolesTotal > roles.size) InfraBanner(
+                                    stringResource(
+                                        R.string.ar_list_truncated_fmt, roles.size, rolesTotal
+                                    ),
+                                    success = false
+                                )
                                 if (roles.isNotEmpty()) {
                                     PGSearchBar(roleQuery, onQueryChange = { roleQuery = it }, placeholder = stringResource(R.string.search_cd))
                                     rolesError?.let { InfraBanner(it, success = false) { rolesError = null } }

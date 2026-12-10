@@ -719,11 +719,23 @@ data class PanelTelegramBotSection(
 }
 
 /** یک مقصدِ وبهوکِ سیستمی؛ سکرتش فقط برای جایگزینی وارد فرم می‌شود. */
-data class PanelWebhookEntry(val url: String = "", val secret: String = "", val secretStored: Boolean = false)
+data class PanelWebhookEntry(
+    val url: String = "",
+    val secret: String = "",
+    val secretStored: Boolean = false,
+    // The stored secret travels with its own draft entry (stable identity),
+    // never re-attached by list index: deleting an earlier entry must not
+    // shift another entry's secret onto this one. Redacted from toString.
+    val storedSecret: String = ""
+) {
+    override fun toString(): String =
+        "PanelWebhookEntry(url=$url, secretStored=$secretStored)"
+}
 
 /**
  * بخشِ `webhook` — وبهوکِ سیستمیِ پنل (رویدادهای مصرف/انقضا به URLهای بیرونی).
- * سکرتِ هر مقصد از نسخهٔ خام و با همان اندیس برداشته می‌شود، وارد مدل نمی‌شود.
+ * سکرتِ ذخیره‌شدهٔ هر مقصد با خودِ همان ورودیِ پیش‌نویس سفر می‌کند
+ * ([PanelWebhookEntry.storedSecret])، نه با اندیسِ فهرست.
  */
 data class PanelWebhookSection(
     val enable: Boolean = false,
@@ -738,13 +750,25 @@ data class PanelWebhookSection(
     fun toJson(): JSONObject {
         val body = raw?.let { runCatching { JSONObject(it.toString()) }.getOrNull() } ?: JSONObject()
         body.put("enable", enable)
+        // Fallback for entries built without a carried secret: match raw
+        // entries by URL (consuming duplicates in order), never by index.
+        val rawByUrl = mutableMapOf<String, MutableList<String>>()
         val rawEntries = raw?.optJSONArray("webhooks")
+        if (rawEntries != null) for (i in 0 until rawEntries.length()) {
+            val item = rawEntries.optJSONObject(i) ?: continue
+            val rawUrl = if (item.isNull("url")) "" else item.optString("url").trim()
+            val rawSecret = if (item.isNull("secret")) "" else item.optString("secret")
+            rawByUrl.getOrPut(rawUrl) { mutableListOf() }.add(rawSecret)
+        }
         val array = JSONArray()
-        entries.forEachIndexed { index, entry ->
+        entries.forEach { entry ->
             val obj = JSONObject().put("url", entry.url.trim())
-            val secret = entry.secret.trim().ifBlank {
-                rawEntries?.optJSONObject(index)?.takeIf { !it.isNull("secret") }?.optString("secret").orEmpty()
-            }
+            // Consume the URL match either way so duplicate URLs stay aligned.
+            val rawMatch = rawByUrl[entry.url.trim()]?.let { queue ->
+                if (queue.isEmpty()) "" else queue.removeAt(0)
+            }.orEmpty()
+            val carried = entry.storedSecret.ifBlank { rawMatch }
+            val secret = entry.secret.trim().ifBlank { carried }
             obj.put("secret", secret.ifBlank { JSONObject.NULL })
             array.put(obj)
         }
@@ -772,9 +796,11 @@ data class PanelWebhookSection(
             val arr = o.optJSONArray("webhooks")
             if (arr != null) for (i in 0 until arr.length()) {
                 val item = arr.optJSONObject(i) ?: continue
+                val stored = if (item.isNull("secret")) "" else item.optString("secret")
                 entries += PanelWebhookEntry(
                     url = if (item.isNull("url")) "" else item.optString("url"),
-                    secretStored = !item.isNull("secret") && item.optString("secret").isNotBlank()
+                    secretStored = stored.isNotBlank(),
+                    storedSecret = stored
                 )
             }
             fun ints(key: String): List<Int> {

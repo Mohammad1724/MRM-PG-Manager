@@ -526,11 +526,24 @@ internal fun HostsSection(session: Session) {
             danger = true,
             onDismiss = { deleting = null },
             onConfirm = {
+                // Claim the row and close before launching, like Cores/
+                // Templates: cancel/dismiss can no longer race the delete.
+                if (busyId != null) return@ConfirmActionDialog
+                busyId = target.id
+                deleting = null
                 scope.launch {
-                    runCatching { PanelApi.deleteHost(session, target.id) }
-                        .onSuccess { toast = msgDeleted; load() }
-                        .onFailure { banner = com.mrm.pgmanager.utils.ApiErrorMapper.friendly(context, it) }
-                    deleting = null
+                    try {
+                        PanelApi.deleteHost(session, target.id)
+                        kotlinx.coroutines.currentCoroutineContext().ensureActive()
+                        toast = msgDeleted; load()
+                    } catch (e: kotlinx.coroutines.CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        kotlinx.coroutines.currentCoroutineContext().ensureActive()
+                        banner = com.mrm.pgmanager.utils.ApiErrorMapper.friendly(context, e)
+                    } finally {
+                        busyId = null
+                    }
                 }
             }
         )
@@ -542,7 +555,11 @@ internal fun HostsSection(session: Session) {
             "disable" -> R.string.host_toggle_disable
             else -> R.string.delete_host
         }
-        val titleRes = if (actionName == "delete") R.string.host_bulk_delete_title else labelRes
+        val titleRes = when (actionName) {
+            "enable" -> R.string.host_bulk_enable_title
+            "disable" -> R.string.host_bulk_disable_title
+            else -> R.string.host_bulk_delete_title
+        }
         ConfirmActionDialog(
             title = stringResource(titleRes),
             message = stringResource(R.string.host_bulk_confirm, selectedIds.size) +
@@ -655,7 +672,7 @@ internal fun hostRowActions(
     onDelete: (() -> Unit)?,
     onDuplicate: (() -> Unit)? = null
 ): List<InfraRowAction> = buildList {
-    if (onEdit != null) add(InfraRowAction(R.string.qa_edit) { onEdit() })
+    if (onEdit != null) add(InfraRowAction(R.string.infra_modify) { onEdit() })
     if (onToggle != null) add(
         InfraRowAction(if (host.isDisabled) R.string.host_toggle_enable else R.string.host_toggle_disable) { onToggle() }
     )

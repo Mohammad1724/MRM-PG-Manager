@@ -55,7 +55,7 @@ class SelectionActionsBarTest {
                     actions = fourActions { taps += "delete" })
             }
         }
-        listOf(str(R.string.cc_select_all), "Delete records", str(R.string.cd_clear_selection)).forEach { label ->
+        listOf(str(R.string.cc_select_shown), "Delete records", str(R.string.cd_clear_selection)).forEach { label ->
             rule.onNodeWithContentDescription(label).performTouchInput { click() }
         }
         rule.runOnIdle { assertEquals(listOf("all", "delete", "clear"), taps) }
@@ -76,7 +76,7 @@ class SelectionActionsBarTest {
         rule.onNodeWithContentDescription(str(R.string.cc_more)).assertIsDisplayed()
         // Every column is a full 48dp target at 360dp: All, the four inline
         // actions, More and Clear (7 x 48 + 2 x 4 padding = 344).
-        rule.onNodeWithContentDescription(str(R.string.cc_select_all))
+        rule.onNodeWithContentDescription(str(R.string.cc_select_shown))
             .assertIsDisplayed().assertWidthIsAtLeast(48.dp)
         rule.onNodeWithContentDescription("Delete records")
             .assertIsDisplayed().assertWidthIsAtLeast(48.dp)
@@ -124,7 +124,7 @@ class SelectionActionsBarTest {
                 }
             }
         }
-        rule.onNodeWithContentDescription(str(R.string.cc_select_all))
+        rule.onNodeWithContentDescription(str(R.string.cc_select_shown))
             .assertIsDisplayed().assertWidthIsAtLeast(48.dp).performClick()
         rule.onNodeWithContentDescription(str(R.string.cc_more)).assertIsDisplayed().performClick()
         rule.onNodeWithText("Delete records").assertIsDisplayed().performClick()
@@ -153,7 +153,7 @@ class SelectionActionsBarTest {
         rule.onNodeWithContentDescription(str(R.string.cc_more)).assertIsNotEnabled()
         // ...but All/None and Clear stay live so an offline-queued action
         // cannot freeze the selection.
-        rule.onNodeWithContentDescription(str(R.string.cc_deselect_all))
+        rule.onNodeWithContentDescription(str(R.string.cc_unselect_shown))
             .assertIsEnabled().performClick()
         rule.onNodeWithContentDescription(str(R.string.cd_clear_selection))
             .assertIsEnabled().performClick()

@@ -235,7 +235,7 @@
     <string name="tpl_gb">GB</string>
     <string name="tpl_devices">devices</string>
     <string name="tpl_status_active">Active</string>
-    <string name="tpl_status_on_hold">On hold</string>
+    <string name="tpl_status_on_hold">On Hold</string>
     <string name="tpl_reset_no_reset">No reset</string>
     <string name="tpl_reset_day">Daily</string>
     <string name="tpl_reset_week">Weekly</string>
@@ -761,10 +761,9 @@
     <string name="cc_reset_data">Reset data</string>
     <string name="cc_apply_template">Apply template</string>
     <string name="cc_export">Export</string>
-    <string name="cc_select_all">Select all</string>
+    <string name="cc_select_shown">Select shown</string>
     <string name="cc_select_none">None</string>
     <string name="cc_unselect_shown">Unselect shown</string>
-    <string name="cc_deselect_all">Deselect all</string>
     <string name="cc_delete">Delete</string>
     <string name="cc_more">More</string>
     <string name="re_title">Reset subscription time</string>
@@ -900,7 +899,7 @@
     <string name="ud_revoke_title">Issue a new subscription link?</string>
     <string name="ud_revoke_msg">The current link stops working immediately. Anyone using it — including the user — has to receive the new one.</string>
     <string name="ud_revoked">A new subscription link was issued</string>
-    <string name="on_hold">On hold</string>
+    <string name="on_hold">On Hold</string>
     <string name="us_group_filter">Group</string>
     <string name="us_group_all">All groups</string>
     <string name="us_filter_expiring_soon">Expiring within %1$d days</string>
@@ -1461,7 +1460,7 @@
     <string name="ps_cleanup_delete_label">Delete users by status</string>
     <string name="ps_cleanup_target_expired">Expired</string>
     <string name="ps_cleanup_target_limited">Limited</string>
-    <string name="ps_cleanup_target_on_hold">On hold</string>
+    <string name="ps_cleanup_target_on_hold">On Hold</string>
     <string name="ps_cleanup_target_disabled">Disabled</string>
     <string name="ps_cleanup_target_inactive">Inactive</string>
     <string name="ps_cleanup_preview">Preview</string>
@@ -1485,6 +1484,10 @@
     <string name="common_forbidden_hint">Ask an owner to grant your role access, then refresh.</string>
     <string name="ak_bulk_delete_confirm">Delete %1$d selected keys? Anything using them stops working.</string>
     <string name="ak_bulk_deleted">%1$d API keys deleted successfully.</string>
+    <string name="ak_list_truncated_fmt">Showing %1$d of %2$d API keys. The rest are not loaded in the app.</string>
+    <string name="ar_list_truncated_fmt">Showing %1$d of %2$d roles. The rest are not loaded in the app.</string>
+    <string name="ar_admins_cap_fmt">Showing the first %1$d admins; more may exist on the panel.</string>
+    <string name="ar_bulk_roles_partial_fmt">%1$d of %2$d roles were deleted. %3$s</string>
     <string name="ps_readonly">Your role can read these settings but not change them.</string>
     <string name="settings_err_var_key">Variable keys use A-Z, 0-9 and _ and must start with a letter.</string>
     <string name="settings_err_var_dup">Two variables share the same key.</string>
@@ -1581,7 +1584,7 @@
     <string name="core_restart">Restart Core</string>
     <string name="core_restart_confirm">Restart every node using “%1$s”? Active connections drop for a few seconds.</string>
     <string name="delete_core">Remove Core Config</string>
-    <string name="delete_core_confirm">Delete “%1$s”? Assigned nodes will lose this core assignment. They will not be restarted automatically; review their configuration and reconnect them.</string>
+    <string name="delete_core_confirm">Delete “%1$s”? Assigned nodes will lose this core assignment and will be restarted.</string>
     <string name="err_core_name">Name cannot be empty</string>
     <string name="core_sort_fmt">Order %1$d</string>
     <string name="core_tags_fmt">%1$d tags</string>
@@ -1644,7 +1647,7 @@
     <string name="set_tab_security">App lock</string>
     <string name="panel_title">My panel</string>
     <string name="panel_entries_label">Panel management</string>
-    <string name="panel_subtitle">Nodes, Settings, API Keys, Admins and Logs</string>
+    <string name="panel_subtitle">Infrastructure, panel settings and access</string>
     <string name="acct_open_panel">Manage panel</string>
 
     <!-- Host editor -->
@@ -1925,7 +1928,6 @@
     <string name="wg_hide_preview">Hide preview</string>
     <string name="wg_no_free">No free IPs available</string>
     <string name="wg_no_tags">No interface tags</string>
-    <string name="wg_more_fmt">+%1$d ...</string>
     <string name="wireguard_counts">Used: %1$s · Free: %2$s · Capacity: %3$s</string>
     <string name="wireguard_tags">Interface tags: %1$s</string>
     <string name="wireguard_free_ips">First available IPs</string>
@@ -2518,7 +2520,7 @@
     <string name="node_update_software">Update Node</string>
     <string name="node_update_software_confirm">Request a software update for “%1$s”? Connections may be interrupted. Check the node version and status afterwards.</string>
     <string name="node_update_core">Update Core</string>
-    <string name="node_update_geofiles">Update geofiles</string>
+    <string name="node_update_geofiles">Update Geofiles</string>
     <string name="node_maintenance_warning">Send this request to “%1$s”? Connections may be interrupted. Verify the node status and version afterwards.</string>
     <string name="node_maintenance_requested">Maintenance request accepted. Verify the node status and version.</string>
     <string name="node_core_version">Core version</string>
@@ -2713,6 +2715,9 @@
     <string name="ar_permission_overrides">Permission overrides</string>
     <string name="ar_permission_overrides_hint">Leave empty to inherit limits from the selected role. Set to 0 to disable.</string>
     <string name="host_bulk_delete_title">Delete Selected Hosts</string>
+    <string name="host_bulk_enable_title">Enable Selected Hosts</string>
+    <string name="host_bulk_disable_title">Disable Selected Hosts</string>
+    <string name="infra_modify">Modify</string>
     <string name="infra_inventory_count">Total: %1$d</string>
     <string name="node_traffic_used">Traffic used</string>
     <string name="node_filter_all_statuses">All Statuses</string>
@@ -2751,4 +2756,7 @@
     <string name="panel_hub_admins_sub">Admins and roles</string>
     <string name="panel_hub_logs_sub">Live node logs</string>
     <string name="panel_hub_back">Back to Manage Panel</string>
+    <string name="panel_hub_status_unknown">Panel status</string>
+    <string name="panel_hub_count_fmt">%1$d items</string>
+    <string name="tab_unsaved_changes">unsaved changes</string>
 </resources>

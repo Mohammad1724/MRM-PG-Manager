@@ -42,6 +42,7 @@ import com.mrm.pgmanager.data.model.ClientTemplate
 import com.mrm.pgmanager.data.model.PanelCore
 import com.mrm.pgmanager.data.model.PanelHost
 import com.mrm.pgmanager.data.model.PanelSettings
+import com.mrm.pgmanager.data.model.ApiKeyList
 import com.mrm.pgmanager.data.model.PanelApiKey
 import com.mrm.pgmanager.data.model.CreatedApiKey
 import com.mrm.pgmanager.data.model.ApiKeyQuota
@@ -84,6 +85,13 @@ class SessionExpiredException(message: String = "401 Unauthorized: session expir
 /** The server may have applied a mutation even though its result could not be confirmed. */
 class PanelWriteUnconfirmedException(cause: java.io.IOException? = null) :
     java.io.IOException("The panel operation could not be confirmed", cause)
+
+/** Role bulk delete partially succeeded: [deleted] of [total] are gone. */
+internal class BulkRoleDeleteException(
+    val deleted: Int,
+    val total: Int,
+    cause: Throwable
+) : IllegalStateException("Deleted $deleted of $total roles", cause)
 
 object PanelApi {
     private val unauthorizedCode = Regex("""^(?:[^:\r\n]*:\s*)?401(?:\s|$)""")
@@ -1497,11 +1505,13 @@ object PanelApi {
             isLimited = a.optBoolean("is_limited", false) || a.optString("status") == "limited",
             roleId = a.optJSONObject("role")?.let { if (it.isNull("id")) null else it.optInt("id") },
             telegramId = if (a.isNull("telegram_id")) null else a.optLong("telegram_id"),
-            discordWebhook = a.optString("discord_webhook").orEmpty(),
-            note = a.optString("note").orEmpty(),
-            profileTitle = a.optString("profile_title").orEmpty(),
-            supportUrl = a.optString("support_url").orEmpty(),
-            subDomain = a.optString("sub_domain").orEmpty(),
+            // JSON null must become empty, not the literal string "null"
+            // (optString's behaviour); same pattern as sub_template below.
+            discordWebhook = a.opt("discord_webhook") as? String ?: "",
+            note = a.opt("note") as? String ?: "",
+            profileTitle = a.opt("profile_title") as? String ?: "",
+            supportUrl = a.opt("support_url") as? String ?: "",
+            subDomain = a.opt("sub_domain") as? String ?: "",
             // `optString` برای JSON null رشتهٔ «null» می‌دهد؛ مسیر قالب نباید آن شود.
             subTemplate = a.opt("sub_template") as? String ?: "",
             customVariables = PanelCustomVariable.listFrom(a.optJSONArray("custom_variables")),
@@ -1579,16 +1589,26 @@ object PanelApi {
     // `AdminAccess.can` استفاده می‌شود. اینجا فقط **خواندنی** است.
 
     /**
-     * فهرستِ نقش‌ها — یک صفحهٔ ۱۰۰تایی کافی است (نقش‌ها در عمل زیرِ ۲۰ عددند)
-     * ولی `total` برگردانده می‌شود تا UI اگر جا ماند بگوید.
+     * فهرستِ نقش‌ها — صفحه‌بندی مثلِ ادمین‌ها تا نقشِ ۱۰۱ام بی‌صدا جا نماند؛
+     * `total` هم برگردانده می‌شود تا اگر سقفِ ایمنی خورد، UI بگوید.
      */
     suspend fun adminRoles(session: Session, limit: Int = 100): AdminRoleList = withContext(Dispatchers.IO) {
-        val request = requestBuilder(session, "${session.baseUrl}/api/admin-roles?offset=0&limit=$limit")
-            .get().build()
-        val body = executeJsonForBody(request)
-        val arr = body.optJSONArray("roles") ?: return@withContext AdminRoleList(emptyList(), 0)
-        val roles = List(arr.length()) { i -> parseAdminRole(arr.getJSONObject(i)) }
-        AdminRoleList(roles, body.optInt("total", roles.size))
+        val all = mutableListOf<PanelAdminRole>()
+        var offset = 0
+        var total = 0
+        while (true) {
+            val request = requestBuilder(session, "${session.baseUrl}/api/admin-roles?offset=$offset&limit=$limit")
+                .get().build()
+            val body = executeJsonForBody(request)
+            val arr = body.optJSONArray("roles") ?: break
+            val chunk = List(arr.length()) { i -> parseAdminRole(arr.getJSONObject(i)) }
+            all.addAll(chunk)
+            total = body.optInt("total", all.size)
+            if (chunk.size < limit || all.size >= total) break
+            offset += limit
+            if (offset > 10_000) break
+        }
+        AdminRoleList(all, maxOf(total, all.size))
     }
 
     private fun parseAdminRole(r: JSONObject): PanelAdminRole {
@@ -1691,7 +1711,9 @@ object PanelApi {
                 .onSuccess { deleted++ }
                 .onFailure { if (firstFailure == null) firstFailure = it }
         }
-        firstFailure?.let { throw it }
+        // Partial success must be reportable: carry the deleted count with
+        // the failure instead of throwing it away.
+        firstFailure?.let { throw BulkRoleDeleteException(deleted, ids.distinct().size, it) }
         return deleted
     }
 
@@ -2963,12 +2985,17 @@ object PanelApi {
     // متنِ کاملِ کلید فقط در پاسخِ ساخت/چرخش می‌آید و اینجا هم جایی ذخیره نمی‌شود.
 
     /** فهرستِ کلیدهای API — `GET /api/api_keys` (مجوزِ `api_keys.read`). */
-    suspend fun apiKeys(session: Session, limit: Int = 200): List<PanelApiKey> = withContext(Dispatchers.IO) {
+    suspend fun apiKeys(session: Session, limit: Int = 200): List<PanelApiKey> =
+        apiKeysPage(session, limit).keys
+
+    /** Same list with the panel total, so the 200 cap is visible, not silent. */
+    suspend fun apiKeysPage(session: Session, limit: Int = 200): ApiKeyList = withContext(Dispatchers.IO) {
         val request = requestBuilder(session, "${session.baseUrl}/api/api_keys?offset=0&limit=$limit")
             .get().build()
         val body = executeInfrastructureJsonForBody(request)
-        val arr = body.optJSONArray("api_keys") ?: return@withContext emptyList()
-        List(arr.length()) { i -> parseApiKey(arr.getJSONObject(i)) }
+        val arr = body.optJSONArray("api_keys") ?: return@withContext ApiKeyList(emptyList(), 0)
+        val keys = List(arr.length()) { i -> parseApiKey(arr.getJSONObject(i)) }
+        ApiKeyList(keys, maxOf(body.optInt("total", keys.size), keys.size))
     }
 
     /**
@@ -2986,8 +3013,16 @@ object PanelApi {
     ): CreatedApiKey = withContext(Dispatchers.IO) {
         require(name.isNotBlank()) { "API key name cannot be empty" }
         require(quota == null || (quota.isValid() && quota.maxRequests != null)) { "Invalid API key quota" }
-        if (quota != null && apiKeys(session).none { it.supportsRequestLimits }) {
-            throw ApiKeyQuotaUnsupportedException()
+        // An empty list proves nothing about capability (the first key may
+        // still carry a quota); only a non-empty list with no supporting key
+        // proves the panel does not report request limits. On an empty list
+        // the create proceeds and requestLimitConfirmed below reports
+        // whether the panel actually honoured the quota.
+        if (quota != null) {
+            val existing = apiKeys(session)
+            if (existing.isNotEmpty() && existing.none { it.supportsRequestLimits }) {
+                throw ApiKeyQuotaUnsupportedException()
+            }
         }
         val body = JSONObject()
             .put("name", name.trim())
@@ -3064,10 +3099,14 @@ object PanelApi {
      * [setApiKeyDisabled] استفاده کنید.
      */
     suspend fun rotateApiKey(session: Session, keyId: Int): CreatedApiKey = withContext(Dispatchers.IO) {
+        // requireSecret: a blank/missing api_key in a 200 response is an
+        // unconfirmed write (the old secret is already invalidated), never
+        // a successful reveal of an empty key.
         parseCreatedApiKey(
-            executeJsonForBody(
+            executeApiKeyWrite(
                 requestBuilder(session, "${session.baseUrl}/api/api_key/$keyId/revoke")
-                    .post(EMPTY_JSON.toRequestBody(jsonType)).build()
+                    .post(oneShot(EMPTY_JSON.toRequestBody(jsonType))).build(),
+                requireSecret = true
             )
         )
     }
