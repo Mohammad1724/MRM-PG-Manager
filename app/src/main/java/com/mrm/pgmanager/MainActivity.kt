@@ -731,7 +731,7 @@ fun MRMApp() {
                     modifier = Modifier.align(Alignment.BottomCenter),
                     // Fractional page provider: read in the nav's draw
                     // phase only, so swiping never recomposes the chips
-                    // and the droplet tracks the pager 1:1.
+                    // and the pill tracks the pager 1:1.
                     pageFraction = {
                         pagerState.currentPage +
                             pagerState.currentPageOffsetFraction

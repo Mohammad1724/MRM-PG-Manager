@@ -4,6 +4,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import androidx.compose.ui.graphics.Color
 
 class FloatingNavVisibilityTest {
 
@@ -77,49 +78,58 @@ class FloatingNavVisibilityTest {
     }
 
     @Test
-    fun `droplet stretch is zero at rest and clamps at speed`() {
-        assertEquals(0f, dropletStretch(0f, reduceMotion = false), 0.001f)
-        assertEquals(0.16f, dropletStretch(2f, reduceMotion = false), 0.001f)
-        assertEquals(0.16f, dropletStretch(-2f, reduceMotion = false), 0.001f)
-        assertEquals(0.22f, dropletStretch(9f, reduceMotion = false), 0.001f)
-        assertEquals(0f, dropletStretch(9f, reduceMotion = true), 0.001f)
+    fun `dark pill is near-white with a subtle accent tint`() {
+        val accent = Color(0xFF2F6FED)
+        val pill = navPillColor(accent, isDark = true)
+        // 15% of the way from white to the accent: still near-white,
+        // every channel between the accent's and white.
+        assertEquals(0.85f + 0.15f * accent.red, pill.red, 0.001f)
+        assertEquals(0.85f + 0.15f * accent.green, pill.green, 0.001f)
+        assertEquals(0.85f + 0.15f * accent.blue, pill.blue, 0.001f)
+        assertTrue(pill.red > 0.85f && pill.green > 0.85f && pill.blue > 0.85f)
+        // A different accent only whispers: pills stay close to white.
+        val yellowPill = navPillColor(Color(0xFFFACC15), isDark = true)
+        assertTrue(yellowPill.red > 0.95f && yellowPill.blue > 0.85f)
     }
 
     @Test
-    fun `droplet squash preserves volume-ish and wobble inverts`() {
-        assertEquals(1f, dropletScaleY(0f, 0f, reduceMotion = false), 0.001f)
-        val stretched = dropletScaleY(0.22f, 0f, reduceMotion = false)
-        assertTrue(stretched < 1f && stretched > 0.8f)
-        // Wobble elongation squashes height; contraction raises it.
-        assertTrue(
-            dropletScaleY(0f, 0.15f, reduceMotion = false) <
-                dropletScaleY(0f, -0.15f, reduceMotion = false)
-        )
-        assertEquals(1.22f, dropletScaleX(0.22f, 0f, reduceMotion = false), 0.001f)
-        assertEquals(1f, dropletScaleX(0.22f, 0.2f, reduceMotion = true), 0.001f)
-        assertEquals(1f, dropletScaleY(0.22f, 0.2f, reduceMotion = true), 0.001f)
+    fun `light pill is deep navy with a subtle accent tint`() {
+        val accent = Color(0xFF2F6FED)
+        val pill = navPillColor(accent, isDark = false)
+        val navy = Color(0xFF0D1526)
+        assertEquals(navy.red + 0.18f * (accent.red - navy.red), pill.red, 0.001f)
+        assertEquals(navy.green + 0.18f * (accent.green - navy.green), pill.green, 0.001f)
+        assertEquals(navy.blue + 0.18f * (accent.blue - navy.blue), pill.blue, 0.001f)
+        // Still dark enough for white content.
+        assertTrue(pill.red < 0.2f && pill.green < 0.3f && pill.blue < 0.45f)
     }
 
     @Test
-    fun `highlight shift follows direction and clamps`() {
-        assertEquals(0f, dropletHighlightShift(0f, reduceMotion = false), 0.001f)
-        assertTrue(dropletHighlightShift(2f, reduceMotion = false) > 0f)
-        assertTrue(dropletHighlightShift(-2f, reduceMotion = false) < 0f)
-        assertEquals(0.14f, dropletHighlightShift(20f, reduceMotion = false), 0.001f)
-        assertEquals(-0.14f, dropletHighlightShift(-20f, reduceMotion = false), 0.001f)
-        assertEquals(0f, dropletHighlightShift(20f, reduceMotion = true), 0.001f)
+    fun `pill content colour inverts with theme`() {
+        assertEquals(Color(0xFF0D1526), navPillContentColor(isDark = true))
+        assertEquals(Color.White, navPillContentColor(isDark = false))
     }
 
     @Test
-    fun `settle seeds from peak stretch only after travel`() {
-        assertEquals(0f, dropletSettleInitial(0f, reduceMotion = false), 0.001f)
-        assertEquals(0.09f, dropletSettleInitial(0.20f, reduceMotion = false), 0.001f)
-        assertEquals(0.099f, dropletSettleInitial(0.22f, reduceMotion = false), 0.001f)
-        assertEquals(0f, dropletSettleInitial(0.22f, reduceMotion = true), 0.001f)
-        assertTrue(dropletShouldSettle(2.0f, wasMoving = true))
-        assertTrue(dropletShouldSettle(1.99f, wasMoving = true))
-        assertFalse(dropletShouldSettle(1.5f, wasMoving = true))
-        assertFalse(dropletShouldSettle(2.0f, wasMoving = false))
+    fun `chip activation follows the pager fraction`() {
+        assertEquals(1f, navChipActivation(2f, tab = 2), 0.001f)
+        assertEquals(0.5f, navChipActivation(2.5f, tab = 2), 0.001f)
+        assertEquals(0.5f, navChipActivation(2.5f, tab = 3), 0.001f)
+        assertEquals(0f, navChipActivation(2f, tab = 3), 0.001f)
+        assertEquals(0f, navChipActivation(0f, tab = 5), 0.001f)
+    }
+
+    @Test
+    fun `chip tint crossfades between muted and pill content`() {
+        val muted = Color(0xFF9FB0CC)
+        val content = Color(0xFF0D1526)
+        assertEquals(muted, navChipTint(muted, content, 0f))
+        assertEquals(content, navChipTint(muted, content, 1f))
+        val mid = navChipTint(muted, content, 0.5f)
+        assertEquals((muted.red + content.red) / 2f, mid.red, 0.001f)
+        // Out-of-range activation clamps instead of overshooting.
+        assertEquals(content, navChipTint(muted, content, 2f))
+        assertEquals(muted, navChipTint(muted, content, -1f))
     }
 
     @Test
