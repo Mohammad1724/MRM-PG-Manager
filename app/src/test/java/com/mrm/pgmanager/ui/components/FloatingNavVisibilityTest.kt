@@ -77,11 +77,49 @@ class FloatingNavVisibilityTest {
     }
 
     @Test
-    fun `glass alpha stays readable in both themes`() {
-        // Translucent enough to read as glass, opaque enough that muted
-        // icons keep contrast over content scrolling beneath.
-        assertEquals(0.86f, floatingNavGlassAlpha(isDark = true), 0.001f)
-        assertEquals(0.90f, floatingNavGlassAlpha(isDark = false), 0.001f)
+    fun `droplet stretch is zero at rest and clamps at speed`() {
+        assertEquals(0f, dropletStretch(0f, reduceMotion = false), 0.001f)
+        assertEquals(0.20f, dropletStretch(2f, reduceMotion = false), 0.001f)
+        assertEquals(0.20f, dropletStretch(-2f, reduceMotion = false), 0.001f)
+        assertEquals(0.34f, dropletStretch(9f, reduceMotion = false), 0.001f)
+        assertEquals(0f, dropletStretch(9f, reduceMotion = true), 0.001f)
+    }
+
+    @Test
+    fun `droplet squash preserves volume-ish and wobble inverts`() {
+        assertEquals(1f, dropletScaleY(0f, 0f, reduceMotion = false), 0.001f)
+        val stretched = dropletScaleY(0.34f, 0f, reduceMotion = false)
+        assertTrue(stretched < 1f && stretched > 0.8f)
+        // Wobble elongation squashes height; contraction raises it.
+        assertTrue(
+            dropletScaleY(0f, 0.15f, reduceMotion = false) <
+                dropletScaleY(0f, -0.15f, reduceMotion = false)
+        )
+        assertEquals(1.34f, dropletScaleX(0.34f, 0f, reduceMotion = false), 0.001f)
+        assertEquals(1f, dropletScaleX(0.34f, 0.2f, reduceMotion = true), 0.001f)
+        assertEquals(1f, dropletScaleY(0.34f, 0.2f, reduceMotion = true), 0.001f)
+    }
+
+    @Test
+    fun `highlight shift follows direction and clamps`() {
+        assertEquals(0f, dropletHighlightShift(0f, reduceMotion = false), 0.001f)
+        assertTrue(dropletHighlightShift(2f, reduceMotion = false) > 0f)
+        assertTrue(dropletHighlightShift(-2f, reduceMotion = false) < 0f)
+        assertEquals(0.22f, dropletHighlightShift(20f, reduceMotion = false), 0.001f)
+        assertEquals(-0.22f, dropletHighlightShift(-20f, reduceMotion = false), 0.001f)
+        assertEquals(0f, dropletHighlightShift(20f, reduceMotion = true), 0.001f)
+    }
+
+    @Test
+    fun `settle seeds from peak stretch only after travel`() {
+        assertEquals(0f, dropletSettleInitial(0f, reduceMotion = false), 0.001f)
+        assertEquals(0.12f, dropletSettleInitial(0.20f, reduceMotion = false), 0.001f)
+        assertEquals(0.20f, dropletSettleInitial(0.34f, reduceMotion = false), 0.001f)
+        assertEquals(0f, dropletSettleInitial(0.34f, reduceMotion = true), 0.001f)
+        assertTrue(dropletShouldSettle(2.0f, wasMoving = true))
+        assertTrue(dropletShouldSettle(1.99f, wasMoving = true))
+        assertFalse(dropletShouldSettle(1.5f, wasMoving = true))
+        assertFalse(dropletShouldSettle(2.0f, wasMoving = false))
     }
 
     @Test

@@ -4,8 +4,8 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.layout.Arrangement
@@ -25,6 +25,11 @@ import androidx.compose.material3.Text
 import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -32,9 +37,21 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
+import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
+import kotlin.math.abs
+import kotlin.math.pow
+import kotlin.math.round
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.launch
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -93,14 +110,40 @@ internal val FloatingNavHideDistance = 56.dp
 internal val FloatingNavShowDistance = 24.dp
 
 /**
- * Capsule surface alpha for the frosted-glass approximation. True backdrop
- * blur would need capturing the pager content behind the capsule (no haze
- * dependency in the project, and RenderEffect blurs a layer's own content,
- * not what is behind it), so the glass read comes from a translucent tint,
- * a top sheen, a stronger hairline and a softer shadow. Alpha stays high
- * enough that muted icons keep their contrast over any content beneath.
+ * Water-droplet indicator physics (pure, unit-tested).
+ *
+ * The droplet tracks the pager fraction 1:1 — no spring on position, the
+ * old spring was the lag the user felt. Life comes from deformation:
+ * horizontal stretch grows with pager velocity (tabs/sec), height squashes
+ * volume-preservingly, the specular highlight slides toward the leading
+ * edge, and on arrival an underdamped wobble (scale only) decays fast.
+ * Reduce-motion zeroes every deformation; position still tracks.
  */
-internal fun floatingNavGlassAlpha(isDark: Boolean): Float = if (isDark) 0.86f else 0.90f
+internal fun dropletStretch(velocityTabsPerSec: Float, reduceMotion: Boolean): Float =
+    if (reduceMotion) 0f else (abs(velocityTabsPerSec) * 0.10f).coerceIn(0f, 0.34f)
+
+/** Height scale for a stretch: (1+s)^-0.6, near volume-preserving. */
+internal fun dropletScaleY(stretch: Float, wobble: Float, reduceMotion: Boolean): Float {
+    if (reduceMotion) return 1f
+    val squash = (1f + stretch.coerceAtLeast(0f)).pow(-0.6f)
+    return (squash * (1f - wobble * 0.7f)).coerceIn(0.72f, 1.18f)
+}
+
+/** Width scale including the settle wobble (positive = elongated). */
+internal fun dropletScaleX(stretch: Float, wobble: Float, reduceMotion: Boolean): Float =
+    if (reduceMotion) 1f else (1f + stretch + wobble).coerceIn(0.82f, 1.45f)
+
+/** Highlight centre shift as a fraction of droplet width, toward travel. */
+internal fun dropletHighlightShift(velocityTabsPerSec: Float, reduceMotion: Boolean): Float =
+    if (reduceMotion) 0f else (velocityTabsPerSec * 0.045f).coerceIn(-0.22f, 0.22f)
+
+/** Wobble amplitude seeded on arrival from the stretch just before stop. */
+internal fun dropletSettleInitial(peakStretch: Float, reduceMotion: Boolean): Float =
+    if (reduceMotion) 0f else (peakStretch * 0.6f).coerceIn(0f, 0.20f)
+
+/** Arrival: fraction essentially on a tab after real travel. */
+internal fun dropletShouldSettle(pageFraction: Float, wasMoving: Boolean): Boolean =
+    wasMoving && abs(pageFraction - round(pageFraction)) < 0.02f
 
 /** Linear interpolation between two indicator positions (px). */
 internal fun floatingNavLerp(from: Float, to: Float, fraction: Float): Float =
@@ -219,10 +262,10 @@ fun MrmFloatingNav(
     visible: Boolean,
     onSelect: (Int) -> Unit,
     modifier: Modifier = Modifier,
-    // Fractional pager position (currentPage + offsetFraction): the active
-    // pill slides with the swipe instead of jumping on settle. Defaults to
-    // the settled tab for callers without a pager.
-    pageFraction: Float = selectedTab.toFloat()
+    // Fractional pager position as a provider (currentPage +
+    // offsetFraction): read only in the draw phase and a snapshotFlow, so
+    // a swipe never recomposes the chips. The droplet tracks it 1:1.
+    pageFraction: () -> Float = { selectedTab.toFloat() }
 ) {
     val theme = LocalThemeState.current
     val listState = androidx.compose.foundation.lazy.rememberLazyListState()
@@ -242,104 +285,228 @@ fun MrmFloatingNav(
         exit = androidx.compose.animation.fadeOut(DsAnim.exit()) +
             androidx.compose.animation.slideOutVertically(DsAnim.exit()) { it / 2 }
     ) {
-        // Frosted-glass approximation (see floatingNavGlassAlpha): the
-        // content beneath tints through the translucent capsule, a white
-        // sheen falls from the top edge, and the hairline is a step
-        // stronger than a plain card border so the capsule edge reads
-        // over busy content in both themes.
-        val glassAlpha = floatingNavGlassAlpha(theme.isDark)
-        val glassBrush = androidx.compose.ui.graphics.Brush.verticalGradient(
-            listOf(
-                theme.cardSurfaceColor.copy(alpha = glassAlpha),
-                theme.cardSurfaceColor.copy(alpha = (glassAlpha - 0.08f).coerceAtLeast(0f))
-            )
-        )
-        val sheenBrush = androidx.compose.ui.graphics.Brush.verticalGradient(
-            listOf(
-                Color.White.copy(alpha = if (theme.isDark) 0.10f else 0.35f),
-                Color.Transparent
-            )
-        )
+        // Solid capsule (the frosted-glass capsule read as clutter over
+        // busy content and was reverted at the user's word); the water
+        // lives only in the droplet indicator drawn behind the chips.
+        val reduceMotion = com.mrm.pgmanager.ui.designsystem.MotionPrefs.reduceMotion
+        val velocityState = remember { mutableFloatStateOf(0f) }
+        val wobble = remember { Animatable(0f) }
+        val scope = rememberCoroutineScope()
+        val currentFraction by rememberUpdatedState(pageFraction)
+        LaunchedEffect(reduceMotion) {
+            var lastFraction = currentFraction()
+            var lastNanos = System.nanoTime()
+            var velocity = 0f
+            var peakStretch = 0f
+            var wasMoving = false
+            snapshotFlow { currentFraction() }.collectLatest { fraction ->
+                val now = System.nanoTime()
+                val dtSec = ((now - lastNanos) / 1_000_000_000f).coerceIn(0.001f, 0.1f)
+                val instant = (fraction - lastFraction) / dtSec
+                // EMA: finger jitter must not make the droplet tremble.
+                velocity = velocity * 0.55f + instant * 0.45f
+                if (abs(velocity) > 0.4f) wasMoving = true
+                peakStretch = maxOf(
+                    dropletStretch(velocity, reduceMotion), peakStretch * 0.92f
+                )
+                velocityState.floatValue = velocity
+                if (dropletShouldSettle(fraction, wasMoving)) {
+                    wasMoving = false
+                    val initial = dropletSettleInitial(peakStretch, reduceMotion)
+                    peakStretch = 0f
+                    velocity = 0f
+                    velocityState.floatValue = 0f
+                    if (initial > 0.01f) {
+                        scope.launch {
+                            wobble.snapTo(initial)
+                            wobble.animateTo(
+                                0f,
+                                spring(dampingRatio = 0.58f, stiffness = 420f)
+                            )
+                        }
+                    }
+                }
+                lastFraction = fraction
+                lastNanos = now
+            }
+        }
+        val accent = theme.primaryFill
+        val dropletLight = lerp(accent, Color.White, 0.55f)
+        val dropletDeep = lerp(accent, Color(0xFF0B1E4B), 0.38f)
+        val isDark = theme.isDark
+        // Last measured geometry, kept when the active chip scrolls out
+        // of the capsule's visible window mid-gesture.
+        val lastGeometry = remember { floatArrayOf(0f, 0f) }
         Box(
             Modifier
                 .navigationBarsPadding()
                 .padding(horizontal = DsSpacing.Xl, vertical = DsSpacing.Mid)
-                .shadow(12.dp, DsRadius.Full, clip = false)
+                .shadow(4.dp, DsRadius.Full, clip = false)
                 .clip(DsRadius.Full)
-                .background(glassBrush)
-                .drawBehind { drawRect(brush = sheenBrush) }
-                .border(
-                    BorderStroke(
-                        DsBorder.Hairline,
-                        if (theme.isDark) Color.White.copy(alpha = 0.22f)
-                        else theme.borderColor
-                    ),
-                    DsRadius.Full
-                )
+                .background(theme.cardSurfaceColor)
+                .border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Full)
         ) {
-            // Sliding active pill, drawn behind the chips from the
-            // LazyRow's own item offsets: it tracks the fractional pager
-            // position, so a swipe drags it between tabs and a tap slides
-            // it via the pager's scroll animation. The spring smooths
-            // label-expansion width changes; while the capsule itself is
-            // scrolling (auto-scroll to the active tab) it snaps, so it
-            // never lags behind its chip. First measurement snaps too —
-            // no slide-in from the capsule edge on app start.
-            val layoutInfo = listState.layoutInfo
-            val chipOffsets = layoutInfo.visibleItemsInfo.associate {
-                it.index to it.offset.toFloat()
-            }
-            val chipWidths = layoutInfo.visibleItemsInfo.associate {
-                it.index to it.size.toFloat()
-            }
-            val indicatorTarget = floatingNavIndicator(pageFraction, chipOffsets, chipWidths)
-            var indicatorReady by androidx.compose.runtime.remember {
-                androidx.compose.runtime.mutableStateOf(false)
-            }
-            LaunchedEffect(indicatorTarget != null) {
-                if (indicatorTarget != null) indicatorReady = true
-            }
-            val indicatorSpec = if (!indicatorReady || listState.isScrollInProgress ||
-                com.mrm.pgmanager.ui.designsystem.MotionPrefs.reduceMotion
-            ) {
-                androidx.compose.animation.core.snap<Float>()
-            } else {
-                androidx.compose.animation.core.spring(
-                    dampingRatio = 0.85f, stiffness = 500f
-                )
-            }
-            val indicatorX by animateFloatAsState(
-                indicatorTarget?.first ?: 0f, indicatorSpec, label = "navIndicatorX"
-            )
-            val indicatorWidth by animateFloatAsState(
-                indicatorTarget?.second ?: 0f, indicatorSpec, label = "navIndicatorW"
-            )
-            val indicatorBrush = theme.primaryBrush
-            val indicatorEdge = theme.primaryEdge
             androidx.compose.foundation.lazy.LazyRow(
                 state = listState,
                 modifier = Modifier
                     .drawBehind {
-                        // Chip height = row height minus the capsule's
-                        // vertical content padding (DsSpacing.Sm each side).
+                        // Everything per-frame lives here (draw phase):
+                        // pager fraction, velocity, wobble. Chips never
+                        // recompose during a swipe.
+                        val info = listState.layoutInfo
+                        val offsets = info.visibleItemsInfo.associate {
+                            it.index to it.offset.toFloat()
+                        }
+                        val widths = info.visibleItemsInfo.associate {
+                            it.index to it.size.toFloat()
+                        }
+                        val geometry = floatingNavIndicator(
+                            pageFraction(), offsets, widths
+                        )
+                        if (geometry != null) {
+                            lastGeometry[0] = geometry.first
+                            lastGeometry[1] = geometry.second
+                        }
+                        val baseX = lastGeometry[0]
+                        val baseWidth = lastGeometry[1]
                         val chipHeightPx = size.height - DsSpacing.Sm.toPx() * 2f
-                        if (indicatorReady && indicatorWidth > 0f && chipHeightPx > 0f) {
-                            val r = CornerRadius(chipHeightPx / 2f, chipHeightPx / 2f)
-                            val top = (size.height - chipHeightPx) / 2f
+                        if (baseWidth <= 0f || chipHeightPx <= 0f) return@drawBehind
+                        val velocity = velocityState.floatValue
+                        val stretch = dropletStretch(velocity, reduceMotion)
+                        val wobbleValue = if (reduceMotion) 0f else wobble.value
+                        val scaleX = dropletScaleX(stretch, wobbleValue, reduceMotion)
+                        val scaleY = dropletScaleY(stretch, wobbleValue, reduceMotion)
+                        val width = baseWidth * scaleX
+                        val height = chipHeightPx * scaleY
+                        // Leading edge runs ahead of the centre while
+                        // travelling, like a droplet pulled by surface
+                        // tension; at rest it sits exactly on the chip.
+                        val leadShift = dropletHighlightShift(velocity, reduceMotion) *
+                            baseWidth * 0.55f
+                        val centreX = baseX + baseWidth / 2f + leadShift
+                        val left = centreX - width / 2f
+                        val top = (size.height - height) / 2f
+                        val radius = CornerRadius(height / 2f, height / 2f)
+                        val dropletSize = Size(width, height)
+                        val dropletTopLeft = Offset(left, top)
+                        // 1. Outer glow: layered soft blue halo.
+                        for (layer in 3 downTo 1) {
+                            val grow = layer * 2.2.dp.toPx()
                             drawRoundRect(
-                                brush = indicatorBrush,
-                                topLeft = androidx.compose.ui.geometry.Offset(indicatorX, top),
-                                size = androidx.compose.ui.geometry.Size(indicatorWidth, chipHeightPx),
-                                cornerRadius = r
-                            )
-                            drawRoundRect(
-                                color = indicatorEdge,
-                                topLeft = androidx.compose.ui.geometry.Offset(indicatorX, top),
-                                size = androidx.compose.ui.geometry.Size(indicatorWidth, chipHeightPx),
-                                cornerRadius = r,
-                                style = Stroke(width = 1.dp.toPx())
+                                color = accent.copy(alpha = 0.07f),
+                                topLeft = Offset(left - grow, top - grow),
+                                size = Size(width + grow * 2f, height + grow * 2f),
+                                cornerRadius = CornerRadius(
+                                    (height + grow * 2f) / 2f, (height + grow * 2f) / 2f
+                                )
                             )
                         }
+                        // 2. Water body: radial gradient, bright toward
+                        // the highlight, deep blue at the far rim.
+                        val highlightShift = dropletHighlightShift(velocity, reduceMotion)
+                        val bodyBrush = Brush.radialGradient(
+                            colors = listOf(
+                                dropletLight.copy(alpha = if (isDark) 0.78f else 0.88f),
+                                accent.copy(alpha = if (isDark) 0.58f else 0.72f),
+                                dropletDeep.copy(alpha = if (isDark) 0.66f else 0.80f)
+                            ),
+                            center = Offset(
+                                centreX + (highlightShift - 0.18f) * width,
+                                top - height * 0.25f
+                            ),
+                            radius = width * 0.92f
+                        )
+                        drawRoundRect(
+                            brush = bodyBrush,
+                            topLeft = dropletTopLeft,
+                            size = dropletSize,
+                            cornerRadius = radius
+                        )
+                        // 3. Inner light from above + refraction shadow
+                        // pooling at the bottom, clipped to the droplet.
+                        val clip = Path().apply {
+                            addRoundRect(
+                                androidx.compose.ui.geometry.RoundRect(
+                                    left, top, left + width, top + height, radius
+                                )
+                            )
+                        }
+                        clipPath(clip) {
+                            drawRect(
+                                brush = Brush.verticalGradient(
+                                    listOf(
+                                        Color.White.copy(alpha = 0.34f),
+                                        Color.Transparent
+                                    ),
+                                    startY = top, endY = top + height * 0.55f
+                                ),
+                                topLeft = dropletTopLeft, size = dropletSize
+                            )
+                            drawRect(
+                                brush = Brush.verticalGradient(
+                                    listOf(
+                                        Color.Transparent,
+                                        dropletDeep.copy(alpha = 0.50f)
+                                    ),
+                                    startY = top + height * 0.45f, endY = top + height
+                                ),
+                                topLeft = dropletTopLeft, size = dropletSize
+                            )
+                        }
+                        // 4. Rim: bright hairline on top, softer sides,
+                        // deeper at the bottom edge.
+                        drawRoundRect(
+                            brush = Brush.verticalGradient(
+                                listOf(
+                                    Color.White.copy(alpha = 0.90f),
+                                    dropletLight.copy(alpha = 0.40f),
+                                    dropletDeep.copy(alpha = 0.55f)
+                                ),
+                                startY = top, endY = top + height
+                            ),
+                            topLeft = dropletTopLeft,
+                            size = dropletSize,
+                            cornerRadius = radius,
+                            style = Stroke(width = 1.2.dp.toPx())
+                        )
+                        // 5. Specular highlight: soft elongated ellipse
+                        // on the upper surface, stretching and sliding
+                        // toward the leading edge with velocity.
+                        val highlightWidth = width * (0.40f + stretch * 0.55f)
+                        val highlightHeight = height * 0.30f
+                        val highlightCentre = Offset(
+                            centreX + (highlightShift - 0.14f) * width,
+                            top + height * 0.21f
+                        )
+                        rotate(
+                            degrees = -highlightShift * 18f,
+                            pivot = highlightCentre
+                        ) {
+                            drawOval(
+                                brush = Brush.radialGradient(
+                                    colors = listOf(
+                                        Color.White.copy(alpha = 0.95f),
+                                        Color.White.copy(alpha = 0.35f),
+                                        Color.Transparent
+                                    ),
+                                    center = highlightCentre,
+                                    radius = highlightWidth / 2f
+                                ),
+                                topLeft = Offset(
+                                    highlightCentre.x - highlightWidth / 2f,
+                                    highlightCentre.y - highlightHeight / 2f
+                                ),
+                                size = Size(highlightWidth, highlightHeight)
+                            )
+                        }
+                        // 6. Tiny secondary sparkle, lower right rim.
+                        drawCircle(
+                            color = Color.White.copy(alpha = 0.45f),
+                            radius = 1.6.dp.toPx(),
+                            center = Offset(
+                                centreX + width * 0.34f, top + height * 0.72f
+                            )
+                        )
                     }
                     .selectableGroup(),
                 contentPadding = androidx.compose.foundation.layout.PaddingValues(DsSpacing.Sm),

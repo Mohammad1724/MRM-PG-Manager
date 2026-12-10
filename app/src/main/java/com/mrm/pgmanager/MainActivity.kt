@@ -729,10 +729,13 @@ fun MRMApp() {
                         if (!editorPageOpen && !(selectedTab == TAB_PANEL && panelNavigationLocked)) selectedTab = it
                     },
                     modifier = Modifier.align(Alignment.BottomCenter),
-                    // Fractional page so the active pill slides with the
-                    // pager swipe, not only on settle.
-                    pageFraction = pagerState.currentPage +
-                        pagerState.currentPageOffsetFraction
+                    // Fractional page provider: read in the nav's draw
+                    // phase only, so swiping never recomposes the chips
+                    // and the droplet tracks the pager 1:1.
+                    pageFraction = {
+                        pagerState.currentPage +
+                            pagerState.currentPageOffsetFraction
+                    }
                 )
                 // تنظیمات: صفحهٔ کامل روی محتوا (نه دیالوگ) تا با بقیهٔ اپ یکدست باشد.
                 // پس‌زمینهٔ مات جلوی دیده‌شدن صفحهٔ زیرین را می‌گیرد.
