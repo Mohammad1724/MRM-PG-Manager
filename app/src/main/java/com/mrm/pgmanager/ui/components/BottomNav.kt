@@ -27,20 +27,19 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.BlendMode
-import androidx.compose.ui.graphics.Paint
-import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import kotlin.math.abs
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -54,7 +53,9 @@ import com.mrm.pgmanager.R
 import com.mrm.pgmanager.ui.designsystem.DsAnim
 import com.mrm.pgmanager.ui.designsystem.DsBorder
 import com.mrm.pgmanager.ui.designsystem.pressScale
+import com.mrm.pgmanager.ui.designsystem.DsAccent
 import com.mrm.pgmanager.ui.designsystem.DsRadius
+import com.mrm.pgmanager.ui.designsystem.WcagContrast
 import com.mrm.pgmanager.ui.theme.LocalThemeState
 
 /**
@@ -96,65 +97,24 @@ internal val FloatingNavHideDistance = 56.dp
 internal val FloatingNavShowDistance = 24.dp
 
 /**
- * Clean pill indicator (design 5): near-white with a very subtle tint of
- * the user's chosen accent on the dark capsule, inverted on light theme.
- * No gloss, glow, stretch or wobble — the pill simply tracks the pager
- * fraction 1:1 and its width interpolates between chip widths.
- *
- * Tint math: dark pill = white blended 15% toward the accent; light pill
- * = deep navy blended 18% toward the accent. Either way the tint is a
- * whisper, so changing the accent never breaks the nav, and the content
- * colour (dark navy on dark theme, white on light) stays readable for
- * every accent choice.
+ * Pill indicator in the app's own default colour: the solid accent the
+ * user chose, same in both themes, tracking the pager fraction 1:1.
+ * Content is white, except on very light accents (gold, custom light
+ * colours) where the theme's warm dark content keeps it readable —
+ * exactly the [com.mrm.pgmanager.ui.theme.ThemeState.onPrimary] rule.
  */
-internal fun navPillColor(accent: Color, isDark: Boolean): Color =
-    if (isDark) lerp(Color.White, accent, 0.15f)
-    else lerp(Color(0xFF0D1526), accent, 0.18f)
+internal fun navPillColor(accent: Color): Color = accent
 
-/** Icon/label colour on the pill. */
-internal fun navPillContentColor(isDark: Boolean): Color =
-    if (isDark) Color(0xFF0D1526) else Color.White
+/** Icon/label colour on the accent pill. */
+internal fun navPillContentColor(accent: Color): Color {
+    val bg = accent.toArgb()
+    return if (WcagContrast.ratio(0xFFFFFFFF.toInt(), bg) >= 3.0) Color.White
+    else Color(WcagContrast.contentOnAccent(bg, DsAccent.OnAccentWarm.toArgb()))
+}
 
 /** How active a chip is for a fractional page position: 1 on its tab, 0 a page away. */
 internal fun navChipActivation(pageFraction: Float, tab: Int): Float =
     (1f - abs(pageFraction - tab)).coerceIn(0f, 1f)
-
-/** Chip tint crossfaded by activation between muted and pill content. */
-internal fun navChipTint(muted: Color, pillContent: Color, activation: Float): Color =
-    lerp(muted, pillContent, activation.coerceIn(0f, 1f))
-
-/** Linear interpolation between two indicator positions (px). */
-internal fun floatingNavLerp(from: Float, to: Float, fraction: Float): Float =
-    from + (to - from) * fraction.coerceIn(0f, 1f)
-
-/**
- * Indicator x/width for a fractional page position, from measured chip
- * offsets/widths keyed by tab index. During a pager swipe the fraction
- * moves continuously, so the pill slides with the page; on a tap the
- * pager's own scroll animation drives the same path. Returns null when
- * neither neighbouring chip is measured (off-screen in the capsule's
- * horizontal scroll) — the caller keeps the last position instead of
- * jumping. RTL needs no special case: offsets are physical px.
- */
-internal fun floatingNavIndicator(
-    pageFraction: Float,
-    offsetsPx: Map<Int, Float>,
-    widthsPx: Map<Int, Float>
-): Pair<Float, Float>? {
-    if (offsetsPx.isEmpty()) return null
-    val clamped = pageFraction.coerceIn(
-        offsetsPx.keys.min().toFloat(), offsetsPx.keys.max().toFloat()
-    )
-    val lower = kotlin.math.floor(clamped).toInt()
-    val upper = kotlin.math.ceil(clamped).toInt()
-    val lowerOffset = offsetsPx[lower] ?: offsetsPx[upper] ?: return null
-    val upperOffset = offsetsPx[upper] ?: lowerOffset
-    val lowerWidth = widthsPx[lower] ?: widthsPx[upper] ?: return null
-    val upperWidth = widthsPx[upper] ?: lowerWidth
-    val f = clamped - lower
-    return floatingNavLerp(lowerOffset, upperOffset, f) to
-        floatingNavLerp(lowerWidth, upperWidth, f)
-}
 
 /**
  * Accumulated-distance hysteresis for the floating nav.
@@ -269,12 +229,11 @@ fun MrmFloatingNav(
         exit = androidx.compose.animation.fadeOut(DsAnim.exit()) +
             androidx.compose.animation.slideOutVertically(DsAnim.exit()) { it / 2 }
     ) {
-        // Solid capsule; the clean pill (design 5) is drawn behind the
-        // chips. Tint recomputed only when accent/theme changes.
+        // Solid capsule; the accent pill is drawn behind the
+        // chips on its own layer (below).
         val accent = theme.primaryFill
-        val isDark = theme.isDark
-        val pillColor = remember(accent, isDark) { navPillColor(accent, isDark) }
-        val pillContentColor = remember(isDark) { navPillContentColor(isDark) }
+        val pillColor = remember(accent) { navPillColor(accent) }
+        val pillContentColor = remember(accent) { navPillContentColor(accent) }
         // Last measured geometry, kept when the active chip scrolls out
         // of the capsule's visible window mid-gesture.
         val lastGeometry = remember { floatArrayOf(0f, 0f) }
@@ -287,74 +246,71 @@ fun MrmFloatingNav(
                 .background(theme.cardSurfaceColor)
                 .border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Full)
         ) {
-            androidx.compose.foundation.lazy.LazyRow(
-                state = listState,
-                modifier = Modifier
+            // Pill on its own offscreen layer behind the chips: during a
+            // swipe only this layer re-records (one shadow + one round
+            // rect), the capsule and chips stay cached. Reading the
+            // pager fraction here invalidates nothing else.
+            Box(
+                Modifier
+                    .matchParentSize()
+                    .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
                     .drawBehind {
-                        // Everything per-frame lives here (draw phase):
-                        // the pager fraction drives pill x/width 1:1.
-                        // Chips never recompose during a swipe.
-                        // Scan visible chips directly — building two maps
-                        // per frame was allocation churn during swipes.
                         val fraction = pageFraction()
-                        var lowerItem: androidx.compose.foundation.lazy.LazyListItemInfo? = null
-                        var upperItem: androidx.compose.foundation.lazy.LazyListItemInfo? = null
+                        val items = listState.layoutInfo.visibleItemsInfo
+                        if (items.isEmpty()) return@drawBehind
                         var minIndex = Int.MAX_VALUE
                         var maxIndex = Int.MIN_VALUE
-                        for (item in listState.layoutInfo.visibleItemsInfo) {
+                        for (item in items) {
                             if (item.index < minIndex) minIndex = item.index
                             if (item.index > maxIndex) maxIndex = item.index
                         }
-                        val clamped = if (minIndex == Int.MAX_VALUE) fraction else
-                            fraction.coerceIn(minIndex.toFloat(), maxIndex.toFloat())
+                        val clamped = fraction.coerceIn(
+                            minIndex.toFloat(), maxIndex.toFloat()
+                        )
                         val lowerIndex = kotlin.math.floor(clamped).toInt()
                         val upperIndex = kotlin.math.ceil(clamped).toInt()
-                        for (item in listState.layoutInfo.visibleItemsInfo) {
+                        var lowerItem: androidx.compose.foundation.lazy.LazyListItemInfo? = null
+                        var upperItem: androidx.compose.foundation.lazy.LazyListItemInfo? = null
+                        for (item in items) {
                             if (item.index == lowerIndex) lowerItem = item
                             if (item.index == upperIndex) upperItem = item
                         }
-                        val geometry = if (lowerItem == null && upperItem == null) null else {
-                            val lo = lowerItem ?: upperItem!!
-                            val hi = upperItem ?: lo
+                        val lo = lowerItem ?: upperItem
+                        val hi = upperItem ?: lo
+                        if (lo != null && hi != null) {
                             val f = clamped - lowerIndex
-                            floatingNavLerp(
+                            lastGeometry[0] = floatingNavLerp(
                                 lo.offset.toFloat(), hi.offset.toFloat(), f
-                            ) to floatingNavLerp(
+                            )
+                            lastGeometry[1] = floatingNavLerp(
                                 lo.size.toFloat(), hi.size.toFloat(), f
                             )
                         }
-                        if (geometry != null) {
-                            lastGeometry[0] = geometry.first
-                            lastGeometry[1] = geometry.second
-                        }
                         val baseX = lastGeometry[0]
                         val baseWidth = lastGeometry[1]
-                        val chipHeightPx = size.height - DsSpacing.Sm.toPx() * 2f
-                        if (baseWidth <= 0f || chipHeightPx <= 0f) return@drawBehind
-                        // Clean pill: exact chip geometry, soft shadow
-                        // only — no gloss, glow, stretch or wobble.
-                        val height = chipHeightPx
+                        val height = size.height - DsSpacing.Sm.toPx() * 2f
+                        if (baseWidth <= 0f || height <= 0f) return@drawBehind
                         val top = (size.height - height) / 2f
-                        val radius = CornerRadius(height / 2f, height / 2f)
-                        for (layer in 3 downTo 1) {
-                            val grow = layer * 1.0.dp.toPx()
-                            drawRoundRect(
-                                color = Color.Black.copy(alpha = 0.05f),
-                                topLeft = Offset(baseX - grow, top - grow + 1.5.dp.toPx()),
-                                size = Size(baseWidth + grow * 2f, height + grow * 2f),
-                                cornerRadius = CornerRadius(
-                                    (height + grow * 2f) / 2f, (height + grow * 2f) / 2f
-                                )
+                        val grow = 1.0.dp.toPx()
+                        drawRoundRect(
+                            color = Color.Black.copy(alpha = 0.10f),
+                            topLeft = Offset(baseX - grow, top - grow + 1.5.dp.toPx()),
+                            size = Size(baseWidth + grow * 2f, height + grow * 2f),
+                            cornerRadius = CornerRadius(
+                                (height + grow * 2f) / 2f, (height + grow * 2f) / 2f
                             )
-                        }
+                        )
                         drawRoundRect(
                             color = pillColor,
                             topLeft = Offset(baseX, top),
                             size = Size(baseWidth, height),
-                            cornerRadius = radius
+                            cornerRadius = CornerRadius(height / 2f, height / 2f)
                         )
                     }
-                    .selectableGroup(),
+            )
+            androidx.compose.foundation.lazy.LazyRow(
+                state = listState,
+                modifier = Modifier.selectableGroup(),
                 contentPadding = androidx.compose.foundation.layout.PaddingValues(DsSpacing.Sm),
                 horizontalArrangement = Arrangement.spacedBy(DsSpacing.Xs),
                 verticalAlignment = Alignment.CenterVertically
@@ -402,14 +358,14 @@ private fun NavChip(
     val theme = LocalThemeState.current
     val context = LocalContext.current
     val mutedColor = theme.mutedColor
-    // Icon/label tint crossfades with the pager fraction in the draw
-    // phase (SrcIn recolour of the chip content), so a swipe recolours
-    // the two neighbouring chips exactly as the pill slides under them
-    // without recomposing anything. Base colour is the pill content
-    // colour; the layer paint and bounds are cached across frames.
-    val layerPaint = remember { Paint() }
-    val layerBounds = remember { arrayOfNulls<Rect>(1) }
-    Row(
+    // Tint crossfade without an offscreen layer per chip: the content
+    // is drawn muted underneath and again in the pill content colour on
+    // top, with the top copy's layer alpha following the pager
+    // fraction. Alpha is a render-node property read in the layer
+    // block, so a swipe changes two alphas and redraws nothing. The
+    // old saveLayer + SrcIn recolour forced six offscreen layers and a
+    // full capsule redraw every frame — that was the low FPS.
+    Box(
         modifier
             // ۴۶dp ارتفاع + padding کپسول ⇒ هدفِ لمس بالای ۴۸dpِ توصیه‌شده.
             // «حداقل» است نه «ثابت»: با fontScale = ۲ برچسبِ تب نباید بُرده شود
@@ -426,26 +382,35 @@ private fun NavChip(
             .padding(
                 start = DsSpacing.Screen,
                 end = if (selected) DsSpacing.Lg else DsSpacing.Screen
-            )
-            .drawWithContent {
-                val tint = navChipTint(
-                    mutedColor, pillContentColor,
-                    navChipActivation(pageFraction(), tab)
-                )
-                val bounds = layerBounds[0]?.takeIf {
-                    it.width == size.width && it.height == size.height
-                } ?: Rect(Offset.Zero, size).also { layerBounds[0] = it }
-                with(drawContext.canvas) {
-                    saveLayer(bounds, layerPaint)
-                    drawContent()
-                    drawRect(color = tint, blendMode = BlendMode.SrcIn)
-                    restore()
+            ),
+        contentAlignment = Alignment.CenterStart
+    ) {
+        NavChipContent(icon, label, selected, mutedColor)
+        NavChipContent(
+            icon, label, selected, pillContentColor,
+            Modifier
+                .clearAndSetSemantics { }
+                .graphicsLayer {
+                    alpha = navChipActivation(pageFraction(), tab)
                 }
-            },
+        )
+    }
+}
+
+@Composable
+private fun NavChipContent(
+    icon: AppIcon,
+    label: String,
+    selected: Boolean,
+    tint: Color,
+    modifier: Modifier = Modifier
+) {
+    Row(
+        modifier,
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)
     ) {
-        RoundedAppIcon(icon, tint = pillContentColor, size = 18.dp)
+        RoundedAppIcon(icon, tint = tint, size = 18.dp)
         // برچسب فقط برای بخشِ فعال — با باز/بسته شدنِ افقی تا پهنای کپسول نپرد.
         androidx.compose.animation.AnimatedVisibility(
             visible = selected,
@@ -463,7 +428,7 @@ private fun NavChip(
                 modifier = Modifier.widthIn(max = 120.dp),
                 fontSize = DsFont.Body,
                 fontWeight = FontWeight.Bold,
-                color = pillContentColor,
+                color = tint,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )

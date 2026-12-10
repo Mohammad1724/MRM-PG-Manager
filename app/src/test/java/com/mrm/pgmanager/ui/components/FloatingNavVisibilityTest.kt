@@ -78,43 +78,27 @@ class FloatingNavVisibilityTest {
     }
 
     @Test
-    fun `dark pill is near-white with a subtle accent tint`() {
-        val accent = Color(0xFF2F6FED)
-        val pill = navPillColor(accent, isDark = true)
-        // Near-white with a whisper of accent. Compose colour lerp works
-        // in a different colour space and quantises channels, so assert
-        // ranges and tint direction, never exact lerped channels.
-        assertTrue(pill.red > 0.85f && pill.green > 0.85f && pill.blue > 0.85f)
-        assertTrue(0.2126f * pill.red + 0.7152f * pill.green + 0.0722f * pill.blue > 0.85f)
-        // Tinted toward the blue accent: blue stays highest, red is
-        // pulled down from white the most.
-        assertTrue(pill.blue >= pill.green && pill.green >= pill.red)
-        assertTrue(pill.red < 0.95f)
-        // A different accent only whispers: pills stay close to white.
-        val yellowPill = navPillColor(Color(0xFFFACC15), isDark = true)
-        assertTrue(yellowPill.red > 0.95f && yellowPill.blue > 0.85f)
+    fun `pill is the solid accent in both themes`() {
+        // The app's own default: pill = chosen accent, no tint scheme,
+        // no theme inversion.
+        assertEquals(Color(0xFF2F6FED), navPillColor(Color(0xFF2F6FED)))
+        assertEquals(Color(0xFFFACC15), navPillColor(Color(0xFFFACC15)))
     }
 
     @Test
-    fun `light pill is deep navy with a subtle accent tint`() {
-        val accent = Color(0xFF2F6FED)
-        val pill = navPillColor(accent, isDark = false)
-        val navy = Color(0xFF0D1526)
-        // Deep navy, still dark enough for white content. Ranges and
-        // tint direction only — exact lerped channels are not stable
-        // across Compose colour-space conversion and quantisation.
-        assertTrue(pill.red < 0.35f && pill.green < 0.35f && pill.blue < 0.35f)
-        assertTrue(0.2126f * pill.red + 0.7152f * pill.green + 0.0722f * pill.blue < 0.2f)
-        // Moved from navy toward the blue accent, without reaching it.
-        assertTrue(pill.red > navy.red && pill.green > navy.green && pill.blue > navy.blue)
-        assertTrue(pill.red < accent.red && pill.green < accent.green && pill.blue < accent.blue)
-        assertTrue(pill.blue > pill.green && pill.green > pill.red)
-    }
-
-    @Test
-    fun `pill content colour inverts with theme`() {
-        assertEquals(Color(0xFF0D1526), navPillContentColor(isDark = true))
-        assertEquals(Color.White, navPillContentColor(isDark = false))
+    fun `pill content is white except on very light accents`() {
+        // Saturated accents (blue, purple) keep white content, the
+        // theme onPrimary rule (white at >= 3:1).
+        assertEquals(Color.White, navPillContentColor(Color(0xFF2F6FED)))
+        assertEquals(Color.White, navPillContentColor(Color(0xFF7C3AED)))
+        // Gold is too light for white: warm dark content instead,
+        // clearly darker than the pill.
+        val goldContent = navPillContentColor(Color(0xFFFACC15))
+        assertTrue(goldContent != Color.White)
+        assertTrue(
+            0.2126f * goldContent.red + 0.7152f * goldContent.green +
+                0.0722f * goldContent.blue < 0.2f
+        )
     }
 
     @Test
@@ -124,21 +108,6 @@ class FloatingNavVisibilityTest {
         assertEquals(0.5f, navChipActivation(2.5f, tab = 3), 0.001f)
         assertEquals(0f, navChipActivation(2f, tab = 3), 0.001f)
         assertEquals(0f, navChipActivation(0f, tab = 5), 0.001f)
-    }
-
-    @Test
-    fun `chip tint crossfades between muted and pill content`() {
-        val muted = Color(0xFF9FB0CC)
-        val content = Color(0xFF0D1526)
-        assertEquals(muted, navChipTint(muted, content, 0f))
-        assertEquals(content, navChipTint(muted, content, 1f))
-        val mid = navChipTint(muted, content, 0.5f)
-        // Colour-space lerp + channel quantisation shifts the midpoint
-        // a few 1/255 steps from the naive channel average.
-        assertEquals((muted.red + content.red) / 2f, mid.red, 0.03f)
-        // Out-of-range activation clamps instead of overshooting.
-        assertEquals(content, navChipTint(muted, content, 2f))
-        assertEquals(muted, navChipTint(muted, content, -1f))
     }
 
     @Test
