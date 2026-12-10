@@ -164,6 +164,13 @@ internal fun rememberAppSheetState(
     return remember(policy) { AppSheetState(policy) { target -> currentConfirm(target) } }
 }
 
+/** Max visible rubber-band overshoot past either detent. Floating-footer
+ * clearances inside sheets must add this: overshoot grows the body
+ * viewport, the scroll offset coerces to the taller max, and on settle
+ * the viewport shrinks back — without the extra clearance the last item
+ * ends up under the floating footer. */
+internal val SheetRubberOvershootMaxDp = 24.dp
+
 /**
  * Body gesture handling for the two-detent sheet.
  *
@@ -830,7 +837,7 @@ internal fun AppModalBottomSheet(
                                         body.height >= maxHeight - 2,
                                     imeOpen = keyboardOpenInner,
                                     expandRangePx = if (constraints.hasBoundedHeight) (0.30f * (constraints.maxHeight - statusBars.getTop(this) - 16.dp.roundToPx())).toInt() else 1,
-                                    overshootMaxPx = 24.dp.roundToPx()
+                                    overshootMaxPx = SheetRubberOvershootMaxDp.roundToPx()
                                 )
                                 layout(body.width, body.height) { body.place(0, 0) }
                             }

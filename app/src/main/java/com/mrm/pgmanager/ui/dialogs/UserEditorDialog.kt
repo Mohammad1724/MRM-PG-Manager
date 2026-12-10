@@ -257,7 +257,7 @@ internal fun UserEditorDialog(
                     Modifier.fillMaxWidth().padding(bottom = if (overlayActions) 0.dp else footerHeight)
                         .testTag("user_editor_scroll").verticalScroll(rememberScrollState())
                         .padding(horizontal = DsSpacing.Lg)
-                        .padding(top = DsSpacing.Mid, bottom = DsSpacing.Mid + if (overlayActions) footerHeight else 0.dp),
+                        .padding(top = DsSpacing.Mid, bottom = DsSpacing.Mid + if (overlayActions) footerHeight + SheetRubberOvershootMaxDp else 0.dp),
                     verticalArrangement = Arrangement.spacedBy(DsSpacing.Md)
                 ) {
                     // هویت

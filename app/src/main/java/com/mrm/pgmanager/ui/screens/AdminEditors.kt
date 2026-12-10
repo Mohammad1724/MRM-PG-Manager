@@ -48,6 +48,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import com.mrm.pgmanager.R
 import com.mrm.pgmanager.ui.designsystem.DsRadius
+import com.mrm.pgmanager.ui.designsystem.SheetRubberOvershootMaxDp
 import com.mrm.pgmanager.data.AdminAccess
 import com.mrm.pgmanager.data.api.PanelApi
 import com.mrm.pgmanager.data.model.AdminCustomVariableRow
@@ -194,7 +195,9 @@ internal fun EditorPageScaffold(
                 var footerHeightPx by remember { mutableStateOf(0) }
                 val clearance = with(density) { footerHeightPx.toDp() }
                 Box(Modifier.fillMaxWidth().weight(1f, fill = false)) {
-                    formBody(Modifier, if (floating) clearance else 0.dp, if (floating) 0.dp else clearance)
+                    // Floating clearance also covers rubber overshoot: settle shrink
+                    // after overshoot must not leave the last item under the footer.
+                    formBody(Modifier, if (floating) clearance + SheetRubberOvershootMaxDp else 0.dp, if (floating) 0.dp else clearance)
                     footer(Modifier.align(Alignment.BottomCenter).testTag("editor_sheet_footer").onSizeChanged { footerHeightPx = it.height }, floating)
                 }
             }
