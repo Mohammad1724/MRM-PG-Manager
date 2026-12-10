@@ -82,10 +82,11 @@ class FloatingNavVisibilityTest {
         val accent = Color(0xFF2F6FED)
         val pill = navPillColor(accent, isDark = true)
         // 15% of the way from white to the accent: still near-white,
-        // every channel between the accent's and white.
-        assertEquals(0.85f + 0.15f * accent.red, pill.red, 0.001f)
-        assertEquals(0.85f + 0.15f * accent.green, pill.green, 0.001f)
-        assertEquals(0.85f + 0.15f * accent.blue, pill.blue, 0.001f)
+        // every channel between the accent's and white. Compose colour
+        // lerp quantises channels, so allow ~2/255 of slack.
+        assertEquals(0.85f + 0.15f * accent.red, pill.red, 0.01f)
+        assertEquals(0.85f + 0.15f * accent.green, pill.green, 0.01f)
+        assertEquals(0.85f + 0.15f * accent.blue, pill.blue, 0.01f)
         assertTrue(pill.red > 0.85f && pill.green > 0.85f && pill.blue > 0.85f)
         // A different accent only whispers: pills stay close to white.
         val yellowPill = navPillColor(Color(0xFFFACC15), isDark = true)
@@ -97,9 +98,9 @@ class FloatingNavVisibilityTest {
         val accent = Color(0xFF2F6FED)
         val pill = navPillColor(accent, isDark = false)
         val navy = Color(0xFF0D1526)
-        assertEquals(navy.red + 0.18f * (accent.red - navy.red), pill.red, 0.001f)
-        assertEquals(navy.green + 0.18f * (accent.green - navy.green), pill.green, 0.001f)
-        assertEquals(navy.blue + 0.18f * (accent.blue - navy.blue), pill.blue, 0.001f)
+        assertEquals(navy.red + 0.18f * (accent.red - navy.red), pill.red, 0.01f)
+        assertEquals(navy.green + 0.18f * (accent.green - navy.green), pill.green, 0.01f)
+        assertEquals(navy.blue + 0.18f * (accent.blue - navy.blue), pill.blue, 0.01f)
         // Still dark enough for white content.
         assertTrue(pill.red < 0.2f && pill.green < 0.3f && pill.blue < 0.45f)
     }
@@ -126,7 +127,9 @@ class FloatingNavVisibilityTest {
         assertEquals(muted, navChipTint(muted, content, 0f))
         assertEquals(content, navChipTint(muted, content, 1f))
         val mid = navChipTint(muted, content, 0.5f)
-        assertEquals((muted.red + content.red) / 2f, mid.red, 0.001f)
+        // Colour-space lerp + channel quantisation shifts the midpoint
+        // a few 1/255 steps from the naive channel average.
+        assertEquals((muted.red + content.red) / 2f, mid.red, 0.03f)
         // Out-of-range activation clamps instead of overshooting.
         assertEquals(content, navChipTint(muted, content, 2f))
         assertEquals(muted, navChipTint(muted, content, -1f))
