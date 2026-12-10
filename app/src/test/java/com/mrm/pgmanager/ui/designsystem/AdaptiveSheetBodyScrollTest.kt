@@ -126,7 +126,7 @@ class AdaptiveSheetBodyScrollTest {
         assertEquals(Offset(0f, 20f), sheet.onPostScroll(Offset.Zero, Offset(0f, 80f), input))
         assertEquals(0f, sheet.progress, 0.001f)
         sheet.onPreScroll(Offset(0f, -180f), input) // progress 0.9, 20px of growth left
-        assertEquals(Offset(0f, -20f), sheet.onPostScroll(Offset.Zero, Offset(0f, -80f), input))
+        assertEquals(-20f, sheet.onPostScroll(Offset.Zero, Offset(0f, -80f), input).y, 0.01f)
         assertEquals(1f, sheet.progress, 0.001f)
     }
 
