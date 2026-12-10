@@ -33,6 +33,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.animation.core.tween
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
@@ -94,26 +95,43 @@ internal fun AppDialog(
  * bottom edge is the screen's bottom edge and caller inset padding lifts
  * footers clear of the gesture bar as intended.
  */
+private fun applySheetWindowPin(window: android.view.Window) {
+    val attrs = window.attributes
+    val gravity = android.view.Gravity.TOP or android.view.Gravity.CENTER_HORIZONTAL
+    val flags = attrs.flags and
+        android.view.WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS.inv() or
+        android.view.WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
+    if (attrs.width != android.view.WindowManager.LayoutParams.MATCH_PARENT ||
+        attrs.height != android.view.WindowManager.LayoutParams.MATCH_PARENT ||
+        attrs.gravity != gravity || attrs.flags != flags
+    ) {
+        attrs.width = android.view.WindowManager.LayoutParams.MATCH_PARENT
+        attrs.height = android.view.WindowManager.LayoutParams.MATCH_PARENT
+        attrs.gravity = gravity
+        attrs.flags = flags
+        window.attributes = attrs
+    }
+}
+
 @Composable
 internal fun PinSheetWindowToDisplay() {
     val view = LocalView.current
-    if (!view.isInEditMode) SideEffect {
-        findDialogWindow(view)?.let { window ->
-            val attrs = window.attributes
-            val gravity = android.view.Gravity.TOP or android.view.Gravity.CENTER_HORIZONTAL
-            val flags = attrs.flags and
-                android.view.WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS.inv() or
-                android.view.WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
-            if (attrs.width != android.view.WindowManager.LayoutParams.MATCH_PARENT ||
-                attrs.height != android.view.WindowManager.LayoutParams.MATCH_PARENT ||
-                attrs.gravity != gravity || attrs.flags != flags
-            ) {
-                attrs.width = android.view.WindowManager.LayoutParams.MATCH_PARENT
-                attrs.height = android.view.WindowManager.LayoutParams.MATCH_PARENT
-                attrs.gravity = gravity
-                attrs.flags = flags
-                window.attributes = attrs
+    if (!view.isInEditMode) {
+        // Compose's DialogLayout may reset the window layout after this
+        // SideEffect (updateProperties setLayout(MATCH_PARENT, WRAP_CONTENT),
+        // internalOnMeasure setLayout(MATCH_PARENT, MATCH_PARENT)), and the
+        // window manager may resolve MATCH_PARENT to display pixels in the
+        // attributes. Reapply on every recomposition and after every decor
+        // layout change; the differs-guard in applySheetWindowPin keeps
+        // this from looping once the pin sticks.
+        SideEffect { findDialogWindow(view)?.let(::applySheetWindowPin) }
+        DisposableEffect(view) {
+            val window = findDialogWindow(view)
+            val listener = android.view.View.OnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+                window?.let(::applySheetWindowPin)
             }
+            window?.decorView?.addOnLayoutChangeListener(listener)
+            onDispose { window?.decorView?.removeOnLayoutChangeListener(listener) }
         }
     }
 }

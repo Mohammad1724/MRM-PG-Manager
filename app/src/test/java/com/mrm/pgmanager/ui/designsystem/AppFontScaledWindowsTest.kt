@@ -22,6 +22,7 @@ import androidx.compose.ui.unit.dp
 import com.mrm.pgmanager.data.model.AppFontScale
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -153,8 +154,19 @@ class AppFontScaledWindowsTest {
         }
         rule.runOnIdle {
             val attrs = checkNotNull(modalWindow).attributes
-            assertEquals(android.view.WindowManager.LayoutParams.MATCH_PARENT, attrs.width)
-            assertEquals(android.view.WindowManager.LayoutParams.MATCH_PARENT, attrs.height)
+            // Robolectric's window manager resolves MATCH_PARENT to the
+            // display size in pixels in the attributes (360x800 under this
+            // class's w360dp-h800dp qualifiers), so accept either form.
+            // Gravity TOP (Compose's Dialog defaults to CENTER) and the
+            // flags below are what prove the pin itself applied.
+            assertTrue(
+                attrs.width == android.view.WindowManager.LayoutParams.MATCH_PARENT ||
+                    attrs.width == 360
+            )
+            assertTrue(
+                attrs.height == android.view.WindowManager.LayoutParams.MATCH_PARENT ||
+                    attrs.height == 800
+            )
             assertEquals(
                 android.view.Gravity.TOP or android.view.Gravity.CENTER_HORIZONTAL,
                 attrs.gravity
