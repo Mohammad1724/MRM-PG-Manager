@@ -288,4 +288,58 @@ class AdaptiveSheetBodyScrollTest {
         assertFalse(sheet.dragging)
         assertEquals(0f, sheet.progress, 0.001f)
     }
+
+    @Test fun `upward drag during settle animation still grows sheet before body`() {
+        val sheet = scroll()
+        repeat(2) { sheet.onPreScroll(Offset(0f, -250f), input) }
+        runTest { sheet.onPostFling(Velocity.Zero, Velocity.Zero) }
+        assertEquals(1f, sheet.progress, 0.001f) // settle target already tall
+        // …but the animated height is still travelling at 60%: an upward
+        // drag now must keep growing the window, not scroll the page.
+        sheet.expansionValue = { 0.6f }
+        assertEquals(Offset(0f, -40f), sheet.onPreScroll(Offset(0f, -40f), input))
+        assertEquals(0.8f, sheet.progress, 0.001f)
+        // Leftover beyond tall is the body's, as before.
+        assertEquals(Offset(0f, -40f), sheet.onPreScroll(Offset(0f, -100f), input))
+        assertEquals(1f, sheet.progress, 0.001f)
+    }
+
+    @Test fun `upward fling expands sheet before body may fling`() {
+        val sheet = scroll()
+        sheet.onPreScroll(Offset(0f, -70f), input) // progress 0.35
+        // The fling velocity is consumed by the sheet settle; the body
+        // receives none of it, so the page cannot scroll mid-expansion.
+        runTest {
+            assertEquals(
+                Velocity(0f, -400f),
+                sheet.onPreFling(Velocity(0f, -400f))
+            )
+        }
+        assertEquals(1f, sheet.progress, 0.001f)
+        // Once tall, upward flings belong to the body again.
+        runTest {
+            assertEquals(Velocity.Zero, sheet.onPreFling(Velocity(0f, -400f)))
+        }
+        // Short content never expands, so its body flings normally.
+        val shortContent = AdaptiveSheetBodyScroll().apply {
+            updateLayout(hitsCompactCap = false, imeOpen = false, expandRangePx = 200)
+        }
+        runTest {
+            assertEquals(
+                Velocity.Zero,
+                shortContent.onPreFling(Velocity(0f, -400f))
+            )
+        }
+    }
+
+    @Test fun `growth latch keeps consuming when cap passes content height`() {
+        val sheet = scroll()
+        sheet.onPreScroll(Offset(0f, -100f), input) // progress 0.5, growing
+        // Cap rose past the form's natural height: measured body no longer
+        // fills it. The rest of the upward travel must still grow the
+        // window first instead of leaking into body scrolling.
+        sheet.updateLayout(hitsCompactCap = false, imeOpen = false, expandRangePx = 200)
+        assertEquals(Offset(0f, -100f), sheet.onPreScroll(Offset(0f, -100f), input))
+        assertEquals(1f, sheet.progress, 0.001f)
+    }
 }

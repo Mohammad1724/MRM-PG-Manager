@@ -247,6 +247,16 @@ internal class AdaptiveSheetBodyScroll : NestedScrollConnection {
      */
     var expansionValue: () -> Float = { progress }
 
+    /**
+     * Height fraction the user actually sees right now. During a settle
+     * [progress] already holds the target detent while the animated value
+     * is still travelling, so gating growth on [progress] alone leaks
+     * upward drags to the body while the sheet is visibly still expanding
+     * (progress == 1, sheet at 60%). Growth decisions must use this.
+     */
+    private fun effectiveProgress(): Float =
+        if (dragging) progress else expansionValue()
+
     /** Called on release: animate the height from [releaseProgress] to [target]. */
     var onSettle: ((releaseProgress: Float, target: Float, velocityPerSec: Float) -> Unit)? = null
 
@@ -259,7 +269,15 @@ internal class AdaptiveSheetBodyScroll : NestedScrollConnection {
         expandRangePx: Int,
         overshootMaxPx: Int = 48
     ) {
-        canExpand = hitsCompactCap
+        // Latch while a growth drag is under way: as the cap rises past a
+        // form whose natural height sits between the detents, the measured
+        // body stops filling the cap and hitsCompactCap flips false
+        // mid-gesture — without the latch the remaining upward travel
+        // would leak into body scrolling before the sheet is tall. Short
+        // content that never started growing (progress == 0) still never
+        // expands: there is nothing to reveal.
+        canExpand = hitsCompactCap ||
+            (dragging && progress > 0.01f && progress < 0.99f)
         this.imeOpen = imeOpen
         this.expandRangePx = expandRangePx.coerceAtLeast(1).toFloat()
         this.overshootMaxPx = overshootMaxPx.coerceAtLeast(1).toFloat()
@@ -342,7 +360,7 @@ internal class AdaptiveSheetBodyScroll : NestedScrollConnection {
         // tall height. Only the portion needed to finish the rise is consumed;
         // the remaining delta flows on to the body seamlessly.
         if (source == NestedScrollSource.UserInput && !imeOpen &&
-            available.y < 0f && canExpand && progress < 1f
+            available.y < 0f && canExpand && effectiveProgress() < 1f
         ) {
             beginGestureIfNeeded()
             // No rubber overshoot here: past tall the body scrolls first;
@@ -434,6 +452,24 @@ internal class AdaptiveSheetBodyScroll : NestedScrollConnection {
     private companion object {
         /** Deceleration horizon for the resting-position projection. */
         const val PROJECTION_SECONDS = 0.22f
+    }
+
+    /**
+     * An upward fling belongs to the sheet until it is tall: without this,
+     * the drag portion grows the sheet but the fling momentum scrolls the
+     * body while the window is still expanding. Consuming the velocity
+     * here settles the sheet with the throw instead; once tall (or with
+     * short content / keyboard open) the body flings normally.
+     */
+    override suspend fun onPreFling(available: Velocity): Velocity {
+        if (imeOpen || !canExpand || available.y >= 0f ||
+            effectiveProgress() >= 1f
+        ) {
+            return Velocity.Zero
+        }
+        beginGestureIfNeeded()
+        settle(available.y)
+        return Velocity(0f, available.y)
     }
 
     override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
