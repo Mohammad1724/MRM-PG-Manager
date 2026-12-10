@@ -591,22 +591,43 @@ fun MRMApp() {
             // از nested scroll استفاده می‌شود تا هیچ تغییری در خودِ صفحه‌ها لازم
             // نباشد: هر لیست/اسکرولی که داخلِ Pager باشد رویدادش به اینجا می‌رسد.
             var navVisible by remember { mutableStateOf(true) }
-            val navScrollConnection = remember {
+            val navDensity = androidx.compose.ui.platform.LocalDensity.current
+            val navTracker = remember(navDensity) {
+                com.mrm.pgmanager.ui.components.FloatingNavScrollTracker(
+                    hideThresholdPx = with(navDensity) {
+                        com.mrm.pgmanager.ui.components.FloatingNavHideDistance.toPx()
+                    },
+                    showThresholdPx = with(navDensity) {
+                        com.mrm.pgmanager.ui.components.FloatingNavShowDistance.toPx()
+                    }
+                )
+            }
+            val navScrollConnection = remember(navTracker) {
                 object : androidx.compose.ui.input.nestedscroll.NestedScrollConnection {
-                    override fun onPreScroll(
+                    override fun onPostScroll(
+                        consumed: androidx.compose.ui.geometry.Offset,
                         available: androidx.compose.ui.geometry.Offset,
                         source: androidx.compose.ui.input.nestedscroll.NestedScrollSource
                     ): androidx.compose.ui.geometry.Offset {
-                        // آستانهٔ کوچک تا لرزشِ انگشت باعثِ پلک‌زدنِ نوار نشود.
-                        if (available.y < -6f) navVisible = false
-                        else if (available.y > 6f) navVisible = true
+                        // Only distance the content actually scrolled counts,
+                        // accumulated with hysteresis: small touches and
+                        // jitter never hide the capsule. Leftover downward
+                        // travel means the content is at its top (or cannot
+                        // scroll), so the capsule comes back immediately.
+                        navVisible = navTracker.onScroll(
+                            deltaYPx = consumed.y,
+                            atTop = available.y > 0.5f
+                        )
                         return androidx.compose.ui.geometry.Offset.Zero
                     }
                 }
             }
             // با عوض‌شدنِ بخش، نوار دوباره دیده شود؛ وگرنه اگر در صفحهٔ قبل
             // پنهان شده بود، در صفحهٔ جدید هم غایب می‌ماند.
-            LaunchedEffect(selectedTab) { navVisible = true }
+            LaunchedEffect(selectedTab) {
+                navTracker.forceShow()
+                navVisible = true
+            }
 
             // Editors replace the shell in the activity tree, but keep the
             // underlying pager/list composed. Never keep pages across accounts.

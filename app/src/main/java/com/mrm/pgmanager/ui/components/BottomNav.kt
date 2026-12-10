@@ -85,6 +85,68 @@ private val NAV_ITEMS = listOf(
 /** تعداد کل تب‌ها — `pageCount` پیجر در MainActivity از همین‌جا می‌خواند. */
 val TAB_COUNT = NAV_ITEMS.size
 
+/** Hide the floating nav only after this much accumulated upward scroll. */
+internal val FloatingNavHideDistance = 56.dp
+
+/** Show it again after this much accumulated downward scroll (or at the top). */
+internal val FloatingNavShowDistance = 24.dp
+
+/**
+ * Accumulated-distance hysteresis for the floating nav.
+ *
+ * The old rule reacted to a single scroll event larger than 6px, so the
+ * smallest touch hid the capsule. Here scroll travel accumulates in one
+ * direction and resets on reversal: small touches and finger jitter never
+ * reach [hideThresholdPx], a sustained scroll hides, and a shorter reverse
+ * travel brings the capsule back. Only distance the content actually
+ * consumed is fed in, so dragging non-scrollable content changes nothing.
+ */
+internal class FloatingNavScrollTracker(
+    private val hideThresholdPx: Float,
+    private val showThresholdPx: Float
+) {
+    var visible: Boolean = true
+        private set
+
+    // Signed travel: positive towards hiding, negative towards showing.
+    private var accumulatedPx: Float = 0f
+
+    /**
+     * Feed one consumed scroll delta (negative = content scrolled up).
+     * [atTop] forces the capsule visible immediately.
+     * Returns the visibility after this delta.
+     */
+    fun onScroll(deltaYPx: Float, atTop: Boolean = false): Boolean {
+        if (atTop) {
+            forceShow()
+            return visible
+        }
+        if (deltaYPx == 0f) return visible
+        val travelPx = -deltaYPx
+        accumulatedPx = if ((accumulatedPx > 0f) != (travelPx > 0f)) {
+            // Direction reversal: forget the old travel, start from this delta.
+            travelPx
+        } else {
+            accumulatedPx + travelPx
+        }
+        if (visible && accumulatedPx >= hideThresholdPx) {
+            visible = false
+            accumulatedPx = 0f
+        } else if (!visible && accumulatedPx <= -showThresholdPx) {
+            visible = true
+            accumulatedPx = 0f
+        }
+        // Never pre-load more than one threshold of travel.
+        accumulatedPx = accumulatedPx.coerceIn(-showThresholdPx, hideThresholdPx)
+        return visible
+    }
+
+    fun forceShow() {
+        visible = true
+        accumulatedPx = 0f
+    }
+}
+
 @Composable
 private fun navLabel(tab: Int): String = when (tab) {
     TAB_DASHBOARD -> stringResource(R.string.dashboard)
@@ -103,9 +165,9 @@ private fun navLabel(tab: Int): String = when (tab) {
  * با عوض‌شدن بخش، لیست خودکار روی بخشِ فعال اسکرول می‌کند تا همیشه دیده شود.
  *
  * @param visible وقتی false شود، کپسول با محو‌شدن و سُر خوردن به پایین می‌رود.
- *   MainActivity این را از جهتِ اسکرولِ صفحه‌ها می‌گیرد (nested scroll)، پس
- *   هنگام خواندنِ لیستِ کاربران جلوی محتوا را نمی‌گیرد و با کوچک‌ترین اسکرول
- *   به بالا برمی‌گردد.
+ *   MainActivity این را از اسکرولِ صفحه‌ها می‌گیرد (nested scroll) با
+ *   هیسترزیسِ فاصله‌ای ([FloatingNavScrollTracker]): لمس‌های کوچک پنهانش
+ *   نمی‌کنند، اسکرولِ پیوسته پنهان و اسکرولِ برگشتیِ کوتاه ظاهرش می‌کند.
  */
 @Composable
 fun MrmFloatingNav(
