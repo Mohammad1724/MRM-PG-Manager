@@ -217,13 +217,28 @@ internal class AdaptiveSheetBodyScroll : NestedScrollConnection {
      * shrink the sheet: the touch that scrolled the body to its top ends
      * there, and only the next touch — starting with the body already at its
      * top — may shrink the sheet. Reset at gesture end (post-fling, settle,
-     * or the cancelled-gesture observer via [endGestureIfIdle]).
+     * or the cancelled-gesture observer via [endGestureIfIdle]) and,
+     * crucially, the moment a genuinely new touch lands ([onNewTouchDown]):
+     * the idle reset is delayed and skipped if scroll activity resumed, so
+     * rapid repeat touches would otherwise inherit the previous touch's
+     * block forever and the sheet would never shrink until the user pauses.
      */
     private var childScrolledDownThisGesture = false
 
     /** Monotonic scroll-activity counter, for idle gesture-end detection. */
     private var scrollActivity = 0
     fun scrollActivityCount(): Int = scrollActivity
+
+    /**
+     * A new pointer went down after every previous pointer was up: this is
+     * a fresh touch, so it starts unblocked even if it lands within the
+     * idle-reset delay or catches a running fling. The touch that scrolled
+     * the body to its top still cannot shrink — its own down happened
+     * before the flag was set.
+     */
+    fun onNewTouchDown() {
+        childScrolledDownThisGesture = false
+    }
 
     /**
      * Current animated height fraction, supplied by the composable. On the
@@ -847,10 +862,22 @@ internal fun AppModalBottomSheet(
                             // short delay lets a normal fling settle first.
                             val settleOnGestureEnd = Modifier.pointerInput(bodyScroll) {
                                 awaitPointerEventScope {
+                                    var anyPointerDown = false
                                     while (true) {
                                         val event = awaitPointerEvent(
                                             androidx.compose.ui.input.pointer.PointerEventPass.Final
                                         )
+                                        val anyDownNow = event.changes.any { it.pressed }
+                                        if (anyDownNow && !anyPointerDown) {
+                                            // Fresh touch (also when catching a
+                                            // fling): it must not inherit the
+                                            // previous touch's shrink block.
+                                            // A second finger mid-touch does
+                                            // not reset — anyPointerDown is
+                                            // already true then.
+                                            bodyScroll.onNewTouchDown()
+                                        }
+                                        anyPointerDown = anyDownNow
                                         if (event.changes.any {
                                                 it.previousPressed && !it.pressed
                                             }

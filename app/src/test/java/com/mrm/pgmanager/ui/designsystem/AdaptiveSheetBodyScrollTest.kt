@@ -241,6 +241,29 @@ class AdaptiveSheetBodyScrollTest {
         assertEquals(0.6f, sheet.progress, 0.001f)
     }
 
+    @Test fun `rapid next touch shrinks without waiting for the idle reset`() {
+        val sheet = scroll()
+        repeat(2) { sheet.onPreScroll(Offset(0f, -250f), input) }
+        runTest { sheet.onPostFling(Velocity.Zero, Velocity.Zero) }
+        assertTrue(sheet.expanded)
+        // Touch 1 scrolls the body to its top: blocked from shrinking, and
+        // ends without a post-fling (slow lift / cancelled), so only the
+        // delayed idle reset would clear the block.
+        sheet.onPostScroll(Offset(0f, 120f), Offset(0f, 80f), input)
+        assertEquals(1f, sheet.progress, 0.001f)
+        val activityAtUp = sheet.scrollActivityCount()
+        // Touch 2 lands immediately, before the 80ms idle reset fires: the
+        // pointer observer reports the fresh down, which clears the block
+        // even though the pending idle reset will now be skipped as stale.
+        sheet.onNewTouchDown()
+        assertEquals(Offset(0f, 80f), sheet.onPostScroll(Offset.Zero, Offset(0f, 80f), input))
+        assertEquals(0.6f, sheet.progress, 0.001f)
+        // The stale idle reset must not disturb the new touch either.
+        sheet.endGestureIfIdle(activityAtUp)
+        assertEquals(0.6f, sheet.progress, 0.001f)
+        assertTrue(sheet.dragging)
+    }
+
     @Test fun `idle end never clears a newer touch state`() {
         val sheet = scroll()
         repeat(2) { sheet.onPreScroll(Offset(0f, -250f), input) }
