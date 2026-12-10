@@ -351,7 +351,11 @@ fun UserDetailsDialog(
 
     val detailsContent: @Composable () -> Unit = {
         LiquidGlassTheme(themeState = theme, drawBackground = false) {
-            Column(Modifier.fillMaxWidth().paneTitle(user.username).heightIn(max = 720.dp).navigationBarsPadding().imePadding().padding(bottom = DsSpacing.Md)) {
+            // No caller height cap: a fixed max (was 720.dp) sits below the
+            // tall detent on tall phones, so the sheet stops growing while
+            // the drag keeps being consumed and the last row stays cut
+            // under the gesture bar. The sheet's detent cap governs.
+            Column(Modifier.fillMaxWidth().paneTitle(user.username).navigationBarsPadding().imePadding().padding(bottom = DsSpacing.Md)) {
                 // ── هدر جدید: آواتار مینیمال 28dp بدون گرادینت
                 Row(
                     Modifier.fillMaxWidth().background(theme.cardSurfaceColor).padding(horizontal = DsSpacing.Card, vertical = DsSpacing.Mid),
@@ -378,7 +382,7 @@ fun UserDetailsDialog(
                 Box(Modifier.fillMaxWidth().height(DsBorder.Hairline).background(theme.borderColor))
 
                 Column(
-                    Modifier.weight(1f, fill = false).verticalScroll(detailsScrollState).padding(horizontal = DsSpacing.Lg).padding(top = DsSpacing.Lg, bottom = DsSpacing.Mid),
+                    Modifier.weight(1f, fill = false).verticalScroll(detailsScrollState).padding(horizontal = DsSpacing.Lg).padding(top = DsSpacing.Lg, bottom = DsSpacing.Mid + SheetRubberOvershootMaxDp),
                     verticalArrangement = Arrangement.spacedBy(DsSpacing.Mid), horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     // دایره کوچک‌تر
@@ -616,7 +620,7 @@ private fun NotesSheetDialog(note: String, canEdit: Boolean, onDismiss: () -> Un
                 Box(Modifier.size(48.dp).clip(DsRadius.Full).clickable(onClick = onDismiss).background(theme.searchBgColor).pressScale(0.9f), contentAlignment = Alignment.Center) { Text("×", fontSize = DsFont.Title, fontWeight = FontWeight.Bold, color = theme.mutedColor) }
             }
             Box(Modifier.fillMaxWidth().height(DsBorder.Hairline).background(theme.borderColor))
-            Column(Modifier.fillMaxWidth().weight(1f, fill = false).heightIn(max = 420.dp).verticalScroll(rememberScrollState()).padding(horizontal = DsSpacing.Xl, vertical = DsSpacing.Screen), verticalArrangement = Arrangement.spacedBy(DsSpacing.Lg)) {
+            Column(Modifier.fillMaxWidth().weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(horizontal = DsSpacing.Xl).padding(top = DsSpacing.Screen, bottom = DsSpacing.Screen + SheetRubberOvershootMaxDp), verticalArrangement = Arrangement.spacedBy(DsSpacing.Lg)) {
                 androidx.compose.foundation.text.selection.SelectionContainer { Text(note.trim(), fontSize = DsFont.Base, color = theme.inkColor, lineHeight = 20.sp) }
             }
             Row(Modifier.fillMaxWidth().padding(horizontal = DsSpacing.Lg, vertical = DsSpacing.Lg), horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md)) {

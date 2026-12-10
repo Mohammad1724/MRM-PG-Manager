@@ -7,6 +7,7 @@ import com.mrm.pgmanager.ui.designsystem.DsRadius
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -572,6 +573,7 @@ internal fun AppModalBottomSheet(
     LaunchedEffect(sheetState) { if (!sheetState.isVisible) sheetState.show() }
     if (sheetState.isVisible) {
         val statusBars = WindowInsets.statusBars
+        val navigationBars = WindowInsets.navigationBars
         val ime = WindowInsets.ime
         // ورودِ شیت: اسلاید از پایین + محوِ محتوا تا صفر.
         LaunchedEffect(Unit) {
@@ -872,9 +874,20 @@ internal fun AppModalBottomSheet(
                                 // settling. Move events relayout, never recompose.
                                 val expansionNow =
                                     if (bodyScroll.dragging) bodyScroll.progress else expansion.value
+                                // Available excludes BOTH system bars: the sheet is
+                                // bottom-pinned to the screen edge (decorFitsSystemWindows
+                                // = false), so without subtracting the gesture/navigation
+                                // inset the tall detent's usable height runs under the
+                                // gesture bar and the last row can never clear it.
+                                val available = if (constraints.hasBoundedHeight) {
+                                    appSheetAvailableHeight(
+                                        constraints.maxHeight,
+                                        statusBars.getTop(this),
+                                        navigationBars.getBottom(this),
+                                        16.dp.roundToPx()
+                                    ).coerceAtLeast(minBody)
+                                } else minBody
                                 val maxHeight: Int = if (constraints.hasBoundedHeight) {
-                                    val topClearance = statusBars.getTop(this) + 16.dp.roundToPx()
-                                    val available = (constraints.maxHeight - topClearance).coerceAtLeast(minBody)
                                     val cap = if (keyboardOpenInner) available.toFloat()
                                     else (0.65f + (0.95f - 0.65f) * expansionNow) * available
                                     cap.toInt().coerceAtLeast(minBody).coerceAtMost(available)
@@ -887,7 +900,7 @@ internal fun AppModalBottomSheet(
                                     hitsCompactCap = constraints.hasBoundedHeight &&
                                         body.height >= maxHeight - 2,
                                     imeOpen = keyboardOpenInner,
-                                    expandRangePx = if (constraints.hasBoundedHeight) (0.30f * (constraints.maxHeight - statusBars.getTop(this) - 16.dp.roundToPx())).toInt() else 1,
+                                    expandRangePx = if (constraints.hasBoundedHeight) (0.30f * available).toInt() else 1,
                                     overshootMaxPx = SheetRubberOvershootMaxDp.roundToPx()
                                 )
                                 layout(body.width, body.height) { body.place(0, 0) }
@@ -943,6 +956,16 @@ internal fun AppModalBottomSheet(
         }
     }
 }
+
+/** Usable sheet height: full window minus status bar, top gap, and the
+ * navigation/gesture-bar inset the bottom-pinned sheet would otherwise
+ * run under. Detent fractions apply to this, never to the raw window. */
+internal fun appSheetAvailableHeight(
+    maxHeightPx: Int,
+    statusTopPx: Int,
+    navigationBottomPx: Int,
+    topGapPx: Int
+): Int = (maxHeightPx - statusTopPx - topGapPx - navigationBottomPx).coerceAtLeast(1)
 
 /** Match the compact starting height; short bodies may measure smaller. */
 internal fun appSheetBodyHeightCap(available: Int, imeOpen: Boolean, expanded: Boolean = false): Int =

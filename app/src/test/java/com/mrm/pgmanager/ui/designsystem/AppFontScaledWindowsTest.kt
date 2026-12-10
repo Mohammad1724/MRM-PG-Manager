@@ -40,6 +40,15 @@ class AppFontScaledWindowsTest {
         assertEquals(400, appSheetBodyHeightCap(400, imeOpen = true))
     }
 
+    @Test fun `available height excludes status bar top gap and gesture inset`() {
+        // ~851dp phone (px values here are dp-equivalent): tall detent is
+        // 95% of what remains after both system bars, so the last row
+        // clears the gesture bar instead of running under it.
+        assertEquals(851 - 28 - 16 - 20, appSheetAvailableHeight(851, 28, 20, 16))
+        assertEquals(851 - 28 - 16, appSheetAvailableHeight(851, 28, 0, 16))
+        assertEquals(1, appSheetAvailableHeight(40, 28, 20, 16))
+    }
+
     @Test fun `dialog and nested popup inherit the current density without multiplying it again`() {
         var percent by mutableIntStateOf(AppFontScale.DEFAULT_PERCENT)
         val deviceDensity = Density(density = 2f, fontScale = 1.25f)
