@@ -151,12 +151,13 @@ private fun UsageTicksCard(
         UsageCardBand.GREEN, UsageCardBand.UNLIMITED -> Color(0xFF14532D)
     }
     // سطحِ پرشدن مثل سطحِ مایع: زیرِ کسرِ مصرف به‌وضوح اشباع‌تر از سطحِ
-    // خنثیِ کارت است و خطِ سطحِ روشن تمامِ عرض را می‌بُرد. آلفای پایین
-    // ۰٫۴۵ سقفِ کنتراستِ متن است (بالاتر از آن زیرنویس در تمِ تیره روی
-    // نارنجی زیر AA می‌افتد).
-    val fillTopAlpha = if (theme.isDark) 0.32f else 0.30f
+    // خنثیِ کارت است و لبهٔ بالاییِ خودِ ناحیه مرز را نشان می‌دهد (خطِ
+    // سطحِ جداگانه روی تیک‌ها می‌افتاد و حذف شد). آلفای بالای پرشدن
+    // کمی قوی‌تر است تا لبه بدون خط هم خوانا بماند؛ آلفای پایین ۰٫۴۵
+    // سقفِ کنتراستِ متن است (بالاتر از آن زیرنویس در تمِ تیره روی
+    // نارنجی زیر AA می‌افتد) و آلفای بالا از آن کمتر می‌ماند.
+    val fillTopAlpha = if (theme.isDark) 0.38f else 0.36f
     val fillBottomAlpha = 0.45f
-    val surfaceLine = if (theme.isDark) percentColor else saturated
     val tickColors = if (theme.isDark) {
         listOf(percentColor, saturated)
     } else {
@@ -183,11 +184,11 @@ private fun UsageTicksCard(
     Box(
         Modifier.fillMaxWidth().clip(shape)
             .background(theme.cardSurfaceColor)
-            // سطحِ پرشدن از پایین به اندازهٔ کسرِ مصرف + خطِ سطح، رسم‌شده
-            // روی ارتفاعِ واقعیِ کارت. فرزندِ fillMaxHeight(کسر) اینجا کار
+            // سطحِ پرشدن از پایین به اندازهٔ کسرِ مصرف، رسم‌شده روی
+            // ارتفاعِ واقعیِ کارت. فرزندِ fillMaxHeight(کسر) اینجا کار
             // نمی‌کند: کارت wrap-content است و داخلِ اسکرولِ عمودی با
             // ارتفاعِ بیشینهٔ نامحدود نشسته، پس ارتفاعِ فرزند به صفر جمع
-            // می‌شد و فقط خطِ سطح در لبهٔ پایین می‌ماند (اسکرین‌شاتِ گوشی).
+            // می‌شد و پرشدن اصلاً دیده نمی‌شد (اسکرین‌شاتِ گوشی).
             .drawBehind {
                 if (!unlimited) {
                     val fillHeight = usageFillHeightPx(size.height, animated)
@@ -204,11 +205,6 @@ private fun UsageTicksCard(
                             ),
                             topLeft = Offset(0f, top),
                             size = Size(size.width, fillHeight)
-                        )
-                        drawRect(
-                            color = surfaceLine,
-                            topLeft = Offset(0f, top),
-                            size = Size(size.width, 2.5.dp.toPx())
                         )
                     }
                 }
