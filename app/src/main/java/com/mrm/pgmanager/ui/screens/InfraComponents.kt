@@ -813,13 +813,13 @@ internal fun InfraSkeletonRows(count: Int = 5, slots: InfraSlots = InfraSlots(),
     Column(verticalArrangement = Arrangement.spacedBy(DsSpacing.Xs)) {
         repeat(count) {
             if (readable) {
-                // InfraReadableRow(fullWidthDetails) geometry: Sm/Md card
+                // InfraReadableRow(fullWidthDetails) geometry: Xs/Sm card
                 // padding, name row, then the 2-column detail grid.
                 Column(
                     Modifier.fillMaxWidth().clip(DsRadius.Lg).background(theme.cardSurfaceColor)
                         .border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Lg)
                         .padding(start = DsSpacing.Card, end = DsSpacing.Card,
-                            top = DsSpacing.Sm, bottom = DsSpacing.Md),
+                            top = DsSpacing.Xs, bottom = DsSpacing.Sm),
                     verticalArrangement = Arrangement.spacedBy(DsSpacing.Xxs)
                 ) {
                     Row(
@@ -997,9 +997,11 @@ internal fun InfraReadableRow(
             .background(if (selected == true) theme.accentPrimary.copy(alpha = 0.12f) else theme.cardSurfaceColor)
             .border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Lg)
             .then(if (onEdit != null) Modifier.clickable { onEdit() } else Modifier)
-            .padding(start = DsSpacing.Card, end = DsSpacing.Card, top = if (fullWidthDetails) DsSpacing.Sm else DsSpacing.Xxs,
-                bottom = if (fullWidthDetails) DsSpacing.Md else DsSpacing.Sm),
-        verticalArrangement = Arrangement.spacedBy(DsSpacing.Xxs)
+            .padding(start = DsSpacing.Card, end = DsSpacing.Card, top = if (fullWidthDetails) DsSpacing.Xs else DsSpacing.Xxs,
+                bottom = if (fullWidthDetails) DsSpacing.Sm else DsSpacing.Sm),
+        // The 48dp menu slot already leaves air under the name, so the
+        // full-width card needs no extra header-to-details gap.
+        verticalArrangement = Arrangement.spacedBy(if (fullWidthDetails) 0.dp else DsSpacing.Xxs)
     ) {
         Row(
             Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
@@ -1043,17 +1045,16 @@ internal fun InfraReadableRow(
 @Composable
 internal fun InfraInfoGrid(lines: List<InfraInfoLine>) {
     val theme = LocalThemeState.current
-    Column(verticalArrangement = Arrangement.spacedBy(DsSpacing.Sm)) {
+    Column(verticalArrangement = Arrangement.spacedBy(DsSpacing.Xs)) {
         lines.chunked(2).forEach { pair ->
             Row(
                 Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md)
             ) {
                 pair.forEach { line ->
-                    Column(
-                        Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(DsSpacing.Xxs)
-                    ) {
+                    // No label-to-value gap: the line heights below
+                    // already carry the leading between the two texts.
+                    Column(Modifier.weight(1f)) {
                         // Both texts fill the cell width: a wrap-content
                         // label's paragraph is still measured at the full
                         // cell width, so its layout size (glyph width)
@@ -1062,7 +1063,7 @@ internal fun InfraInfoGrid(lines: List<InfraInfoLine>) {
                         // Filling also keeps label/value start edges on
                         // the cell edge in both directions.
                         Text(
-                            line.label, fontSize = DsFont.Caption, lineHeight = 14.sp,
+                            line.label, fontSize = DsFont.Caption, lineHeight = 13.sp,
                             fontWeight = FontWeight.SemiBold, color = theme.mutedColor,
                             textAlign = PGStartAlign(),
                             modifier = Modifier.fillMaxWidth().then(
@@ -1072,7 +1073,7 @@ internal fun InfraInfoGrid(lines: List<InfraInfoLine>) {
                             )
                         )
                         Text(
-                            line.value, fontSize = DsFont.BodyLg, lineHeight = 18.sp,
+                            line.value, fontSize = DsFont.BodyLg, lineHeight = 16.sp,
                             color = theme.inkColor, textAlign = PGStartAlign(),
                             style = if (line.technical) {
                                 androidx.compose.ui.text.TextStyle(

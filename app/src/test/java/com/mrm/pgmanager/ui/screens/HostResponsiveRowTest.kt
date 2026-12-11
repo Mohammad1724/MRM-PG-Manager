@@ -192,8 +192,10 @@ class HostResponsiveRowTest {
         assertLabelsFit()
         assertValueFits("host_readable_address")
         assertValueFits("host_readable_inbound")
-        // Readable metadata is now 13sp/20sp rather than 11sp/16sp. Keep an
-        // explicit compactness bound AND assert the new readable type size.
+        // Readable values stay 13sp in the 2-column grid. Height budget:
+        // 10dp card padding + 48dp header/menu + 4dp grid row gap +
+        // (13 + 2x16) first row with a two-line address + (13 + 16)
+        // second row = 136dp, inside the 144dp compactness bound.
         assertTrue("A readable host card should fit within 144 dp", bounds("host_readable_row").height <= 144f * density)
         val layouts = mutableListOf<TextLayoutResult>()
         rule.onNodeWithTag("host_readable_address", useUnmergedTree = true).fetchSemanticsNode()
