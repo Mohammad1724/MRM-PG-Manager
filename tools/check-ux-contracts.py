@@ -30,7 +30,7 @@ contracts = {
  'stats cache cannot bypass an unloaded realtime resource': '(canNodeStats && !nodeStatsLoaded)' in read('ui/screens/StatisticsScreen.kt'),
  'calendar confirmation is bounded to the displayed month': 'd.coerceIn(1, daysInMonth)' in read('ui/dialogs/ShamsiCalendarPickerDialog.kt'),
  'settings save replaces only the submitted section and locks editing': 'withSavedSection(fresh, section)' in settings and 'LocalFormEnabled provides !saving' in settings and 'if (saving ||' in settings,
- 'retention selector preserves lower supported choices': 'keepValues.indexOf(backupKeep).takeIf { it >= 0 } ?: 2' in advanced,
+ 'retention selector preserves lower supported choices': 'keepValues.indexOf(backupKeep)' in advanced and '?: 2' not in advanced,
  'automatic backup needs durable destination access and fails visibly otherwise': 'backupDestinationReady(context, backupFolderUri)' in advanced and 'R.string.ux_backup_not_ready' in read('work/BackupWorker.kt'),
  'all user notification producers include non-secret account identity and user id': all('targetSession = session' in line and 'targetUserId =' in line for p in root.rglob('*.kt') if p.name != 'NotificationHelper.kt' for line in p.read_text().splitlines() if 'targetUsername =' in line),
  'notification consumer resolves immutable id instead of username search': 'PanelApi.user(session, PanelUser(link.userId' in users and 'link.belongsTo(session)' in users,

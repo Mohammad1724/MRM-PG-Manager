@@ -47,6 +47,13 @@ class ExportUsersTest {
         assertEquals(4, csv.trimEnd('\n', '\r').lines().size)
     }
 
+    @Test fun `json contains subscription url and csv does not`() {
+        val u = user(null).copy(subUrl = "https://example.test/sub/secret")
+        assertTrue(usersToJson(listOf(u)).contains("subscription_url"))
+        assertTrue(usersToJson(listOf(u)).contains("https://example.test/sub/secret"))
+        assertFalse(usersToCsv(listOf(u)).contains("example.test"))
+    }
+
     @Test fun `json export keeps newline inside note intact`() {
         // JSON برخلاف CSV باید محتوای خام را نگه دارد (org.json خودش escape می‌کند).
         val json = usersToJson(listOf(user("line1\nline2")))

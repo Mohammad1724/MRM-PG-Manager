@@ -249,7 +249,8 @@ fun MrmButton(
     icon: AppIcon? = null,
     style: MrmButtonStyle = MrmButtonStyle.Primary,
     compact: Boolean = false,
-    adorned: Boolean = true
+    adorned: Boolean = true,
+    interactive: Boolean = true
 ) {
     val theme = LocalThemeState.current
     val interactionSource = remember { MutableInteractionSource() }
@@ -312,7 +313,7 @@ fun MrmButton(
             .clip(shape)
             .background(backgroundBrush)
             .border(borderStroke, shape)
-            .clickable(interactionSource = interactionSource, indication = ripple(color = contentColor.copy(DsGlass.RippleContentAlpha), bounded = true), enabled = active, onClick = onClick)
+            .then(if (interactive) Modifier.clickable(interactionSource = interactionSource, indication = ripple(color = contentColor.copy(DsGlass.RippleContentAlpha), bounded = true), enabled = active, onClick = onClick) else Modifier)
             .padding(
                 horizontal = if (showCoin) DsSpacing.Sm else if (compact) DsSpacing.Screen else DsSpacing.Xxl,
                 vertical = DsSpacing.Sm

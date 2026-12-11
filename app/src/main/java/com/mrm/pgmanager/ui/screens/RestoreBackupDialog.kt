@@ -187,6 +187,10 @@ internal fun RestoreBackupDialog(
                     stringResource(R.string.set_rs_choose), fontSize = DsFont.Caption,
                     fontWeight = FontWeight.Bold, color = theme.inkColor
                 )
+                Text(
+                    stringResource(R.string.set_rs_skipped_note), fontSize = DsFont.Caption,
+                    color = theme.mutedColor
+                )
                 Column(verticalArrangement = Arrangement.spacedBy(DsSpacing.Sm)) {
                     RestoreCheckRow(stringResource(R.string.set_rs_accounts), restoreAccounts) { restoreAccounts = it }
                     RestoreCheckRow(stringResource(R.string.set_rs_debtors), restoreDebtors) { restoreDebtors = it }

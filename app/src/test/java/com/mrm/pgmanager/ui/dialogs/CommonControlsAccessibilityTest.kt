@@ -32,6 +32,7 @@ import com.mrm.pgmanager.R
 import com.mrm.pgmanager.ui.components.PGPageHeader
 import com.mrm.pgmanager.ui.components.PGSearchBar
 import com.mrm.pgmanager.ui.components.PGTabBar
+import com.mrm.pgmanager.ui.components.PGSegmentedControl
 import com.mrm.pgmanager.ui.designsystem.AppDropdownMenu
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -179,11 +180,30 @@ class CommonControlsAccessibilityTest {
                 CheckboxIcon(selected = checked, onToggle = { checked = !checked })
             }
         }
+        // Segmented settings choice is a radio group, not tabs.
         rule.onNodeWithText("Second").assertIsSelected().assertHeightIsAtLeast(48.dp)
-            .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab))
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.RadioButton))
         rule.onNodeWithContentDescription(str(R.string.cd_unselect)).assertIsOn()
             .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Checkbox))
             .performClick()
         assertEquals(false, checked)
+    }
+
+    @Test fun `panel segmented control is a radio group not tabs`() {
+        rule.setContent {
+            PGSegmentedControl(labels = listOf("First", "Second"), selectedIndex = 0, onSelect = {})
+        }
+        rule.onNodeWithText("First").assertIsSelected()
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.RadioButton))
+    }
+
+    @Config(sdk = [34], qualifiers = "fa-w360dp-h800dp")
+    @Test fun `stepper shows Persian digits in Persian locale`() {
+        rule.setContent {
+            SettingsStepper(label = "Interval", value = 5, unit = "s", range = 1..9, onChange = {})
+        }
+        val editable = rule.onNodeWithContentDescription("Interval")
+            .fetchSemanticsNode().config[SemanticsProperties.EditableText].text
+        assertEquals("۵", editable)
     }
 }

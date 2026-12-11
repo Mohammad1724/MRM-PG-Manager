@@ -746,7 +746,8 @@ data class UsernamePattern(
     /** true = ترتیبی (user-001)، false = تصادفی (user-4821). */
     val sequential: Boolean = false
 ) {
-    fun sequentialName(index: Int): String = "$prefix-${(sequentialStart + index).toString().padStart(3, '0')}"
+    val effectivePrefix: String get() = prefix.ifBlank { "user" }
+    fun sequentialName(index: Int): String = "$effectivePrefix-${(sequentialStart + index).toString().padStart(3, '0')}"
     fun randomName(): String {
         val d = randomDigits.coerceIn(1, 6)
         var lo = 1; for (i in 1 until d) lo *= 10
@@ -754,8 +755,9 @@ data class UsernamePattern(
         if (d == 1) { lo = 0; hi = 10 }
         val n = (lo until hi).random()
         val minLen = if (d == 1) 1 else d
-        return "$prefix-${n.toString().padStart(minLen, '0')}"
+        return "$effectivePrefix-${n.toString().padStart(minLen, '0')}"
     }
+    fun nextName(): String = if (sequential) sequentialName(0) else randomName()
 }
 
 data class UserEditorValues(

@@ -97,6 +97,7 @@ class FontSizeSettingsIntegrationTest {
                 }
                 LiquidGlassTheme(themeState = theme) {
                     SettingsScreen(
+                        initialSection = SettingsSection.APPEARANCE,
                         themeState = theme,
                         onThemeChange = {},
                         onBack = { backClicks++ },

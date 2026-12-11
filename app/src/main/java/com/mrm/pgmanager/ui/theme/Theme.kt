@@ -232,7 +232,10 @@ data class ThemeState(
      */
     val backdropColor: Color get() = backgroundColor
     val searchBgColor: Color get() = when {
-        isDark && amoledDark -> Color(0xFF121212)
+        // AMOLED: سطحِ داخلی باید از کارت (0xFF131316) جدا دیده شود؛
+        // 0xFF121212 فقط 1.01 نسبت داشت و عملاً یکی بود. این پله 1.12 است
+        // و بوردرِ موییِ کنترل‌ها جدایی را کامل می‌کند.
+        isDark && amoledDark -> Color(0xFF1E1E22)
         isDark -> DsNeutral.SurfaceMutedDark
         else -> DsNeutral.SurfaceMutedLight
     }

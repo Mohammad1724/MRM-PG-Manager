@@ -8,6 +8,10 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import com.mrm.pgmanager.ui.components.AppIcon
@@ -56,6 +60,28 @@ class SettingsCardTest {
         rule.waitForIdle()
         assertTrue("محتوا بعد از بازشدن باید بیاید", count("Body") == 1)
         assertTrue("خلاصه بعد از بازشدن نباید بماند", count("3 items") == 0)
+    }
+
+    @Test
+    fun collapsibleHeader_announcesButtonRoleStateAndHeading() {
+        rule.setContent {
+            Box(Modifier.width(360.dp)) {
+                SettingsCard(
+                    title = "Section",
+                    icon = AppIcon.Tune,
+                    collapsible = true,
+                    initiallyExpanded = false
+                ) { Text("Body") }
+            }
+        }
+        // سربرگ تاشو: دکمه با وضعیت بسته و عنوانِ heading برای TalkBack.
+        rule.onNodeWithText("Section")
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button))
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Collapsed"))
+        rule.onNodeWithText("Section").performClick()
+        rule.waitForIdle()
+        rule.onNodeWithText("Section")
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.StateDescription, "Expanded"))
     }
 
     @Test

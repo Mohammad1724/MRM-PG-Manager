@@ -34,13 +34,18 @@ import com.mrm.pgmanager.ui.components.RoundedAppIcon
 import com.mrm.pgmanager.ui.designsystem.DsBorder
 import com.mrm.pgmanager.ui.designsystem.DsRadius
 import com.mrm.pgmanager.ui.dialogs.CompactGlassField
+import com.mrm.pgmanager.ui.dialogs.ConfirmActionDialog
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import com.mrm.pgmanager.ui.dialogs.SegmentedControl
 import com.mrm.pgmanager.ui.dialogs.SettingsActionRow
 import com.mrm.pgmanager.ui.dialogs.SettingsCard
 import com.mrm.pgmanager.ui.dialogs.SettingsInfoRow
 import com.mrm.pgmanager.ui.dialogs.SettingsStepper
 import com.mrm.pgmanager.ui.dialogs.SettingsSwitchRow
-import com.mrm.pgmanager.ui.theme.GlassGreen
+import com.mrm.pgmanager.ui.theme.GlassAmber
 import com.mrm.pgmanager.ui.theme.GlassRed
 import com.mrm.pgmanager.ui.theme.LocalThemeState
 import kotlinx.coroutines.CoroutineScope
@@ -70,8 +75,8 @@ internal fun ConnectionSection(
 ) {
     val theme = LocalThemeState.current
     val context = androidx.compose.ui.platform.LocalContext.current
-    var testing by remember { mutableStateOf(false) }
-    var testResult by remember { mutableStateOf<Pair<Boolean, String>?>(null) }
+    var testing by remember(session) { mutableStateOf(false) }
+    var testResult by remember(session) { mutableStateOf<Pair<Boolean, String>?>(null) }
 
     if (session == null) {
         SettingsCard(stringResource(R.string.set_conn_panel), AppIcon.Wifi) {
@@ -83,7 +88,7 @@ internal fun ConnectionSection(
         return
     }
 
-    SettingsCard(stringResource(R.string.set_conn_current), AppIcon.Wifi) {
+    SettingsCard(stringResource(R.string.set_conn_current), AppIcon.Server) {
         // خط‌های فشردهٔ برچسب/مقدار به‌جای شش جعبهٔ روی‌هم: کارتِ «سرورِ فعلی»
         // قبلاً تمامِ صفحه را می‌گرفت و خواندنش اسکنِ چند جعبه بود.
         ConnectionInfoLine(stringResource(R.string.set_conn_url), session.baseUrl, copyable = true)
@@ -148,17 +153,18 @@ internal fun ConnectionSection(
 
     // حساب‌های ذخیره‌شده: سوئیچ سریع بین چند پنل بدون خروج از حساب فعلی.
     SettingsCard(stringResource(R.string.set_conn_accounts), AppIcon.Users) {
-        var accounts by remember { mutableStateOf(store.readAccounts()) }
+        var accounts by remember(session) { mutableStateOf(store.readAccounts()) }
+        var pendingDeleteAccount by remember { mutableStateOf<Session?>(null) }
         if (accounts.isEmpty()) {
             Text(stringResource(R.string.set_conn_no_accounts), fontSize = DsFont.Caption, color = theme.mutedColor)
         } else accounts.forEach { acc ->
             val isActive = acc.baseUrl == session.baseUrl && acc.username == session.username
             Row(
-                Modifier.fillMaxWidth().clip(DsRadius.Lg)
+                Modifier.fillMaxWidth().clip(DsRadius.Md)
                     .background(if (isActive) theme.accentPrimary.copy(.10f) else theme.searchBgColor)
                     .border(
                         BorderStroke(1.dp, if (isActive) theme.accentPrimary.copy(.35f) else theme.borderColor),
-                        DsRadius.Lg
+                        DsRadius.Md
                     )
                     .padding(horizontal = DsSpacing.Mid, vertical = DsSpacing.Md),
                 verticalAlignment = Alignment.CenterVertically,
@@ -189,21 +195,29 @@ internal fun ConnectionSection(
                     }
                 } else {
                     Box(
-                        Modifier.heightIn(min = 48.dp).clip(DsRadius.Sm).clickable {
+                        Modifier.heightIn(min = 48.dp).clip(DsRadius.Sm).clickable(role = Role.Button) {
                             store.setActive(acc); accounts = store.readAccounts(); onSwitchAccount(acc)
-                        }.background(GlassGreen.copy(.16f)).padding(horizontal = DsSpacing.Md, vertical = DsSpacing.Xs)
+                        }.background(theme.accentPrimary.copy(.16f)).padding(horizontal = DsSpacing.Md, vertical = DsSpacing.Xs)
                     ) {
                         Text(
                             stringResource(R.string.set_conn_connect), fontSize = DsFont.Caption,
-                            fontWeight = FontWeight.Bold, color = theme.successTextColor
+                            fontWeight = FontWeight.Bold, color = theme.accentTextColor
                         )
                     }
+                    // فاصلهٔ اضافه از «اتصال» تا حذف با لمس اشتباه کنارش فعال نشود؛
+                    // خود حذف هم اول تأیید می‌خواهد.
+                    Spacer(Modifier.width(DsSpacing.Sm))
+                    val deleteAccountLabel = stringResource(R.string.set_conn_delete_account)
                     Box(
-                        Modifier.size(48.dp).clip(DsRadius.Sm).clickable {
-                            store.removeAccount(acc.baseUrl, acc.username); accounts = store.readAccounts()
-                        }.background(GlassRed.copy(.12f)),
+                        Modifier.size(48.dp).clip(DsRadius.Sm)
+                            .semantics {
+                                role = Role.Button
+                                contentDescription = deleteAccountLabel
+                            }
+                            .clickable { pendingDeleteAccount = acc }
+                            .background(GlassRed.copy(.12f)),
                         contentAlignment = Alignment.Center
-                    ) { RoundedAppIcon(AppIcon.Delete, tint = GlassRed, size = 12.dp) }
+                    ) { RoundedAppIcon(AppIcon.Delete, tint = GlassRed, size = 18.dp) }
                 }
             }
         }
@@ -213,13 +227,25 @@ internal fun ConnectionSection(
             AppIcon.UserAdd,
             theme.accentPrimary
         ) { onAddAccount() }
-        Text(stringResource(R.string.set_conn_note), fontSize = DsFont.Caption, color = theme.mutedColor)
+        pendingDeleteAccount?.let { acc ->
+            ConfirmActionDialog(
+                title = stringResource(R.string.set_conn_delete_account),
+                message = stringResource(R.string.set_conn_delete_account_msg, acc.username, acc.baseUrl),
+                confirmLabel = stringResource(R.string.set_conn_delete_account),
+                danger = true,
+                onDismiss = { pendingDeleteAccount = null },
+                onConfirm = {
+                    pendingDeleteAccount = null
+                    store.removeAccount(acc.baseUrl, acc.username)
+                    accounts = store.readAccounts()
+                }
+            )
+        }
     }
 
-    SettingsCard(stringResource(R.string.set_conn_test), AppIcon.CheckCircle, accent = GlassGreen) {
+    SettingsCard(stringResource(R.string.set_conn_test), AppIcon.CheckCircle) {
         val okTemplate = stringResource(R.string.set_conn_ok)
 
-        Text(stringResource(R.string.set_conn_test_desc), fontSize = DsFont.Caption, color = theme.mutedColor)
         PGPrimaryButton(
             text = stringResource(
                 if (testing) R.string.set_conn_testing else R.string.set_conn_test_btn
@@ -251,9 +277,9 @@ internal fun ConnectionSection(
         testResult?.let { (ok, message) ->
             val color = if (ok) theme.successTextColor else GlassRed
             Row(
-                Modifier.fillMaxWidth().clip(DsRadius.Lg)
+                Modifier.fillMaxWidth().clip(DsRadius.Md)
                     .background(color.copy(.10f))
-                    .border(BorderStroke(1.dp, color.copy(.30f)), DsRadius.Lg)
+                    .border(BorderStroke(1.dp, color.copy(.30f)), DsRadius.Md)
                     .padding(horizontal = DsSpacing.Mid, vertical = DsSpacing.Mid),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md)
@@ -303,7 +329,8 @@ private fun ConnectionInfoLine(
                     clipboard.setPrimaryClip(android.content.ClipData.newPlainText(label, value))
                     com.mrm.pgmanager.ui.feedback.AppFeedback.success(context.getString(R.string.copied))
                 },
-                size = 40.dp
+                size = 48.dp,
+                contentDescription = stringResource(R.string.a11y_copy_value, label)
             )
         }
     }
@@ -324,7 +351,7 @@ internal fun UsersSettingsSection(
     var pattern by remember { mutableStateOf(store.readUsernamePattern()) }
     fun savePattern(p: UsernamePattern) { pattern = p; store.saveUsernamePattern(p) }
 
-    var exportBusy by remember { mutableStateOf(false) }
+    var exportBusyFormat by remember { mutableStateOf<String?>(null) }
     var exportList by remember { mutableStateOf<List<Pair<String, List<com.mrm.pgmanager.data.model.PanelUser>>>?>(null) }
     val savedMsg = stringResource(R.string.set_usr_export_saved)
     val errorMsg = stringResource(R.string.set_usr_export_error)
@@ -339,7 +366,7 @@ internal fun UsersSettingsSection(
     }
 
     fun writeExport(uri: android.net.Uri?, payload: Pair<String, List<com.mrm.pgmanager.data.model.PanelUser>>?) {
-        if (uri == null || payload == null) return
+        if (uri == null || payload == null) { exportBusyFormat = null; return }
         scope.launch(Dispatchers.IO) {
             val ok = runCatching {
                 val out = context.contentResolver.openOutputStream(uri) ?: error("no stream")
@@ -352,7 +379,10 @@ internal fun UsersSettingsSection(
                     )
                 }
             }.isSuccess
-            withContext(Dispatchers.Main) { toast(if (ok) savedMsg else errorMsg, success = ok) }
+            withContext(Dispatchers.Main) {
+                exportBusyFormat = null
+                toast(if (ok) savedMsg else errorMsg, success = ok)
+            }
         }
     }
 
@@ -371,19 +401,20 @@ internal fun UsersSettingsSection(
         java.text.SimpleDateFormat("yyyyMMdd-HHmm", java.util.Locale.US).format(java.util.Date())
 
     fun startExport(format: String, launcher: (String) -> Unit) {
-        if (session == null || exportBusy) return
+        if (session == null || exportBusyFormat != null) return
         scope.launch {
-            exportBusy = true
+            exportBusyFormat = format
             val list = runCatching { PanelApi.users(session) }.getOrNull()
-            exportBusy = false
-            if (list == null) { toast(failedMsg, success = false); return@launch }
+            if (list == null) {
+                exportBusyFormat = null
+                toast(failedMsg, success = false); return@launch
+            }
             exportList = listOf(format to list)
             launcher("mrm-users-${exportTimestamp()}.$format")
         }
     }
 
     SettingsCard(stringResource(R.string.set_usr_pattern), AppIcon.User) {
-        Text(stringResource(R.string.set_usr_pattern_desc), fontSize = DsFont.Caption, color = theme.mutedColor)
         Column(verticalArrangement = Arrangement.spacedBy(DsSpacing.Sm)) {
             Text(
                 stringResource(R.string.set_usr_mode), fontSize = DsFont.Caption,
@@ -409,7 +440,8 @@ internal fun UsersSettingsSection(
             stringResource(R.string.set_usr_prefix),
             leadingAppIcon = AppIcon.Edit,
             keyboardType = KeyboardType.Ascii,
-            fieldHeight = 38.dp
+            fieldHeight = 38.dp,
+            forceLtrText = true
         )
         if (pattern.sequential) {
             SettingsStepper(
@@ -426,17 +458,18 @@ internal fun UsersSettingsSection(
                 3..6
             ) { savePattern(pattern.copy(randomDigits = it)) }
         }
+        val sampleDigits = remember(pattern.randomDigits) { pattern.randomName().substringAfterLast('-') }
+        val sampleName = if (pattern.sequential) pattern.sequentialName(0) else "${pattern.effectivePrefix}-$sampleDigits"
         Text(
             stringResource(
                 R.string.set_usr_sample,
-                if (pattern.sequential) pattern.sequentialName(0) else pattern.randomName()
+                sampleName
             ),
             fontSize = DsFont.Caption, color = theme.accentTextColor, fontWeight = FontWeight.Bold
         )
     }
 
-    SettingsCard(stringResource(R.string.set_usr_debtor_cut), AppIcon.Warning, accent = GlassRed) {
-        Text(stringResource(R.string.set_usr_debtor_desc), fontSize = DsFont.Caption, color = theme.mutedColor)
+    SettingsCard(stringResource(R.string.set_usr_debtor_cut), AppIcon.Money, accent = GlassAmber) {
         SettingsSwitchRow(
             stringResource(R.string.set_usr_debtor_switch),
             stringResource(R.string.set_usr_debtor_switch_desc),
@@ -461,33 +494,35 @@ internal fun UsersSettingsSection(
         if (debtorCount > 0) {
             Text(
                 stringResource(R.string.set_usr_debtor_count, debtorCount.toString()),
-                fontSize = DsFont.Caption, fontWeight = FontWeight.Bold, color = GlassRed
+                fontSize = DsFont.Caption, fontWeight = FontWeight.Bold, color = theme.warningTextColor
             )
         }
     }
 
-    SettingsCard(stringResource(R.string.set_usr_bulk), AppIcon.Users, accent = GlassGreen) {
+    run {
         SettingsActionRow(
             stringResource(R.string.set_usr_bulk_action),
             stringResource(R.string.set_usr_bulk_desc),
             AppIcon.Users,
-            GlassGreen
+            theme.accentPrimary
         ) { onBulkCreate() }
     }
 
     SettingsCard(stringResource(R.string.set_usr_export), AppIcon.Download, accent = theme.accentPrimary) {
-        Text(stringResource(R.string.set_usr_export_desc), fontSize = DsFont.Caption, color = theme.mutedColor)
+        Text(stringResource(R.string.set_usr_export_json_warning), fontSize = DsFont.Caption, color = GlassRed, fontWeight = FontWeight.Bold)
         SettingsActionRow(
-            stringResource(if (exportBusy) R.string.set_usr_preparing else R.string.set_usr_export_csv),
+            stringResource(if (exportBusyFormat == "csv") R.string.set_usr_preparing else R.string.set_usr_export_csv),
             stringResource(R.string.set_usr_export_csv_desc),
             AppIcon.Download,
-            GlassGreen
+            theme.accentPrimary,
+            enabled = session != null && exportBusyFormat == null
         ) { startExport("csv") { name -> csvLauncher.launch(name) } }
         SettingsActionRow(
-            stringResource(if (exportBusy) R.string.set_usr_preparing else R.string.set_usr_export_json),
+            stringResource(if (exportBusyFormat == "json") R.string.set_usr_preparing else R.string.set_usr_export_json),
             stringResource(R.string.set_usr_export_json_desc),
             AppIcon.Download,
-            theme.accentPrimary
+            theme.accentPrimary,
+            enabled = session != null && exportBusyFormat == null
         ) { startExport("json") { name -> jsonLauncher.launch(name) } }
     }
 }
@@ -511,7 +546,10 @@ internal fun BackupSection(
     var backupEnabled by remember { mutableStateOf(store.readBackupEnabled()) }
     var backupInterval by remember { mutableStateOf(store.readBackupIntervalHours()) }
     var backupKeep by remember { mutableStateOf(store.readBackupKeepCount()) }
-    var backupPassword by remember { mutableStateOf(store.readBackupPassword()) }
+    var savedBackupPassword by remember { mutableStateOf(store.readBackupPassword()) }
+    var backupPassword by remember { mutableStateOf(savedBackupPassword) }
+    var showBackupPassword by remember { mutableStateOf(false) }
+    var showClearFolderConfirm by remember { mutableStateOf(false) }
     var backupFolderUri by remember { mutableStateOf(store.readBackupUri()) }
     var backupFolderName by remember { mutableStateOf<String?>(null) }
     var backupBusy by remember { mutableStateOf(false) }
@@ -597,13 +635,13 @@ internal fun BackupSection(
                 // ۰ بایتی باقی می‌ماند و کاربر خیال می‌کند پشتیبان گرفته شده است.
                 val os = cr.openOutputStream(docUri) ?: throw Exception(cantCreate)
                 os.use { out ->
-                    com.mrm.pgmanager.utils.BackupManager.createBackup(context, out, backupPassword, appVersion)
+                    com.mrm.pgmanager.utils.BackupManager.createBackup(context, out, savedBackupPassword, appVersion)
                 }
                 com.mrm.pgmanager.utils.BackupManager.pruneBackups(context, dirUri, backupKeep)
                 store.saveBackupEnabled(backupEnabled)
                 store.saveBackupIntervalHours(backupInterval)
                 store.saveBackupKeepCount(backupKeep)
-                store.saveBackupPassword(backupPassword)
+                store.saveBackupPassword(savedBackupPassword)
                 com.mrm.pgmanager.work.BackupWorker.schedule(
                     context, if (backupEnabled) backupInterval else 0
                 )
@@ -633,13 +671,12 @@ internal fun BackupSection(
     }
 
     SettingsCard(stringResource(R.string.set_bk_folder), AppIcon.Folder) {
-        Text(stringResource(R.string.set_bk_folder_desc), fontSize = DsFont.Caption, color = theme.mutedColor)
         val pickLabel = stringResource(R.string.set_bk_pick_folder)
         Box(
-            Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(DsRadius.Lg)
+            Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(DsRadius.Md)
                 .background(theme.searchBgColor)
-                .border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Lg)
-                .clickable { pickBackupDir.launch(null) }
+                .border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Md)
+                .clickable(role = Role.Button) { pickBackupDir.launch(null) }
                 .padding(horizontal = DsSpacing.FieldHorizontal),
             contentAlignment = Alignment.CenterStart
         ) {
@@ -647,7 +684,7 @@ internal fun BackupSection(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md)
             ) {
-                RoundedAppIcon(AppIcon.Folder, tint = theme.accentPrimary, size = 17.dp)
+                RoundedAppIcon(AppIcon.Folder, tint = theme.accentTextColor, size = 17.dp)
                 Text(
                     backupFolderName ?: pickLabel,
                     fontSize = DsFont.Caption,
@@ -661,12 +698,8 @@ internal fun BackupSection(
         }
         if (backupFolderUri != null) {
             Box(
-                Modifier.padding(vertical = DsSpacing.Xs).fillMaxWidth().heightIn(min = 48.dp).clip(DsRadius.Sm).clickable {
-                        store.saveBackupUri(null)
-                        backupFolderUri = null
-                        backupEnabled = false
-                        store.saveBackupEnabled(false)
-                        com.mrm.pgmanager.work.BackupWorker.cancel(context)
+                Modifier.padding(vertical = DsSpacing.Xs).fillMaxWidth().heightIn(min = 48.dp).clip(DsRadius.Sm).clickable(role = Role.Button) {
+                        showClearFolderConfirm = true
                     }
                     .background(GlassRed.copy(0.08f))
                     .border(BorderStroke(0.8.dp, GlassRed.copy(0.20f)), DsRadius.Sm)
@@ -679,12 +712,28 @@ internal fun BackupSection(
                 )
             }
         }
+        if (showClearFolderConfirm) {
+            ConfirmActionDialog(
+                title = stringResource(R.string.set_bk_clear_folder),
+                message = stringResource(R.string.set_bk_clear_folder_msg),
+                confirmLabel = stringResource(R.string.set_bk_clear_folder),
+                danger = true,
+                onDismiss = { showClearFolderConfirm = false },
+                onConfirm = {
+                    showClearFolderConfirm = false
+                    store.saveBackupUri(null)
+                    backupFolderUri = null
+                    backupEnabled = false
+                    store.saveBackupEnabled(false)
+                    com.mrm.pgmanager.work.BackupWorker.cancel(context)
+                }
+            )
+        }
     }
 
     SettingsCard(stringResource(R.string.set_bk_auto), AppIcon.Backup, accent = theme.accentPrimary) {
-        Text(stringResource(R.string.set_bk_auto_desc), fontSize = DsFont.Caption, color = theme.mutedColor)
-        Text(stringResource(if (com.mrm.pgmanager.utils.backupDestinationReady(context, backupFolderUri)) R.string.ux_backup_ready else R.string.ux_backup_not_ready), color = theme.mutedColor)
-        Text(backupLastMsg.ifBlank { stringResource(R.string.ux_backup_never) }, color = theme.mutedColor)
+        Text(stringResource(if (com.mrm.pgmanager.utils.backupDestinationReady(context, backupFolderUri)) R.string.ux_backup_ready else R.string.ux_backup_not_ready), fontSize = DsFont.Caption, color = theme.mutedColor)
+        Text(backupLastMsg.ifBlank { stringResource(R.string.ux_backup_never) }, fontSize = DsFont.Caption, color = theme.mutedColor)
         SettingsSwitchRow(stringResource(R.string.set_bk_auto_switch), null, backupEnabled) { v ->
             if (v && !com.mrm.pgmanager.utils.backupDestinationReady(context, backupFolderUri)) {
                 com.mrm.pgmanager.ui.feedback.AppFeedback.info(pickFirstMsg)
@@ -709,7 +758,7 @@ internal fun BackupSection(
                     stringResource(R.string.set_bk_int_3d),
                     stringResource(R.string.set_bk_int_weekly)
                 ),
-                selectedIndex = if (backupEnabled) values.indexOf(backupInterval).coerceAtLeast(0) else 0,
+                selectedIndex = values.indexOf(backupInterval),
                 enabled = backupEnabled
             ) { i ->
                 backupInterval = values[i]
@@ -731,26 +780,64 @@ internal fun BackupSection(
                     stringResource(R.string.set_bk_keep_14),
                     stringResource(R.string.set_bk_keep_30)
                 ),
-                selectedIndex = keepValues.indexOf(backupKeep).takeIf { it >= 0 } ?: 2
+                selectedIndex = keepValues.indexOf(backupKeep)
             ) { i ->
                 backupKeep = keepValues[i]
                 store.saveBackupKeepCount(backupKeep)
             }
-            Text(stringResource(R.string.set_bk_keep_desc), fontSize = DsFont.Caption, color = theme.mutedColor)
         }
     }
 
-    SettingsCard(stringResource(R.string.set_bk_encryption), AppIcon.Lock, accent = GlassGreen) {
+    SettingsCard(stringResource(R.string.set_bk_encryption), AppIcon.Lock) {
         Text(stringResource(R.string.set_bk_enc_desc), fontSize = DsFont.Caption, color = theme.mutedColor)
-        CompactGlassField(
-            value = backupPassword,
-            onValueChange = { value -> backupPassword = value; store.saveBackupPassword(value) },
-            placeholder = stringResource(R.string.set_bk_password),
-            leadingAppIcon = AppIcon.Lock,
-            keyboardType = KeyboardType.Password
-        )
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md)
+        ) {
+            Box(Modifier.weight(1f)) {
+                CompactGlassField(
+                    value = backupPassword,
+                    onValueChange = { backupPassword = it },
+                    placeholder = stringResource(R.string.set_bk_password),
+                    leadingAppIcon = AppIcon.Lock,
+                    keyboardType = if (showBackupPassword) KeyboardType.Text else KeyboardType.Password,
+                    forceLtrText = true
+                )
+            }
+            PGIconButton(
+                icon = { com.mrm.pgmanager.ui.components.PasswordEyeIcon(visible = showBackupPassword) },
+                onClick = { showBackupPassword = !showBackupPassword },
+                size = 48.dp,
+                contentDescription = stringResource(
+                    if (showBackupPassword) R.string.cc_hide_password else R.string.cc_show_password
+                )
+            )
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                stringResource(
+                    when {
+                        backupPassword != savedBackupPassword -> R.string.set_bk_password_unsaved
+                        savedBackupPassword.isNotBlank() -> R.string.set_bk_enc_active
+                        else -> R.string.set_bk_enc_inactive
+                    }
+                ),
+                fontSize = DsFont.Caption, fontWeight = FontWeight.Bold,
+                color = if (savedBackupPassword.isNotBlank() && backupPassword == savedBackupPassword)
+                    theme.successTextColor else GlassRed,
+                modifier = Modifier.weight(1f)
+            )
+            com.mrm.pgmanager.ui.components.PGTextButton(
+                text = stringResource(R.string.set_bk_password_save),
+                onClick = {
+                    savedBackupPassword = backupPassword
+                    store.saveBackupPassword(backupPassword)
+                },
+                enabled = backupPassword != savedBackupPassword
+            )
+        }
         // بکاپ بدون رمز شامل توکن‌های ورود به پنل‌هاست؛ هشدار صریح بده.
-        if (backupPassword.isBlank()) {
+        if (savedBackupPassword.isBlank()) {
             Text(
                 stringResource(R.string.set_bk_warn_plain), fontSize = DsFont.Caption,
                 color = GlassRed, fontWeight = FontWeight.Bold
@@ -776,6 +863,7 @@ internal fun BackupSection(
                 text = stringResource(R.string.set_bk_restore_file),
                 onClick = { pickRestoreFile.launch(arrayOf("*/*")) },
                 modifier = Modifier.weight(1f),
+                enabled = !backupBusy,
                 icon = AppIcon.Restore,
                 compact = false
             )

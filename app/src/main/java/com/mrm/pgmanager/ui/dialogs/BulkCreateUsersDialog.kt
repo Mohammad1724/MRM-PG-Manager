@@ -87,7 +87,7 @@ fun BulkCreateUsersDialog(
 
     val canStart = !templatesLoading && (!useTemplate || selectedTemplate != null) &&
         (useTemplate || (com.mrm.pgmanager.data.model.UserEditorFields.parseDataLimit(com.mrm.pgmanager.utils.normalizePersianDigits(limitGb)) != null &&
-            com.mrm.pgmanager.utils.FormDuration.isValidDays(days))) && (useTemplate && !pattern.sequential || pattern.prefix.isNotBlank())
+            com.mrm.pgmanager.utils.FormDuration.isValidDays(days)))
 
     fun friendlyError(e: Throwable?): String = when {
         e?.message?.contains("409") == true -> context.getString(R.string.bc_err_duplicate)
@@ -117,7 +117,7 @@ fun BulkCreateUsersDialog(
                             PanelApi.bulkCreateUsersFromTemplate(
                                 session = session, templateId = selectedTemplate!!, count = count,
                                 sequential = pattern.sequential,
-                                username = if (pattern.sequential) pattern.prefix else null,
+                                username = if (pattern.sequential) pattern.effectivePrefix else null,
                                 startNumber = if (pattern.sequential) pattern.sequentialStart else null,
                                 note = note
                             ).created
@@ -185,7 +185,9 @@ fun BulkCreateUsersDialog(
                         )
                         if (pattern.sequential) SettingsStepper(stringResource(R.string.bc_start_from), pattern.sequentialStart, stringResource(R.string.bc_number), 1..999000) { pattern = pattern.copy(sequentialStart = it) }
                         else SettingsStepper(stringResource(R.string.bc_digits), pattern.randomDigits, stringResource(R.string.bc_digit), 3..6) { pattern = pattern.copy(randomDigits = it) }
-                        Text(stringResource(R.string.bc_examples, if (pattern.sequential) "${pattern.sequentialName(0)} · ${pattern.sequentialName(1)}" else "${pattern.randomName()} · ${pattern.randomName()}"), fontSize = DsFont.Caption, color = theme.accentTextColor, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        val exampleDigits = remember(pattern.randomDigits) { pattern.randomName().substringAfterLast('-') to pattern.randomName().substringAfterLast('-') }
+                        val examples = if (pattern.sequential) "${pattern.sequentialName(0)} · ${pattern.sequentialName(1)}" else "${pattern.effectivePrefix}-${exampleDigits.first} · ${pattern.effectivePrefix}-${exampleDigits.second}"
+                        Text(stringResource(R.string.bc_examples, examples), fontSize = DsFont.Caption, color = theme.accentTextColor, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                     }
                     // کارت مشخصات

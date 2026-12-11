@@ -46,6 +46,11 @@ import androidx.compose.material.icons.rounded.Inventory2
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Key
 import androidx.compose.material.icons.rounded.Terminal
+import androidx.compose.material.icons.rounded.FormatSize
+import androidx.compose.material.icons.rounded.Colorize
+import androidx.compose.material.icons.rounded.Preview
+import androidx.compose.material.icons.rounded.Contrast
+import androidx.compose.material.icons.rounded.VisibilityOff
 import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.PhoneAndroid
 import androidx.compose.material.icons.automirrored.rounded.Logout
@@ -100,7 +105,10 @@ enum class AppIcon { Lock, Link, Device, User, UserAdd, Users, Copy, Qr, Share, 
     // به‌جای کرهٔ زبان و زنگِ تکراری.
     Send, Chat, Webhook, Heart,
     // مرحله ۳د: کلیدِ API (قفل نبود) و لاگِ نود (ترمینال، نه فهرستِ متراکم).
-    Key, Terminal }
+    Key, Terminal,
+    // تنظیمات: هر کارت آیکونِ خودش را دارد (اندازهٔ متن ≠ دسترس‌پذیری،
+    // حالت نمایش ≠ رنگ اصلی ≠ رنگ سفارشی ≠ پیش‌نمایش، حریم خصوصی).
+    TextSize, CustomColor, Preview, DisplayMode, Privacy }
 
 private fun AppIcon.vector(): ImageVector = when (this) {
     AppIcon.Lock -> Icons.Rounded.Lock
@@ -182,6 +190,11 @@ private fun AppIcon.vector(): ImageVector = when (this) {
     AppIcon.Heart -> Icons.Rounded.Favorite
     AppIcon.Key -> Icons.Rounded.Key
     AppIcon.Terminal -> Icons.Rounded.Terminal
+    AppIcon.TextSize -> Icons.Rounded.FormatSize
+    AppIcon.CustomColor -> Icons.Rounded.Colorize
+    AppIcon.Preview -> Icons.Rounded.Preview
+    AppIcon.DisplayMode -> Icons.Rounded.Contrast
+    AppIcon.Privacy -> Icons.Rounded.VisibilityOff
 }
 
 @Composable

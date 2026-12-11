@@ -779,6 +779,7 @@ internal fun UsersScreenDialogs(
             Column(Modifier.fillMaxWidth().clip(DsRadius.Xxl).background(themeState.dialogBgColor).border(BorderStroke(DsBorder.Hairline, themeState.borderColor), DsRadius.Xxl).padding(DsSpacing.Xl), verticalArrangement = Arrangement.spacedBy(DsSpacing.Mid)) {
                 Text(stringResource(R.string.us_export_title, ui.selectedUserIds.size), fontSize = DsFont.BaseLg, fontWeight = FontWeight.ExtraBold, color = themeState.inkColor)
                 Text(stringResource(R.string.us_export_desc), fontSize = DsFont.Caption, color = themeState.mutedColor)
+                Text(stringResource(R.string.set_usr_export_json_warning), fontSize = DsFont.Caption, color = GlassRed, fontWeight = FontWeight.Bold)
                 SettingsActionRow(stringResource(R.string.us_export_csv), stringResource(R.string.us_export_csv_desc), AppIcon.Download, GlassGreen) { ui.exportChooserOpen = false; onBeginExport("csv") }
                 SettingsActionRow(stringResource(R.string.us_export_json), stringResource(R.string.us_export_json_desc), AppIcon.Download, themeState.accentPrimary) { ui.exportChooserOpen = false; onBeginExport("json") }
                 PGSecondaryButton(stringResource(R.string.us_cancel), onClick = { ui.exportChooserOpen = false }, modifier = Modifier.fillMaxWidth())
@@ -792,10 +793,10 @@ internal fun UsersScreenDialogs(
                 session, limitGb.username, limitGb.value, iso, limitGb.note, limitGb.hwidLimit, limitGb.groupIds,
                 limitGb.nextPlan, limitGb.resetStrategy, limitGb.autoDeleteDays, limitGb.status,
                 limitGb.onHoldExpireSeconds, limitGb.onHoldTimeoutSeconds, dataLimitBytes = limitGb.dataLimitBytes
-            )
+            ).also { store.advanceSequentialIfMatches(limitGb.username) }
         }
     }, onSaveWithTemplate = { username, templateId, note ->
-        ui.saveEditor { PanelApi.createUserFromTemplate(session, username, templateId, note) }
+        ui.saveEditor { PanelApi.createUserFromTemplate(session, username, templateId, note).also { store.advanceSequentialIfMatches(username) } }
     }, session = session, saving = ui.editorSaving, saveError = ui.editorError, saveBlocked = ui.editorWriteUnconfirmed)
     ui.deleteUser?.let { user ->
         ConfirmActionDialog(

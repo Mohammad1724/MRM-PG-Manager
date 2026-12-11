@@ -251,6 +251,17 @@ fun MRMApp() {
     }
     var selectedTab by rememberSaveable { mutableStateOf(0) }
     var showDashboardSettings by rememberSaveable { mutableStateOf(false) }
+    var dataRestoreGeneration by remember { mutableIntStateOf(0) }
+    var settingsEntryNonce by rememberSaveable { mutableIntStateOf(0) }
+    var settingsInitialSection by rememberSaveable {
+        mutableStateOf(com.mrm.pgmanager.ui.screens.SettingsSection.CONNECTION)
+    }
+    fun openSettings(section: com.mrm.pgmanager.ui.screens.SettingsSection =
+        com.mrm.pgmanager.ui.screens.SettingsSection.CONNECTION) {
+        settingsInitialSection = section
+        settingsEntryNonce++
+        showDashboardSettings = true
+    }
     // «مدیریتِ پنل» شلِ پیجریِ پنج ورودی است (PanelScreen)؛ صفحهٔ روییِ جدا
     // ندارد. دیپ‌لینک (لاگ از آمار) با درخواست + شمارهٔ نوبت به شل می‌رسد.
     var panelEntryRequest by remember { mutableStateOf<String?>(null) }
@@ -483,24 +494,57 @@ fun MRMApp() {
                 onLogout = { store.clear(); com.mrm.pgmanager.data.cache.PanelCache.clear(); com.mrm.pgmanager.data.AdminAccess.reset(); session = null; isUnlocked = false }
             )
         } else {
-            // فعال‌سازی قفل از هر دو مسیر (تنظیمات داشبورد / کاربران) با تأیید بیومتریک انجام می‌شود.
+            // روشن/خاموش‌کردن قفل و تغییر مهلتش هر سه با تأیید بیومتریک
+            // انجام می‌شوند: گوشیِ بازِ دستِ غریبه نباید قفل را بردارد یا
+            // مهلتش را آن‌قدر زیاد کند که عملاً بی‌اثر شود. لغو/خطا = بدون تغییر.
             val handleAppLockChange: (Boolean) -> Unit = { enabled ->
-                if (enabled && activity != null) {
+                if (enabled == isAppLockEnabled) {
+                    // بدون تغییر واقعی، احراز هویت لازم نیست.
+                } else if (activity != null) {
                     authenticateBiometric(
                         activity = activity,
                         title = context.getString(R.string.bio_lock_title),
-                        subtitle = context.getString(R.string.bio_lock_subtitle),
+                        subtitle = context.getString(
+                            if (enabled) R.string.bio_lock_subtitle else R.string.bio_lock_off_subtitle
+                        ),
                         onSuccess = {
-                            store.saveAppLock(true)
-                            isAppLockEnabled = true
+                            store.saveAppLock(enabled)
+                            isAppLockEnabled = enabled
                         },
                         onError = {
-                            Toast.makeText(context, context.getString(R.string.bio_lock_failed), Toast.LENGTH_SHORT).show()
+                            Toast.makeText(
+                                context,
+                                context.getString(
+                                    if (enabled) R.string.bio_lock_failed else R.string.bio_lock_change_failed
+                                ),
+                                Toast.LENGTH_SHORT
+                            ).show()
                         }
                     )
                 } else {
-                    store.saveAppLock(false)
-                    isAppLockEnabled = false
+                    Toast.makeText(context, context.getString(R.string.bio_lock_change_failed), Toast.LENGTH_SHORT).show()
+                }
+            }
+            val handleLockTimeoutChange: (Int) -> Unit = { timeout ->
+                if (timeout == appLockTimeout) {
+                    // همان مقدار قبلی؛ کاری لازم نیست.
+                } else if (!isAppLockEnabled) {
+                    // قفل خاموش است و سگمنت هم غیرفعال؛ مقداری ذخیره نمی‌شود.
+                } else if (activity != null) {
+                    authenticateBiometric(
+                        activity = activity,
+                        title = context.getString(R.string.bio_lock_title),
+                        subtitle = context.getString(R.string.bio_lock_timeout_subtitle),
+                        onSuccess = {
+                            appLockTimeout = timeout
+                            store.saveAppLockTimeoutSecs(timeout)
+                        },
+                        onError = {
+                            Toast.makeText(context, context.getString(R.string.bio_lock_change_failed), Toast.LENGTH_SHORT).show()
+                        }
+                    )
+                } else {
+                    Toast.makeText(context, context.getString(R.string.bio_lock_change_failed), Toast.LENGTH_SHORT).show()
                 }
             }
             // کشوی کناری و چیپِ آواتار حذف شده‌اند: ناوبری فقط با تب‌های نوار پایین
@@ -679,10 +723,10 @@ fun MRMApp() {
                         ) {
                         val pageSession = session!!
                         when (page) {
-                            TAB_DASHBOARD -> DashboardScreen(pageSession, monitoringSettings, onSessionExpired = { onSessionExpired(pageSession) }, onOpenSettings = { showDashboardSettings = true }, onOpenStatistics = { selectedTab = TAB_STATISTICS })
+                            TAB_DASHBOARD -> DashboardScreen(pageSession, monitoringSettings, onSessionExpired = { onSessionExpired(pageSession) }, onOpenSettings = { openSettings() }, onOpenStatistics = { selectedTab = TAB_STATISTICS })
                             TAB_STATISTICS -> StatisticsScreen(
                                 pageSession,
-                                onOpenSettings = { showDashboardSettings = true },
+                                onOpenSettings = { openSettings() },
                                 // «لاگ» روی کارتِ هر نود؛ همان نود از پیش انتخاب می‌شود.
                                 onOpenNodeLogs = { id ->
                                     nodeLogsId = id
@@ -692,11 +736,11 @@ fun MRMApp() {
                                     selectedTab = TAB_PANEL
                                 }
                             )
-                            TAB_GROUPS -> GroupsScreen(pageSession, onOpenSettings = { showDashboardSettings = true })
-                            TAB_TEMPLATES -> TemplatesScreen(pageSession, onOpenSettings = { showDashboardSettings = true })
+                            TAB_GROUPS -> GroupsScreen(pageSession, onOpenSettings = { openSettings() })
+                            TAB_TEMPLATES -> TemplatesScreen(pageSession, onOpenSettings = { openSettings() })
                             TAB_PANEL -> PanelScreen(
                                 session = pageSession,
-                                onOpenSettings = { if (!panelNavigationLocked) showDashboardSettings = true },
+                                onOpenSettings = { if (!panelNavigationLocked) openSettings() },
                                 entryRequest = panelEntryRequest,
                                 entryRequestNonce = panelEntryRequestNonce,
                                 onEntryRequestHandled = { panelEntryRequest = null },
@@ -714,7 +758,7 @@ fun MRMApp() {
                                 onDeepLinkHandled = { deepLinkTarget = null },
                                 openBulkCreate = pendingBulkCreate,
                                 onBulkCreateHandled = { pendingBulkCreate = false },
-                                onOpenSettings = { showDashboardSettings = true },
+                                onOpenSettings = { openSettings() },
                                 onUserModalChange = { userModalOpen = it }
                             )
                         }
@@ -755,16 +799,29 @@ fun MRMApp() {
                             isAppLockEnabled = isAppLockEnabled,
                             onAppLockChange = handleAppLockChange,
                             monitoringSettings = monitoringSettings,
-                            onMonitoringChange = { value -> monitoringSettings = value; store.saveMonitoringSettings(value) },
+                            onMonitoringChange = { value ->
+                                // ادغام روی آخرین ذخیره‌شده تا بی‌صداکردن از اعلان برنگردد.
+                                val merged = store.readMonitoringSettings()
+                                    .mergeChangesFrom(monitoringSettings, value)
+                                monitoringSettings = merged
+                                store.saveMonitoringSettings(merged)
+                                if (!merged.offlineCacheEnabled) {
+                                    store.clearOfflineCaches()
+                                    com.mrm.pgmanager.widget.PanelWidgetProvider.updateAll(context)
+                                }
+                            },
                             uiPrefs = uiPrefs,
                             onUiPrefsChange = { value -> uiPrefs = value; store.saveUiPrefs(value) },
                             appLockTimeout = appLockTimeout,
-                            onLockTimeoutChange = { t -> appLockTimeout = t; store.saveAppLockTimeoutSecs(t) },
+                            onLockTimeoutChange = handleLockTimeoutChange,
                             appLanguage = appLanguage,
                             onLanguageChange = handleLanguageChange,
                             appVersion = "${BuildConfig.VERSION_NAME} · ${BuildConfig.BUILD_SHA}",
                             session = session,
                             store = store,
+                            restoreGeneration = dataRestoreGeneration,
+                            initialSection = settingsInitialSection,
+                            entryNonce = settingsEntryNonce,
                             // بخشِ «اتصال» در تنظیمات: سوئیچ/افزودنِ حسابِ پنل.
                             onSwitchAccount = { acc -> guardPanelDraft { switchAccount(acc) } },
                             onAddAccount = { guardPanelDraft { addingAccount = true } },
@@ -782,8 +839,18 @@ fun MRMApp() {
                             // درون‌حافظه باید همین‌جا تازه شوند وگرنه تا ری‌استارت اپ
                             // تم/تنظیمات/قفلِ قدیمی دیده می‌شد.
                             onDataRestored = {
+                                dataRestoreGeneration++
+                                val restoredLanguage = store.readAppLanguage()
+                                if (restoredLanguage != appLanguage) {
+                                    appLanguage = restoredLanguage
+                                    activity?.recreate()
+                                }
                                 themeState = store.readTheme()
                                 monitoringSettings = store.readMonitoringSettings()
+                                if (!monitoringSettings.offlineCacheEnabled) {
+                                    store.clearOfflineCaches()
+                                    com.mrm.pgmanager.widget.PanelWidgetProvider.updateAll(context)
+                                }
                                 uiPrefs = store.readUiPrefs()
                                 appLockTimeout = store.readAppLockTimeoutSecs()
                                 isAppLockEnabled = store.readAppLock()

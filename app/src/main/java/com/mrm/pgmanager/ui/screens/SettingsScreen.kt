@@ -20,8 +20,14 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -48,12 +54,12 @@ import com.mrm.pgmanager.ui.designsystem.pressScale
 import com.mrm.pgmanager.ui.designsystem.DsRadius
 import com.mrm.pgmanager.ui.designsystem.DsSpacing
 import com.mrm.pgmanager.ui.dialogs.SegmentedControl
+import com.mrm.pgmanager.ui.dialogs.ConfirmActionDialog
 import com.mrm.pgmanager.ui.dialogs.SettingsActionRow
 import com.mrm.pgmanager.ui.dialogs.SettingsCard
 import com.mrm.pgmanager.ui.dialogs.SettingsStepper
 import com.mrm.pgmanager.ui.dialogs.SettingsSwitchRow
 import com.mrm.pgmanager.ui.theme.GlassAmber
-import com.mrm.pgmanager.ui.theme.GlassGreen
 import com.mrm.pgmanager.ui.theme.GlassRed
 import com.mrm.pgmanager.ui.theme.LampColor
 import kotlinx.coroutines.launch
@@ -119,6 +125,9 @@ fun SettingsScreen(
     /** پس از بازیابیِ موفقِ پشتیبان، stateهای درون‌حافظه‌ای از روی prefs تازه شوند. */
     onDataRestored: () -> Unit = {},
     // ── بخشِ «اتصال»: سوئیچ/افزودنِ حسابِ پنل (از صفحهٔ «مدیریتِ پنل» آمد).
+    restoreGeneration: Int = 0,
+    initialSection: SettingsSection = SettingsSection.CONNECTION,
+    entryNonce: Int = 0,
     onSwitchAccount: (Session) -> Unit = {},
     onAddAccount: () -> Unit = {},
     onLogout: () -> Unit = {}
@@ -126,7 +135,7 @@ fun SettingsScreen(
     val theme = LocalThemeState.current
     // بخش‌ها: «اتصال ← ظاهر ← اعلان‌ها و مانیتورینگ ← پیشرفته ← قفلِ برنامه».
     // «اتصال و حساب‌ها» اول در «پنلِ من» بود و به خواستِ کاربر برگشت اینجا.
-    var section by rememberSaveable { mutableStateOf(SettingsSection.APPEARANCE) }
+    var section by rememberSaveable { mutableStateOf(initialSection) }
     val sections = SettingsSection.entries
     val scope = rememberCoroutineScope()
     // بخش‌ها حالا با انگشت هم عوض می‌شوند، نه فقط با زدنِ تب. پیجر و نوارِ تب
@@ -136,6 +145,14 @@ fun SettingsScreen(
         initialPage = sections.indexOf(section)
     ) { sections.size }
     LaunchedEffect(pagerState.currentPage) { section = sections[pagerState.currentPage] }
+    var handledEntryNonce by rememberSaveable { mutableIntStateOf(entryNonce) }
+    LaunchedEffect(entryNonce) {
+        if (entryNonce != handledEntryNonce) {
+            handledEntryNonce = entryNonce
+            section = initialSection
+            pagerState.scrollToPage(sections.indexOf(initialSection))
+        }
+    }
 
     Column(
         Modifier.fillMaxSize().background(theme.backgroundColor).statusBarsPadding().navigationBarsPadding()
@@ -192,19 +209,19 @@ fun SettingsScreen(
         ) { page ->
         Column(
             Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(DsSpacing.SectionGap)
+            verticalArrangement = Arrangement.spacedBy(DsSpacing.CardGap)
         ) {
             when (sections[page]) {
                 // «اتصال و حساب‌ها»: هویتِ سرور، حساب‌های پنل و تستِ اتصال —
                 // به خواستِ کاربر از تبِ «مدیریتِ پنل» به تنظیماتِ اپ آمد.
                 SettingsSection.CONNECTION -> if (store != null) {
-                    ConnectionSection(
+                    key(session, restoreGeneration) { ConnectionSection(
                         session = session,
                         store = store,
                         scope = scope,
                         onSwitchAccount = onSwitchAccount,
                         onAddAccount = onAddAccount
-                    )
+                    ) }
                 }
 
                 SettingsSection.APPEARANCE -> AppearanceSection(
@@ -236,13 +253,13 @@ fun SettingsScreen(
                 // ساختِ گروهی و خروجیِ فهرست — هر چیزی که فرمِ «ساختِ کاربر» را
                 // شکل می‌دهد.
                 SettingsSection.USERS -> if (store != null) {
-                    UsersSettingsTab(
+                    key(session, restoreGeneration) { UsersSettingsTab(
                         session = session,
                         store = store,
                         monitoringSettings = monitoringSettings,
                         onMonitoringChange = onMonitoringChange,
                         onBulkCreate = onBulkCreate
-                    )
+                    ) }
                 }
 
                 // «داده و پشتیبان»: پشتیبان‌گیری/بازیابی — با *فایل* کار می‌کند.
@@ -250,6 +267,7 @@ fun SettingsScreen(
                     DataSettingsTab(
                         store = store,
                         appVersion = appVersion,
+                        restoreGeneration = restoreGeneration,
                         onDataRestored = onDataRestored
                     )
                 }
@@ -261,10 +279,12 @@ fun SettingsScreen(
                     onAppLockChange = onAppLockChange,
                     appLockTimeout = appLockTimeout,
                     onLockTimeoutChange = onLockTimeoutChange,
+                    uiPrefs = uiPrefs,
+                    onUiPrefsChange = onUiPrefsChange,
                     onLogout = onLogout
                 )
             }
-            AboutFooter(appVersion = appVersion)
+            if (sections[page] == SettingsSection.SECURITY) AboutFooter(appVersion = appVersion)
             Spacer(Modifier.height(DsSpacing.Sm))
         }
         }
@@ -311,10 +331,11 @@ private fun UsersSettingsTab(
 private fun DataSettingsTab(
     store: SessionStore,
     appVersion: String,
+    restoreGeneration: Int = 0,
     onDataRestored: () -> Unit = {}
 ) {
     val scope = rememberCoroutineScope()
-    var openGroup by rememberSaveable { mutableStateOf(0) }
+    var openGroup by rememberSaveable { mutableStateOf(1) }
     var restoreUri by remember { mutableStateOf<android.net.Uri?>(null) }
 
     ExpandableSettingsGroup(
@@ -325,12 +346,12 @@ private fun DataSettingsTab(
         expanded = openGroup == 1,
         onToggle = { openGroup = if (openGroup == 1) -1 else 1 }
     ) {
-        BackupSection(
+        key(restoreGeneration) { BackupSection(
             store = store,
             scope = scope,
             appVersion = appVersion,
             onRequestRestore = { uri -> restoreUri = uri }
-        )
+        ) }
     }
 
     // دیالوگِ بازیابی در سطحِ تب میزبانی می‌شود، نه داخلِ [BackupSection]، چون آن
@@ -345,7 +366,14 @@ private fun DataSettingsTab(
     }
 }
 
-/** کارتِ جمع‌شونده: سربرگِ همیشه‌دیده + محتوایی که با کلیک باز/بسته می‌شود. */
+/**
+ * گروهِ جمع‌شوندهٔ تبِ داده: سربرگِ همیشه‌دیده + کارت‌های تمام‌عرض.
+ *
+ * قبلاً یک کارتِ بیرونی (Xxl + پدینگ) دورِ کارت‌های داخلی بود و تبِ داده
+ * یک لایهٔ تودرتوی اضافه و تورفتگیِ ناهم‌تراز با بقیهٔ تب‌ها داشت. حالا
+ * سربرگ خودش یک ردیفِ کارتی است و کارت‌های محتوا دقیقاً مثلِ تب‌های دیگر
+ * با پدینگِ استانداردِ کارت (12dp) می‌نشینند.
+ */
 @Composable
 private fun ExpandableSettingsGroup(
     title: String,
@@ -358,29 +386,28 @@ private fun ExpandableSettingsGroup(
 ) {
     val theme = LocalThemeState.current
     val toggleLabel = stringResource(if (expanded) R.string.cd_collapse else R.string.cd_expand)
+    val stateLabel = stringResource(if (expanded) R.string.a11y_expanded else R.string.a11y_collapsed)
     Column(
-        Modifier.fillMaxWidth().clip(DsRadius.Xxl)
-            .background(theme.cardSurfaceColor)
-            .border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Xxl)
-            .padding(DsSpacing.Sm),
-        verticalArrangement = Arrangement.spacedBy(DsSpacing.Sm)
+        Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(DsSpacing.SectionGap)
     ) {
         Row(
-            Modifier.heightIn(min = 48.dp).fillMaxWidth().clip(DsRadius.Xl).clickable { onToggle() }
-                .background(if (expanded) accent.copy(.10f) else Color.Transparent)
-                .semantics { contentDescription = toggleLabel }
+            Modifier.heightIn(min = 48.dp).fillMaxWidth().clip(DsRadius.Lg)
+                .background(theme.cardSurfaceColor)
+                .border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Lg)
+                .semantics(mergeDescendants = true) { stateDescription = stateLabel }
+                .clickable(onClickLabel = toggleLabel, role = Role.Button) { onToggle() }
                 .pressScale(0.985f)
-                
-                .padding(horizontal = DsSpacing.Mid, vertical = DsSpacing.Mid),
+                .padding(horizontal = DsSpacing.Card, vertical = DsSpacing.Mid),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(DsSpacing.Mid)
         ) {
             Box(
-                Modifier.size(32.dp).clip(DsRadius.Md).background(accent.copy(.12f)),
+                Modifier.size(28.dp).clip(DsRadius.Sm).background(accent.copy(.12f)),
                 contentAlignment = Alignment.Center
-            ) { RoundedAppIcon(icon, tint = accent, size = 16.dp) }
+            ) { RoundedAppIcon(icon, tint = theme.accentTextColor, size = 16.dp) }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                Text(title, fontSize = DsFont.BodyLg, fontWeight = FontWeight.ExtraBold, color = theme.inkColor)
+                Text(title, fontSize = DsFont.Base, fontWeight = FontWeight.ExtraBold, color = theme.inkColor, modifier = Modifier.semantics { heading() })
                 Text(subtitle, fontSize = DsFont.Caption, color = theme.mutedColor)
             }
             // به‌جای عوض‌کردنِ آیکون (که پرش داشت) خودِ شِوران می‌چرخد.
@@ -401,8 +428,8 @@ private fun ExpandableSettingsGroup(
             exit = DsTransition.expandExit
         ) {
             Column(
-                Modifier.fillMaxWidth().padding(horizontal = DsSpacing.Xxs, vertical = DsSpacing.Xxs),
-                verticalArrangement = Arrangement.spacedBy(DsSpacing.Lg)
+                Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(DsSpacing.SectionGap)
             ) { content() }
         }
     }
@@ -424,7 +451,7 @@ private fun AboutFooter(appVersion: String) {
             color = theme.mutedColor, modifier = Modifier.weight(1f)
         )
         Row(
-            Modifier.heightIn(min = 48.dp).clip(DsRadius.Sm).clickable {
+            Modifier.heightIn(min = 48.dp).clip(DsRadius.Sm).clickable(role = Role.Button) {
                     runCatching {
                         context.startActivity(
                             android.content.Intent(
@@ -463,7 +490,7 @@ private fun AppearanceSection(
 ) {
     val theme = LocalThemeState.current
 
-    SettingsCard(stringResource(R.string.language), AppIcon.Settings) {
+    SettingsCard(stringResource(R.string.language), AppIcon.Language) {
         SegmentedControl(
             options = listOf(
                 stringResource(R.string.language_system),
@@ -475,7 +502,6 @@ private fun AppearanceSection(
                 onLanguageChange(when (idx) { 1 -> "fa"; 2 -> "en"; else -> "system" })
             }
         )
-        Text(stringResource(R.string.language_desc), fontSize = DsFont.Caption, color = theme.mutedColor)
     }
 
     FontSizeSettings(
@@ -483,15 +509,13 @@ private fun AppearanceSection(
         onChange = { onUiPrefsChange(uiPrefs.copy(fontScalePercent = it)) }
     )
 
-    // ── دسترس‌پذیری و حریم خصوصی (فاز ۷)
-    // این سه کلید دقیقاً سه یافتهٔ فاز ۷ هستند: کاهش حرکت، هپتیکِ اختیاری و
-    // پنهان‌بودنِ محتوا در Recents. جای پیش‌فرضِ هر سه «بی‌آزار» انتخاب شده:
-    // هپتیک و FLAG_SECURE روشن، کاهش حرکت خاموش (چون تجربهٔ بصریِ پیش‌فرض است).
-    SettingsCard(stringResource(R.string.set_a11y_title), AppIcon.Accessibility, accent = theme.accentPrimary) {
+    // ── دسترس‌پذیری (فاز ۷): کاهش حرکت و هپتیکِ اختیاری. مسدودسازیِ
+    // اسکرین‌شات حریم خصوصی است و به تبِ امنیت رفت (همان تنظیم/ذخیره‌سازی).
+    SettingsCard(stringResource(R.string.set_a11y_title), AppIcon.Accessibility) {
         SettingsSwitchRow(
             stringResource(R.string.set_a11y_haptics),
             stringResource(R.string.set_a11y_haptics_desc),
-            uiPrefs.hapticsEnabled
+            uiPrefs.hapticsEnabled, divider = true
         ) { onUiPrefsChange(uiPrefs.copy(hapticsEnabled = it)) }
 
         SettingsSwitchRow(
@@ -499,15 +523,9 @@ private fun AppearanceSection(
             stringResource(R.string.set_a11y_reduce_motion_desc),
             uiPrefs.reduceMotion
         ) { onUiPrefsChange(uiPrefs.copy(reduceMotion = it)) }
-
-        SettingsSwitchRow(
-            stringResource(R.string.set_a11y_secure_screen),
-            stringResource(R.string.set_a11y_secure_screen_desc),
-            uiPrefs.secureScreen
-        ) { onUiPrefsChange(uiPrefs.copy(secureScreen = it)) }
     }
 
-    SettingsCard(stringResource(R.string.set_display_mode), AppIcon.Palette) {
+    SettingsCard(stringResource(R.string.set_display_mode), AppIcon.DisplayMode) {
         SegmentedControl(
             options = listOf(
                 stringResource(R.string.set_mode_light),
@@ -524,10 +542,17 @@ private fun AppearanceSection(
             },
             icons = listOf(AppIcon.LightMode, AppIcon.DarkMode, AppIcon.AutoMode)
         )
-        Text(stringResource(R.string.set_mode_desc), fontSize = DsFont.Caption, color = theme.mutedColor)
+        // AMOLED داخلِ همان کارتِ حالتِ نمایش است؛ در حالتِ روشن هم
+        // پیش‌تنظیمش قابلِ تغییر است و با فعال‌شدنِ تیره اثر می‌کند.
+        SettingsSwitchRow(
+            stringResource(R.string.set_amoled_switch),
+            stringResource(R.string.set_amoled_desc),
+            themeState.amoledDark
+        ) { onThemeChange(themeState.copy(amoledDark = it)) }
     }
 
     SettingsCard(stringResource(R.string.set_primary_color), AppIcon.Palette) {
+      Column(Modifier.selectableGroup(), verticalArrangement = Arrangement.spacedBy(DsSpacing.Md)) {
         LampColor.values().toList().chunked(2).forEach { rowItems ->
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md)) {
                 rowItems.forEach { lamp ->
@@ -539,41 +564,12 @@ private fun AppearanceSection(
                 if (rowItems.size < 2) Spacer(Modifier.weight(1f))
             }
         }
+      }
     }
 
     CustomColorCard(themeState = themeState, onThemeChange = onThemeChange)
 
     ThemePreviewCard(themeState = themeState)
-
-    if (themeState.isDark) {
-        SettingsCard(stringResource(R.string.set_amoled), AppIcon.DarkMode) {
-            SettingsSwitchRow(
-                stringResource(R.string.set_amoled_switch),
-                stringResource(R.string.set_amoled_desc),
-                themeState.amoledDark
-            ) { onThemeChange(themeState.copy(amoledDark = it)) }
-        }
-    } else {
-        // در حالت روشن این گزینه بی‌معنی است؛ به‌جای مخفی‌کردن، دلیلش را می‌گوییم.
-        Column(
-            Modifier.fillMaxWidth().clip(DsRadius.Md).background(theme.searchBgColor)
-                .border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Md)
-                .padding(DsSpacing.Mid),
-            verticalArrangement = Arrangement.spacedBy(DsSpacing.Xs)
-        ) {
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                RoundedAppIcon(AppIcon.DarkMode, tint = theme.mutedColor, size = 14.dp)
-                Text(
-                    stringResource(R.string.set_amoled), fontSize = DsFont.Body,
-                    fontWeight = FontWeight.SemiBold, color = theme.mutedColor
-                )
-            }
-            Text(stringResource(R.string.set_amoled_disabled), fontSize = DsFont.Caption, color = theme.mutedColor)
-        }
-    }
 }
 
 /** Text-size controls apply immediately and can return to the app default. */
@@ -581,8 +577,7 @@ private fun AppearanceSection(
 internal fun FontSizeSettings(percent: Int, onChange: (Int) -> Unit) {
     val theme = LocalThemeState.current
     val current = AppFontScale.normalize(percent)
-    SettingsCard(stringResource(R.string.set_font_size_title), AppIcon.Accessibility) {
-        Text(stringResource(R.string.set_font_size_description), fontSize = DsFont.Caption, color = theme.mutedColor)
+    SettingsCard(stringResource(R.string.set_font_size_title), AppIcon.TextSize) {
         SettingsStepper(
             label = stringResource(R.string.set_font_size_value),
             value = current,
@@ -591,13 +586,17 @@ internal fun FontSizeSettings(percent: Int, onChange: (Int) -> Unit) {
             step = AppFontScale.STEP_PERCENT,
             onChange = onChange
         )
-        Text(stringResource(R.string.set_font_size_sample), fontSize = DsFont.Base, color = theme.inkColor)
-        PGSecondaryButton(
-            text = stringResource(R.string.set_font_size_reset),
-            onClick = { onChange(AppFontScale.DEFAULT_PERCENT) },
-            enabled = current != AppFontScale.DEFAULT_PERCENT,
-            modifier = Modifier.fillMaxWidth()
-        )
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                stringResource(R.string.set_font_size_sample), fontSize = DsFont.Base,
+                color = theme.inkColor, modifier = Modifier.weight(1f)
+            )
+            com.mrm.pgmanager.ui.components.PGTextButton(
+                text = stringResource(R.string.set_font_size_reset),
+                onClick = { onChange(AppFontScale.DEFAULT_PERCENT) },
+                enabled = current != AppFontScale.DEFAULT_PERCENT
+            )
+        }
     }
 }
 
@@ -620,7 +619,7 @@ private fun LampSwatch(
                 ),
                 DsRadius.Md
             )
-            .clickable { onClick() }
+            .selectable(selected = selected, role = Role.RadioButton) { onClick() }
             .padding(horizontal = DsSpacing.Mid),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md)
@@ -672,7 +671,7 @@ private fun CustomColorCard(themeState: ThemeState, onThemeChange: (ThemeState) 
 
     SettingsCard(
         stringResource(R.string.set_custom_color),
-        AppIcon.Palette,
+        AppIcon.CustomColor,
         accent = activeCustom ?: theme.accentPrimary
     ) {
         Row(
@@ -680,9 +679,9 @@ private fun CustomColorCard(themeState: ThemeState, onThemeChange: (ThemeState) 
             horizontalArrangement = Arrangement.spacedBy(DsSpacing.Mid)
         ) {
             Box(
-                Modifier.size(38.dp).clip(DsRadius.Lg)
+                Modifier.size(38.dp).clip(DsRadius.Md)
                     .background(Brush.linearGradient(listOf(preview, preview.copy(alpha = .6f))))
-                    .border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Lg),
+                    .border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Md),
                 contentAlignment = Alignment.Center
             ) {
                 if (activeCustom != null) RoundedAppIcon(AppIcon.Check, tint = Color.White, size = 15.dp)
@@ -710,7 +709,7 @@ private fun CustomColorCard(themeState: ThemeState, onThemeChange: (ThemeState) 
 
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md)) {
             Box(
-                Modifier.padding(vertical = 5.dp).weight(1f).heightIn(min = 48.dp).clip(DsRadius.Sm).clickable { onThemeChange(themeState.copy(customColor = preview)) }
+                Modifier.padding(vertical = 5.dp).weight(1f).heightIn(min = 48.dp).clip(DsRadius.Sm).clickable(role = Role.Button) { onThemeChange(themeState.copy(customColor = preview)) }
                     .background(preview.copy(.18f))
                     .border(BorderStroke(1.dp, preview.copy(.4f)), DsRadius.Sm)
                     ,
@@ -723,7 +722,7 @@ private fun CustomColorCard(themeState: ThemeState, onThemeChange: (ThemeState) 
             }
             if (activeCustom != null) {
                 Box(
-                    Modifier.padding(vertical = 5.dp).weight(1f).heightIn(min = 48.dp).clip(DsRadius.Sm).clickable { onThemeChange(themeState.copy(customColor = null)) }
+                    Modifier.padding(vertical = 5.dp).weight(1f).heightIn(min = 48.dp).clip(DsRadius.Sm).clickable(role = Role.Button) { onThemeChange(themeState.copy(customColor = null)) }
                         .background(GlassRed.copy(.10f))
                         .border(BorderStroke(1.dp, GlassRed.copy(.3f)), DsRadius.Sm)
                         ,
@@ -761,7 +760,7 @@ private fun ColorSlider(
                 thumbColor = accent, activeTrackColor = accent,
                 inactiveTrackColor = theme.searchBgColor
             ),
-            modifier = Modifier.weight(1f).height(22.dp)
+            modifier = Modifier.weight(1f).height(22.dp).semantics { contentDescription = label }
         )
     }
 }
@@ -771,13 +770,13 @@ private fun ThemePreviewCard(themeState: ThemeState) {
     val theme = LocalThemeState.current
     SettingsCard(
         stringResource(R.string.set_theme_preview),
-        AppIcon.Palette,
+        AppIcon.Preview,
         accent = themeState.accentPrimary
     ) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md)) {
             Column(
-                Modifier.weight(1f).clip(DsRadius.Lg).background(theme.cardSurfaceColor)
-                    .border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Lg)
+                Modifier.weight(1f).clip(DsRadius.Md).background(theme.cardSurfaceColor)
+                    .border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Md)
                     .padding(DsSpacing.Mid),
                 verticalArrangement = Arrangement.spacedBy(DsSpacing.Sm)
             ) {
@@ -799,21 +798,26 @@ private fun ThemePreviewCard(themeState: ThemeState) {
                 Text(stringResource(R.string.set_preview_desc), fontSize = DsFont.Caption, color = theme.mutedColor)
             }
             Box(
-                Modifier.weight(1f).height(66.dp).clip(DsRadius.Lg).background(theme.searchBgColor)
-                    .border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Lg),
+                Modifier.weight(1f).height(66.dp).clip(DsRadius.Md).background(theme.searchBgColor)
+                    .border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Md),
                 contentAlignment = Alignment.Center
             ) {
                 Text(stringResource(R.string.search), fontSize = DsFont.Caption, color = theme.mutedColor)
             }
         }
         // نمونهٔ دکمه‌ها — تا اثرِ «سبکِ دکمه» بدون رفتن به صفحه‌های دیگر دیده شود.
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md)) {
+        // دکمه‌ها فقط نمونه‌اند (تم زنده اعمال می‌شود): نه کلیک، نه اعلام TalkBack.
+        Row(
+            Modifier.fillMaxWidth().clearAndSetSemantics { },
+            horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md)
+        ) {
             PGSecondaryButton(
-                text = stringResource(R.string.cancel), onClick = {}, modifier = Modifier.weight(1f)
+                text = stringResource(R.string.cancel), onClick = {}, modifier = Modifier.weight(1f),
+                interactive = false
             )
             PGPrimaryButton(
                 text = stringResource(R.string.save_changes), onClick = {}, modifier = Modifier.weight(1f),
-                icon = AppIcon.Check
+                icon = AppIcon.Check, interactive = false
             )
         }
         Text(stringResource(R.string.set_preview_hint), fontSize = DsFont.Caption, color = theme.mutedColor)
@@ -835,7 +839,7 @@ private fun MonitoringSection(
         SettingsSwitchRow(
             stringResource(R.string.set_auto_refresh),
             stringResource(R.string.set_auto_refresh_desc),
-            monitoringSettings.autoRefreshEnabled
+            monitoringSettings.autoRefreshEnabled, divider = true
         ) { onMonitoringChange(monitoringSettings.copy(autoRefreshEnabled = it)) }
 
         SettingsStepper(
@@ -856,7 +860,8 @@ private fun MonitoringSection(
                     stringResource(R.string.set_scope_dashboard),
                     stringResource(R.string.set_scope_app)
                 ),
-                selectedIndex = if (monitoringSettings.refreshWhileAppOpen) 1 else 0
+                selectedIndex = if (monitoringSettings.refreshWhileAppOpen) 1 else 0,
+                enabled = monitoringSettings.autoRefreshEnabled
             ) { index -> onMonitoringChange(monitoringSettings.copy(refreshWhileAppOpen = index == 1)) }
         }
 
@@ -867,13 +872,29 @@ private fun MonitoringSection(
         ) { onMonitoringChange(monitoringSettings.copy(offlineCacheEnabled = it)) }
     }
 
-    SettingsCard(stringResource(R.string.set_reset), AppIcon.Reset, accent = GlassAmber) {
+    run {
+        var showResetConfirm by remember { mutableStateOf(false) }
         SettingsActionRow(
             stringResource(R.string.set_reset_defaults),
             stringResource(R.string.set_reset_desc),
             AppIcon.Reset,
             GlassAmber
-        ) { onMonitoringChange(MonitoringSettings()) }
+        ) { showResetConfirm = true }
+        if (showResetConfirm) {
+            ConfirmActionDialog(
+                title = stringResource(R.string.set_reset_confirm_title),
+                message = stringResource(R.string.set_reset_confirm_msg),
+                confirmLabel = stringResource(R.string.set_reset_defaults),
+                danger = true,
+                onDismiss = { showResetConfirm = false },
+                onConfirm = {
+                    showResetConfirm = false
+                    // فقط دامنهٔ پایش/اعلان؛ قطع خودکار بدهکار و واحد پول
+                    // (تب پیش‌فرض‌های کاربر) دست‌نخورده می‌مانند.
+                    onMonitoringChange(monitoringSettings.resetMonitoringAndNotifications())
+                }
+            )
+        }
     }
 }
 
@@ -898,7 +919,7 @@ private fun NotificationsSection(
         SettingsSwitchRow(
             stringResource(R.string.set_notif_enable),
             stringResource(R.string.set_notif_enable_desc),
-            master
+            master, divider = true
         ) { onMonitoringChange(monitoringSettings.copy(notificationsEnabled = it)) }
 
         SettingsSwitchRow(
@@ -911,23 +932,22 @@ private fun NotificationsSection(
     SettingsCard(stringResource(R.string.set_sub_alerts), AppIcon.Users) {
         SettingsSwitchRow(
             stringResource(R.string.set_notif_limited),
-            checked = monitoringSettings.notifyLimited, enabled = master
+            checked = monitoringSettings.notifyLimited, enabled = master, divider = true
         ) { onMonitoringChange(monitoringSettings.copy(notifyLimited = it)) }
 
         SettingsSwitchRow(
             stringResource(R.string.set_notif_expired),
-            checked = monitoringSettings.notifyExpired, enabled = master
+            checked = monitoringSettings.notifyExpired, enabled = master, divider = true
         ) { onMonitoringChange(monitoringSettings.copy(notifyExpired = it)) }
 
         SettingsSwitchRow(
             stringResource(R.string.set_notif_near_limit),
-            checked = monitoringSettings.notifyNearLimit, enabled = master
+            checked = monitoringSettings.notifyNearLimit, enabled = master, divider = true
         ) { onMonitoringChange(monitoringSettings.copy(notifyNearLimit = it)) }
 
         SettingsStepper(
             stringResource(R.string.set_near_limit_threshold),
-            monitoringSettings.nearLimitPercent, pct, 10..100, step = 5,
-            enabled = master && monitoringSettings.notifyNearLimit
+            monitoringSettings.nearLimitPercent, pct, 10..100, step = 5
         ) { onMonitoringChange(monitoringSettings.copy(nearLimitPercent = it)) }
 
         SettingsSwitchRow(
@@ -938,32 +958,32 @@ private fun NotificationsSection(
         SettingsStepper(
             stringResource(R.string.set_expiry_warn_from),
             monitoringSettings.nearExpiryDays,
-            stringResource(R.string.set_unit_days_before), 1..30,
-            enabled = master && monitoringSettings.notifyNearExpiry
+            stringResource(R.string.set_unit_days_before), 1..30
         ) { onMonitoringChange(monitoringSettings.copy(nearExpiryDays = it)) }
     }
 
-    SettingsCard(stringResource(R.string.set_debtors), AppIcon.Warning, accent = GlassRed) {
+    SettingsCard(stringResource(R.string.set_debtors), AppIcon.Money, accent = GlassAmber) {
         SettingsSwitchRow(
             stringResource(R.string.set_notif_debtor),
-            checked = monitoringSettings.notifyDebtor, enabled = master
+            stringResource(R.string.set_notif_debtor_desc),
+            checked = monitoringSettings.notifyDebtor, enabled = master, divider = true
         ) { onMonitoringChange(monitoringSettings.copy(notifyDebtor = it)) }
 
         SettingsSwitchRow(
             stringResource(R.string.set_notif_debtor_overdue),
+            stringResource(R.string.set_notif_debtor_overdue_desc),
             checked = monitoringSettings.notifyDebtorOverdue, enabled = master
         ) { onMonitoringChange(monitoringSettings.copy(notifyDebtorOverdue = it)) }
 
-        Text(stringResource(R.string.set_debtor_desc), fontSize = DsFont.Caption, color = theme.mutedColor)
     }
 
-    SettingsCard(stringResource(R.string.set_health), AppIcon.Warning, accent = GlassRed) {
+    SettingsCard(stringResource(R.string.set_health), AppIcon.Heart, accent = GlassAmber) {
         val healthEnabled = master && monitoringSettings.notifySystemHealth
 
         SettingsSwitchRow(
             stringResource(R.string.set_notif_health),
             stringResource(R.string.set_notif_health_desc),
-            monitoringSettings.notifySystemHealth, enabled = master
+            monitoringSettings.notifySystemHealth, enabled = master, divider = true
         ) { onMonitoringChange(monitoringSettings.copy(notifySystemHealth = it)) }
 
         SettingsStepper(
@@ -983,12 +1003,12 @@ private fun NotificationsSection(
 
         SettingsSwitchRow(
             stringResource(R.string.set_notif_panel_offline),
-            checked = monitoringSettings.notifyPanelOffline, enabled = master
+            checked = monitoringSettings.notifyPanelOffline, enabled = master, divider = true
         ) { onMonitoringChange(monitoringSettings.copy(notifyPanelOffline = it)) }
 
         SettingsSwitchRow(
             stringResource(R.string.set_notif_node_offline),
-            checked = monitoringSettings.notifyNodeOffline, enabled = master
+            checked = monitoringSettings.notifyNodeOffline, enabled = master, divider = true
         ) { onMonitoringChange(monitoringSettings.copy(notifyNodeOffline = it)) }
 
         SettingsSwitchRow(
@@ -1016,12 +1036,15 @@ private fun SecuritySection(
     onAppLockChange: (Boolean) -> Unit,
     appLockTimeout: Int,
     onLockTimeoutChange: (Int) -> Unit,
+    uiPrefs: com.mrm.pgmanager.data.model.UiPrefs,
+    onUiPrefsChange: (com.mrm.pgmanager.data.model.UiPrefs) -> Unit,
     onLogout: (() -> Unit)?
 ) {
     val theme = LocalThemeState.current
     val timeouts = listOf(0, 60, 300, 900)
 
-    SettingsCard(stringResource(R.string.set_app_lock), AppIcon.Lock, accent = GlassGreen) {
+    // سبز فقط «موفق/روشن» است؛ کارتِ قفل خنثی/اکسنت می‌ماند.
+    SettingsCard(stringResource(R.string.set_app_lock), AppIcon.Lock) {
         SettingsSwitchRow(
             stringResource(R.string.set_app_lock_switch),
             stringResource(R.string.set_app_lock_desc),
@@ -1059,14 +1082,38 @@ private fun SecuritySection(
         }
     }
 
+    // مسدودسازیِ اسکرین‌شات از «دسترس‌پذیری و حریم خصوصی» به اینجا آمد؛
+    // همان UiPrefs.secureScreen و همان ذخیره‌سازی، فقط جای درستش امنیت است.
+    SettingsCard(stringResource(R.string.set_privacy_title), AppIcon.Privacy) {
+        SettingsSwitchRow(
+            stringResource(R.string.set_a11y_secure_screen),
+            stringResource(R.string.set_a11y_secure_screen_desc),
+            uiPrefs.secureScreen
+        ) { onUiPrefsChange(uiPrefs.copy(secureScreen = it)) }
+    }
+
     if (onLogout != null) {
-        SettingsCard(stringResource(R.string.set_account), AppIcon.Logout, accent = GlassRed) {
+        run {
+            var showLogoutConfirm by remember { mutableStateOf(false) }
             SettingsActionRow(
                 stringResource(R.string.set_logout),
                 stringResource(R.string.set_logout_desc),
                 AppIcon.Logout,
                 GlassRed
-            ) { onLogout() }
+            ) { showLogoutConfirm = true }
+            if (showLogoutConfirm) {
+                ConfirmActionDialog(
+                    title = stringResource(R.string.set_logout_confirm_title),
+                    message = stringResource(R.string.set_logout_confirm_msg),
+                    confirmLabel = stringResource(R.string.set_logout),
+                    danger = true,
+                    onDismiss = { showLogoutConfirm = false },
+                    onConfirm = {
+                        showLogoutConfirm = false
+                        onLogout()
+                    }
+                )
+            }
         }
     }
 }

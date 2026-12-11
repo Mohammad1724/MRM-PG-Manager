@@ -32,10 +32,10 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.mrm.pgmanager.ui.designsystem.DsFont
 import com.mrm.pgmanager.ui.designsystem.DsNeutral
 import com.mrm.pgmanager.ui.designsystem.DsSpacing
-import androidx.compose.ui.unit.sp
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -44,6 +44,8 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.text.style.TextDirection
 import com.mrm.pgmanager.ui.components.AppIcon
 import com.mrm.pgmanager.ui.components.RoundedAppIcon
 import com.mrm.pgmanager.ui.components.MrmText
@@ -58,6 +60,16 @@ import com.mrm.pgmanager.ui.designsystem.pressScale
 import com.mrm.pgmanager.ui.designsystem.pgFieldSurface
 import com.mrm.pgmanager.ui.designsystem.DsComponent
 import com.mrm.pgmanager.ui.designsystem.DsRadius
+import com.mrm.pgmanager.ui.designsystem.DsAccent
+import com.mrm.pgmanager.ui.designsystem.WcagContrast
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.foundation.indication
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import kotlinx.coroutines.delay
 
 /** رنگ خاکستریِ واضح برای کادرِ کاشی‌ها (تمایز بهتر در حالت روشن/تیره). */
 fun tileBorderColor(isDark: Boolean): Color =
@@ -105,6 +117,7 @@ fun SettingsSwitchRow(
     subtitle: String? = null,
     checked: Boolean,
     enabled: Boolean = true,
+    divider: Boolean = false,
     onChange: (Boolean) -> Unit
 ) {
     val theme = LocalThemeState.current
@@ -113,23 +126,31 @@ fun SettingsSwitchRow(
     // a switch must not stay live while every other control is locked.
     val active = enabled && com.mrm.pgmanager.ui.components.LocalFormEnabled.current
     val stateText = stringResource(if (checked) R.string.a11y_switch_on else R.string.a11y_switch_off)
+    Column(Modifier.fillMaxWidth()) {
     Row(
-        Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(DsRadius.Lg)
+        Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(DsRadius.Md)
             .toggleable(value = checked, enabled = active, role = Role.Switch, onValueChange = { com.mrm.pgmanager.utils.Haptics.tick(context); onChange(it) })
             .semantics { stateDescription = stateText }
-            .padding(vertical = DsSpacing.Sm),
+            .padding(vertical = DsSpacing.Xs),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(DsSpacing.Mid)
     ) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
-            Text(title, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = if (active) theme.inkColor else theme.mutedColor)
-            if (subtitle != null) Text(subtitle, fontSize = DsFont.Caption, color = theme.mutedColor)
+            Text(title, fontSize = DsFont.Body, fontWeight = FontWeight.Bold, color = if (active) theme.inkColor else theme.mutedColor)
+            if (subtitle != null) Text(subtitle, fontSize = DsFont.Caption, color = theme.mutedColor, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
         PGSwitch(checked = checked, enabled = active)
     }
+    if (divider) Box(Modifier.fillMaxWidth().height(DsBorder.Hairline).background(theme.borderColor))
+    }
 }
 
-/** استپر عددی (− / +) به‌جای فیلدهای متنی کوچک؛ سریع و بدون خطای تایپ. */
+/**
+ * استپر عددی (− / +) با ورودی مستقیم و نگه‌داشتن برای شتاب.
+ * ضربه = یک گام؛ نگه‌داشتن پس از مکث کوتاه با گام‌های بزرگ‌تر تکرار می‌شود
+ * (برای بازه‌های بزرگ مثل ۱..۹۹۹۰۰۰)؛ عدد وسط هم مستقیم قابل تایپ است.
+ * مقدار با liveRegion برای TalkBack اعلام می‌شود.
+ */
 @Composable
 fun SettingsStepper(
     label: String,
@@ -141,38 +162,134 @@ fun SettingsStepper(
     onChange: (Int) -> Unit
 ) {
     val theme = LocalThemeState.current
+    // اعدادِ استپر با زبانِ اپ می‌آیند: در فارسی رقمِ فارسی دیده و اعلام
+    // می‌شود، ولی تایپِ هر دو دسته رقم پذیرفته و نرمال می‌شود.
+    val isFa = androidx.compose.ui.platform.LocalConfiguration.current.locales[0].language == "fa"
+    fun displayDigits(raw: String) =
+        if (isFa) com.mrm.pgmanager.utils.CardText.toPersianDigits(raw) else raw
     val decreaseLabel = stringResource(R.string.a11y_decrease_value, label)
     val increaseLabel = stringResource(R.string.a11y_increase_value, label)
     val active = enabled && com.mrm.pgmanager.ui.components.LocalFormEnabled.current
     val canDecrease = active && value > range.first
     val canIncrease = active && value < range.last
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md)) {
+    // آخرین مقدارِ دیده‌شده برای تکرارِ نگه‌داشتن؛ onChange ممکن است از
+    // state والد بیاید و در closure کهنه بماند.
+    val latestValue = rememberUpdatedState(value)
+    val latestOnChange = rememberUpdatedState(onChange)
+    val decreaseInteraction = remember { MutableInteractionSource() }
+    val increaseInteraction = remember { MutableInteractionSource() }
+    val decreasePressed by decreaseInteraction.collectIsPressedAsState()
+    val increasePressed by increaseInteraction.collectIsPressedAsState()
+    val holdDirection = when {
+        decreasePressed && canDecrease -> -1
+        increasePressed && canIncrease -> 1
+        else -> 0
+    }
+    var suppressClick by remember { mutableStateOf(false) }
+    LaunchedEffect(holdDirection, active) {
+        if (holdDirection == 0 || !active) return@LaunchedEffect
+        delay(450)
+        suppressClick = true
+        var multiplier = 10
+        while (true) {
+            val next = (latestValue.value + holdDirection * step * multiplier).coerceIn(range)
+            if (next == latestValue.value) break
+            latestOnChange.value(next)
+            delay(120)
+            if (multiplier < 1000) multiplier *= 2
+        }
+    }
+    Row(
+        Modifier.fillMaxWidth().graphicsLayer { alpha = if (active) 1f else com.mrm.pgmanager.ui.designsystem.DsGlass.DisabledAlpha },
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md)
+    ) {
         Text(label, Modifier.weight(1f), fontSize = DsFont.Body, fontWeight = FontWeight.Bold, color = if (active) theme.inkColor else theme.mutedColor)
         Box(
             Modifier.size(48.dp).clip(DsRadius.Sm)
                 .background(if (canDecrease) theme.accentPrimary.copy(.18f) else theme.searchBgColor)
-                .semantics { contentDescription = decreaseLabel }
-                .clickable(enabled = canDecrease) { onChange((value - step).coerceIn(range)) },
+                .semantics { contentDescription = decreaseLabel; role = Role.Button }
+                .clickable(
+                    interactionSource = decreaseInteraction, indication = LocalIndication.current,
+                    enabled = canDecrease
+                ) { if (suppressClick) suppressClick = false else onChange((value - step).coerceIn(range)) },
             contentAlignment = Alignment.Center
-        ) { Text("−", fontSize = DsFont.Title, fontWeight = FontWeight.Bold, color = if (canDecrease) theme.inkColor else theme.disabledTextColor) }
-        Box(
-            Modifier.widthIn(min = 66.dp, max = 100.dp).heightIn(min = 40.dp).clip(DsRadius.Sm)
+        ) { Text("−", fontSize = DsFont.Title, fontWeight = FontWeight.Bold, color = if (canDecrease) theme.inkColor else theme.mutedColor) }
+        // ورودی مستقیم: متن محلی تا تایپ ناقص (خالی/نیمه) مقدار را خراب نکند؛
+        // هر عدد کاملِ داخل بازه همان لحظه اعمال و هنگام از دست رفتن فوکوس
+        // متن به مقدار واقعی برمی‌گردد.
+        var text by remember(value, isFa) { mutableStateOf(displayDigits(value.toString())) }
+        var focused by remember { mutableStateOf(false) }
+        Row(
+            Modifier.widthIn(min = 76.dp, max = 112.dp).heightIn(min = 48.dp).clip(DsRadius.Sm)
                 .background(theme.searchBgColor)
                 .border(BorderStroke(DsBorder.Hairline, theme.controlBorderColor), DsRadius.Sm)
-                .padding(horizontal = DsSpacing.Sm, vertical = DsSpacing.Xs),
-            contentAlignment = Alignment.Center
-        ) { Text("$value $unit", fontSize = DsFont.Body, fontWeight = FontWeight.Bold, color = theme.inkColor, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                .padding(horizontal = DsSpacing.Sm, vertical = DsSpacing.Xs)
+                .semantics {
+                    stateDescription = "${displayDigits(value.toString())} $unit"
+                    liveRegion = LiveRegionMode.Polite
+                },
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center
+        ) {
+            BasicTextField(
+                value = text,
+                onValueChange = { raw ->
+                    val digits = com.mrm.pgmanager.utils.normalizePersianDigits(raw)
+                        .filter { it.isDigit() }.take(7)
+                    text = displayDigits(digits)
+                    digits.toIntOrNull()?.let { parsed ->
+                        if (parsed in range) onChange(parsed)
+                    }
+                },
+                enabled = active,
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                keyboardActions = KeyboardActions(onDone = {
+                    com.mrm.pgmanager.utils.normalizePersianDigits(text).toIntOrNull()?.let { onChange(it.coerceIn(range)) }
+                    text = displayDigits(latestValue.value.toString())
+                }),
+                textStyle = TextStyle(
+                    fontSize = DsFont.Body, fontWeight = FontWeight.Bold,
+                    color = if (active) theme.inkColor else theme.mutedColor,
+                    textAlign = TextAlign.Center
+                ),
+                cursorBrush = SolidColor(theme.accentPrimary),
+                modifier = Modifier.widthIn(min = 28.dp, max = 64.dp)
+                    .onFocusChanged { state ->
+                        if (focused && !state.isFocused) {
+                            com.mrm.pgmanager.utils.normalizePersianDigits(text).toIntOrNull()?.let { onChange(it.coerceIn(range)) }
+                            text = displayDigits(latestValue.value.toString())
+                        }
+                        focused = state.isFocused
+                    }
+                    .semantics { contentDescription = label }
+            )
+            if (unit.isNotBlank()) Text(
+                unit, fontSize = DsFont.Caption, fontWeight = FontWeight.Bold,
+                color = theme.mutedColor, maxLines = 1
+            )
+        }
         Box(
             Modifier.size(48.dp).clip(DsRadius.Sm)
                 .background(if (canIncrease) theme.accentPrimary.copy(.18f) else theme.searchBgColor)
-                .semantics { contentDescription = increaseLabel }
-                .clickable(enabled = canIncrease) { onChange((value + step).coerceIn(range)) },
+                .semantics { contentDescription = increaseLabel; role = Role.Button }
+                .clickable(
+                    interactionSource = increaseInteraction, indication = LocalIndication.current,
+                    enabled = canIncrease
+                ) { if (suppressClick) suppressClick = false else onChange((value + step).coerceIn(range)) },
             contentAlignment = Alignment.Center
-        ) { Text("+", fontSize = DsFont.Title, fontWeight = FontWeight.Bold, color = if (canIncrease) theme.inkColor else theme.disabledTextColor) }
+        ) { Text("+", fontSize = DsFont.Title, fontWeight = FontWeight.Bold, color = if (canIncrease) theme.inkColor else theme.mutedColor) }
     }
 }
 
-/** کنترل سگمنت‌شدهٔ هم‌سبک با تب‌های شناور پایین برنامه (accent + متن تیره روی گزینهٔ فعال). */
+/**
+ * کنترل سگمنت‌شدهٔ تنظیمات — همان زبانِ PGSegmentedControl/PGTabBar: کانتینرِ
+ * Lg با پدینگِ Xs، کپسولِ انتخابِ هم‌مرکز (Lg − Xs)، برچسبِ 12sp SemiBold و
+ * محتوای خوانای روی اکسنت (contentOnAccent، AA برای هر چراغ/رنگِ سفارشی).
+ * قدِ دیده‌شدهٔ کپسول ۴۰dp داخلِ هدفِ لمسیِ ۴۸dp است. این کنترل انتخابِ
+ * تک‌گزینه‌ایِ یک تنظیم است، نه تب؛ پس semantics آن RadioButton است.
+ * غیرفعال = همان قراردادِ سراسری: آلفای DsGlass.DisabledAlpha + متنِ muted.
+ */
 @Composable
 fun SegmentedControl(
     options: List<String>,
@@ -182,27 +299,43 @@ fun SegmentedControl(
     onSelect: (Int) -> Unit
 ) {
     val theme = LocalThemeState.current
+    val active = enabled && com.mrm.pgmanager.ui.components.LocalFormEnabled.current
+    // 12sp SemiBold متنِ بزرگِ WCAG نیست؛ محتوای فعال باید AA (4.5:1) باشد،
+    // نه قانونِ 3:1 دکمه (onPrimary) که روی چند چراغ زیر AA می‌افتاد.
+    val selectedContent = remember(theme.accentPrimary) {
+        Color(WcagContrast.contentOnAccent(
+            theme.accentPrimary.toArgb(), DsAccent.OnAccentWarm.toArgb()))
+    }
+    val segmentShape = DsRadius.concentric(12.dp, DsSpacing.Xs)
     Row(
-        Modifier.fillMaxWidth().heightIn(min = 56.dp).clip(DsRadius.Full)
-            .background(theme.searchBgColor.copy(alpha = 0.6f))
-            .border(BorderStroke(1.2.dp, theme.borderColor), DsRadius.Full)
+        Modifier.fillMaxWidth().clip(DsRadius.Lg)
+            .background(theme.searchBgColor)
+            .border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Lg)
             .padding(DsSpacing.Xs)
             .selectableGroup()
-            .graphicsLayer(alpha = if (enabled) 1f else 0.55f),
+            .graphicsLayer(alpha = if (active) 1f else com.mrm.pgmanager.ui.designsystem.DsGlass.DisabledAlpha),
         horizontalArrangement = Arrangement.spacedBy(DsSpacing.Xs)
     ) {
         options.forEachIndexed { index, label ->
             val selected = index == selectedIndex
+            val interaction = remember { MutableInteractionSource() }
             Box(
-                Modifier.weight(1f).heightIn(min = 48.dp).clip(DsRadius.Full)
-                    .primarySurface(theme, selected, DsRadius.Full, idle = Color.Transparent)
-                    .selectable(selected = selected, enabled = enabled && com.mrm.pgmanager.ui.components.LocalFormEnabled.current, role = Role.Tab, onClick = { onSelect(index) })
-                    .padding(horizontal = DsSpacing.Xs, vertical = DsSpacing.Sm),
+                Modifier.weight(1f).heightIn(min = DsComponent.MinTouchTarget)
+                    .selectable(selected = selected, enabled = active, interactionSource = interaction, indication = null, role = Role.RadioButton, onClick = { onSelect(index) }),
                 contentAlignment = Alignment.Center
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)) {
-                    if (icons.getOrNull(index) != null) RoundedAppIcon(icons[index], tint = if (selected) theme.onPrimary else theme.mutedColor, size = 16.dp)
-                    Text(label, fontSize = DsFont.Caption, fontWeight = FontWeight.ExtraBold, color = if (selected) theme.onPrimary else theme.mutedColor, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Box(
+                    Modifier.fillMaxWidth().padding(vertical = DsSpacing.Xs).heightIn(min = 40.dp)
+                        .clip(segmentShape)
+                        .primarySurface(theme, selected, segmentShape, idle = Color.Transparent)
+                        .indication(interaction, LocalIndication.current)
+                        .padding(horizontal = DsSpacing.Xs, vertical = DsSpacing.Sm),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)) {
+                        if (icons.getOrNull(index) != null) RoundedAppIcon(icons[index], tint = if (selected) selectedContent else theme.tertiaryColor, size = 16.dp)
+                        Text(label, fontSize = DsFont.Body, fontWeight = FontWeight.SemiBold, color = if (selected) selectedContent else theme.tertiaryColor, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    }
                 }
             }
         }
@@ -233,22 +366,31 @@ fun SettingsCard(
         Modifier.fillMaxWidth().clip(DsRadius.Lg)
             .background(theme.cardSurfaceColor)
             .border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Lg)
-            .padding(DsSpacing.Card),
-        verticalArrangement = Arrangement.spacedBy(DsSpacing.Lg)
+            .padding(horizontal = DsSpacing.Card, vertical = DsSpacing.Mid),
+        verticalArrangement = Arrangement.spacedBy(DsSpacing.Md)
     ) {
+        val toggleLabel = stringResource(if (expanded) R.string.cd_collapse else R.string.cd_expand)
+        val stateLabel = stringResource(if (expanded) R.string.a11y_expanded else R.string.a11y_collapsed)
         Row(
             Modifier.then(
                 if (collapsible) Modifier.fillMaxWidth()
                     .heightIn(min = DsComponent.MinTouchTarget)
-                    .clickable { expanded = !expanded }
+                    .semantics(mergeDescendants = true) { stateDescription = stateLabel }
+                    .clickable(onClickLabel = toggleLabel, role = Role.Button) { expanded = !expanded }
                 else Modifier
             ),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DsSpacing.Mid)
         ) {
-            Box(Modifier.size(32.dp).clip(DsRadius.Md).background(ac.copy(.12f)), contentAlignment = Alignment.Center) {
-                RoundedAppIcon(icon, tint = ac, size = 16.dp)
+            // چیپِ آیکون: اکسنتِ خام روی تمِ روشن زیر AA است (طلایی 1.45)؛
+            // پیش‌فرض accentTextColor و برای اکسنتِ معنایی (قرمز/کهربایی)
+            // همان فام تا AA روی پس‌زمینهٔ چیپ تیره/روشن می‌شود.
+            val chipBg = ac.copy(.12f).compositeOver(theme.cardSurfaceColor)
+            val chipTint = if (accent == null) theme.accentTextColor
+                else Color(WcagContrast.forTextOn(ac.toArgb(), chipBg.toArgb()))
+            Box(Modifier.size(28.dp).clip(DsRadius.Sm).background(chipBg), contentAlignment = Alignment.Center) {
+                RoundedAppIcon(icon, tint = chipTint, size = 15.dp)
             }
-            Text(title, fontSize = DsFont.Base, fontWeight = FontWeight.ExtraBold, color = theme.inkColor)
+            Text(title, fontSize = DsFont.BodyLg, fontWeight = FontWeight.Bold, color = theme.inkColor, modifier = Modifier.semantics { heading() })
             if (collapsible) {
                 if (!expanded && collapsedSummary != null) {
                     Text(
@@ -264,7 +406,7 @@ fun SettingsCard(
         }
         if (collapsible) {
             androidx.compose.animation.AnimatedVisibility(visible = expanded) {
-                Column(verticalArrangement = Arrangement.spacedBy(DsSpacing.Lg)) { content() }
+                Column(verticalArrangement = Arrangement.spacedBy(DsSpacing.Md)) { content() }
             }
         } else {
             content()
@@ -279,25 +421,28 @@ fun SettingsActionRow(
     subtitle: String? = null,
     icon: AppIcon,
     accent: Color,
+    enabled: Boolean = true,
     onClick: () -> Unit
 ) {
     val theme = LocalThemeState.current
     Row(
-        Modifier.fillMaxWidth().clip(DsRadius.Xl)
+        Modifier.fillMaxWidth().clip(DsRadius.Md)
+            .graphicsLayer(alpha = if (enabled) 1f else com.mrm.pgmanager.ui.designsystem.DsGlass.DisabledAlpha)
             .background(accent.copy(.08f))
-            .border(BorderStroke(1.dp, accent.copy(.22f)), DsRadius.Xl)
+            .border(BorderStroke(1.dp, accent.copy(.22f)), DsRadius.Md)
             .pressScale(0.97f)
-            .clickable(onClick = onClick)
-            .padding(horizontal = DsSpacing.Lg, vertical = DsSpacing.Lg),
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .padding(horizontal = DsSpacing.Mid, vertical = DsSpacing.Md),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(DsSpacing.Lg)
+        horizontalArrangement = Arrangement.spacedBy(DsSpacing.Mid)
     ) {
-        Box(Modifier.size(36.dp).clip(DsRadius.Md).background(accent.copy(.12f)), contentAlignment = Alignment.Center) {
-            RoundedAppIcon(icon, tint = accent, size = 18.dp)
+        val chipBg = accent.copy(.12f).compositeOver(theme.cardSurfaceColor)
+        Box(Modifier.size(32.dp).clip(DsRadius.Sm).background(chipBg), contentAlignment = Alignment.Center) {
+            RoundedAppIcon(icon, tint = Color(WcagContrast.forTextOn(accent.toArgb(), chipBg.toArgb())), size = 16.dp)
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
             Text(title, fontSize = DsFont.BodyLg, fontWeight = FontWeight.Bold, color = theme.inkColor)
-            if (subtitle != null) Text(subtitle, fontSize = DsFont.Caption, color = theme.mutedColor)
+            if (subtitle != null) Text(subtitle, fontSize = DsFont.Caption, color = theme.mutedColor, maxLines = 2, overflow = TextOverflow.Ellipsis)
         }
     }
 }
@@ -308,9 +453,9 @@ fun SettingsInfoRow(label: String, value: String, copyable: Boolean = false) {
     val theme = LocalThemeState.current
     val context = androidx.compose.ui.platform.LocalContext.current
     Row(
-        Modifier.fillMaxWidth().clip(DsRadius.Xl)
+        Modifier.fillMaxWidth().clip(DsRadius.Md)
             .background(theme.searchBgColor)
-            .border(BorderStroke(DsBorder.Hairline, theme.controlBorderColor), DsRadius.Xl)
+            .border(BorderStroke(DsBorder.Hairline, theme.controlBorderColor), DsRadius.Md)
             .padding(horizontal = DsSpacing.Lg, vertical = DsSpacing.Mid),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(DsSpacing.Mid)
@@ -327,7 +472,8 @@ fun SettingsInfoRow(label: String, value: String, copyable: Boolean = false) {
                     clipboard.setPrimaryClip(android.content.ClipData.newPlainText(label, value))
                     com.mrm.pgmanager.ui.feedback.AppFeedback.success(context.getString(R.string.copied))
                 },
-                size = 40.dp
+                size = 48.dp,
+                contentDescription = stringResource(R.string.a11y_copy_value, label)
             )
         }
     }
@@ -349,7 +495,10 @@ fun CompactGlassField(
     leadingAppIcon: AppIcon? = null,
     fieldHeight: androidx.compose.ui.unit.Dp = 48.dp,
     enabled: Boolean = true,
-    focusRequester: FocusRequester? = null
+    focusRequester: FocusRequester? = null,
+    // پیشوندِ نام و رمز مقدارِ لاتین‌اند؛ در چیدمانِ راست‌به‌چپ هم متنِ
+    // ورودی چپ‌به‌راست و چپ‌چین می‌ماند تا ترتیبِ نویسه‌ها نپرد.
+    forceLtrText: Boolean = false
 ) {
     Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)) {
@@ -359,6 +508,10 @@ fun CompactGlassField(
             modifier = Modifier.weight(1f).heightIn(min = fieldHeight.coerceAtLeast(48.dp))
                 .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier),
             enabled = enabled, leading = leadingAppIcon,
+            textStyle = if (forceLtrText) TextStyle(
+                fontSize = DsFont.Base, lineHeight = 20.sp,
+                textDirection = TextDirection.Ltr, textAlign = TextAlign.Left
+            ) else TextStyle(fontSize = DsFont.Base, lineHeight = 20.sp),
             keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
             visualTransformation = compactFieldVisualTransformation(keyboardType)
         )

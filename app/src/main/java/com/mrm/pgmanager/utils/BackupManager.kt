@@ -88,6 +88,23 @@ object BackupManager {
             put("sequential", p.sequential)
         })
 
+        // === زبان و ترجیحات رابط ===
+        json.put("app_language", store.readAppLanguage())
+        json.put("ui_prefs", JSONObject().apply {
+            val u = store.readUiPrefs()
+            put("haptics", u.hapticsEnabled)
+            put("reduce_motion", u.reduceMotion)
+            put("secure_screen", u.secureScreen)
+            put("font_scale_percent_v2", u.fontScalePercent)
+        })
+
+        // === تنظیمات خود پشتیبان (بدون رمز: رمز داخل فایل plain نباید باشد) ===
+        json.put("backup_settings", JSONObject().apply {
+            put("enabled", store.readBackupEnabled())
+            put("interval_hours", store.readBackupIntervalHours())
+            put("keep_count", store.readBackupKeepCount())
+        })
+
         // === تنظیمات پایش ===
         json.put("monitoring", JSONObject().apply {
             val m = store.readMonitoringSettings()
@@ -340,6 +357,34 @@ object BackupManager {
                     notifyDebtorOverdue = m.optBoolean("notify_debtor_overdue", true),
                     debtorCurrency = m.optString("debtor_currency", "")
                 ))
+                restored++
+            }
+            // زبان (بکاپ‌های قدیمی ندارند؛ در آن صورت دست‌نخورده می‌ماند)
+            data.optString("app_language", "").takeIf { it in setOf("system", "fa", "en") }?.let {
+                store.saveAppLanguage(it)
+                restored++
+            }
+            data.optJSONObject("ui_prefs")?.let { u ->
+                val current = store.readUiPrefs()
+                store.saveUiPrefs(current.copy(
+                    hapticsEnabled = u.optBoolean("haptics", current.hapticsEnabled),
+                    reduceMotion = u.optBoolean("reduce_motion", current.reduceMotion),
+                    secureScreen = u.optBoolean("secure_screen", current.secureScreen),
+                    fontScalePercent = if (u.has("font_scale_percent_v2")) u.optInt("font_scale_percent_v2", current.fontScalePercent) else current.fontScalePercent
+                ))
+                restored++
+            }
+            data.optJSONObject("backup_settings")?.let { b ->
+                // پوشه و رمز دستگاه‌محورند و بازیابی نمی‌شوند؛ پوشهٔ فعلی می‌ماند.
+                val folder = store.readBackupUri()
+                store.saveBackupIntervalHours(b.optInt("interval_hours", store.readBackupIntervalHours()))
+                store.saveBackupKeepCount(b.optInt("keep_count", store.readBackupKeepCount()))
+                // پوشهٔ دستگاه دیگر مجوز ماندگار ندارد؛ فعال فقط اگر مقصد واقعاً آماده است.
+                val enabled = b.optBoolean("enabled", false) && backupDestinationReady(context, folder)
+                store.saveBackupEnabled(enabled)
+                com.mrm.pgmanager.work.BackupWorker.schedule(
+                    context, if (enabled) store.readBackupIntervalHours() else 0
+                )
                 restored++
             }
         }

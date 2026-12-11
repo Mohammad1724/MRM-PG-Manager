@@ -252,6 +252,14 @@ class SessionStore(context: Context) {
         .putBoolean("uname_sequential", p.sequential)
         .apply()
 
+    /** پس از ساخت موفق تکی، شمارنده ترتیبی فقط اگر نام دقیقاً نام بعدی الگو بود جلو می‌رود. */
+    fun advanceSequentialIfMatches(username: String) {
+        val p = readUsernamePattern()
+        if (p.sequential && username == p.sequentialName(0)) {
+            saveUsernamePattern(p.copy(sequentialStart = p.sequentialStart + 1))
+        }
+    }
+
     fun readMonitoringSettings() = MonitoringSettings(
         autoRefreshEnabled = prefs.getBoolean("monitor_auto", true),
         refreshIntervalSeconds = prefs.getInt("monitor_interval", 10).coerceIn(5, 3600),
@@ -365,6 +373,7 @@ class SessionStore(context: Context) {
 
     // === کش آفلاین: آخرین داده‌های موفق دریافتی (کل لیستِ لودشده، بدون محدودیت ۴۰۰تایی) ===
     fun saveUsersCache(session: Session, users: List<PanelUser>) {
+        if (!readMonitoringSettings().offlineCacheEnabled) return
         val arr = org.json.JSONArray()
         users.forEach { u ->
             arr.put(org.json.JSONObject().apply {
@@ -454,6 +463,7 @@ class SessionStore(context: Context) {
     }
 
     fun saveStatsCache(session: Session, s: SystemStats) {
+        if (!readMonitoringSettings().offlineCacheEnabled) return
         val raw = org.json.JSONObject().apply {
             put("uptime_seconds", s.uptimeSeconds); put("mem_total", s.memTotal); put("mem_used", s.memUsed)
             put("disk_total", s.diskTotal); put("disk_used", s.diskUsed); put("cpu_cores", s.cpuCores)
@@ -477,6 +487,14 @@ class SessionStore(context: Context) {
         if (prefs.getString("stats_cache_owner", null) == offlineCacheOwner(session)) {
             prefs.edit().remove("stats_cache").remove("stats_cache_ts").remove("stats_cache_owner").apply()
         }
+    }
+
+    /** پاک‌کردن هر دو کش آفلاین (کاربران + آمار) — هنگام خاموش‌کردن کش آفلاین. */
+    fun clearOfflineCaches() = synchronized(offlineCacheLock) {
+        prefs.edit()
+            .remove("users_cache").remove("users_cache_ts").remove("users_cache_owner")
+            .remove("stats_cache").remove("stats_cache_ts").remove("stats_cache_owner")
+            .apply()
     }
 
     fun readStatsCache(session: Session): Pair<SystemStats, Long>? {

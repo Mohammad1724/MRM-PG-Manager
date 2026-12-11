@@ -300,7 +300,7 @@ fun PGTabBar(
                 }
                 Box(
                     Modifier.bringIntoViewRequester(bringIntoView).heightIn(min = DsComponent.MinTouchTarget).widthIn(min = DsComponent.MinTouchTarget)
-                        .selectable(selected = selected, interactionSource = interaction, indication = null, role = Role.Tab, onClick = { onSelect(index) })
+                        .selectable(selected = selected, interactionSource = interaction, indication = null, role = Role.RadioButton, onClick = { onSelect(index) })
                         .then(dirtyDescription(index, label)?.let { desc ->
                             Modifier.semantics { contentDescription = desc }
                         } ?: Modifier),
@@ -876,13 +876,13 @@ fun PGSectionHeader(title: String, icon: AppIcon? = null, action: @Composable ((
 //  (tools/kt-family.py در CI اجبار می‌کند).
 // ─────────────────────────────────────────────────────────────
 @Composable
-fun PGPrimaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, icon: AppIcon? = AppIcon.Check, enabled: Boolean = true, loading: Boolean = false, compact: Boolean = true, adorned: Boolean = true) {
-    MrmButton(text = text, onClick = onClick, modifier = modifier, enabled = enabled, loading = loading, icon = icon, style = MrmButtonStyle.Primary, compact = compact, adorned = adorned)
+fun PGPrimaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, icon: AppIcon? = AppIcon.Check, enabled: Boolean = true, loading: Boolean = false, compact: Boolean = true, adorned: Boolean = true, interactive: Boolean = true) {
+    MrmButton(text = text, onClick = onClick, modifier = modifier, enabled = enabled, loading = loading, icon = icon, style = MrmButtonStyle.Primary, compact = compact, adorned = adorned, interactive = interactive)
 }
 
 @Composable
-fun PGSecondaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, icon: AppIcon? = null, enabled: Boolean = true, loading: Boolean = false, compact: Boolean = true) {
-    MrmButton(text = text, onClick = onClick, modifier = modifier, enabled = enabled, loading = loading, icon = icon, style = MrmButtonStyle.Secondary, compact = compact)
+fun PGSecondaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, icon: AppIcon? = null, enabled: Boolean = true, loading: Boolean = false, compact: Boolean = true, interactive: Boolean = true) {
+    MrmButton(text = text, onClick = onClick, modifier = modifier, enabled = enabled, loading = loading, icon = icon, style = MrmButtonStyle.Secondary, compact = compact, interactive = interactive)
 }
 
 @Composable

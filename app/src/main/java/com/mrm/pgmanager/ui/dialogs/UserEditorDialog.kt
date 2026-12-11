@@ -275,7 +275,7 @@ internal fun UserEditorDialog(
                                     if (isCreating) {
                                         UserFormTextField(value = username, onValueChange = { username = it.trim() }, placeholder = stringResource(R.string.ue_username_hint), modifier = Modifier.weight(1f).focusRequester(usernameFocus))
                                         Box(
-                                            Modifier.size(48.dp).clip(DsRadius.Md).clickable(enabled = !saving) { username = store.readUsernamePattern().randomName() }.background(theme.searchBgColor)
+                                            Modifier.size(48.dp).clip(DsRadius.Md).clickable(enabled = !saving) { username = store.readUsernamePattern().nextName() }.background(theme.searchBgColor)
                                                 .border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Md)
                                                 .semantics { contentDescription = randomLabel }.pressScale(0.92f)
                                                 ,

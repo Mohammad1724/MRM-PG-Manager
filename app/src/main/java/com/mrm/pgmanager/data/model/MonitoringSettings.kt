@@ -31,4 +31,50 @@ data class MonitoringSettings(
     val notifyDebtor: Boolean = true,
     val notifyDebtorOverdue: Boolean = true,
     val debtorCurrency: String = ""
-)
+) {
+    /**
+     * فقط فیلدهایی که نسبت به [base] عوض شده‌اند از [updated] گرفته می‌شوند؛
+     * بقیه از نسخهٔ تازهٔ ذخیره‌شده (this) می‌مانند. این جلوی برگشتنِ
+     * بی‌صداکردن از روی اعلان را وقتی state درون‌حافظه کهنه است می‌گیرد.
+     */
+    fun mergeChangesFrom(base: MonitoringSettings, updated: MonitoringSettings): MonitoringSettings = copy(
+        autoRefreshEnabled = if (updated.autoRefreshEnabled != base.autoRefreshEnabled) updated.autoRefreshEnabled else autoRefreshEnabled,
+        refreshIntervalSeconds = if (updated.refreshIntervalSeconds != base.refreshIntervalSeconds) updated.refreshIntervalSeconds else refreshIntervalSeconds,
+        refreshWhileAppOpen = if (updated.refreshWhileAppOpen != base.refreshWhileAppOpen) updated.refreshWhileAppOpen else refreshWhileAppOpen,
+        notificationsEnabled = if (updated.notificationsEnabled != base.notificationsEnabled) updated.notificationsEnabled else notificationsEnabled,
+        notifyUserActions = if (updated.notifyUserActions != base.notifyUserActions) updated.notifyUserActions else notifyUserActions,
+        notifyLimited = if (updated.notifyLimited != base.notifyLimited) updated.notifyLimited else notifyLimited,
+        notifyExpired = if (updated.notifyExpired != base.notifyExpired) updated.notifyExpired else notifyExpired,
+        notifyNearLimit = if (updated.notifyNearLimit != base.notifyNearLimit) updated.notifyNearLimit else notifyNearLimit,
+        nearLimitPercent = if (updated.nearLimitPercent != base.nearLimitPercent) updated.nearLimitPercent else nearLimitPercent,
+        notifyNearExpiry = if (updated.notifyNearExpiry != base.notifyNearExpiry) updated.notifyNearExpiry else notifyNearExpiry,
+        nearExpiryDays = if (updated.nearExpiryDays != base.nearExpiryDays) updated.nearExpiryDays else nearExpiryDays,
+        notifySystemHealth = if (updated.notifySystemHealth != base.notifySystemHealth) updated.notifySystemHealth else notifySystemHealth,
+        cpuThreshold = if (updated.cpuThreshold != base.cpuThreshold) updated.cpuThreshold else cpuThreshold,
+        ramThreshold = if (updated.ramThreshold != base.ramThreshold) updated.ramThreshold else ramThreshold,
+        diskThreshold = if (updated.diskThreshold != base.diskThreshold) updated.diskThreshold else diskThreshold,
+        notifyPanelOffline = if (updated.notifyPanelOffline != base.notifyPanelOffline) updated.notifyPanelOffline else notifyPanelOffline,
+        notifyNodeOffline = if (updated.notifyNodeOffline != base.notifyNodeOffline) updated.notifyNodeOffline else notifyNodeOffline,
+        offlineCacheEnabled = if (updated.offlineCacheEnabled != base.offlineCacheEnabled) updated.offlineCacheEnabled else offlineCacheEnabled,
+        notifyCapacity = if (updated.notifyCapacity != base.notifyCapacity) updated.notifyCapacity else notifyCapacity,
+        capacityOnlineLimit = if (updated.capacityOnlineLimit != base.capacityOnlineLimit) updated.capacityOnlineLimit else capacityOnlineLimit,
+        debtorAutoDisableEnabled = if (updated.debtorAutoDisableEnabled != base.debtorAutoDisableEnabled) updated.debtorAutoDisableEnabled else debtorAutoDisableEnabled,
+        debtorAutoDisableAfterHours = if (updated.debtorAutoDisableAfterHours != base.debtorAutoDisableAfterHours) updated.debtorAutoDisableAfterHours else debtorAutoDisableAfterHours,
+        notifyDebtor = if (updated.notifyDebtor != base.notifyDebtor) updated.notifyDebtor else notifyDebtor,
+        notifyDebtorOverdue = if (updated.notifyDebtorOverdue != base.notifyDebtorOverdue) updated.notifyDebtorOverdue else notifyDebtorOverdue,
+        debtorCurrency = if (updated.debtorCurrency != base.debtorCurrency) updated.debtorCurrency else debtorCurrency
+    )
+
+    /**
+     * بازنشانیِ «پایش و اعلان‌ها» به پیش‌فرض — فقط همان دامنه.
+     *
+     * قطعِ خودکارِ بدهکار و واحدِ پول در تبِ «پیش‌فرض‌های کاربر» زندگی
+     * می‌کنند، نه در تبِ پایش؛ بازنشانیِ پایش نباید بی‌صدا آن‌ها را
+     * پاک کند (قبلاً کلِ [MonitoringSettings] پیش‌فرض می‌شد).
+     */
+    fun resetMonitoringAndNotifications(): MonitoringSettings = MonitoringSettings(
+        debtorAutoDisableEnabled = debtorAutoDisableEnabled,
+        debtorAutoDisableAfterHours = debtorAutoDisableAfterHours,
+        debtorCurrency = debtorCurrency
+    )
+}

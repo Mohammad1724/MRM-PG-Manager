@@ -11,6 +11,8 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import com.mrm.pgmanager.R
@@ -46,7 +48,7 @@ class BackupPasswordFieldTest {
         MotionPrefs.reduceMotion = false
     }
 
-    @Test fun `long backup password is masked and stored exactly as entered`() {
+    @Test fun `long backup password is masked and stored only on explicit save`() {
         val password = "a".repeat(70) + "-suffix"
         rule.setContent {
             val scope = rememberCoroutineScope()
@@ -59,9 +61,13 @@ class BackupPasswordFieldTest {
             .assert(SemanticsMatcher.keyIsDefined(SemanticsProperties.Password))
         field.performTextInput(password)
         val displayed = field.fetchSemanticsNode().config[SemanticsProperties.EditableText].text
+        // تایپ به‌تنهایی ذخیره نمی‌کند؛ ذخیره صریح است.
         rule.runOnIdle {
-            assertEquals(password, store.readBackupPassword())
+            assertEquals("", store.readBackupPassword())
             assertEquals("•".repeat(password.length), displayed)
         }
+        val saveLabel = RuntimeEnvironment.getApplication().getString(R.string.set_bk_password_save)
+        rule.onNodeWithText(saveLabel).performScrollTo().performClick()
+        rule.runOnIdle { assertEquals(password, store.readBackupPassword()) }
     }
 }
