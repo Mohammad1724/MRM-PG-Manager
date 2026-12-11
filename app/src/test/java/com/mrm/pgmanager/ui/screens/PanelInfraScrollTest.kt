@@ -26,13 +26,12 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onParent
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
-import androidx.compose.ui.test.swipeLeft
-import androidx.compose.ui.test.swipeRight
 import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.Density
@@ -153,30 +152,21 @@ class PanelInfraScrollTest {
      */
     /**
      * ردیفِ تب‌ها اسکرول‌خور است و با متنِ بزرگ (مثلاً برچسبِ لاتینِ
-     * WireGuard در RTL) تبِ هاست بیرون از قاب می‌افتد؛ ضربه روی مرکزِ
-     * بیرون‌ازقاب به هیچ‌جا نمی‌رسد. اول ردیف را تا دیده‌شدنِ تب می‌لغزانیم،
-     * همان کاری که کاربر می‌کند.
+     * WireGuard در RTL) تب‌ها بیرون از قاب می‌افتند؛ ضربهٔ مختصاتی روی
+     * مرکزِ بیرون‌ازقاب به هیچ‌جا نمی‌رسد و لغزاندنِ ردیف هم به جهت و
+     * فاصله حساس است. تگِ visual روی جعبهٔ داخلی است؛ گرهٔ والدش همان
+     * تبِ selectable با اکشنِ OnClick است، پس تب را با معناشناسی باز
+     * می‌کنیم — مثلِ TalkBack — بی‌ربط به جای تب در قاب.
      */
     private fun openTab(tabIndex: Int) {
-        val container = rule.onNodeWithTag("infra_scrollable_tabs", useUnmergedTree = true)
-            .fetchSemanticsNode().boundsInRoot
-        val tab = rule.onNodeWithTag("pg_tab_visual_$tabIndex", useUnmergedTree = true)
-            .fetchSemanticsNode().boundsInRoot
-        if (tab.left < container.left || tab.right > container.right) {
-            rule.onNodeWithTag("infra_scrollable_tabs", useUnmergedTree = true).performTouchInput {
-                if (tab.left < container.left) {
-                    swipeRight(startX = width * 0.15f, endX = width * 0.85f, durationMillis = 300)
-                } else {
-                    swipeLeft(startX = width * 0.85f, endX = width * 0.15f, durationMillis = 300)
-                }
-            }
-        }
-        rule.onNodeWithTag("pg_tab_visual_$tabIndex", useUnmergedTree = true).performClick()
+        rule.onNodeWithTag("pg_tab_visual_$tabIndex", useUnmergedTree = true)
+            .onParent()
+            .performSemanticsAction(SemanticsActions.OnClick)
     }
 
     private fun openHosts(tabIndex: Int = 3) = openTab(tabIndex)
 
-    /** تبِ قالب‌ها آخرین تب است و بیرون از قابِ ردیفِ تب‌هاست؛ اول ردیف را می‌لغزانیم. */
+    /** تبِ قالب‌ها آخرین تب است و معمولاً بیرون از قابِ ردیفِ تب‌هاست. */
     private fun openTemplates(rtl: Boolean = false, tabIndex: Int = 4) = openTab(tabIndex)
 
     private fun titleBounds(): Rect =
@@ -217,7 +207,7 @@ class PanelInfraScrollTest {
 
     @Test fun `core scan is an explicit full size tool above the search field`() {
         render(embedded = true)
-        rule.onNodeWithTag("pg_tab_visual_1", useUnmergedTree = true).performClick()
+        openTab(1)
         rule.onNodeWithTag("core_reality_scan_action")
             .assertIsDisplayed().assertHeightIsAtLeast(48.dp)
         val tool = rule.onNodeWithTag("core_reality_scan_action").fetchSemanticsNode().boundsInRoot
@@ -326,7 +316,7 @@ class PanelInfraScrollTest {
         rule.onNodeWithTag("infra_hosts_list").performScrollToIndex(1)
         rule.onNodeWithText(str(R.string.no_hosts)).assertExists()
         rule.onNodeWithTag("infra_hosts_list").performScrollToIndex(0)
-        rule.onNodeWithTag("pg_tab_visual_1", useUnmergedTree = true).performClick()
+        openTab(1)
         rule.onNodeWithTag("infra_cores_list").performScrollToIndex(1)
         rule.onNodeWithText(str(R.string.no_cores)).assertExists()
         rule.onNodeWithTag("infra_cores_list").performScrollToIndex(0)
