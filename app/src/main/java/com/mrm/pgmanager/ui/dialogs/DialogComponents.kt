@@ -306,7 +306,7 @@ fun SegmentedControl(
     // نه قانونِ 3:1 دکمه (onPrimary) که روی چند چراغ زیر AA می‌افتاد.
     val selectedContent = remember(theme.accentPrimary) {
         Color(WcagContrast.contentOnAccent(
-            theme.accentPrimary.toArgb(), DsAccent.OnAccentWarm.toArgb()))
+            theme.accentPrimary.toArgb(), DsAccent.OnAccentInk.toArgb()))
     }
     val segmentShape = DsRadius.concentric(12.dp, DsSpacing.Xs)
     Row(

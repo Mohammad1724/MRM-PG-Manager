@@ -87,7 +87,7 @@ def main() -> None:
         "DsNeutral.BackgroundDark", "DsNeutral.MutedOnDark", "DsNeutral.InkDark",
         "DsSemantic.Success", "DsSemantic.SuccessText", "DsSemantic.Warning",
         "DsSemantic.WarningText", "DsSemantic.Danger", "DsSemantic.OnSuccess", "DsSemantic.OnWarning",
-        "DsAccent.Gold", "DsAccent.OnAccentWarm",
+        "DsAccent.Gold", "DsAccent.OnAccentInk",
     ]
     missing = [k for k in required if k not in t]
     if missing:
@@ -107,7 +107,7 @@ def main() -> None:
     check("Danger روی کارتِ سفید", t["DsSemantic.Danger"], white, AA_TEXT)
     check("OnSuccess روی SuccessBg", t["DsSemantic.OnSuccess"], t["DsSemantic.SuccessBg"], AA_TEXT)
     check("OnWarning روی WarningBg", t["DsSemantic.OnWarning"], t["DsSemantic.WarningBg"], AA_TEXT)
-    check("OnAccentWarm روی طلایی (دکمهٔ اصلی)", t["DsAccent.OnAccentWarm"], t["DsAccent.Gold"], AA_TEXT)
+    check("OnAccentInk روی طلایی (دکمهٔ اصلی)", t["DsAccent.OnAccentInk"], t["DsAccent.Gold"], AA_TEXT)
 
     print("\nمتن روی سطحِ تیره (AA ≥ ۴٫۵)")
     check("InkDark روی کارتِ تیره", t["DsNeutral.InkDark"], dark, AA_TEXT)

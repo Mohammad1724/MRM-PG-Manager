@@ -126,7 +126,7 @@ internal fun navPillColor(accent: Color): Color = accent
 internal fun navPillContentColor(accent: Color): Color {
     val bg = accent.toArgb()
     return if (WcagContrast.ratio(0xFFFFFFFF.toInt(), bg) >= 3.0) Color.White
-    else Color(WcagContrast.contentOnAccent(bg, DsAccent.OnAccentWarm.toArgb()))
+    else Color(WcagContrast.contentOnAccent(bg, DsAccent.OnAccentInk.toArgb()))
 }
 
 /** How active a chip is for a fractional page position: 1 on its tab, 0 a page away. */

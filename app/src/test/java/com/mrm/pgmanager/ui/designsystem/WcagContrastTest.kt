@@ -159,10 +159,10 @@ class WcagContrastTest {
     }
 
     @Test fun `content on custom accents meets AA across the color cube`() {
-        val warmInk = argb(0x42, 0x20, 0x06)
+        val navyInk = argb(0x0D, 0x15, 0x26)
         for (r in 0..255 step 51) for (g in 0..255 step 51) for (b in 0..255 step 51) {
             val accent = argb(r, g, b)
-            val content = WcagContrast.contentOnAccent(accent, warmInk)
+            val content = WcagContrast.contentOnAccent(accent, navyInk)
             assertTrue(
                 "Accent $r,$g,$b has insufficient content contrast: ${WcagContrast.ratio(content, accent)}",
                 WcagContrast.ratio(content, accent) >= WcagContrast.AA_TEXT

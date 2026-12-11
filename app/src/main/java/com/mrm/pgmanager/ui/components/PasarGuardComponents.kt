@@ -269,7 +269,7 @@ fun PGTabBar(
     // the 4.5:1 readable-content logic, not onPrimary's 3:1 button rule.
     val selectedContent = remember(theme.accentPrimary) {
         Color(WcagContrast.contentOnAccent(
-            theme.accentPrimary.toArgb(), DsAccent.OnAccentWarm.toArgb()))
+            theme.accentPrimary.toArgb(), DsAccent.OnAccentInk.toArgb()))
     }
     fun dirtyDescription(index: Int, label: String): String? =
         if (index in dirtyIndices) {
@@ -528,7 +528,7 @@ fun PGSegmentedControl(
     // 12sp label: readable 4.5:1 content on the accent, like PGTabBar.
     val selectedContent = remember(theme.accentPrimary) {
         Color(WcagContrast.contentOnAccent(
-            theme.accentPrimary.toArgb(), DsAccent.OnAccentWarm.toArgb()))
+            theme.accentPrimary.toArgb(), DsAccent.OnAccentInk.toArgb()))
     }
     val segmentShape = DsRadius.concentric(12.dp, DsSpacing.Xs)
     Row(

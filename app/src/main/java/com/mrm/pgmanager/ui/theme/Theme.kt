@@ -141,7 +141,7 @@ data class ThemeState(
         get() {
             val bg = accentPrimary.toArgb()
             return if (WcagContrast.ratio(0xFFFFFFFF.toInt(), bg) >= 3.0) Color.White
-            else Color(WcagContrast.contentOnAccent(bg, DsAccent.OnAccentWarm.toArgb()))
+            else Color(WcagContrast.contentOnAccent(bg, DsAccent.OnAccentInk.toArgb()))
         }
 
     /**
