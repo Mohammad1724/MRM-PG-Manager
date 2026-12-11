@@ -103,6 +103,8 @@ private fun UsageTicksCard(
     totalLabel: String,
     leftLabel: String,
     unlimitedLabel: String,
+    timeLeftValue: String,
+    expireValue: String,
     exhausted: Boolean = false
 ) {
     val progress = userTrafficProgress(used, limit)
@@ -141,11 +143,27 @@ private fun UsageTicksCard(
             listOf(lerp(themeAccent, Color.White, 0.78f), lerp(themeAccent, Color.White, 0.42f))
         )
     }
-    val summary = if (unlimited) {
+    // سطحِ پرشدن از رنگِ اشباعِ همان فام ساخته می‌شود (نه روشن‌شدهٔ کم‌رنگِ
+    // قبلی که در اسکرین‌شات دیده نمی‌شد) با آلفای بالا و خطِ سطحِ روشنِ ۲dp؛
+    // برای لهجه‌های روشن (طلایی/سفید/زرد) رنگِ پرشدن به نسبتِ روشنایی‌اش
+    // تیره می‌شود تا متنِ سفیدِ ردیفِ بالا روی پرشدنِ بلند AA بماند، و ردیفِ
+    // پایین روی نوارِ تیرهٔ خودش می‌نشیند. بدترین حالت‌ها (محاسبه‌شده):
+    // گامِ مرزِ پرشدن برای صورتی ۱٫۷۰، زیرنویسِ سفیدِ ۸۸٪ روی پرشدن ≥۴٫۶،
+    // متنِ ردیفِ پایین روی نوار ≥۱۱.
+    val saturated = when (if (exhausted) TrafficBand.DANGER else progress.band) {
+        TrafficBand.WARNING -> Color(0xFFF59E0B)
+        TrafficBand.DANGER -> Color(0xFFEF4444)
+        else -> themeAccent
+    }
+    val fillDarken = ((WcagContrast.relativeLuminance(saturated.toArgb()) - 0.16) * 1.1).coerceIn(0.0, 0.55).toFloat()
+    val fillColor = lerp(saturated, Color.Black, fillDarken)
+    val usageSummary = if (unlimited) {
         stringResource(R.string.ud_usage_summary_unlimited, usedLabel)
     } else {
         stringResource(R.string.ud_usage_summary, usedLabel, totalLabel, progress.roundedPercent, leftLabel)
     }
+    val summary = usageSummary + " · " + stringResource(R.string.ud_remaining_time) + ": " + timeLeftValue +
+        " · " + stringResource(R.string.ud_expire_date) + ": " + expireValue
     val shape = RoundedCornerShape(20.dp)
     Box(
         Modifier.fillMaxWidth().clip(shape)
@@ -159,16 +177,16 @@ private fun UsageTicksCard(
                     .fillMaxHeight(animated.coerceIn(0f, 1f))
                     .background(
                         Brush.verticalGradient(
-                            listOf(accent.copy(alpha = 0.30f), accent.copy(alpha = 0.55f))
+                            listOf(fillColor.copy(alpha = 0.48f), fillColor.copy(alpha = 0.74f))
                         )
                     )
             ) {
-                Box(Modifier.align(Alignment.TopStart).fillMaxWidth().height(1.5.dp).background(accent.copy(alpha = 0.9f)))
+                Box(Modifier.align(Alignment.TopStart).fillMaxWidth().height(2.dp).background(accent))
             }
         }
         Column(
-            Modifier.fillMaxWidth().padding(horizontal = DsSpacing.Screen, vertical = 13.dp),
-            verticalArrangement = Arrangement.spacedBy(DsSpacing.Mid)
+            Modifier.fillMaxWidth().padding(horizontal = DsSpacing.Screen, vertical = DsSpacing.Mid),
+            verticalArrangement = Arrangement.spacedBy(DsSpacing.Md)
         ) {
             Row(
                 Modifier.fillMaxWidth(),
@@ -179,7 +197,7 @@ private fun UsageTicksCard(
                     Text(
                         stringResource(R.string.ud_data_used),
                         fontSize = DsFont.Small,
-                        color = Color.White.copy(alpha = 0.82f),
+                        color = Color.White.copy(alpha = 0.88f),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -206,7 +224,7 @@ private fun UsageTicksCard(
                     Text(
                         if (unlimited) unlimitedLabel else stringResource(R.string.ud_data_left_value, leftLabel),
                         fontSize = DsFont.Small,
-                        color = Color.White.copy(alpha = 0.82f),
+                        color = Color.White.copy(alpha = 0.88f),
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                         textAlign = TextAlign.End
@@ -235,37 +253,48 @@ private fun UsageTicksCard(
                     }
                 }
             }
-        }
-    }
-}
-
-// خیلی کوچک‌تر: چیپ 32dp ارتفاع، ردیفی
-@Composable
-private fun MiniStat(
-    icon: AppIcon,
-    label: String,
-    value: String,
-    modifier: Modifier = Modifier,
-    suffix: String? = null
-) {
-    val theme = LocalThemeState.current
-    Row(
-        modifier
-            .height(32.dp)
-            .clip(DsRadius.Md)
-            .background(theme.cardSurfaceColor)
-            .border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Md)
-            .padding(horizontal = DsSpacing.Md),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)
-    ) {
-        RoundedAppIcon(icon, tint = theme.mutedColor, size = 11.dp)
-        Column(verticalArrangement = Arrangement.Center) {
-            Text(label, fontSize = DsFont.Caption, color = theme.mutedColor, maxLines = 1, lineHeight = 13.sp)
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DsSpacing.Xs)) {
-                MrmText(value, fontSize = DsFont.Caption, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, isTechnical = true)
-                if (suffix != null) {
-                    Text(suffix, fontSize = DsFont.Small, color = theme.mutedColor, maxLines = 1)
+            // ردیفِ پایینِ کارت: زمانِ مانده (شروع) و تاریخِ انقضا (پایان) —
+            // قبلاً دو مینی‌کارتِ جدا زیرِ کارت بودند. روی نوارِ تیرهٔ خودش
+            // می‌نشیند تا روی هر سطحِ پرشدنی خوانا بماند.
+            Row(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
+                    .background(Color.Black.copy(alpha = 0.48f))
+                    .padding(horizontal = DsSpacing.Mid, vertical = DsSpacing.Sm),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    Modifier.weight(1f),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)
+                ) {
+                    RoundedAppIcon(AppIcon.Timer, tint = accent, size = 12.dp)
+                    MrmText(
+                        timeLeftValue,
+                        fontSize = DsFont.Caption,
+                        fontWeight = FontWeight.Bold,
+                        color = Color.White,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        isTechnical = true
+                    )
+                }
+                Row(
+                    Modifier.weight(1f),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm, Alignment.End)
+                ) {
+                    RoundedAppIcon(AppIcon.Calendar, tint = accent, size = 12.dp)
+                    MrmText(
+                        expireValue,
+                        fontSize = DsFont.Caption,
+                        fontWeight = FontWeight.Bold,
+                        color = Color.White,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        textAlign = TextAlign.End,
+                        isTechnical = true
+                    )
                 }
             }
         }
@@ -282,7 +311,8 @@ private fun CompactAction(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     tint: Color? = null,
-    isDestructive: Boolean = false
+    isDestructive: Boolean = false,
+    horizontal: Boolean = false
 ) {
     val theme = LocalThemeState.current
     val bg = when {
@@ -294,19 +324,31 @@ private fun CompactAction(
         else -> theme.borderColor
     }
     val labelColor = if (isDestructive) readableActionLabel(GlassRed, bg, theme.dialogBgColor) else theme.inkColor
-    Column(
-        modifier
-            .clip(DsRadius.Md)
-            .background(bg)
-            .border(BorderStroke(DsBorder.Hairline, border), DsRadius.Md)
-            .pressScale(0.96f)
-            .clickable(onClick = onClick)
-            .padding(vertical = DsSpacing.Md, horizontal = DsSpacing.Xxs),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(DsSpacing.Xs)
-    ) {
-        RoundedAppIcon(icon, tint = tint ?: if (isDestructive) GlassRed else theme.inkColor, size = 14.dp)
-        Text(label, fontSize = DsFont.Caption, fontWeight = FontWeight.Bold, color = labelColor, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
+    val tileModifier = modifier
+        .clip(DsRadius.Md)
+        .background(bg)
+        .border(BorderStroke(DsBorder.Hairline, border), DsRadius.Md)
+        .pressScale(0.96f)
+        .clickable(onClick = onClick)
+    if (horizontal) {
+        // ردیفِ باریکِ تمام‌عرض (فعال/غیرفعال زیرِ ردیفِ چهارتایی).
+        Row(
+            tileModifier.heightIn(min = 48.dp).padding(horizontal = DsSpacing.Mid, vertical = DsSpacing.Sm),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md, Alignment.CenterHorizontally)
+        ) {
+            RoundedAppIcon(icon, tint = tint ?: if (isDestructive) GlassRed else theme.inkColor, size = 14.dp)
+            Text(label, fontSize = DsFont.Caption, fontWeight = FontWeight.Bold, color = labelColor, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
+        }
+    } else {
+        Column(
+            tileModifier.padding(vertical = DsSpacing.Md, horizontal = DsSpacing.Xxs),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(DsSpacing.Xs)
+        ) {
+            RoundedAppIcon(icon, tint = tint ?: if (isDestructive) GlassRed else theme.inkColor, size = 14.dp)
+            Text(label, fontSize = DsFont.Caption, fontWeight = FontWeight.Bold, color = labelColor, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
+        }
     }
 }
 
@@ -480,7 +522,7 @@ fun UserDetailsDialog(
             Column(Modifier.fillMaxWidth().paneTitle(user.username).sheetBottomClearance().padding(bottom = DsSpacing.Md)) {
                 // ── هدر جدید: آواتار مینیمال 28dp بدون گرادینت
                 Row(
-                    Modifier.fillMaxWidth().background(theme.cardSurfaceColor).padding(horizontal = DsSpacing.Card, vertical = DsSpacing.Mid),
+                    Modifier.fillMaxWidth().background(theme.cardSurfaceColor).padding(horizontal = DsSpacing.Card, vertical = DsSpacing.Md),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md)
                 ) {
                     // آواتار جدید: مربع گرد 28dp با پس‌زمینه خنثی + حرف اول کوچک
@@ -504,10 +546,11 @@ fun UserDetailsDialog(
                 Box(Modifier.fillMaxWidth().height(DsBorder.Hairline).background(theme.borderColor))
 
                 Column(
-                    Modifier.weight(1f, fill = false).verticalScroll(detailsScrollState).padding(horizontal = DsSpacing.Lg).padding(top = DsSpacing.Lg, bottom = DsSpacing.Mid + SheetRubberOvershootMaxDp),
+                    Modifier.weight(1f, fill = false).verticalScroll(detailsScrollState).padding(horizontal = DsSpacing.Lg).padding(top = DsSpacing.Mid, bottom = DsSpacing.Mid + SheetRubberOvershootMaxDp),
                     verticalArrangement = Arrangement.spacedBy(DsSpacing.Mid), horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    // کارتِ مصرفِ فشرده (تیک + پرشدن) به‌جای حلقهٔ دایره‌ای
+                    // کارتِ مصرفِ فشرده (تیک + پرشدن) به‌جای حلقهٔ دایره‌ای؛
+                    // زمانِ مانده و تاریخِ انقضا ردیفِ پایینِ خودِ کارت‌اند.
                     UsageTicksCard(
                         used = currentUser.usedTraffic,
                         limit = currentUser.dataLimit,
@@ -515,48 +558,36 @@ fun UserDetailsDialog(
                         totalLabel = totalLabel,
                         leftLabel = formatBytes(remainingData),
                         unlimitedLabel = unlimitedLabel,
+                        timeLeftValue = currentUser.onHoldDays?.let { stringResource(R.string.dl_on_hold_days, it) } ?: daysLeftLabel(currentUser.expire),
+                        // on_hold هنوز شروع نشده، بی‌انقضا «نامحدود»، وگرنه
+                        // تاریخِ شمسی مثل «ساخته شده» در همین شیت.
+                        expireValue = when {
+                            currentUser.onHoldDays != null -> stringResource(R.string.on_hold)
+                            currentUser.expire.isNullOrBlank() || currentUser.expire == "0" || currentUser.expire == "null" -> unlimitedLabel
+                            else -> JalaliCalendar.isoToShamsi(currentUser.expire).ifBlank { currentUser.expire!!.take(10) }
+                        },
                         exhausted = currentUser.status == "expired" || currentUser.status == "limited"
                     )
 
-                    // کادرهای خیلی کوچک‌تر
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)) {
-                        MiniStat(icon = AppIcon.Timer, label = stringResource(R.string.ud_remaining_time), value = currentUser.onHoldDays?.let { stringResource(R.string.dl_on_hold_days, it) } ?: daysLeftLabel(currentUser.expire), modifier = Modifier.weight(1f))
-                        // «حجم مانده» اینجا تکرارِ همان «X left» کارتِ مصرف بود؛
-                        // جایش تاریخِ انقضاست (برچسبِ دقیقِ پنل: Expire Date).
-                        // on_hold هنوز شروع نشده، بی‌انقضا «نامحدود»، وگرنه
-                        // تاریخِ شمسی مثل «ساخته شده» در همین شیت.
-                        MiniStat(
-                            icon = AppIcon.Calendar,
-                            label = stringResource(R.string.ud_expire_date),
-                            value = when {
-                                currentUser.onHoldDays != null -> stringResource(R.string.on_hold)
-                                currentUser.expire.isNullOrBlank() || currentUser.expire == "0" || currentUser.expire == "null" -> unlimitedLabel
-                                else -> JalaliCalendar.isoToShamsi(currentUser.expire).ifBlank { currentUser.expire!!.take(10) }
-                            },
-                            modifier = Modifier.weight(1f)
-                        )
-                    }
-
-                    // اشتراک جمع‌وجور
-                    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(DsSpacing.Xs)) {
-                        SectionLabel(stringResource(R.string.ud_subscription))
-                        Row(
-                            Modifier.fillMaxWidth().clip(DsRadius.Md).background(theme.cardSurfaceColor).border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Md).padding(horizontal = DsSpacing.Mid, vertical = DsSpacing.Md),
-                            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md)
-                        ) {
-                            RoundedAppIcon(AppIcon.Link, tint = theme.mutedColor, size = 13.dp)
-                            MrmText(currentUser.subUrl.ifBlank { "—" }, fontSize = DsFont.Caption, color = theme.mutedColor, maxLines = 1, overflow = TextOverflow.Ellipsis, isTechnical = true, modifier = Modifier.weight(1f))
-                            Row {
-                                Box(Modifier.size(48.dp).clip(CircleShape).clickable { ensureSub { url -> val cb = context.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager; cb.setPrimaryClip(android.content.ClipData.newPlainText("Sub", url)); com.mrm.pgmanager.ui.feedback.AppFeedback.success(copiedMsg) } }.background(theme.searchBgColor).semantics { contentDescription = copySubscriptionLabel }.pressScale(0.9f), contentAlignment = Alignment.Center) { RoundedAppIcon(AppIcon.Copy, tint = theme.inkColor, size = 16.dp) }
-                                Box(Modifier.size(48.dp).clip(CircleShape).clickable { ensureSub { qrOpen = true } }.background(theme.searchBgColor).semantics { contentDescription = showQrLabel }.pressScale(0.9f), contentAlignment = Alignment.Center) { RoundedAppIcon(AppIcon.Qr, tint = theme.inkColor, size = 16.dp) }
-                            }
+                    // اشتراک: یک ردیفِ باریک بدون برچسبِ بخش — متنِ لینک
+                    // خوانا نیست، پس فقط میزبان/مسیرِ بریده + کپی و QR با
+                    // هدفِ لمسیِ ۴۸dp می‌ماند.
+                    Row(
+                        Modifier.fillMaxWidth().clip(DsRadius.Md).background(theme.cardSurfaceColor).border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Md).padding(start = DsSpacing.Mid, end = DsSpacing.Xs, top = DsSpacing.Xs, bottom = DsSpacing.Xs),
+                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md)
+                    ) {
+                        RoundedAppIcon(AppIcon.Link, tint = theme.mutedColor, size = 13.dp)
+                        MrmText(currentUser.subUrl.ifBlank { "—" }, fontSize = DsFont.Caption, color = theme.mutedColor, maxLines = 1, overflow = TextOverflow.Ellipsis, isTechnical = true, modifier = Modifier.weight(1f))
+                        Row {
+                            Box(Modifier.size(48.dp).clip(CircleShape).clickable { ensureSub { url -> val cb = context.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager; cb.setPrimaryClip(android.content.ClipData.newPlainText("Sub", url)); com.mrm.pgmanager.ui.feedback.AppFeedback.success(copiedMsg) } }.background(theme.searchBgColor).semantics { contentDescription = copySubscriptionLabel }.pressScale(0.9f), contentAlignment = Alignment.Center) { RoundedAppIcon(AppIcon.Copy, tint = theme.inkColor, size = 16.dp) }
+                            Box(Modifier.size(48.dp).clip(CircleShape).clickable { ensureSub { qrOpen = true } }.background(theme.searchBgColor).semantics { contentDescription = showQrLabel }.pressScale(0.9f), contentAlignment = Alignment.Center) { RoundedAppIcon(AppIcon.Qr, tint = theme.inkColor, size = 16.dp) }
                         }
                     }
 
                     if (!currentUser.note.isNullOrBlank()) {
                         Row(
                             Modifier.heightIn(min = 48.dp).fillMaxWidth().clip(DsRadius.Md).clickable { notesSheetOpen = true }.background(theme.accentPrimary.copy(0.06f)).border(BorderStroke(DsBorder.Hairline, theme.accentPrimary.copy(0.12f)), DsRadius.Md)
-                                .pressScale(0.98f).padding(horizontal = DsSpacing.Mid, vertical = DsSpacing.Md),
+                                .pressScale(0.98f).padding(horizontal = DsSpacing.Mid, vertical = DsSpacing.Sm),
                             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md)
                         ) {
                             RoundedAppIcon(AppIcon.Note, tint = theme.accentPrimary, size = 12.dp)
@@ -565,33 +596,31 @@ fun UserDetailsDialog(
                         }
                     }
 
-                    // ── اکشن‌ها با چینش جدید + delete داخل گرید
-                    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(DsSpacing.Sm)) {
-                        SectionLabel(stringResource(R.string.ud_manage))
-                        // ویرایش تمام عرض — همان کپسولِ شیشه‌ایِ اصلی (سکهٔ آیکون + فلش).
+                    // ── اکشن‌ها: ویرایش تمام‌عرض + یک ردیفِ چهارتایی
+                    // (قالب/ریستِ حجم/ریستِ زمان/حذف) تا در حالتِ کوچکِ شیت
+                    // همه بدون اسکرول دیده شوند؛ فعال/غیرفعال ردیفِ باریکِ
+                    // زیرِ آن‌هاست. بدون برچسبِ «مدیریت».
+                    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(DsSpacing.Md)) {
                         if (canEdit) PGPrimaryButton(
                             text = stringResource(R.string.ud_edit),
                             onClick = { editOpen = true },
                             modifier = Modifier.fillMaxWidth(),
                             icon = AppIcon.Edit,
-                            compact = false
+                            compact = true
                         )
-                        // ردیف اول: 3 تایی
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)) {
                             if (canEdit) CompactAction(icon = AppIcon.Template, label = stringResource(R.string.ud_template), onClick = { templatePickerOpen = true }, modifier = Modifier.weight(1f))
                             if (canResetUsage) CompactAction(icon = AppIcon.Reset, label = stringResource(R.string.ud_reset_data), onClick = { usageConfirm = true }, modifier = Modifier.weight(1f))
                             if (canEdit) CompactAction(icon = AppIcon.Calendar, label = stringResource(R.string.ud_reset_time), onClick = { expiryConfirm = true }, modifier = Modifier.weight(1f))
-                        }
-                        // ردیف دوم: فعال/غیرفعال + حذف (چینش جدید)
-                        if (canToggle || canDelete) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)) {
-                            if (canToggle) CompactAction(
-                                icon = if (isDisabled) AppIcon.CheckCircle else AppIcon.StatusDisabled,
-                                label = stringResource(if (isDisabled) R.string.ud_enable else R.string.ud_disable),
-                                onClick = { onToggle(currentUser) }, modifier = Modifier.weight(1f),
-                                tint = if (isDisabled) GlassGreen else GlassAmber
-                            )
                             if (canDelete) CompactAction(icon = AppIcon.Delete, label = stringResource(R.string.ud_delete), onClick = { onDelete() }, modifier = Modifier.weight(1f), isDestructive = true)
                         }
+                        if (canToggle) CompactAction(
+                            icon = if (isDisabled) AppIcon.CheckCircle else AppIcon.StatusDisabled,
+                            label = stringResource(if (isDisabled) R.string.ud_enable else R.string.ud_disable),
+                            onClick = { onToggle(currentUser) }, modifier = Modifier.fillMaxWidth(),
+                            tint = if (isDisabled) GlassGreen else GlassAmber,
+                            horizontal = true
+                        )
                     }
 
                     // اطلاعات بیشتر — همان کارتِ کشوییِ یکدستِ بقیهٔ بخش‌های این شیت.

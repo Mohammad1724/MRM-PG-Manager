@@ -464,12 +464,10 @@
     <string name="ud_remaining_time">زمان مانده</string>
     <string name="ud_expire_date">تاریخ انقضا</string>
     <string name="ud_note">توضیحات</string>
-    <string name="ud_subscription">لینک اشتراک</string>
     <string name="ud_copy">کپی</string>
     <string name="ud_qr">بارکد</string>
     <string name="ud_copied">لینک اشتراک کپی شد</string>
     <string name="ud_sub_failed">دریافت لینک اشتراک ناموفق بود</string>
-    <string name="ud_manage">مدیریت</string>
     <string name="ud_edit">ویرایش کاربر</string>
     <string name="ud_template">تمپلت</string>
     <string name="ud_reset_data">ریست حجم</string>

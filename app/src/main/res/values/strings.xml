@@ -464,12 +464,10 @@
     <string name="ud_remaining_time">Time left</string>
     <string name="ud_expire_date">Expire Date</string>
     <string name="ud_note">Note</string>
-    <string name="ud_subscription">Subscription link</string>
     <string name="ud_copy">Copy</string>
     <string name="ud_qr">QR code</string>
     <string name="ud_copied">Subscription link copied</string>
     <string name="ud_sub_failed">Could not fetch the subscription link</string>
-    <string name="ud_manage">Manage</string>
     <string name="ud_edit">Edit user</string>
     <string name="ud_template">Template</string>
     <string name="ud_reset_data">Reset data</string>
