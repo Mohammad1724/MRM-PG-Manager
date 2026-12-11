@@ -18,6 +18,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -37,7 +38,6 @@ import com.mrm.pgmanager.ui.components.AppIcon
 import com.mrm.pgmanager.ui.components.MrmEmptyState
 import com.mrm.pgmanager.ui.components.MrmErrorState
 import com.mrm.pgmanager.ui.components.PGPrimaryButton
-import com.mrm.pgmanager.ui.components.PGSearchBar
 import com.mrm.pgmanager.ui.components.PGSecondaryButton
 import com.mrm.pgmanager.ui.components.SelectionBarOverlay
 import com.mrm.pgmanager.ui.designsystem.DsFont
@@ -196,12 +196,14 @@ internal fun HostsSection(session: Session) {
             selectedIds intersect hosts.map { it.id }.toSet()
         } else emptySet()
     }
-    val hostSlots = InfraSlots(grip = canUpdate, selection = canUpdate || canDeleteHosts)
+    var filtersExpanded by rememberSaveable { mutableStateOf(false) }
 
     // جابه‌جاییِ هاست‌ها با درگ از دستگیرهٔ ردیف (جایگزینِ دیالوگِ ترتیب)؛
     // فقط وقتی جست‌وجو و فیلترها خالی‌اند — قاعدهٔ خودِ پنل.
     val reorderActive = canUpdate && hosts.size > 1 && query.isBlank() && statusFilters.isEmpty() &&
         tagFilters.isEmpty() && securityFilter == null && disabledFilter == null && selectedIds.isEmpty() && !bulkBusy
+    // Grip slot only while drag is active; no dead 48dp hole otherwise.
+    val hostSlots = InfraSlots(grip = reorderActive, selection = canUpdate || canDeleteHosts)
     val dragReorder = rememberDragReorder()
     dragReorder.bind(
         indexOfKey = { key -> hosts.indexOfFirst { it.id == key } },
@@ -283,7 +285,7 @@ internal fun HostsSection(session: Session) {
                 Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(DsSpacing.Mid)) {
                     InfraSectionHeader(
                         title = stringResource(R.string.hosts_title),
-                        subtitle = stringResource(R.string.hosts_subtitle),
+                        subtitle = "",
                         count = when {
                             !canRead || initialLoading || (loadError != null && hosts.isEmpty()) -> null
                             controlsActive -> filtered.size
@@ -291,23 +293,32 @@ internal fun HostsSection(session: Session) {
                         }, alignActionsToEnd = true,
                         onRefresh = if (canRead) ({ scope.launch { loading = hosts.isEmpty(); load() } }) else null,
                         refreshing = refreshing && hosts.isNotEmpty(),
-                        onAdd = if (canCreate && !bulkBusy) ({ editor.open(session, PanelHost(id = 0, remark = "")) }) else null,
-                        addLabel = stringResource(R.string.add_host)
+                        onAdd = null,
+                        addLabel = ""
                     )
                     if (canRead && toast != null) InfraBanner(text = toast.orEmpty(), success = true)
                     if (canRead) banner?.let { InfraBanner(text = it, success = false) { banner = null } }
                     if (canRead && hosts.isNotEmpty()) loadError?.let {
                         InfraBanner(text = it, success = false) { loadError = null }
                     }
-                    if (showControls) {
-                        PGSearchBar(
-                            query = query, onQueryChange = { query = it },
-                            placeholder = stringResource(R.string.search_hosts)
-                        )
-                    }
+                    val addHost: (() -> Unit)? =
+                        if (canCreate && !bulkBusy) ({ editor.open(session, PanelHost(id = 0, remark = "")) }) else null
+                    if (showControls || addHost != null) InfraSearchRow(
+                        query = query, onQueryChange = { query = it },
+                        placeholder = stringResource(R.string.search_hosts),
+                        showSearch = showControls,
+                        filterActiveCount = if (showControls) {
+                            HostListFilters(statusFilters, tagFilters, securityFilter, disabledFilter).activeCount
+                        } else null,
+                        filterTag = "host_filters",
+                        onToggleFilters = { filtersExpanded = !filtersExpanded },
+                        onAdd = addHost,
+                        addLabel = stringResource(R.string.add_host)
+                    )
                     if (showControls) {
                         key(session) {
                             HostFilterRow(
+                                expanded = filtersExpanded,
                                 filters = HostListFilters(statusFilters, tagFilters, securityFilter, disabledFilter),
                                 allTags = allTags,
                                 onChange = { next ->
@@ -639,7 +650,7 @@ internal fun HostRow(
             muted = host.isDisabled, busy = busy, actions = actions, onEdit = onEdit,
             selected = selected, onToggleSelect = onToggleSelect, selectionEnabled = selectionEnabled, dragHandle = dragHandle,
             slots = slots, nameTag = "host_readable_name", rowTag = "host_readable_row",
-            fullWidthDetails = true
+            fullWidthDetails = true, detailsGrid = true
         )
     } else {
         InfraTableRow(

@@ -3,6 +3,8 @@ package com.mrm.pgmanager.ui.components
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.animateScrollBy
+import androidx.compose.foundation.gestures.scrollBy
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.layout.Arrangement
@@ -22,6 +24,7 @@ import androidx.compose.material3.Text
 import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -37,14 +40,19 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import kotlin.math.abs
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.mrm.pgmanager.ui.designsystem.DsFont
 import com.mrm.pgmanager.ui.designsystem.DsSpacing
@@ -52,11 +60,14 @@ import androidx.compose.ui.unit.sp
 import com.mrm.pgmanager.R
 import com.mrm.pgmanager.ui.designsystem.DsAnim
 import com.mrm.pgmanager.ui.designsystem.DsBorder
+import com.mrm.pgmanager.ui.designsystem.DsDuration
+import com.mrm.pgmanager.ui.designsystem.MotionPrefs
 import com.mrm.pgmanager.ui.designsystem.pressScale
 import com.mrm.pgmanager.ui.designsystem.DsAccent
 import com.mrm.pgmanager.ui.designsystem.DsRadius
 import com.mrm.pgmanager.ui.designsystem.WcagContrast
 import com.mrm.pgmanager.ui.theme.LocalThemeState
+import kotlinx.coroutines.delay
 
 /**
  * ناوبریِ پایینِ صفحه — جایگزینِ کشوی کناری برای کارِ تک‌دستی.
@@ -89,6 +100,12 @@ private val NAV_ITEMS = listOf(
 
 /** تعداد کل تب‌ها — `pageCount` پیجر در MainActivity از همین‌جا می‌خواند. */
 val TAB_COUNT = NAV_ITEMS.size
+
+/** Chip icon size; also feeds the expanded-width prediction below. */
+private val NavChipIconSize = 18.dp
+
+/** Cap on the active label's width (long labels ellipsize past it). */
+private val NavLabelMaxWidth = 120.dp
 
 /** Hide the floating nav only after this much accumulated upward scroll. */
 internal val FloatingNavHideDistance = 56.dp
@@ -144,6 +161,59 @@ internal fun floatingNavIndicator(
     val f = clamped - lower
     return floatingNavLerp(lowerOffset, upperOffset, f) to
         floatingNavLerp(lowerWidth, upperWidth, f)
+}
+
+/**
+ * Logical scroll delta (px, positive towards the list end) that brings
+ * a chip fully inside the capsule viewport once its label expansion
+ * settles; 0 when it already fits. [itemOffsetPx]/[itemSizePx] are the
+ * chip's current physical bounds (LazyList offsets are physical px, as
+ * the pill drawing relies on); [growthPx] is how much wider the chip
+ * will still get as its label expands towards the end edge, and
+ * [shiftTowardStartPx] how much a shrinking chip before it pulls it
+ * towards the start edge. RTL mirrors both: the start edge is the
+ * physical right, growth extends the physical left, and a positive
+ * delta moves content physically right instead of left.
+ *
+ * This exists because checking the pre-expansion icon width saw the
+ * last chip "fully visible" and never scrolled, leaving the expanded
+ * «Manage panel» label clipped by the capsule edge.
+ */
+internal fun navChipRevealDeltaPx(
+    itemOffsetPx: Float,
+    itemSizePx: Float,
+    growthPx: Float,
+    shiftTowardStartPx: Float,
+    viewportStartPx: Float,
+    viewportEndPx: Float,
+    isRtl: Boolean,
+    edgeMarginPx: Float
+): Float {
+    val finalSizePx = itemSizePx + growthPx.coerceAtLeast(0f)
+    val shiftPx = shiftTowardStartPx.coerceAtLeast(0f)
+    val finalLeftPx: Float
+    val finalRightPx: Float
+    if (isRtl) {
+        finalRightPx = itemOffsetPx + itemSizePx + shiftPx
+        finalLeftPx = finalRightPx - finalSizePx
+    } else {
+        finalLeftPx = itemOffsetPx - shiftPx
+        finalRightPx = finalLeftPx + finalSizePx
+    }
+    val minLeftPx = viewportStartPx + edgeMarginPx
+    val maxRightPx = viewportEndPx - edgeMarginPx
+    // Physical displacement that un-clips the chip. The start edge
+    // wins when the chip is wider than the viewport (cannot happen
+    // with the label cap, but keeps the result deterministic).
+    val startClipped = if (isRtl) finalRightPx > maxRightPx else finalLeftPx < minLeftPx
+    val displacementPx = when {
+        startClipped && isRtl -> maxRightPx - finalRightPx
+        startClipped -> minLeftPx - finalLeftPx
+        finalLeftPx < minLeftPx -> minLeftPx - finalLeftPx
+        finalRightPx > maxRightPx -> maxRightPx - finalRightPx
+        else -> 0f
+    }
+    return if (isRtl) displacementPx else -displacementPx
 }
 
 /**
@@ -237,17 +307,98 @@ fun MrmFloatingNav(
 ) {
     val theme = LocalThemeState.current
     val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+    val density = LocalDensity.current
+    val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    // Labels in NAV_ITEMS order, measured once per locale/density so
+    // the reveal scroll can predict each chip's expanded width before
+    // its label animation runs (same size/weight/cap as NavChipContent).
+    val labels = ArrayList<String>(NAV_ITEMS.size)
+    for ((tab, _) in NAV_ITEMS) labels += navLabel(tab)
+    val textMeasurer = rememberTextMeasurer()
+    val labelWidthsPx = remember(labels, density) {
+        val capPx = with(density) { NavLabelMaxWidth.toPx() }
+        labels.map { label ->
+            textMeasurer.measure(
+                text = label,
+                style = TextStyle(fontSize = DsFont.Body, fontWeight = FontWeight.Bold),
+                maxLines = 1
+            ).size.width.toFloat().coerceAtMost(capPx)
+        }
+    }
+    // Chip widths from NavChip's padding: expanded = start padding +
+    // icon + row spacing + label + end padding; icon-only is clamped
+    // by the 48dp minimum touch target.
+    val expandedChipWidthPx = { labelWidthPx: Float ->
+        with(density) {
+            (DsSpacing.Screen + NavChipIconSize + DsSpacing.Sm + DsSpacing.Lg).toPx()
+        } + labelWidthPx
+    }
+    val iconChipWidthPx = with(density) {
+        maxOf(48.dp, DsSpacing.Screen + NavChipIconSize + DsSpacing.Screen).toPx()
+    }
+    val previousTab = remember { mutableStateOf(selectedTab) }
     LaunchedEffect(selectedTab) {
-        // بخشِ فعال را وسطِ دید بیاور — فقط اگر کامل دیده نمی‌شود؛ اسکرولِ
-        // بی‌دلیلِ کپسول هم‌زمان با پیجر، حرکتِ نشانگر را کند و ناهموار می‌کرد.
+        // بخشِ فعال را کامل در دید بیاور — فقط اگر بعد از بازشدنِ برچسبش
+        // کامل دیده نمی‌شود؛ اسکرولِ بی‌دلیلِ کپسول هم‌زمان با پیجر،
+        // حرکتِ نشانگر را کند و ناهموار می‌کرد.
         val index = selectedTab.coerceIn(0, TAB_COUNT - 1)
-        val info = listState.layoutInfo
-        val item = info.visibleItemsInfo.firstOrNull { it.index == index }
-        if (item != null && item.offset >= info.viewportStartOffset &&
-            item.offset + item.size <= info.viewportEndOffset
-        ) return@LaunchedEffect
-        if (com.mrm.pgmanager.ui.designsystem.MotionPrefs.reduceMotion) listState.scrollToItem(index, scrollOffset = -80)
-        else listState.animateScrollToItem(index, scrollOffset = -80)
+        val previous = previousTab.value
+        previousTab.value = selectedTab
+        val edgeMarginPx = with(density) { DsSpacing.Sm.toPx() }
+
+        suspend fun reveal(settled: Boolean) {
+            val info = listState.layoutInfo
+            val item = info.visibleItemsInfo.firstOrNull { it.index == index }
+            if (item == null) {
+                // Chip completely off-screen (or capsule not laid out
+                // yet): bring its start edge in; the expanded width
+                // always fits the capsule, so the label end follows.
+                if (MotionPrefs.reduceMotion) {
+                    listState.scrollToItem(index, scrollOffset = -80)
+                } else {
+                    listState.animateScrollToItem(index, scrollOffset = -80)
+                }
+                return
+            }
+            // Before the label animation settles, predict the final
+            // bounds: this chip grows by its label, and the previous
+            // chip shrinking before it pulls it towards the start.
+            // On first composition previous == selectedTab and the
+            // chip is already expanded, so no growth is predicted.
+            val growthPx = if (settled || previous == selectedTab) 0f else
+                (expandedChipWidthPx(labelWidthsPx[index]) - item.size)
+                    .coerceAtLeast(0f)
+            val shiftPx = if (settled || previous !in 0 until index) 0f else
+                (expandedChipWidthPx(labelWidthsPx[previous]) - iconChipWidthPx)
+                    .coerceAtLeast(0f)
+            val deltaPx = navChipRevealDeltaPx(
+                itemOffsetPx = item.offset.toFloat(),
+                itemSizePx = item.size.toFloat(),
+                growthPx = growthPx,
+                shiftTowardStartPx = shiftPx,
+                viewportStartPx = info.viewportStartOffset.toFloat(),
+                viewportEndPx = info.viewportEndOffset.toFloat(),
+                isRtl = isRtl,
+                edgeMarginPx = edgeMarginPx
+            )
+            if (deltaPx == 0f) return
+            if (MotionPrefs.reduceMotion) listState.scrollBy(deltaPx)
+            // Same duration as the label expansion, so the capsule
+            // tracks the growing chip instead of catching up after it.
+            else listState.animateScrollBy(deltaPx, DsAnim.fast())
+        }
+
+        reveal(settled = false)
+        // Corrective pass once expansion/shrink finish: the prediction
+        // can be off (text measurement, LazyList anchor behaviour when
+        // the shrinking chip sits before the first visible item, rapid
+        // re-taps), so verify against real layout and scroll any
+        // remainder. This guarantees the settled chip is fully inside
+        // the capsule even if the first pass under-scrolled.
+        delay(MotionPrefs.ms(DsDuration.Fast) + 60L)
+        if (listState.layoutInfo.visibleItemsInfo.isNotEmpty()) {
+            reveal(settled = true)
+        }
     }
     androidx.compose.animation.AnimatedVisibility(
         visible = visible,
@@ -349,7 +500,7 @@ fun MrmFloatingNav(
                     val (tab, icon) = NAV_ITEMS[index]
                     NavChip(
                         icon = icon,
-                        label = navLabel(tab),
+                        label = labels[index],
                         selected = selectedTab == tab,
                         tab = tab,
                         pageFraction = pageFraction,
@@ -440,7 +591,7 @@ private fun NavChipContent(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)
     ) {
-        RoundedAppIcon(icon, tint = tint, size = 18.dp)
+        RoundedAppIcon(icon, tint = tint, size = NavChipIconSize)
         // برچسب فقط برای بخشِ فعال — با باز/بسته شدنِ افقی تا پهنای کپسول نپرد.
         androidx.compose.animation.AnimatedVisibility(
             visible = selected,
@@ -455,7 +606,7 @@ private fun NavChipContent(
                 // («مدیریت پنل») روی صفحه‌های باریک کپسول را آن‌قدر پهن
                 // می‌کند که تب‌های کناری کامل از کادر بیرون می‌مانند؛
                 // با سقف، برچسب سه‌نقطه می‌شود و چیدمان جمع‌وجور می‌ماند.
-                modifier = Modifier.widthIn(max = 120.dp),
+                modifier = Modifier.widthIn(max = NavLabelMaxWidth),
                 fontSize = DsFont.Body,
                 fontWeight = FontWeight.Bold,
                 color = tint,

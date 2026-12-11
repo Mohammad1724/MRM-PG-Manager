@@ -1,6 +1,7 @@
 package com.mrm.pgmanager.ui.screens
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -43,6 +44,7 @@ class InfrastructurePresentationTest {
     @get:Rule val rule = createComposeRule()
     private var density = 1f
     private var filters by mutableStateOf(HostListFilters())
+    private var filtersExpanded by mutableStateOf(false)
     private fun str(id: Int) = RuntimeEnvironment.getApplication().getString(id)
 
     private fun render(content: @Composable () -> Unit) {
@@ -52,10 +54,9 @@ class InfrastructurePresentationTest {
         }
     }
 
-    // Readable rows reserve their leading slots (grip / selection / dot)
-    // from capability, not momentary state, so names align across rows and
-    // never jump when selection or reorder toggles. The reserved space is
-    // empty for a readonly row: no grip or checkbox node is rendered.
+    // The grip slot exists only while drag-reorder is active and sections
+    // without a live status reserve no dot slot: no dead leading holes.
+    // A readonly row still renders no grip or checkbox node.
     private fun assertNameAligned(rowTag: String, nameTag: String, expectedDp: Float) {
         val row = rule.onNodeWithTag(rowTag).fetchSemanticsNode().boundsInRoot
         val name = rule.onNodeWithTag(nameTag, useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
@@ -63,18 +64,20 @@ class InfrastructurePresentationTest {
             expectedDp, (name.left - row.left) / density, 1f)
     }
 
-    @Test fun `readonly core reserves aligned leading slots without controls`() {
+    @Test fun `readonly core has no dead grip or dot slot without controls`() {
         render {
             CoreRow(PanelCore(id = 1, name = "Example core", type = "xray"),
                 busy = false, onEdit = null, onDuplicate = null, onRestart = null, onDelete = null,
-                readable = true, slots = InfraSlots(grip = true, selection = true))
+                readable = true, slots = InfraSlots(grip = false, selection = true, dot = false))
         }
-        // 12 card padding + 48 grip slot + 6 gap + 48 leading (30 checkbox
-        // + 6 gap + 12 dot) + 6 gap.
-        assertNameAligned("core_readable_row", "core_readable_name", 120f)
-        rule.onNodeWithContentDescription(str(R.string.cd_select)).assertDoesNotExist()
+        // 12 card padding + 30 checkbox slot + 6 gap; no 48dp grip hole and
+        // no dot slot for a section without live status.
+        assertNameAligned("core_readable_row", "core_readable_name", 48f)
+        rule.onNodeWithContentDescription(
+            RuntimeEnvironment.getApplication().getString(R.string.cd_select_item, "Example core")
+        ).assertDoesNotExist()
         rule.onNodeWithContentDescription(str(R.string.cd_drag_reorder)).assertDoesNotExist()
-        rule.onNodeWithText(str(R.string.col_type) + ":", useUnmergedTree = true).assertExists()
+        rule.onNodeWithText(str(R.string.col_type), useUnmergedTree = true).assertExists()
         rule.onNodeWithContentDescription(str(R.string.act_more)).assertDoesNotExist()
     }
 
@@ -83,16 +86,19 @@ class InfrastructurePresentationTest {
             ClientTemplateRow(
                 ClientTemplate(id = 1, name = "Default example", templateType = ClientTemplateType.CLASH,
                     content = "", isDefault = true, isSystem = true),
-                onEdit = null, onDelete = null, readable = true, slots = InfraSlots(selection = true)
+                onEdit = null, onDelete = null, readable = true,
+                slots = InfraSlots(selection = true, dot = false)
             )
         }
-        // 12 card padding + 48 leading (30 checkbox + 6 gap + 12 dot) + 6 gap;
-        // the selection slot is reserved even though this row is readonly.
-        assertNameAligned("template_readable_row", "template_readable_name", 66f)
-        rule.onNodeWithText(str(R.string.ct_default_badge) + ":", useUnmergedTree = true).assertExists()
-        rule.onNodeWithText(str(R.string.ct_system_badge) + ":", useUnmergedTree = true).assertExists()
+        // 12 card padding + 30 checkbox slot + 6 gap; templates reserve no
+        // dot slot, and the selection slot stays even though readonly.
+        assertNameAligned("template_readable_row", "template_readable_name", 48f)
+        rule.onNodeWithText(str(R.string.ct_default_badge), useUnmergedTree = true).assertExists()
+        rule.onNodeWithText(str(R.string.ct_system_badge), useUnmergedTree = true).assertExists()
         rule.onAllNodesWithText(str(R.string.infra_value_yes), useUnmergedTree = true).assertCountEquals(2)
-        rule.onNodeWithContentDescription(str(R.string.cd_select)).assertDoesNotExist()
+        rule.onNodeWithContentDescription(
+            RuntimeEnvironment.getApplication().getString(R.string.cd_select_item, "Default example")
+        ).assertDoesNotExist()
     }
 
     @Test fun `nondefault custom template does not imply system or default status`() {
@@ -103,19 +109,32 @@ class InfrastructurePresentationTest {
         rule.onAllNodesWithText(str(R.string.infra_value_no), useUnmergedTree = true).assertCountEquals(2)
     }
 
-    @Test fun `collapsed host filters keep active count and allow clearing without opening`() {
+    @Test fun `collapsed host filters badge the active count and clear from the panel`() {
         filters = HostListFilters(statuses = setOf("active"), inbounds = setOf("example"), security = "tls")
-        render { HostFilterRow(filters, List(1000) { "inbound-$it" }) { filters = it } }
+        filtersExpanded = false
+        render {
+            Column {
+                InfraSearchRow(
+                    query = "", onQueryChange = {}, placeholder = "Search",
+                    filterActiveCount = filters.activeCount, filterTag = "host_filters",
+                    onToggleFilters = { filtersExpanded = !filtersExpanded }
+                )
+                HostFilterRow(filtersExpanded, filters, List(1000) { "inbound-$it" }) { filters = it }
+            }
+        }
         rule.onNodeWithTag("host_filter_groups").assertDoesNotExist()
         rule.onAllNodesWithTag("host_inbound_option").assertCountEquals(0)
-        rule.onNodeWithText(RuntimeEnvironment.getApplication().getString(R.string.infra_filters_summary, 3)).assertExists()
+        // The filter icon's description speaks the active count while collapsed.
+        rule.onNodeWithContentDescription(
+            RuntimeEnvironment.getApplication().getString(R.string.infra_filters_summary, 3)
+        ).assertExists()
+        rule.onNodeWithTag("host_filters_toggle").performClick()
         rule.onNodeWithTag("host_filters_clear").performClick()
         rule.runOnIdle { assertEquals(HostListFilters(), filters) }
     }
 
     @Test fun `host user status and host enabled state are independent groups`() {
-        render { HostFilterRow(filters, emptyList()) { filters = it } }
-        rule.onNodeWithTag("host_filters_toggle").performClick()
+        render { HostFilterRow(true, filters, emptyList()) { filters = it } }
         rule.onNode(hasText(str(R.string.disabled)) and hasAnyAncestor(
             hasTestTag("host_filter_group_" + str(R.string.host_editor_user_status))
         )).performClick().assertIsSelected()
@@ -127,22 +146,21 @@ class InfrastructurePresentationTest {
 
     @Test fun `inbound options are bounded searchable and preserve selection on collapse`() {
         val tags = List(1000) { "inbound-" + it.toString().padStart(4, '0') }
-        render { HostFilterRow(filters, tags) { filters = it } }
-        rule.onNodeWithTag("host_filters_toggle").performClick()
+        filtersExpanded = true
+        render { HostFilterRow(filtersExpanded, filters, tags) { filters = it } }
         rule.onNodeWithTag("host_inbounds_toggle").performClick()
         rule.onAllNodesWithTag("host_inbound_option").assertCountEquals(6)
         rule.onNodeWithContentDescription(str(R.string.infra_search_inbounds)).performTextReplacement("0999")
         rule.onAllNodesWithTag("host_inbound_option").assertCountEquals(1)
         rule.onNodeWithText("inbound-0999").performClick()
-        rule.onNodeWithTag("host_filters_toggle").performClick()
+        rule.runOnIdle { filtersExpanded = false }
         rule.onNodeWithTag("host_filter_groups").assertDoesNotExist()
         rule.runOnIdle { assertEquals(setOf("inbound-0999"), filters.inbounds) }
     }
 
     @Test fun `selected inbound missing from latest options remains removable`() {
         filters = HostListFilters(inbounds = setOf("old-inbound"))
-        render { HostFilterRow(filters, emptyList()) { filters = it } }
-        rule.onNodeWithTag("host_filters_toggle").performClick()
+        render { HostFilterRow(true, filters, emptyList()) { filters = it } }
         rule.onNodeWithTag("host_inbounds_toggle").performClick()
         rule.onNodeWithText("old-inbound").performClick()
         rule.runOnIdle { assertTrue(filters.inbounds.isEmpty()) }

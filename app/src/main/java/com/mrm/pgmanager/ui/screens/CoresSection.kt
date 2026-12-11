@@ -6,8 +6,6 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.heightIn
-import androidx.compose.ui.platform.testTag
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.runtime.Composable
@@ -33,7 +31,6 @@ import com.mrm.pgmanager.data.model.Session
 import com.mrm.pgmanager.ui.components.AppIcon
 import com.mrm.pgmanager.ui.components.MrmEmptyState
 import com.mrm.pgmanager.ui.components.MrmErrorState
-import com.mrm.pgmanager.ui.components.PGSearchBar
 import com.mrm.pgmanager.ui.components.PGPrimaryButton
 import com.mrm.pgmanager.ui.components.PGSecondaryButton
 import com.mrm.pgmanager.ui.components.SelectionBarOverlay
@@ -241,7 +238,8 @@ private fun CoresSectionContent(
             selectedIds intersect cores.filter { it.id > 1 }.map { it.id }.toSet()
         } else emptySet()
     }
-    val coreSlots = InfraSlots(grip = canUpdate, selection = canDelete)
+    // Grip slot only while drag is active; cores have no status dot.
+    val coreSlots = InfraSlots(grip = reorderActive, selection = canDelete, dot = false)
 
     val controlsActive = query.isNotBlank()
     val showControls = canRead && (cores.isNotEmpty() || controlsActive)
@@ -257,7 +255,7 @@ private fun CoresSectionContent(
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(DsSpacing.Mid)) {
                 InfraSectionHeader(
                     title = stringResource(R.string.cores_title),
-                    subtitle = stringResource(R.string.cores_subtitle),
+                    subtitle = "",
                     count = when {
                         !canRead || initialLoading || (loadError != null && cores.isEmpty()) -> null
                         controlsActive -> filtered.size
@@ -265,28 +263,28 @@ private fun CoresSectionContent(
                     }, alignActionsToEnd = true,
                     onRefresh = if (canRead) ({ scope.launch { loading = cores.isEmpty(); load() } }) else null,
                     refreshing = refreshing && cores.isNotEmpty(),
-                    onAdd = if (canCreate && !bulkBusy) ({ editor.openCreate(session, newCoreSeed()) }) else null,
-                    addLabel = stringResource(R.string.core_create_title)
+                    onAdd = null,
+                    addLabel = "",
+                    // Reality Scan is a section tool: header overflow, not a
+                    // full-width row. Hidden when there is nothing to scan.
+                    overflowActions = if (canRead && cores.isNotEmpty() && loadError == null) listOf(
+                        InfraRowAction(
+                            R.string.core_reality_scan, enabled = busyId == null
+                        ) { scanOpen = true }
+                    ) else emptyList()
                 )
                 if (canRead && toast != null) InfraBanner(text = toast.orEmpty(), success = true)
                 if (canRead) banner?.let { InfraBanner(text = it, success = false) { banner = null } }
                 if (canRead && cores.isNotEmpty()) loadError?.let { InfraBanner(text = it, success = false) { loadError = null } }
-                // اسکنِ Reality وقتی کوری نیست/خطاست معنایی ندارد — پنهان، نه غیرفعالِ تمام‌عرض.
-                if (canRead && cores.isNotEmpty() && loadError == null) {
-                    PGSecondaryButton(
-                        text = stringResource(R.string.core_reality_scan),
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("core_reality_scan_action"),
-                        icon = AppIcon.Search,
-                        onClick = { scanOpen = true },
-                        enabled = busyId == null
-                    )
-                }
-                if (showControls) {
-                    PGSearchBar(
-                        query = query, onQueryChange = { query = it },
-                        placeholder = stringResource(R.string.search_cores)
-                    )
-                }
+                val addCore: (() -> Unit)? =
+                    if (canCreate && !bulkBusy) ({ editor.openCreate(session, newCoreSeed()) }) else null
+                if (showControls || addCore != null) InfraSearchRow(
+                    query = query, onQueryChange = { query = it },
+                    placeholder = stringResource(R.string.search_cores),
+                    showSearch = showControls,
+                    onAdd = addCore,
+                    addLabel = stringResource(R.string.core_create_title)
+                )
                 if (canRead && cores.isNotEmpty() && filtered.isNotEmpty() && !readableRows) {
                     InfraTableHeader(CORE_COLUMNS, coreSlots)
                 }
@@ -535,7 +533,8 @@ internal fun CoreRow(
             busy = busy, actions = rowActions, onEdit = onEdit,
             selected = selected, onToggleSelect = onToggleSelect, selectionEnabled = selectionEnabled,
             dragHandle = dragHandle, slots = slots,
-            fullWidthDetails = true, rowTag = "core_readable_row", nameTag = "core_readable_name",
+            fullWidthDetails = true, detailsGrid = true,
+            rowTag = "core_readable_row", nameTag = "core_readable_name",
             // Core configs have no live connection status. Never imply one.
             dot = null
         )

@@ -58,7 +58,6 @@ import com.mrm.pgmanager.ui.components.AppIcon
 import com.mrm.pgmanager.ui.components.LocalEmbeddedInShell
 import com.mrm.pgmanager.ui.components.LocalPageActive
 import com.mrm.pgmanager.ui.components.MrmEmptyState
-import com.mrm.pgmanager.ui.components.PGBackButton
 import com.mrm.pgmanager.ui.components.PGScreenHeader
 import com.mrm.pgmanager.ui.components.RoundedAppIcon
 import com.mrm.pgmanager.ui.designsystem.DsBorder
@@ -174,16 +173,27 @@ fun PanelScreen(
         verticalArrangement = Arrangement.spacedBy(DsSpacing.Mid)
     ) {
         Box(Modifier.fillMaxWidth().padding(horizontal = DsSpacing.Screen)) {
+            // Back-to-hub chevron merged into this header row; no separate
+            // back row under it. Settings keeps its discard confirmation:
+            // the chevron asks the section instead of dropping drafts.
             PGScreenHeader(
                 title = stringResource(R.string.acct_open_panel),
-                subtitle = stringResource(R.string.panel_subtitle),
+                subtitle = if (selectedSection == null) {
+                    stringResource(R.string.panel_subtitle)
+                } else "",
                 compact = true,
                 modifier = Modifier.testTag("manage_panel_header"),
                 refreshing = false, onRefresh = {}, showRefresh = false,
                 onOpenSettings = { if (!navigationLocked) onOpenSettings() },
                 settingsEnabled = !navigationLocked,
                 settingsLabel = stringResource(R.string.app_settings),
-                refreshLabel = stringResource(R.string.refresh)
+                refreshLabel = stringResource(R.string.refresh),
+                onBack = if (selectedSection == null) null else ({
+                    if (selectedSection == "settings") settingsBackNonce++
+                    else if (!navigationLocked) selectedSection = null
+                }),
+                backEnabled = selectedSection == "settings" || !navigationLocked,
+                backLabel = stringResource(R.string.panel_hub_back)
             )
         }
 
@@ -233,63 +243,39 @@ fun PanelScreen(
                         }
                     )
                     "nodes", "cores", "hosts", "wireguard", "templates" ->
-                        PanelSectionWithBack(
-                            enabled = !navigationLocked,
-                            onBack = { if (!navigationLocked) selectedSection = null }
-                        ) {
-                            key(section) {
-                                PanelInfraScreen(
-                                    session = activeSession,
-                                    onBack = null,
-                                    initialTabId = section,
-                                    onModalOpenChange = { infraModal = it }
-                                )
-                            }
+                        key(section) {
+                            PanelInfraScreen(
+                                session = activeSession,
+                                onBack = null,
+                                initialTabId = section,
+                                onModalOpenChange = { infraModal = it }
+                            )
                         }
-                    // Settings keeps its own discard confirmation: the visible
-                    // back row asks the section, it does not drop drafts.
-                    "settings" -> PanelSectionWithBack(
-                        enabled = true,
-                        onBack = { settingsBackNonce++ }
-                    ) {
-                        PanelSettingsScreen(
-                            session = activeSession,
-                            onBack = { selectedSection = null },
-                            onLockChange = { settingsLock = it },
-                            backRequestNonce = settingsBackNonce
-                        )
-                    }
-                    "api_keys" -> PanelSectionWithBack(
-                        enabled = !navigationLocked,
+                    // Settings keeps its own discard confirmation: the
+                    // header chevron asks the section (settingsBackNonce),
+                    // it does not drop drafts.
+                    "settings" -> PanelSettingsScreen(
+                        session = activeSession,
+                        onBack = { selectedSection = null },
+                        onLockChange = { settingsLock = it },
+                        backRequestNonce = settingsBackNonce
+                    )
+                    "api_keys" -> ApiKeysScreen(
+                        session = activeSession,
+                        onBack = { if (!navigationLocked) selectedSection = null },
+                        onModalOpenChange = { apiModal = it }
+                    )
+                    "admins" -> AdminsRolesScreen(
+                        session = activeSession,
+                        onBack = { if (!navigationLocked) selectedSection = null },
+                        onModalOpenChange = { adminsModal = it }
+                    )
+                    "logs" -> NodeLogsScreen(
+                        session = activeSession,
+                        nodeId = nodeLogsId,
+                        nodeRequest = nodeLogsRequestNonce,
                         onBack = { if (!navigationLocked) selectedSection = null }
-                    ) {
-                        ApiKeysScreen(
-                            session = activeSession,
-                            onBack = { if (!navigationLocked) selectedSection = null },
-                            onModalOpenChange = { apiModal = it }
-                        )
-                    }
-                    "admins" -> PanelSectionWithBack(
-                        enabled = !navigationLocked,
-                        onBack = { if (!navigationLocked) selectedSection = null }
-                    ) {
-                        AdminsRolesScreen(
-                            session = activeSession,
-                            onBack = { if (!navigationLocked) selectedSection = null },
-                            onModalOpenChange = { adminsModal = it }
-                        )
-                    }
-                    "logs" -> PanelSectionWithBack(
-                        enabled = !navigationLocked,
-                        onBack = { if (!navigationLocked) selectedSection = null }
-                    ) {
-                        NodeLogsScreen(
-                            session = activeSession,
-                            nodeId = nodeLogsId,
-                            nodeRequest = nodeLogsRequestNonce,
-                            onBack = { if (!navigationLocked) selectedSection = null }
-                        )
-                    }
+                    )
                 }
             }
         }
@@ -359,38 +345,6 @@ internal fun panelHubRouteForEntry(entry: String): String? = when (entry) {
     "settings", "api_keys", "admins", "logs",
     "nodes", "cores", "hosts", "wireguard", "templates" -> entry
     else -> null
-}
-
-/** Consistent visible back-to-hub row for every section; label is tappable too. */
-@Composable
-private fun PanelSectionWithBack(
-    enabled: Boolean,
-    onBack: () -> Unit,
-    content: @Composable () -> Unit
-) {
-    val theme = LocalThemeState.current
-    Column(Modifier.fillMaxSize()) {
-        Row(
-            Modifier.fillMaxWidth().padding(horizontal = DsSpacing.Screen),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            PGBackButton(onClick = onBack, enabled = enabled)
-            Box(
-                Modifier.heightIn(min = DsComponent.MinTouchTarget)
-                    .clickable(enabled = enabled, role = Role.Button, onClick = onBack)
-                    .padding(horizontal = DsSpacing.Sm),
-                contentAlignment = Alignment.CenterStart
-            ) {
-                Text(
-                    stringResource(R.string.panel_hub_back),
-                    fontSize = DsFont.Body,
-                    color = if (enabled) theme.mutedColor
-                        else theme.mutedColor.copy(alpha = 0.5f)
-                )
-            }
-        }
-        Box(Modifier.fillMaxWidth().weight(1f)) { content() }
-    }
 }
 
 private data class HubCard(

@@ -56,12 +56,13 @@ internal data class HostListFilters(
 /** Hide advanced controls by default, never their active count/reset action. */
 @Composable
 internal fun HostFilterRow(
+    expanded: Boolean,
     filters: HostListFilters,
     allTags: List<String>,
     onChange: (HostListFilters) -> Unit
 ) {
     var inboundsExpanded by rememberSaveable { mutableStateOf(false) }
-    InventoryFilterPanel(activeCount = filters.activeCount, onClear = { onChange(HostListFilters()) }, tag = "host_filters") {
+    InventoryFilterPanel(activeCount = filters.activeCount, onClear = { onChange(HostListFilters()) }, tag = "host_filters", expanded = expanded) {
         Column(Modifier.fillMaxWidth().testTag("host_filter_groups"),
             verticalArrangement = Arrangement.spacedBy(DsSpacing.Lg)) {
             HostFilterGroup(stringResource(R.string.host_editor_user_status)) {

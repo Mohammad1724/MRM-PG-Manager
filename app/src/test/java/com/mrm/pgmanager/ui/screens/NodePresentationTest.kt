@@ -78,32 +78,41 @@ class NodePresentationTest {
     @Composable private fun Card(onSelect: () -> Unit = {}, onEdit: () -> Unit = {}) {
         InfraReadableRow(
             name = node.name, nameTag = "node_name", rowTag = "node_card",
-            lines = listOf(
-                InfraInfoLine(str(R.string.node_address), node.address, tag = "address"),
-                InfraInfoLine(str(R.string.node_status), str(R.string.node_status_connected), technical = false)
-            ),
+            lines = nodeDetailLines(node, includeAddress = true),
             selected = false, onToggleSelect = onSelect, onEdit = onEdit,
             dot = Color.Green, dotDescription = str(R.string.node_status_connected),
             slots = InfraSlots(grip = false, selection = true), fullWidthDetails = true,
-            footer = { NodeVersionUsageFooter(node) }
+            statusChip = str(R.string.node_status_connected), statusChipColor = Color.Green,
+            detailsGrid = true,
+            footer = { NodeUsageBar(node) }
         )
     }
 
     private fun checkReadableCard(direction: LayoutDirection, scale: Float) {
         render(direction, scale) { Card() }
         val card = rule.onNodeWithTag("node_card").fetchSemanticsNode().boundsInRoot
-        val label = rule.onNodeWithTag("address_label", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
+        val label = rule.onNodeWithTag("node_address_1_label", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
         // Details align to the card gutter, not to a reserved grip/checkbox column.
         val inset = if (direction == LayoutDirection.Ltr) label.left - card.left else card.right - label.right
         assertTrue("Details must not have an empty leading controls column", inset / pixelsPerDp in 10f..20f)
-        val labels = listOf(R.string.node_ver_core, R.string.node_ver_node, R.string.node_traffic_used,
-            R.string.node_lifetime, R.string.upload, R.string.download)
-        val bounds = labels.map {
-            rule.onNodeWithText(str(it) + ":", useUnmergedTree = true).assertIsDisplayed()
-                .fetchSemanticsNode().boundsInRoot
+        // Status lives in the chip beside the name, not a duplicate row.
+        rule.onNodeWithText(str(R.string.node_status_connected), useUnmergedTree = true)
+            .assertIsDisplayed()
+        rule.onNodeWithText(str(R.string.node_status), useUnmergedTree = true).assertDoesNotExist()
+        // 2-column grid pairs: Address|Traffic, Core|Node, Upload|Download,
+        // then Lifetime (it differs from Traffic used here).
+        val addressLabel = rule.onNodeWithText(str(R.string.node_address), useUnmergedTree = true)
+            .fetchSemanticsNode().boundsInRoot
+        val trafficLabel = rule.onNodeWithText(str(R.string.node_traffic_used), useUnmergedTree = true)
+            .fetchSemanticsNode().boundsInRoot
+        assertEquals("Grid pair shares a row", addressLabel.top, trafficLabel.top, 1f)
+        assertTrue("Traffic is the second column", trafficLabel.left > addressLabel.left)
+        val labels = listOf(R.string.node_ver_core, R.string.node_ver_node,
+            R.string.upload, R.string.download, R.string.node_lifetime)
+        labels.forEach {
+            rule.onNodeWithText(str(it), useUnmergedTree = true).assertIsDisplayed()
         }
-        bounds.zipWithNext().forEach { (a, b) -> assertTrue("Metric rows must not overlap", a.bottom <= b.top + 1f) }
-        listOf("address", "node_name").forEach { tag ->
+        listOf("node_address_1", "node_name").forEach { tag ->
             val results = mutableListOf<TextLayoutResult>()
             rule.onNodeWithTag(tag, useUnmergedTree = true)
                 .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(results) }
@@ -122,13 +131,13 @@ class NodePresentationTest {
         render {
             var statuses by remember { mutableStateOf(emptySet<String>()) }
             NodeFilterRow(
+                expanded = true,
                 statusFilters = statuses,
                 onToggleStatus = { statuses = if (it in statuses) statuses - it else statuses + it },
                 cores = listOf(PanelCore(id = 1, name = "Example Core")), coreFilter = null,
                 onCoreFilter = {}, onClearStatus = { statuses = emptySet() }, onClear = { statuses = emptySet() }
             )
         }
-        rule.onNodeWithTag("node_filters_toggle").performClick()
         rule.onNodeWithText(str(R.string.node_filter_all_statuses)).assertIsSelected()
         rule.onNodeWithText(str(R.string.node_status_connected)).performClick().assertIsSelected()
         rule.onNodeWithText(str(R.string.node_filter_all_statuses)).performClick().assertIsSelected()
@@ -142,6 +151,7 @@ class NodePresentationTest {
             var statuses by remember { mutableStateOf(setOf("connected")) }
             var core by remember { mutableStateOf<Int?>(1) }
             NodeFilterRow(
+                expanded = true,
                 statusFilters = statuses, onToggleStatus = {},
                 cores = listOf(PanelCore(id = 1, name = "Example Core")), coreFilter = core,
                 onCoreFilter = { core = it }, onClearStatus = { statuses = emptySet() },
@@ -149,7 +159,6 @@ class NodePresentationTest {
             )
         }
         rule.onNodeWithText(str(R.string.clear_filter)).performClick()
-        rule.onNodeWithTag("node_filters_toggle").performClick()
         rule.onNodeWithText(str(R.string.node_filter_all_statuses)).assertIsSelected()
         rule.onNodeWithText(RuntimeEnvironment.getApplication().getString(
             R.string.node_filter_core_label, str(R.string.node_filter_all_cores)
@@ -159,12 +168,12 @@ class NodePresentationTest {
     @Test fun `a missing selected core is not mislabeled as all cores`() {
         render {
             NodeFilterRow(
+                expanded = true,
                 statusFilters = emptySet(), onToggleStatus = {}, cores = emptyList(), coreFilter = 42,
                 onCoreFilter = {}, onClearStatus = {}, onClear = {}
             )
         }
         val app = RuntimeEnvironment.getApplication()
-        rule.onNodeWithTag("node_filters_toggle").performClick()
         val unknown = app.getString(R.string.node_filter_core_unknown, 42)
         rule.onNodeWithText(app.getString(R.string.node_filter_core_label, unknown)).assertIsDisplayed()
         rule.onNodeWithText(str(R.string.clear_filter)).assertIsDisplayed()
@@ -188,7 +197,27 @@ class NodePresentationTest {
         var selections = 0
         var edits = 0
         render { Card(onSelect = { selections++ }, onEdit = { edits++ }) }
-        rule.onNodeWithContentDescription(str(R.string.cd_select)).performClick()
+        rule.onNodeWithContentDescription(
+            RuntimeEnvironment.getApplication().getString(R.string.cd_select_item, node.name)
+        ).performClick()
         rule.runOnIdle { assertEquals(1, selections); assertEquals(0, edits) }
+    }
+
+    @Test fun `node search matches the localized status label`() {
+        // Persian label for "connected" must match even though the raw
+        // panel status is English.
+        assertTrue(nodeMatchesQuery(node, "متصل", localizedStatus = "متصل", coreName = null))
+        assertTrue(nodeMatchesQuery(node, "connected", localizedStatus = "متصل", coreName = null))
+        assertTrue(nodeMatchesQuery(node, "EXAMPLE", localizedStatus = "متصل", coreName = null))
+        assertFalse(nodeMatchesQuery(node, "قطع", localizedStatus = "متصل", coreName = null))
+        assertTrue(nodeMatchesQuery(node, "  ", localizedStatus = "متصل", coreName = null))
+    }
+
+    @Test fun `lifetime shows only when it differs from traffic used`() {
+        assertFalse(nodeShowLifetime(used = 100, lifetime = 100))
+        assertFalse(nodeShowLifetime(used = 100, lifetime = 0))
+        assertFalse(nodeShowLifetime(used = 0, lifetime = 0))
+        assertTrue(nodeShowLifetime(used = 100, lifetime = 250))
+        assertTrue(nodeShowLifetime(used = 0, lifetime = 250))
     }
 }

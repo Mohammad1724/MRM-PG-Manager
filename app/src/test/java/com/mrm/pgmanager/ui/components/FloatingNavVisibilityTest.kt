@@ -133,6 +133,80 @@ class FloatingNavVisibilityTest {
         assertEquals(null, floatingNavIndicator(1f, emptyMap(), emptyMap()))
     }
 
+    // Capsule viewport 0..328 with a 6px edge margin, icon chip 48px
+    // growing by a 72px label — the «Manage panel» clipping case.
+    private fun revealDelta(
+        offset: Float,
+        size: Float = 48f,
+        growth: Float = 0f,
+        shift: Float = 0f,
+        isRtl: Boolean = false
+    ) = navChipRevealDeltaPx(
+        itemOffsetPx = offset,
+        itemSizePx = size,
+        growthPx = growth,
+        shiftTowardStartPx = shift,
+        viewportStartPx = 0f,
+        viewportEndPx = 328f,
+        isRtl = isRtl,
+        edgeMarginPx = 6f
+    )
+
+    @Test
+    fun `chip that fits after expansion does not scroll`() {
+        // Icon chip fully visible and still fits once expanded.
+        assertEquals(0f, revealDelta(offset = 100f, growth = 72f), 0.001f)
+        // Settled expanded chip inside the margin: no corrective scroll.
+        assertEquals(0f, revealDelta(offset = 202f, size = 120f), 0.001f)
+    }
+
+    @Test
+    fun `last chip expansion past the end edge scrolls towards the end`() {
+        // Icon chip at 280..328 looked "fully visible" to the old
+        // check; expanded it ends at 400, so scroll 400 - (328 - 6).
+        assertEquals(78f, revealDelta(offset = 280f, growth = 72f), 0.001f)
+    }
+
+    @Test
+    fun `previous chip shrinking before it offsets the growth`() {
+        // Shrink pulls the chip 60px towards the start: only the
+        // remaining overflow scrolls.
+        assertEquals(18f, revealDelta(offset = 280f, growth = 72f, shift = 60f), 0.001f)
+        // Shrink fully compensates: expanded chip ends at 320 <= 322.
+        assertEquals(0f, revealDelta(offset = 280f, growth = 72f, shift = 80f), 0.001f)
+    }
+
+    @Test
+    fun `chip clipped at the start edge scrolls back towards the start`() {
+        assertEquals(-26f, revealDelta(offset = -20f), 0.001f)
+    }
+
+    @Test
+    fun `rtl last chip expansion past the left edge scrolls towards the end`() {
+        // RTL mirror: last chip sits at the physical left (10..58)
+        // and grows leftwards to -62; a positive (towards-end) delta
+        // moves content physically right by 6 - (-62).
+        assertEquals(68f, revealDelta(offset = 10f, growth = 72f, isRtl = true), 0.001f)
+        // Previous chip shrinking to its right pulls it back right.
+        assertEquals(
+            8f,
+            revealDelta(offset = 10f, growth = 72f, shift = 60f, isRtl = true),
+            0.001f
+        )
+        assertEquals(
+            0f,
+            revealDelta(offset = 10f, growth = 72f, shift = 80f, isRtl = true),
+            0.001f
+        )
+    }
+
+    @Test
+    fun `rtl chip clipped at the right start edge scrolls towards the start`() {
+        assertEquals(-26f, revealDelta(offset = 300f, isRtl = true), 0.001f)
+        // Fully inside after expansion: no scroll in RTL either.
+        assertEquals(0f, revealDelta(offset = 150f, growth = 72f, isRtl = true), 0.001f)
+    }
+
     @Test
     fun `zero deltas change nothing`() {
         val tracker = tracker()

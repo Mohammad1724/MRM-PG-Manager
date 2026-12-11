@@ -27,6 +27,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -61,7 +62,6 @@ import com.mrm.pgmanager.ui.components.MrmErrorState
 import com.mrm.pgmanager.ui.components.PGWrapRow
 import com.mrm.pgmanager.ui.components.PGBadge
 import com.mrm.pgmanager.ui.components.PGPrimaryButton
-import com.mrm.pgmanager.ui.components.PGSearchBar
 import com.mrm.pgmanager.ui.components.PGSecondaryButton
 import com.mrm.pgmanager.ui.components.SelectionBarOverlay
 import com.mrm.pgmanager.ui.designsystem.DsBorder
@@ -196,7 +196,9 @@ internal fun ClientTemplatesSection(session: Session) {
             selectedIds intersect templates.filter { !it.isSystem }.map { it.id }.toSet()
         } else emptySet()
     }
-    val templateSlots = InfraSlots(selection = canDelete)
+    // Templates have no status dot and no drag grip.
+    val templateSlots = InfraSlots(selection = canDelete, dot = false)
+    var filtersExpanded by rememberSaveable { mutableStateOf(false) }
     val controlsActive = query.isNotBlank() || typeFilter.isNotBlank()
     val showControls = canRead && (templates.isNotEmpty() || controlsActive)
     val initialLoading = loading && templates.isEmpty()
@@ -211,7 +213,7 @@ internal fun ClientTemplatesSection(session: Session) {
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(DsSpacing.Mid)) {
                 InfraSectionHeader(
                     title = stringResource(R.string.ct_title),
-                    subtitle = stringResource(R.string.ct_subtitle),
+                    subtitle = "",
                     count = when {
                         !canRead || initialLoading || (loadError != null && templates.isEmpty()) -> null
                         controlsActive -> filtered.size
@@ -219,29 +221,37 @@ internal fun ClientTemplatesSection(session: Session) {
                     }, alignActionsToEnd = true,
                     onRefresh = if (canRead) ({ scope.launch { loading = templates.isEmpty(); load() } }) else null,
                     refreshing = refreshing && templates.isNotEmpty(),
-                    onAdd = if (canCreate && !bulkBusy && busyId == null) ({
-                        editing = ClientTemplate(
-                            id = 0, name = "", templateType = ClientTemplateType.CLASH, content = ""
-                        )
-                    }) else null,
-                    addLabel = stringResource(R.string.ct_create)
+                    onAdd = null,
+                    addLabel = ""
                 )
                 if (toast != null) InfraBanner(text = toast.orEmpty(), success = true)
                 banner?.let { InfraBanner(text = it, success = false) { banner = null } }
                 if (canRead && templates.isNotEmpty()) loadError?.let {
                     InfraBanner(text = it, success = false) { loadError = null }
                 }
+                val addTemplate: (() -> Unit)? =
+                    if (canCreate && !bulkBusy && busyId == null) ({
+                        editing = ClientTemplate(
+                            id = 0, name = "", templateType = ClientTemplateType.CLASH, content = ""
+                        )
+                    }) else null
+                if (showControls || addTemplate != null) InfraSearchRow(
+                    query = query, onQueryChange = { query = it },
+                    placeholder = stringResource(R.string.search_ct),
+                    showSearch = showControls,
+                    filterActiveCount = if (showControls) {
+                        if (typeFilter.isBlank()) 0 else 1
+                    } else null,
+                    filterTag = "template_filters",
+                    onToggleFilters = { filtersExpanded = !filtersExpanded },
+                    onAdd = addTemplate,
+                    addLabel = stringResource(R.string.ct_create)
+                )
                 if (showControls) {
-                    PGSearchBar(
-                        query = query, onQueryChange = { query = it },
-                        placeholder = stringResource(R.string.search_ct)
-                    )
                     // فیلترِ نوع؛ «همه» با رشتهٔ خالی نشان داده می‌شود تا state ساده بماند.
-                    // هفت چیپ در ۳۶۰dp جا نمی‌شوند؛ با Row+horizontalScroll چیپِ آخر نصفه
-                    // بریده می‌شد و هیچ سرنخی نبود که چیزِ بیشتری هست — همان ایرادی که برای
-                    // برچسب‌هایِ هاست گزارش شد، پس اینجا هم PGWrapRow می‌شود.
                     InventoryFilterPanel(activeCount = if (typeFilter.isBlank()) 0 else 1,
-                        onClear = { typeFilter = "" }, tag = "template_filters") {
+                        onClear = { typeFilter = "" }, tag = "template_filters",
+                        expanded = filtersExpanded) {
                     // Single-select type filter: radio semantics in a
                     // selectableGroup, like the host single-select filters.
                     PGWrapRow(
@@ -534,7 +544,8 @@ internal fun ClientTemplateRow(
             ),
             busy = busy, actions = rowActions, onEdit = onEdit,
             selected = selected, onToggleSelect = onToggleSelect, selectionEnabled = selectionEnabled, slots = slots,
-            fullWidthDetails = true, rowTag = "template_readable_row", nameTag = "template_readable_name"
+            fullWidthDetails = true, detailsGrid = true,
+            rowTag = "template_readable_row", nameTag = "template_readable_name"
         )
         return
     }

@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.animation.core.animateFloat
@@ -59,6 +60,7 @@ import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.heading
@@ -75,6 +77,7 @@ import com.mrm.pgmanager.R
 import com.mrm.pgmanager.ui.components.AppIcon
 import com.mrm.pgmanager.ui.components.PGCloseButton
 import com.mrm.pgmanager.ui.components.PGPrimaryButton
+import com.mrm.pgmanager.ui.components.PGSearchBar
 import com.mrm.pgmanager.ui.components.PGSecondaryButton
 import com.mrm.pgmanager.ui.components.PGStartAlign
 import com.mrm.pgmanager.ui.components.PGTextButton
@@ -171,7 +174,11 @@ internal fun InfraSectionHeader(
     onAdd: (() -> Unit)?,
     addLabel: String,
     alignActionsToEnd: Boolean = false,
-    prominentCount: Boolean = false
+    prominentCount: Boolean = false,
+    // Section tools (Reconnect All Nodes, Reality Scan) live in the header
+    // overflow instead of a full-width utility row under the header.
+    overflowActions: List<InfraRowAction> = emptyList(),
+    overflowBusy: Boolean = false
 ) {
     val theme = LocalThemeState.current
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(DsSpacing.Xxs)) {
@@ -191,7 +198,13 @@ internal fun InfraSectionHeader(
                 modifier = Modifier.weight(1f, fill = alignActionsToEnd)
                     .semantics { heading() }
             )
-            if (count != null) PGBadge("$count", prominent = prominentCount)
+            if (count != null) {
+                // The bare number is meaningless spoken alone; name it.
+                val countDescription = stringResource(R.string.panel_hub_count_fmt, count)
+                Box(Modifier.clearAndSetSemantics { contentDescription = countDescription }) {
+                    PGBadge("$count", prominent = prominentCount)
+                }
+            }
             if (onRefresh != null) InfraIconButton(
                 icon = AppIcon.Refresh,
                 description = stringResource(R.string.refresh),
@@ -205,6 +218,9 @@ internal fun InfraSectionHeader(
                 description = addLabel,
                 tint = theme.accentTextColor,
                 onClick = onAdd
+            )
+            if (overflowActions.isNotEmpty()) InfraOverflowButton(
+                actions = overflowActions, busy = overflowBusy
             )
         }
         if (title.isNotBlank() && subtitle.isNotBlank()) Text(
@@ -222,7 +238,9 @@ internal fun InfraIconButton(
     tint: Color,
     onClick: () -> Unit,
     enabled: Boolean = true,
-    busy: Boolean = false
+    busy: Boolean = false,
+    badgeCount: Int = 0,
+    tag: String? = null
 ) {
     val theme = LocalThemeState.current
     val iconTint = if (enabled) tint else theme.mutedColor.copy(0.5f)
@@ -242,6 +260,7 @@ internal fun InfraIconButton(
     }
     Box(
         Modifier.size(48.dp)
+            .then(if (tag != null) Modifier.testTag(tag) else Modifier)
             .clickable(enabled = enabled, interactionSource = interaction, indication = null, role = Role.Button) { onClick() }
             .semantics { contentDescription = description },
         contentAlignment = Alignment.Center
@@ -262,6 +281,116 @@ internal fun InfraIconButton(
                 )
             }
         }
+        if (badgeCount > 0) {
+            // Active-filter count on the icon corner; the button's own
+            // description already speaks the count, so hide this node.
+            val badgeTextColor = theme.onPrimary
+            Box(
+                Modifier.align(Alignment.TopEnd).padding(top = DsSpacing.Xxs, end = DsSpacing.Xxs)
+                    .heightIn(min = 16.dp).clip(DsRadius.Full).background(theme.accentPrimary)
+                    .padding(horizontal = DsSpacing.Xs)
+                    .clearAndSetSemantics {},
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    "$badgeCount", fontSize = DsFont.Small, fontWeight = FontWeight.Bold,
+                    color = badgeTextColor, maxLines = 1
+                )
+            }
+        }
+    }
+}
+
+/** Header ⋮ overflow for section tools; [busy] spins in place of the icon
+ * while a tool (e.g. Reconnect All Nodes) is running. */
+@Composable
+internal fun InfraOverflowButton(actions: List<InfraRowAction>, busy: Boolean = false) {
+    val theme = LocalThemeState.current
+    val menuOpen = remember { mutableStateOf(false) }
+    Box {
+        InfraIconButton(
+            icon = AppIcon.More,
+            description = stringResource(R.string.act_more),
+            tint = theme.inkColor,
+            onClick = { menuOpen.value = true },
+            busy = busy,
+            tag = "infra_section_overflow"
+        )
+        AppDropdownMenu(expanded = menuOpen.value, onDismissRequest = { menuOpen.value = false }) {
+            actions.forEach { action ->
+                DropdownMenuItem(
+                    text = {
+                        Text(
+                            stringResource(action.labelRes),
+                            fontSize = DsFont.Body,
+                            color = when {
+                                !action.enabled -> theme.mutedColor.copy(alpha = 0.5f)
+                                action.danger -> DsSemantic.Danger
+                                else -> theme.inkColor
+                            }
+                        )
+                    },
+                    enabled = action.enabled,
+                    onClick = { menuOpen.value = false; action.run() },
+                    modifier = Modifier.heightIn(min = 48.dp)
+                )
+            }
+        }
+    }
+}
+
+/**
+ * The one compact controls row under the section header: search field,
+ * filter icon (badged with the active count) and add icon. The expanded
+ * filter panel itself renders below this row, owned by the caller.
+ * [filterActiveCount] null means the section has no filters; [showSearch]
+ * false keeps only the trailing icons (e.g. create-only access).
+ */
+@Composable
+internal fun InfraSearchRow(
+    query: String,
+    onQueryChange: (String) -> Unit,
+    placeholder: String,
+    showSearch: Boolean = true,
+    filterActiveCount: Int? = null,
+    filterTag: String? = null,
+    onToggleFilters: (() -> Unit)? = null,
+    onAdd: (() -> Unit)? = null,
+    addLabel: String = ""
+) {
+    val theme = LocalThemeState.current
+    Row(
+        Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)
+    ) {
+        if (showSearch) {
+            PGSearchBar(
+                query = query, onQueryChange = onQueryChange, placeholder = placeholder,
+                modifier = Modifier.weight(1f)
+            )
+        } else {
+            Spacer(Modifier.weight(1f))
+        }
+        if (filterActiveCount != null && onToggleFilters != null) {
+            InfraIconButton(
+                icon = AppIcon.Filter,
+                description = if (filterActiveCount > 0) {
+                    stringResource(R.string.infra_filters_summary, filterActiveCount)
+                } else {
+                    stringResource(R.string.infra_filters_none)
+                },
+                tint = if (filterActiveCount > 0) theme.accentTextColor else theme.mutedColor,
+                onClick = onToggleFilters,
+                badgeCount = filterActiveCount,
+                tag = filterTag?.let { "${it}_toggle" }
+            )
+        }
+        if (onAdd != null) InfraIconButton(
+            icon = AppIcon.Add,
+            description = addLabel,
+            tint = theme.accentTextColor,
+            onClick = onAdd
+        )
     }
 }
 
@@ -516,25 +645,42 @@ internal fun InfraBanner(text: String, success: Boolean, onClose: (() -> Unit)? 
 internal data class InfraColumn(val labelRes: Int, val weight: Float)
 
 /** یک آیتمِ منوی ⋮ . `danger` فقط رنگِ متن را عوض می‌کند، نه رفتار را. */
-internal class InfraRowAction(val labelRes: Int, val danger: Boolean = false, val run: () -> Unit)
+internal class InfraRowAction(
+    val labelRes: Int, val danger: Boolean = false, val enabled: Boolean = true,
+    val run: () -> Unit
+)
 
 /**
- * پیکربندیِ خانه‌های ثابتِ ابتدای ردیف — سرتیتر و هر ردیف **همین** را
- * می‌گیرند تا ستون‌ها در همهٔ حالت‌ها (انتخاب/درگ روشن و خاموش) هم‌تراز
- * بمانند و با شروعِ انتخاب نپرند. صدا‌کننده بر اساسِ «ممکن بودن» می‌دهد،
- * نه وضعیتِ لحظه‌ای: دستگیره وقتی جابه‌جایی اصولاً مجاز است، مربعِ تیک
- * وقتی انتخابِ گروهی اصولاً مجاز است.
+ * پیکربندیِ خانه‌های ابتدای ردیف — سرتیتر و هر ردیف **همین** را می‌گیرند
+ * تا ستون‌ها هم‌تراز بمانند. دستگیره فقط وقتی درگ واقعاً فعال است خانه
+ * می‌گیرد (بیش از یک آیتم، بدونِ جست‌وجو/فیلتر/انتخاب)؛ خانهٔ خالیِ ۴۸dp
+ * وقتی جابه‌جایی ممکن نیست حفرهٔ مرده است. [dot] برای بخش‌هایی که وضعیتِ
+ * زنده ندارند (کور/قالب) خاموش است تا نقطهٔ خیالی جا نگیرد.
  */
-internal data class InfraSlots(val grip: Boolean = false, val selection: Boolean = false)
+internal data class InfraSlots(
+    val grip: Boolean = false, val selection: Boolean = false, val dot: Boolean = true
+)
 
 private val InfraGripSlot = 48.dp
 private val InfraDotSlot = 12.dp
 private val InfraActionSlot = 48.dp
 
-/** عرضِ خانهٔ آغازین: مربعِ تیک (۳۰) + فاصله + نقطهٔ وضعیت (۱۲)؛ بدونِ
- * انتخاب فقط نقطه. نقطه کنارِ مربع می‌ماند، نه زیرش پنهان شود. */
-private fun infraLeadingWidth(slots: InfraSlots) =
-    if (slots.selection) 30.dp + DsSpacing.Sm + InfraDotSlot else InfraDotSlot
+/** عرضِ خانهٔ آغازین: مربعِ تیک (۳۰) و/یا نقطهٔ وضعیت (۱۲) با فاصلهٔ بینشان. */
+private fun infraLeadingWidth(slots: InfraSlots): Dp = when {
+    slots.selection && slots.dot -> 30.dp + DsSpacing.Sm + InfraDotSlot
+    slots.selection -> 30.dp
+    slots.dot -> InfraDotSlot
+    else -> 0.dp
+}
+
+/** Footer/details indent aligning under the name column; zero when no
+ * leading slot exists, so no phantom gutter remains. */
+private fun infraFooterIndent(slots: InfraSlots): Dp {
+    var indent = 0.dp
+    if (slots.grip) indent += InfraGripSlot + DsSpacing.Sm
+    if (slots.selection || slots.dot) indent += infraLeadingWidth(slots) + DsSpacing.Sm
+    return indent
+}
 
 /** Column headings reserve exactly the row slots, so columns never shift. */
 @Composable
@@ -547,7 +693,7 @@ internal fun InfraTableHeader(columns: List<InfraColumn>, slots: InfraSlots = In
         verticalAlignment = Alignment.Bottom
     ) {
         if (slots.grip) Box(Modifier.width(InfraGripSlot))
-        Box(Modifier.width(infraLeadingWidth(slots)))
+        if (slots.selection || slots.dot) Box(Modifier.width(infraLeadingWidth(slots)))
         columns.forEach { c ->
             Text(
                 stringResource(c.labelRes),
@@ -574,13 +720,15 @@ private fun InfraLeadingCells(
     selected: Boolean?,
     onToggleSelect: (() -> Unit)?,
     dragHandle: (@Composable () -> Unit)?,
-    selectionEnabled: Boolean = true
+    selectionEnabled: Boolean = true,
+    itemName: String? = null
 ) {
     if (slots.grip) {
         Box(Modifier.width(InfraGripSlot), contentAlignment = Alignment.Center) {
             dragHandle?.invoke()
         }
     }
+    if (!slots.selection && !slots.dot) return
     Row(
         Modifier.width(infraLeadingWidth(slots)),
         verticalAlignment = Alignment.CenterVertically,
@@ -591,13 +739,14 @@ private fun InfraLeadingCells(
                 com.mrm.pgmanager.ui.dialogs.CheckboxIcon(
                     selected = selected == true,
                     onToggle = onToggleSelect,
-                    enabled = selectionEnabled
+                    enabled = selectionEnabled,
+                    itemName = itemName
                 )
             } else {
                 Box(Modifier.width(30.dp))
             }
         }
-        Box(
+        if (slots.dot) Box(
             Modifier.size(InfraDotSlot).then(
                 if (dot != null && dotDescription != null) {
                     Modifier.semantics { contentDescription = dotDescription }
@@ -642,6 +791,7 @@ internal fun InfraSkeletonRows(count: Int = 5, slots: InfraSlots = InfraSlots(),
     @Composable
     fun Leading() {
         if (slots.grip) Box(Modifier.width(InfraGripSlot))
+        if (!slots.selection && !slots.dot) return
         Row(
             Modifier.width(infraLeadingWidth(slots)),
             verticalAlignment = Alignment.CenterVertically,
@@ -651,7 +801,7 @@ internal fun InfraSkeletonRows(count: Int = 5, slots: InfraSlots = InfraSlots(),
                 Modifier.size(30.dp).clip(DsRadius.Sm)
                     .drawBehind { drawRect(barColor.copy(alpha = shimmerAlpha.value)) }
             )
-            Box(Modifier.size(InfraDotSlot), contentAlignment = Alignment.Center) {
+            if (slots.dot) Box(Modifier.size(InfraDotSlot), contentAlignment = Alignment.Center) {
                 Box(Modifier.size(7.dp).clip(androidx.compose.foundation.shape.CircleShape)
                     .drawBehind { drawRect(barColor.copy(alpha = shimmerAlpha.value)) })
             }
@@ -660,13 +810,13 @@ internal fun InfraSkeletonRows(count: Int = 5, slots: InfraSlots = InfraSlots(),
     Column(verticalArrangement = Arrangement.spacedBy(DsSpacing.Xs)) {
         repeat(count) {
             if (readable) {
-                // InfraReadableRow(fullWidthDetails) geometry: Md/Lg card
-                // padding, name row, then labeled detail lines full width.
+                // InfraReadableRow(fullWidthDetails) geometry: Sm/Md card
+                // padding, name row, then the 2-column detail grid.
                 Column(
                     Modifier.fillMaxWidth().clip(DsRadius.Lg).background(theme.cardSurfaceColor)
                         .border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Lg)
                         .padding(start = DsSpacing.Card, end = DsSpacing.Card,
-                            top = DsSpacing.Md, bottom = DsSpacing.Lg),
+                            top = DsSpacing.Sm, bottom = DsSpacing.Md),
                     verticalArrangement = Arrangement.spacedBy(DsSpacing.Xxs)
                 ) {
                     Row(
@@ -682,12 +832,18 @@ internal fun InfraSkeletonRows(count: Int = 5, slots: InfraSlots = InfraSlots(),
                     }
                     repeat(detailLines) {
                         Row(
-                            Modifier.fillMaxWidth().padding(end = DsSpacing.Xs),
-                            horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm),
-                            verticalAlignment = Alignment.CenterVertically
+                            Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md)
                         ) {
-                            Bar(Modifier.width(84.dp), 10.dp)
-                            Bar(Modifier.weight(1f).fillMaxWidth(0.6f), 12.dp)
+                            repeat(2) {
+                                Column(
+                                    Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(DsSpacing.Xxs)
+                                ) {
+                                    Bar(Modifier.fillMaxWidth(0.5f), 10.dp)
+                                    Bar(Modifier.fillMaxWidth(0.8f), 12.dp)
+                                }
+                            }
                         }
                     }
                 }
@@ -752,7 +908,7 @@ internal fun InfraTableRow(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)
         ) {
-            InfraLeadingCells(effectiveSlots, dot, dotDescription, selected, onToggleSelect, dragHandle, selectionEnabled)
+            InfraLeadingCells(effectiveSlots, dot, dotDescription, selected, onToggleSelect, dragHandle, selectionEnabled, itemName = name)
             Text(
                 name,
                 fontSize = DsFont.BodyLg,
@@ -780,8 +936,7 @@ internal fun InfraTableRow(
             InfraRowActions(busy = busy, actions = actions)
         }
         if (footer != null) {
-            val indent = infraLeadingWidth(effectiveSlots) + DsSpacing.Sm +
-                if (effectiveSlots.grip) InfraGripSlot + DsSpacing.Sm else 0.dp
+            val indent = infraFooterIndent(effectiveSlots)
             Box(Modifier.fillMaxWidth().padding(start = indent, bottom = DsSpacing.Xs)) {
                 footer()
             }
@@ -820,6 +975,12 @@ internal fun InfraReadableRow(
     nameTag: String? = null,
     rowTag: String? = null,
     fullWidthDetails: Boolean = false,
+    // Status chip beside the name (e.g. Connected) instead of a duplicate
+    // Status detail row under it.
+    statusChip: String? = null,
+    statusChipColor: Color? = null,
+    // Detail lines as a uniform 2-column grid instead of stacked rows.
+    detailsGrid: Boolean = false,
     footer: (@Composable () -> Unit)? = null
 ) {
     val theme = LocalThemeState.current
@@ -833,18 +994,17 @@ internal fun InfraReadableRow(
             .background(if (selected == true) theme.accentPrimary.copy(alpha = 0.12f) else theme.cardSurfaceColor)
             .border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Lg)
             .then(if (onEdit != null) Modifier.clickable { onEdit() } else Modifier)
-            .padding(start = DsSpacing.Card, end = DsSpacing.Card, top = if (fullWidthDetails) DsSpacing.Md else DsSpacing.Xxs,
-                bottom = if (fullWidthDetails) DsSpacing.Lg else DsSpacing.Sm),
+            .padding(start = DsSpacing.Card, end = DsSpacing.Card, top = if (fullWidthDetails) DsSpacing.Sm else DsSpacing.Xxs,
+                bottom = if (fullWidthDetails) DsSpacing.Md else DsSpacing.Sm),
         verticalArrangement = Arrangement.spacedBy(DsSpacing.Xxs)
     ) {
         Row(
             Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)
         ) {
-            // Fixed leading slots in every variant: grip/checkbox/dot space is
-            // reserved from [slots] (capability, not momentary state), so names
-            // align across rows and never jump when selection/filter toggles.
-            InfraLeadingCells(effectiveSlots, dot, dotDescription, selected, onToggleSelect, dragHandle, selectionEnabled)
+            // Leading slots come from [slots]: the grip slot exists only
+            // while drag-reorder is actually active, never as a dead hole.
+            InfraLeadingCells(effectiveSlots, dot, dotDescription, selected, onToggleSelect, dragHandle, selectionEnabled, itemName = name)
             Text(
                 name,
                 modifier = Modifier.weight(1f)
@@ -854,16 +1014,68 @@ internal fun InfraReadableRow(
                 color = if (muted) theme.mutedColor else theme.inkColor,
                 textAlign = PGStartAlign()
             )
+            if (statusChip != null) PGBadge(
+                statusChip,
+                color = statusChipColor ?: theme.accentPrimary
+            )
             if (!fullWidthDetails || busy || actions.isNotEmpty()) InfraRowActions(busy = busy, actions = actions)
         }
-        val indent = infraLeadingWidth(effectiveSlots) + DsSpacing.Sm +
-            if (effectiveSlots.grip) InfraGripSlot + DsSpacing.Sm else 0.dp
+        val indent = infraFooterIndent(effectiveSlots)
         Column(
             Modifier.fillMaxWidth().padding(start = if (fullWidthDetails) 0.dp else indent, end = DsSpacing.Xs),
-            verticalArrangement = Arrangement.spacedBy(DsSpacing.Xxs)
+            verticalArrangement = Arrangement.spacedBy(DsSpacing.Xs)
         ) {
-            lines.forEach { line -> InfraInfoLineRow(line, readable = fullWidthDetails) }
+            if (detailsGrid) InfraInfoGrid(lines)
+            else lines.forEach { line -> InfraInfoLineRow(line, readable = fullWidthDetails) }
             footer?.invoke()
+        }
+    }
+}
+
+/**
+ * Uniform 2-column detail grid: every label Caption/muted, every value
+ * BodyLg/ink — no detail (Upload/Download included) renders in a smaller
+ * font than its neighbours. An odd last cell keeps its half width.
+ */
+@Composable
+internal fun InfraInfoGrid(lines: List<InfraInfoLine>) {
+    val theme = LocalThemeState.current
+    Column(verticalArrangement = Arrangement.spacedBy(DsSpacing.Sm)) {
+        lines.chunked(2).forEach { pair ->
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md)
+            ) {
+                pair.forEach { line ->
+                    Column(
+                        Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(DsSpacing.Xxs)
+                    ) {
+                        Text(
+                            line.label, fontSize = DsFont.Caption, lineHeight = 14.sp,
+                            fontWeight = FontWeight.SemiBold, color = theme.mutedColor,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            textAlign = PGStartAlign(),
+                            modifier = if (line.tag != null) {
+                                Modifier.testTag("${line.tag}_label")
+                            } else Modifier
+                        )
+                        Text(
+                            line.value, fontSize = DsFont.BodyLg, lineHeight = 18.sp,
+                            color = theme.inkColor, textAlign = PGStartAlign(),
+                            style = if (line.technical) {
+                                androidx.compose.ui.text.TextStyle(
+                                    textDirection = androidx.compose.ui.text.style.TextDirection.Ltr
+                                )
+                            } else {
+                                androidx.compose.ui.text.TextStyle()
+                            },
+                            modifier = if (line.tag != null) Modifier.testTag(line.tag) else Modifier
+                        )
+                    }
+                }
+                if (pair.size == 1) Spacer(Modifier.weight(1f))
+            }
         }
     }
 }
@@ -927,6 +1139,7 @@ internal fun InfraRowActions(busy: Boolean, actions: List<InfraRowAction>) {
                                     color = if (action.danger) DsSemantic.Danger else theme.inkColor
                                 )
                             },
+                            enabled = action.enabled,
                             onClick = { menuOpen.value = false; action.run() },
                             modifier = Modifier.heightIn(min = 48.dp)
                         )

@@ -162,7 +162,12 @@ fun PGScreenHeader(
     showRefresh: Boolean = true,
     compact: Boolean = false,
     // چرخ‌دنده هم مثل بقیهٔ ناوبری قفل می‌شود (پیش‌نویسِ کثیفِ پنل): غیرفعال و کم‌رنگ.
-    settingsEnabled: Boolean = true
+    settingsEnabled: Boolean = true,
+    // Optional back chevron merged into the header row itself (Manage
+    // Panel sections) instead of a separate back row under it.
+    onBack: (() -> Unit)? = null,
+    backEnabled: Boolean = true,
+    backLabel: String? = null
 ) {
     val t = LocalThemeState.current
     Row(
@@ -174,6 +179,9 @@ fun PGScreenHeader(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md)
     ) {
+        if (onBack != null) PGBackButton(
+            onClick = onBack, enabled = backEnabled, label = backLabel
+        )
         Column(Modifier.weight(1f)) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -706,14 +714,17 @@ internal fun Modifier.robustTap(
 }
 
 @Composable
-internal fun PGBackButton(onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
+internal fun PGBackButton(
+    onClick: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true,
+    label: String? = null
+) {
     val theme = LocalThemeState.current
     val interaction = remember { MutableInteractionSource() }
-    val label = stringResource(R.string.cd_back)
+    val resolvedLabel = label ?: stringResource(R.string.cd_back)
     Box(
         modifier.size(DsComponent.MinTouchTarget)
             .semantics {
-                contentDescription = label
+                contentDescription = resolvedLabel
                 role = Role.Button
                 if (!enabled) disabled()
                 onClick { if (enabled) { onClick(); true } else false }

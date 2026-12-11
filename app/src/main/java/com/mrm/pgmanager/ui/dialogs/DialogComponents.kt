@@ -413,10 +413,17 @@ fun CheckboxGlyph(selected: Boolean, modifier: Modifier = Modifier) {
 }
 
 @Composable
-fun CheckboxIcon(selected: Boolean, onToggle: () -> Unit, modifier: Modifier = Modifier, enabled: Boolean = true) {
+fun CheckboxIcon(
+    selected: Boolean, onToggle: () -> Unit, modifier: Modifier = Modifier,
+    enabled: Boolean = true, itemName: String? = null
+) {
     val context = androidx.compose.ui.platform.LocalContext.current
-    val selectLabel = stringResource(R.string.cd_select)
-    val unselectLabel = stringResource(R.string.cd_unselect)
+    // A bare "Select" repeated down a list tells TalkBack users nothing;
+    // name the item whenever the caller knows it.
+    val selectLabel = if (itemName.isNullOrBlank()) stringResource(R.string.cd_select)
+        else stringResource(R.string.cd_select_item, itemName)
+    val unselectLabel = if (itemName.isNullOrBlank()) stringResource(R.string.cd_unselect)
+        else stringResource(R.string.cd_unselect_item, itemName)
     Box(
         // کادرِ لمس/چیدمان: قبلاً `padding(11.dp)` بود → ۴۰dp ظرف برای یک مربعِ ۱۸dp.
         // آن ۴۰dp در ردیفِ کاربران *بلندترین* فرزند بود و ارتفاعِ ردیف را به ۶۴dp

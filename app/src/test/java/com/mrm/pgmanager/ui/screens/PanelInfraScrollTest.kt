@@ -205,14 +205,14 @@ class PanelInfraScrollTest {
         assertTrue("Details should begin at the card gutter, not after empty controls", address.left - card.left < card.width * 0.08f)
     }
 
-    @Test fun `core scan is an explicit full size tool above the search field`() {
+    @Test fun `core scan lives in the section header overflow menu`() {
         render(embedded = true)
         openTab(1)
-        rule.onNodeWithTag("core_reality_scan_action")
+        // No full-width utility row: the tool is one tap into the header ⋮.
+        rule.onNodeWithText(str(R.string.core_reality_scan)).assertDoesNotExist()
+        rule.onNodeWithTag("infra_section_overflow").assertIsDisplayed().performClick()
+        rule.onNodeWithText(str(R.string.core_reality_scan))
             .assertIsDisplayed().assertHeightIsAtLeast(48.dp)
-        val tool = rule.onNodeWithTag("core_reality_scan_action").fetchSemanticsNode().boundsInRoot
-        val search = rule.onNodeWithContentDescription(str(R.string.search_cores)).fetchSemanticsNode().boundsInRoot
-        assertTrue("Reality Scan is a section tool, not a stray link after search", tool.bottom <= search.top)
     }
 
     @Test fun `embedded infrastructure omits the duplicate page header but keeps its tabs`() {

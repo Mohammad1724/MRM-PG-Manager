@@ -22,6 +22,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.LocalDensity
@@ -44,7 +45,6 @@ import com.mrm.pgmanager.ui.components.AppIcon
 import com.mrm.pgmanager.ui.components.MrmEmptyState
 import com.mrm.pgmanager.ui.components.MrmErrorState
 import com.mrm.pgmanager.ui.components.PGFilterChip
-import com.mrm.pgmanager.ui.components.PGSearchBar
 import com.mrm.pgmanager.ui.components.OptionPickerDialog
 import com.mrm.pgmanager.ui.components.PGPrimaryButton
 import com.mrm.pgmanager.ui.components.PGSecondaryButton
@@ -324,16 +324,27 @@ private fun NodesSectionContent(session: Session) {
         if (toast != null) { kotlinx.coroutines.delay(2200); toast = null }
     }
 
-    val filtered = remember(nodes, query, statusFilters, coreFilter, cores) {
-        val q = query.trim()
+    // Search matches the status as the user reads it (localized label),
+    // not only the panel's raw English status value.
+    val statusLabels = mapOf(
+        "connected" to stringResource(R.string.node_status_connected),
+        "connecting" to stringResource(R.string.node_status_connecting),
+        "disabled" to stringResource(R.string.disabled),
+        "limited" to stringResource(R.string.limited),
+        "error" to stringResource(R.string.node_status_error)
+    )
+    val filtered = remember(nodes, query, statusFilters, coreFilter, cores, statusLabels) {
         nodes.filter { node ->
-            (q.isEmpty() || node.name.contains(q, true) || node.address.contains(q, true) ||
-                node.status.contains(q, true) ||
-                cores.firstOrNull { it.id == node.coreConfigId }?.name?.contains(q, true) == true) &&
+            nodeMatchesQuery(
+                node, query,
+                localizedStatus = statusLabels[node.status] ?: node.status,
+                coreName = cores.firstOrNull { it.id == node.coreConfigId }?.name
+            ) &&
                 (statusFilters.isEmpty() || node.status in statusFilters) &&
                 (coreFilter == null || node.coreConfigId == coreFilter)
         }
     }
+    var filtersExpanded by rememberSaveable { mutableStateOf(false) }
 
     // Prune against the full list, not the search/filtered one: searching
     // must not destroy a selection made before the query.
@@ -342,15 +353,13 @@ private fun NodesSectionContent(session: Session) {
         selectedIds = if (selectionCapable) selectedIds intersect nodes.map { it.id }.toSet()
             else emptySet()
     }
-    val nodeSlots = InfraSlots(
-        grip = canUpdate && com.mrm.pgmanager.data.PanelSupport.supportsNodeOrder,
-        selection = selectionCapable
-    )
-
     // جابه‌جاییِ نودها با درگ از دستگیرهٔ ردیف (جایگزینِ دیالوگِ ترتیب)؛
     // فقط وقتی فهرست فیلتر نشده — قاعدهٔ خودِ پنل.
     val reorderActive = canUpdate && nodes.size > 1 && query.isBlank() && statusFilters.isEmpty() &&
         coreFilter == null && com.mrm.pgmanager.data.PanelSupport.supportsNodeOrder && selectedIds.isEmpty() && !bulkBusy
+    // No dead 48dp grip hole when drag is inactive (single node, search,
+    // filter or selection active): the slot exists only with the grip.
+    val nodeSlots = InfraSlots(grip = reorderActive, selection = selectionCapable)
     val dragReorder = rememberDragReorder()
     dragReorder.bind(
         indexOfKey = { key -> nodes.indexOfFirst { it.id == key } },
@@ -393,7 +402,7 @@ private fun NodesSectionContent(session: Session) {
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(DsSpacing.Mid)) {
             InfraSectionHeader(
                 title = stringResource(R.string.nodes),
-                subtitle = stringResource(R.string.node_management_hint),
+                subtitle = "",
                 count = when {
                     !canRead || initialLoading || (loadError != null && nodes.isEmpty()) -> null
                     controlsActive -> filtered.size
@@ -401,25 +410,37 @@ private fun NodesSectionContent(session: Session) {
                 }, alignActionsToEnd = true,
                 onRefresh = if (canRead) ({ scope.launch { loading = nodes.isEmpty(); load() } }) else null,
                 refreshing = refreshing && nodes.isNotEmpty(),
-                onAdd = if (canCreate && action == null && !bulkBusy) ({ state.open(session, null) }) else null,
-                addLabel = stringResource(R.string.node_create_title)
+                onAdd = null,
+                addLabel = "",
+                // Reconnect All Nodes: header overflow, same confirm/busy.
+                overflowActions = if (canRead && canReconnect && nodes.isNotEmpty()) listOf(
+                    InfraRowAction(
+                        R.string.nodes_reconnect_all,
+                        enabled = !reconnectAllBusy && action == null && !bulkBusy
+                    ) { reconnectAllConfirm = true }
+                ) else emptyList(),
+                overflowBusy = reconnectAllBusy
             )
-            if (canRead && canReconnect && nodes.isNotEmpty()) {
-                PGSecondaryButton(
-                    text = stringResource(R.string.nodes_reconnect_all),
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
-                    icon = AppIcon.Refresh,
-                    onClick = { reconnectAllConfirm = true },
-                    enabled = !reconnectAllBusy && action == null && !bulkBusy,
-                    loading = reconnectAllBusy
-                )
-            }
             if (canRead) toast?.let { InfraBanner(it, success = true) }
             if (canRead) banner?.let { InfraBanner(it, success = false) { banner = null } }
             if (canRead && nodes.isNotEmpty()) loadError?.let { InfraBanner(it, success = false) { loadError = null } }
-            if (showControls) PGSearchBar(query, onQueryChange = { query = it }, placeholder = stringResource(R.string.node_search))
+            val addNode: (() -> Unit)? =
+                if (canCreate && action == null && !bulkBusy) ({ state.open(session, null) }) else null
+            if (showControls || addNode != null) InfraSearchRow(
+                query = query, onQueryChange = { query = it },
+                placeholder = stringResource(R.string.node_search),
+                showSearch = showControls,
+                filterActiveCount = if (showControls) {
+                    statusFilters.size + if (coreFilter == null) 0 else 1
+                } else null,
+                filterTag = "node_filters",
+                onToggleFilters = { filtersExpanded = !filtersExpanded },
+                onAdd = addNode,
+                addLabel = stringResource(R.string.node_create_title)
+            )
             if (showControls) {
                 NodeFilterRow(
+                    expanded = filtersExpanded,
                     statusFilters = statusFilters,
                     onToggleStatus = { status ->
                         statusFilters = if (status in statusFilters) statusFilters - status else statusFilters + status
@@ -463,7 +484,7 @@ private fun NodesSectionContent(session: Session) {
         when {
             accessState == com.mrm.pgmanager.data.AdminAccessState.Unknown ||
                 accessState == com.mrm.pgmanager.data.AdminAccessState.Loading -> item(key = "node_access_loading") {
-                InfraSkeletonRows(slots = nodeSlots, readable = readableRows, detailLines = 2)
+                InfraSkeletonRows(slots = nodeSlots, readable = readableRows, detailLines = 3)
             }
             !canRead -> item(key = "node_permission") {
                 MrmEmptyState(
@@ -473,7 +494,7 @@ private fun NodesSectionContent(session: Session) {
                 )
             }
             loading && nodes.isEmpty() -> item(key = "node_loading") {
-                InfraSkeletonRows(slots = nodeSlots, readable = readableRows, detailLines = 2)
+                InfraSkeletonRows(slots = nodeSlots, readable = readableRows, detailLines = 3)
             }
             loadError != null && nodes.isEmpty() -> item(key = "node_error") {
                 MrmErrorState(onRetry = { scope.launch { loading = true; load() } }, message = loadError)
@@ -539,24 +560,27 @@ private fun NodesSectionContent(session: Session) {
                 val toggleSelect: (() -> Unit)? = if (nodeSlots.selection) ({
                     selectedIds = if (node.id in selectedIds) selectedIds - node.id else selectedIds + node.id
                 }) else null
-                val dotColor = if (node.isConnected) DsSemantic.Success
-                    else if (node.status == "error") DsSemantic.Danger else null
+                val dotColor = when (node.status) {
+                    "connected" -> DsSemantic.Success
+                    "error" -> DsSemantic.Danger
+                    "connecting", "limited" -> DsSemantic.Warning
+                    else -> theme.mutedColor
+                }
                 Box(Modifier.animateItem().listIntro(requireNotNull(intro), index).then(dragReorder.itemModifier(node.id))) {
                     if (readableRows) {
                         InfraReadableRow(
                             name = node.name,
-                            lines = listOf(
-                                InfraInfoLine(stringResource(R.string.node_address), node.address.ifBlank { "—" }, tag = "node_address_${node.id}"),
-                                InfraInfoLine(stringResource(R.string.node_status), status, technical = false)
-                            ),
-                            dot = dotColor, dotDescription = if (dotColor != null) status else null,
+                            lines = nodeDetailLines(node, includeAddress = true),
+                            dot = dotColor, dotDescription = status,
                             muted = node.isDisabled,
                             busy = action?.nodeId == node.id || togglingId == node.id,
                             actions = rowActions, onEdit = onEdit,
                             selected = node.id in selectedIds, onToggleSelect = toggleSelect, selectionEnabled = !bulkBusy,
                             dragHandle = grip, slots = nodeSlots,
                             rowTag = "node_card_${node.id}", fullWidthDetails = true,
-                            footer = { NodeVersionUsageFooter(node) }
+                            statusChip = status, statusChipColor = dotColor,
+                            detailsGrid = true,
+                            footer = { NodeUsageBar(node) }
                         )
                     } else {
                         InfraTableRow(
@@ -564,10 +588,10 @@ private fun NodesSectionContent(session: Session) {
                             cells = listOf(node.address.ifBlank { "—" }, status),
                             dragHandle = grip,
                             dot = dotColor,
-                            dotDescription = if (dotColor != null) status else null,
+                            dotDescription = status,
                             muted = node.isDisabled,
                             busy = action?.nodeId == node.id || togglingId == node.id,
-                            footer = { NodeVersionUsageFooter(node) },
+                            footer = { NodeDetailGrid(node, includeAddress = false) },
                             selected = node.id in selectedIds,
                             onToggleSelect = toggleSelect,
                             selectionEnabled = !bulkBusy,
@@ -738,54 +762,109 @@ private fun NodesSectionContent(session: Session) {
     }
 }
 
-/** نسخهٔ کور/نود + مصرفِ نود، هم‌محتوای ستون‌های «نسخه» و «مصرف» پنل — در فوترِ کارتِ ردیف. */
+/**
+ * Node search match: name, address, core name, the raw panel status and
+ * its localized label (a Persian user searching «متصل» must find connected
+ * nodes, not only someone typing "connected").
+ */
+internal fun nodeMatchesQuery(
+    node: PanelNode, query: String, localizedStatus: String, coreName: String?
+): Boolean {
+    val q = query.trim()
+    if (q.isEmpty()) return true
+    return node.name.contains(q, true) || node.address.contains(q, true) ||
+        node.status.contains(q, true) || localizedStatus.contains(q, true) ||
+        coreName?.contains(q, true) == true
+}
+
+/** Lifetime is shown only when it says something Traffic used does not. */
+internal fun nodeShowLifetime(used: Long, lifetime: Long): Boolean =
+    lifetime > 0 && lifetime != used
+
+/**
+ * Node card detail cells for the 2-column grid, in pair order:
+ * Node Address | Traffic used, Core | Node versions, Upload | Download,
+ * then Lifetime only when it differs from Traffic used. No Status cell —
+ * the chip beside the name already carries it.
+ */
 @Composable
-internal fun NodeVersionUsageFooter(node: PanelNode) {
-    val theme = LocalThemeState.current
+internal fun nodeDetailLines(node: PanelNode, includeAddress: Boolean): List<InfraInfoLine> {
     val used = node.uplink + node.downlink
     val lifetime = node.lifetimeUplink + node.lifetimeDownlink
     val hasUsage = used > 0 || node.dataLimit > 0 || lifetime > 0
-    if (node.xrayVersion.isNullOrBlank() && node.nodeVersion.isNullOrBlank() && !hasUsage) return
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(DsSpacing.Xs)) {
-        node.xrayVersion?.takeIf { it.isNotBlank() }?.let {
-            InfraInfoLineRow(InfraInfoLine(stringResource(R.string.node_ver_core), it), readable = true)
-        }
-        node.nodeVersion?.takeIf { it.isNotBlank() }?.let {
-            InfraInfoLineRow(InfraInfoLine(stringResource(R.string.node_ver_node), it), readable = true)
-        }
+    val hasVersions = !node.xrayVersion.isNullOrBlank() || !node.nodeVersion.isNullOrBlank()
+    return buildList {
+        if (includeAddress) add(InfraInfoLine(
+            stringResource(R.string.node_address), node.address.ifBlank { "—" },
+            tag = "node_address_${node.id}"
+        ))
         if (hasUsage) {
-            if (node.dataLimit > 0) {
-                val fraction = (used.toDouble() / node.dataLimit.toDouble()).coerceIn(0.0, 1.0).toFloat()
-                val barColor = when {
-                    fraction >= 0.9f -> DsSemantic.Danger
-                    fraction >= 0.7f -> DsSemantic.Warning
-                    else -> DsSemantic.Success
-                }
-                Box(Modifier.fillMaxWidth().height(4.dp).clip(DsRadius.Full)
-                    .background(theme.mutedColor.copy(alpha = 0.18f))) {
-                    Box(Modifier.fillMaxWidth(fraction).height(4.dp).clip(DsRadius.Full).background(barColor))
-                }
-            }
             val usedText = com.mrm.pgmanager.utils.formatBytes(used) +
                 if (node.dataLimit > 0) " / " + com.mrm.pgmanager.utils.formatBytes(node.dataLimit) else ""
-            InfraInfoLineRow(InfraInfoLine(stringResource(R.string.node_traffic_used), usedText), readable = true)
-            if (lifetime > 0) InfraInfoLineRow(InfraInfoLine(
-                stringResource(R.string.node_lifetime), com.mrm.pgmanager.utils.formatBytes(lifetime)
-            ), readable = true)
-            // Compact labeled rows; a zero direction is noise and is hidden.
-            if (node.uplink > 0) InfraInfoLineRow(InfraInfoLine(
-                stringResource(R.string.upload), com.mrm.pgmanager.utils.formatBytes(node.uplink)
-            ), readable = false)
-            if (node.downlink > 0) InfraInfoLineRow(InfraInfoLine(
-                stringResource(R.string.download), com.mrm.pgmanager.utils.formatBytes(node.downlink)
-            ), readable = false)
+            add(InfraInfoLine(stringResource(R.string.node_traffic_used), usedText))
         }
+        if (hasVersions) {
+            add(InfraInfoLine(
+                stringResource(R.string.node_ver_core),
+                node.xrayVersion?.takeIf { it.isNotBlank() } ?: "—"
+            ))
+            add(InfraInfoLine(
+                stringResource(R.string.node_ver_node),
+                node.nodeVersion?.takeIf { it.isNotBlank() } ?: "—"
+            ))
+        }
+        if (hasUsage) {
+            add(InfraInfoLine(
+                stringResource(R.string.upload),
+                com.mrm.pgmanager.utils.formatBytes(node.uplink)
+            ))
+            add(InfraInfoLine(
+                stringResource(R.string.download),
+                com.mrm.pgmanager.utils.formatBytes(node.downlink)
+            ))
+            if (nodeShowLifetime(used, lifetime)) add(InfraInfoLine(
+                stringResource(R.string.node_lifetime),
+                com.mrm.pgmanager.utils.formatBytes(lifetime)
+            ))
+        }
+    }
+}
+
+/** Wide-table footer: the same detail grid (address/status are columns). */
+@Composable
+internal fun NodeDetailGrid(node: PanelNode, includeAddress: Boolean) {
+    val lines = nodeDetailLines(node, includeAddress)
+    if (lines.isEmpty()) return
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(DsSpacing.Sm)) {
+        InfraInfoGrid(lines)
+        NodeUsageBar(node)
+    }
+}
+
+/** Data-limit usage bar; nothing when the node has no limit. */
+@Composable
+internal fun NodeUsageBar(node: PanelNode) {
+    val theme = LocalThemeState.current
+    if (node.dataLimit <= 0) return
+    val used = node.uplink + node.downlink
+    val fraction = (used.toDouble() / node.dataLimit.toDouble()).coerceIn(0.0, 1.0).toFloat()
+    val barColor = when {
+        fraction >= 0.9f -> DsSemantic.Danger
+        fraction >= 0.7f -> DsSemantic.Warning
+        else -> DsSemantic.Success
+    }
+    Box(
+        Modifier.fillMaxWidth().height(4.dp).clip(DsRadius.Full)
+            .background(theme.mutedColor.copy(alpha = 0.18f))
+    ) {
+        Box(Modifier.fillMaxWidth(fraction).height(4.dp).clip(DsRadius.Full).background(barColor))
     }
 }
 
 /** فیلترهای پنل: چیپ‌های وضعیت (چندانتخابی) + انتخابِ کور. */
 @Composable
 internal fun NodeFilterRow(
+    expanded: Boolean,
     statusFilters: Set<String>,
     onToggleStatus: (String) -> Unit,
     cores: List<com.mrm.pgmanager.data.model.PanelCore>,
@@ -803,7 +882,7 @@ internal fun NodeFilterRow(
     )
     val theme = LocalThemeState.current
     InventoryFilterPanel(activeCount = statusFilters.size + if (coreFilter == null) 0 else 1,
-        onClear = onClear, tag = "node_filters") {
+        onClear = onClear, tag = "node_filters", expanded = expanded) {
     Column(Modifier.fillMaxWidth().testTag("node_filters"), verticalArrangement = Arrangement.spacedBy(DsSpacing.Md)) {
         Text(stringResource(R.string.node_status), fontSize = DsFont.Body,
             fontWeight = FontWeight.SemiBold, color = theme.inkColor)

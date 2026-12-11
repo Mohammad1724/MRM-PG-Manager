@@ -824,6 +824,8 @@
     <string name="copied">کپی شد</string>
     <string name="cd_unselect">لغو انتخاب</string>
     <string name="cd_select">انتخاب</string>
+    <string name="cd_select_item">انتخاب %1$s</string>
+    <string name="cd_unselect_item">لغو انتخاب %1$s</string>
     <string name="cd_dismiss">بستن پیام</string>
     <string name="sheet_handle">دستگیره پنجره</string>
     <string name="sheet_expand">بزرگ‌کردن پنجره</string>

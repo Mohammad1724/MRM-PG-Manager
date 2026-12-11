@@ -41,7 +41,6 @@ import com.mrm.pgmanager.ui.components.AppIcon
 import com.mrm.pgmanager.ui.components.MrmEmptyState
 import com.mrm.pgmanager.ui.components.MrmErrorState
 import com.mrm.pgmanager.ui.components.PGPrimaryButton
-import com.mrm.pgmanager.ui.components.PGSearchBar
 import com.mrm.pgmanager.ui.components.PGSecondaryButton
 import com.mrm.pgmanager.ui.designsystem.DsBorder
 import com.mrm.pgmanager.ui.designsystem.DsFont
@@ -61,7 +60,7 @@ import kotlinx.coroutines.launch
 internal fun WireGuardSection(session: Session) {
     InfraReadSection(
         session = session, listTag = "infra_wireguard_list",
-        title = stringResource(R.string.wireguard_title), subtitle = stringResource(R.string.wireguard_subtitle),
+        title = stringResource(R.string.wireguard_title),
         searchLabel = stringResource(R.string.wireguard_search), emptyTitle = stringResource(R.string.wireguard_empty),
         permission = "cores.read", allowed = AdminAccess.can("cores", "read"),
         fetch = { PanelApi.wireGuardSubnets(session) },
@@ -78,7 +77,6 @@ private fun <T> InfraReadSection(
     session: Session,
     listTag: String,
     title: String,
-    subtitle: String,
     searchLabel: String,
     emptyTitle: String,
     permission: String,
@@ -140,7 +138,7 @@ private fun <T> InfraReadSection(
     InfraScrollableContent(listTag = listTag, refreshing = refreshing && !initialLoading,
         onRefresh = if (allowed) ({ scope.launch { load() } }) else null, header = {
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(DsSpacing.Sm)) {
-            InfraSectionHeader(title = title, subtitle = subtitle,
+            InfraSectionHeader(title = title, subtitle = "",
                 count = when {
                     !allowed || initialLoading || (error != null && items.isEmpty()) -> null
                     query.isNotBlank() -> filtered.size
@@ -149,7 +147,9 @@ private fun <T> InfraReadSection(
                 onRefresh = if (allowed) ({ scope.launch { loading = items.isEmpty(); load() } }) else null,
                 onAdd = null, addLabel = "")
             if (allowed && items.isNotEmpty()) error?.let { InfraBanner(it, success = false) { error = null } }
-            if (showControls) PGSearchBar(query, onQueryChange = { query = it }, placeholder = searchLabel)
+            if (showControls) InfraSearchRow(
+                query = query, onQueryChange = { query = it }, placeholder = searchLabel
+            )
             if (allowed && filtered.isNotEmpty()) tableHeader?.invoke()
         }
     }) {

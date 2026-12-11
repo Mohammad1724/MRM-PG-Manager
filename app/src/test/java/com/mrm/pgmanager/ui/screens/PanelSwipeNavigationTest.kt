@@ -140,7 +140,7 @@ class PanelSwipeNavigationTest {
         render()
         rule.onNodeWithTag("panel_hub_card_nodes").performClick()
         rule.waitForIdle()
-        rule.onNodeWithContentDescription("Back").performClick()
+        rule.onNodeWithContentDescription("Back to Manage Panel").performClick()
         rule.waitForIdle()
         rule.onNodeWithTag("panel_hub").assertIsDisplayed()
     }
@@ -259,11 +259,13 @@ class PanelSwipeNavigationTest {
         assertEquals(PanelHubStatus.Unknown, panelHubStatus(false, false))
     }
 
-    @Test fun `back label is tappable from non infra section`() {
+    @Test fun `header back chevron works from non infra section`() {
         render()
         rule.onNodeWithTag("panel_hub_card_api_keys").performClick()
         rule.waitForIdle()
-        rule.onNodeWithText("Back to Manage Panel").performClick()
+        // Chevron merged into the Manage panel header row; no back row text.
+        rule.onNodeWithText("Back to Manage Panel").assertDoesNotExist()
+        rule.onNodeWithContentDescription("Back to Manage Panel").performClick()
         rule.waitForIdle()
         rule.onNodeWithTag("panel_hub").assertIsDisplayed()
     }

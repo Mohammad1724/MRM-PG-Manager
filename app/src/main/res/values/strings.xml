@@ -824,6 +824,8 @@
     <string name="copied">Copied</string>
     <string name="cd_unselect">Unselect</string>
     <string name="cd_select">Select</string>
+    <string name="cd_select_item">Select %1$s</string>
+    <string name="cd_unselect_item">Unselect %1$s</string>
     <string name="cd_dismiss">Dismiss</string>
     <string name="sheet_handle">Sheet handle</string>
     <string name="sheet_expand">Expand sheet</string>
