@@ -143,23 +143,27 @@ private fun UsageTicksCard(
             lerp(saturated, theme.cardSurfaceColor, 0.90f)
         )
     }
-    // رنگِ پایهٔ تیک/خطِ سطح: همان فام، ولی اگر روی پس‌زمینهٔ کارت کنتراستِ
-    // غیرمتنی (۳:۱) نداشت (لهجهٔ سفید/زرد در تمِ روشن) تا رسیدن به آن
-    // تیره/روشن می‌شود؛ هویتِ رنگی می‌ماند، ناپدید نمی‌شود.
-    val tickBase = Color(WcagContrast.forBorderOn(saturated.toArgb(), bgColors[1].toArgb()))
+    // سطحِ پرشدن باید مثل سطحِ مایع خوانا باشد: ناحیهٔ زیرِ کسرِ مصرف
+    // به‌وضوح عمیق‌تر/اشباع‌تر از ته‌رنگِ کارت است و خطِ سطح تمامِ عرض را
+    // می‌بُرد — آلفای قبلی (۰٫۱۸ تا ۰٫۳۸) روی ته‌رنگِ هم‌فام محو می‌شد و
+    // کاربر مرزش را نمی‌دید. حالا روشن ۰٫۳۸→۰٫۶۲ و تیره ۰٫۴۰→۰٫۶۵.
+    val fillTopAlpha = if (theme.isDark) 0.40f else 0.38f
+    val fillBottomAlpha = if (theme.isDark) 0.65f else 0.62f
+    // بدترین پس‌زمینهٔ مؤثر زیرِ متن: تیره‌ترین توقفِ گرادیان (روشن‌ترین
+    // در تمِ تیره) با پرشدنِ کامل روی آن؛ همهٔ متن‌ها و تیک‌ها روی همین
+    // گارد می‌شوند تا داخلِ ناحیهٔ پرشده هم AA بمانند.
+    val worstBg = saturated.copy(alpha = fillBottomAlpha).compositeOver(bgColors[2])
+    // رنگِ پایهٔ تیک/خطِ سطح: همان فام، ولی اگر روی ناحیهٔ پرشده کنتراستِ
+    // غیرمتنی (۳:۱) نداشت (لهجهٔ سفید/زرد در تمِ روشن، یا تیکِ هم‌فام روی
+    // پرشدنِ اشباع) تا رسیدن به آن تیره/روشن می‌شود؛ هویتِ رنگی می‌ماند،
+    // ناپدید نمی‌شود.
+    val tickBase = Color(WcagContrast.forBorderOn(saturated.toArgb(), worstBg.toArgb()))
     val tickColors = if (theme.isDark) {
         listOf(lerp(tickBase, Color.White, 0.35f), tickBase)
     } else {
         listOf(lerp(tickBase, Color.White, 0.22f), lerp(tickBase, Color.Black, 0.10f))
     }
-    val emptyTick = if (theme.isDark) Color.White.copy(alpha = 0.16f) else saturated.copy(alpha = 0.16f)
-    // سطحِ پرشدن: آلفای گرادیانیِ همان فام، پررنگ‌تر در پایین + خطِ سطحِ
-    // اشباع؛ در تمِ روشن روی ته‌رنگِ روشن واقعاً دیده می‌شود.
-    val fillTopAlpha = if (theme.isDark) 0.22f else 0.18f
-    val fillBottomAlpha = if (theme.isDark) 0.42f else 0.38f
-    // بدترین پس‌زمینهٔ مؤثر زیرِ متنِ ردیفِ بالا: تیره‌ترین توقفِ گرادیان
-    // (روشن‌ترین در تمِ تیره) با پرشدنِ کامل روی آن.
-    val worstBg = saturated.copy(alpha = fillBottomAlpha).compositeOver(bgColors[2])
+    val emptyTick = if (theme.isDark) Color.White.copy(alpha = 0.22f) else saturated.copy(alpha = 0.28f)
     // مقدارِ مصرف متنِ درشتِ ۲۱sp است (آستانهٔ AA آن ۳:۱) تا در تمِ تیره
     // روی لهجهٔ روشن بی‌جهت به متنِ تیره برنگردد؛ بقیهٔ متن‌ها ۴٫۵ می‌گیرند.
     val ink = Color(WcagContrast.forTextOn(theme.inkColor.toArgb(), worstBg.toArgb(), WcagContrast.AA_NON_TEXT))
@@ -170,7 +174,9 @@ private fun UsageTicksCard(
         )
     )
     val accent = Color(WcagContrast.forTextOn(saturated.toArgb(), worstBg.toArgb()))
-    val stripBg = saturated.copy(alpha = if (theme.isDark) 0.18f else 0.10f)
+    // نوارِ پایین شفافِ ملایم است تا مرزِ پرشدن را نپوشاند و سطحِ مایع از
+    // پشتش پیوسته دیده شود.
+    val stripBg = saturated.copy(alpha = if (theme.isDark) 0.10f else 0.06f)
     val stripWorstBg = stripBg.compositeOver(worstBg)
     val stripInk = Color(WcagContrast.forTextOn(theme.inkColor.toArgb(), stripWorstBg.toArgb()))
     val stripAccent = Color(WcagContrast.forTextOn(saturated.toArgb(), stripWorstBg.toArgb()))
@@ -199,7 +205,7 @@ private fun UsageTicksCard(
                         )
                     )
             ) {
-                Box(Modifier.align(Alignment.TopStart).fillMaxWidth().height(1.5.dp).background(tickBase))
+                Box(Modifier.align(Alignment.TopStart).fillMaxWidth().height(2.5.dp).background(tickBase))
             }
         }
         Column(
@@ -347,7 +353,7 @@ private fun CompactAction(
         .pressScale(0.96f)
         .clickable(onClick = onClick)
     if (horizontal) {
-        // ردیفِ باریکِ تمام‌عرض (فعال/غیرفعال زیرِ ردیفِ چهارتایی).
+        // ردیفِ باریکِ افقی (فعال/غیرفعال کنارِ حذف، یا حذفِ تنها).
         Row(
             tileModifier.heightIn(min = 48.dp).padding(horizontal = DsSpacing.Mid, vertical = DsSpacing.Sm),
             verticalAlignment = Alignment.CenterVertically,
@@ -585,10 +591,11 @@ fun UserDetailsDialog(
                         exhausted = currentUser.status == "expired" || currentUser.status == "limited"
                     )
 
-                    // ── اکشن‌ها: ویرایش تمام‌عرض + یک ردیفِ چهارتایی
-                    // (قالب/ریستِ حجم/ریستِ زمان/حذف) تا در حالتِ کوچکِ شیت
-                    // همه بدون اسکرول دیده شوند؛ فعال/غیرفعال ردیفِ باریکِ
-                    // زیرِ آن‌هاست. بدون برچسبِ «مدیریت».
+                    // ── اکشن‌ها: ویرایش تمام‌عرض + ردیفِ سه‌تایی
+                    // (قالب/ریستِ حجم/ریستِ زمان) و زیرش فعال/غیرفعالِ پهن
+                    // کنارِ حذف (انتهای ردیف، تا در RTL هم آینه شود) تا در
+                    // حالتِ کوچکِ شیت همه بدون اسکرول دیده شوند.
+                    // بدون برچسبِ «مدیریت».
                     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(DsSpacing.Md)) {
                         if (canEdit) PGPrimaryButton(
                             text = stringResource(R.string.ud_edit),
@@ -597,19 +604,34 @@ fun UserDetailsDialog(
                             icon = AppIcon.Edit,
                             compact = true
                         )
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)) {
+                        if (canEdit || canResetUsage) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)) {
                             if (canEdit) CompactAction(icon = AppIcon.Template, label = stringResource(R.string.ud_template), onClick = { templatePickerOpen = true }, modifier = Modifier.weight(1f))
                             if (canResetUsage) CompactAction(icon = AppIcon.Reset, label = stringResource(R.string.ud_reset_data), onClick = { usageConfirm = true }, modifier = Modifier.weight(1f))
                             if (canEdit) CompactAction(icon = AppIcon.Calendar, label = stringResource(R.string.ud_reset_time), onClick = { expiryConfirm = true }, modifier = Modifier.weight(1f))
-                            if (canDelete) CompactAction(icon = AppIcon.Delete, label = stringResource(R.string.ud_delete), onClick = { onDelete() }, modifier = Modifier.weight(1f), isDestructive = true)
                         }
-                        if (canToggle) CompactAction(
-                            icon = if (isDisabled) AppIcon.CheckCircle else AppIcon.StatusDisabled,
-                            label = stringResource(if (isDisabled) R.string.ud_enable else R.string.ud_disable),
-                            onClick = { onToggle(currentUser) }, modifier = Modifier.fillMaxWidth(),
-                            tint = if (isDisabled) GlassGreen else GlassAmber,
-                            horizontal = true
-                        )
+                        if (canToggle || canDelete) Row(
+                            Modifier.fillMaxWidth().height(IntrinsicSize.Min),
+                            horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)
+                        ) {
+                            if (canToggle) CompactAction(
+                                icon = if (isDisabled) AppIcon.CheckCircle else AppIcon.StatusDisabled,
+                                label = stringResource(if (isDisabled) R.string.ud_enable else R.string.ud_disable),
+                                onClick = { onToggle(currentUser) },
+                                modifier = Modifier.weight(3f).fillMaxHeight(),
+                                tint = if (isDisabled) GlassGreen else GlassAmber,
+                                horizontal = true
+                            )
+                            if (canDelete) CompactAction(
+                                icon = AppIcon.Delete,
+                                label = stringResource(R.string.ud_delete),
+                                onClick = { onDelete() },
+                                // بدونِ فعال/غیرفعال، حذف تمام‌عرض و افقی
+                                // می‌شود تا ردیف خالیِ سه‌چهارم نماند.
+                                modifier = if (canToggle) Modifier.weight(1f).fillMaxHeight() else Modifier.weight(1f),
+                                isDestructive = true,
+                                horizontal = !canToggle
+                            )
+                        }
                     }
 
                     if (!currentUser.note.isNullOrBlank()) {
