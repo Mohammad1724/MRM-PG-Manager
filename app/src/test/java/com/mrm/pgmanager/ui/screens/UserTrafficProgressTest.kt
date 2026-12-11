@@ -39,4 +39,25 @@ class UserTrafficProgressTest {
         assertEquals(0, usageTickCount(Float.NaN))
         assertEquals(40, usageTickCount(2f))
     }
+
+    @Test fun `fill surface sits at fraction of the real card height`() {
+        // 200px card: the surface line crosses at height * (1 - fraction).
+        assertEquals(0f, usageFillHeightPx(200f, 0f), 0.001f)
+        assertEquals(200f, usageFillTopPx(200f, 0f), 0.001f)
+        assertEquals(62f, usageFillHeightPx(200f, 0.31f), 0.001f)
+        assertEquals(138f, usageFillTopPx(200f, 0.31f), 0.001f)
+        assertEquals(144f, usageFillHeightPx(200f, 0.72f), 0.001f)
+        assertEquals(56f, usageFillTopPx(200f, 0.72f), 0.001f)
+        assertEquals(200f, usageFillHeightPx(200f, 1f), 0.001f)
+        assertEquals(0f, usageFillTopPx(200f, 1f), 0.001f)
+    }
+
+    @Test fun `fill geometry is safe for out of range values`() {
+        assertEquals(0f, usageFillHeightPx(200f, Float.NaN), 0.001f)
+        assertEquals(200f, usageFillTopPx(200f, Float.NaN), 0.001f)
+        assertEquals(0f, usageFillHeightPx(200f, -0.5f), 0.001f)
+        assertEquals(200f, usageFillHeightPx(200f, 2f), 0.001f)
+        assertEquals(0f, usageFillHeightPx(0f, 0.5f), 0.001f)
+        assertEquals(0f, usageFillTopPx(Float.NaN, 0.5f), 0.001f)
+    }
 }

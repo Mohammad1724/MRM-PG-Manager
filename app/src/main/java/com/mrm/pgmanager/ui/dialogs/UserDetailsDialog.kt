@@ -23,6 +23,9 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
@@ -56,6 +59,8 @@ import com.mrm.pgmanager.ui.designsystem.*
 import com.mrm.pgmanager.ui.theme.*
 import com.mrm.pgmanager.ui.screens.TrafficBand
 import com.mrm.pgmanager.ui.screens.USAGE_TICK_COUNT
+import com.mrm.pgmanager.ui.screens.usageFillHeightPx
+import com.mrm.pgmanager.ui.screens.usageFillTopPx
 import com.mrm.pgmanager.ui.screens.usageTickCount
 import com.mrm.pgmanager.ui.screens.userTrafficProgress
 import com.mrm.pgmanager.utils.formatCompactCount
@@ -163,7 +168,10 @@ private fun UsageTicksCard(
     } else {
         listOf(lerp(tickBase, Color.White, 0.22f), lerp(tickBase, Color.Black, 0.10f))
     }
-    val emptyTick = if (theme.isDark) Color.White.copy(alpha = 0.22f) else saturated.copy(alpha = 0.28f)
+    // تیکِ خالی از همان رنگِ گاردشده با آلفاست تا هم روی ته‌رنگِ روشن و هم
+    // داخلِ ناحیهٔ پرشدهٔ عمیق دیده شود (ردیفِ تیک‌ها بسته به کسرِ مصرف
+    // گاهی بالای سطح و گاهی زیرِ آن می‌افتد).
+    val emptyTick = tickBase.copy(alpha = 0.35f)
     // مقدارِ مصرف متنِ درشتِ ۲۱sp است (آستانهٔ AA آن ۳:۱) تا در تمِ تیره
     // روی لهجهٔ روشن بی‌جهت به متنِ تیره برنگردد؛ بقیهٔ متن‌ها ۴٫۵ می‌گیرند.
     val ink = Color(WcagContrast.forTextOn(theme.inkColor.toArgb(), worstBg.toArgb(), WcagContrast.AA_NON_TEXT))
@@ -191,23 +199,39 @@ private fun UsageTicksCard(
     Box(
         Modifier.fillMaxWidth().clip(shape)
             .background(Brush.linearGradient(bgColors))
+            // سطحِ پرشدن از پایین به اندازهٔ کسرِ مصرف + خطِ سطح، رسم‌شده
+            // روی ارتفاعِ واقعیِ کارت. فرزندِ fillMaxHeight(کسر) اینجا کار
+            // نمی‌کند: کارت wrap-content است و داخلِ اسکرولِ عمودی با
+            // ارتفاعِ بیشینهٔ نامحدود نشسته، پس ارتفاعِ فرزند به صفر جمع
+            // می‌شد و فقط خطِ سطح در لبهٔ پایین می‌ماند (اسکرین‌شاتِ گوشی).
+            .drawBehind {
+                if (!unlimited) {
+                    val fillHeight = usageFillHeightPx(size.height, animated)
+                    if (fillHeight > 0f) {
+                        val top = usageFillTopPx(size.height, animated)
+                        drawRect(
+                            brush = Brush.verticalGradient(
+                                listOf(
+                                    saturated.copy(alpha = fillTopAlpha),
+                                    saturated.copy(alpha = fillBottomAlpha)
+                                ),
+                                startY = top,
+                                endY = size.height
+                            ),
+                            topLeft = Offset(0f, top),
+                            size = Size(size.width, fillHeight)
+                        )
+                        drawRect(
+                            color = tickBase,
+                            topLeft = Offset(0f, top),
+                            size = Size(size.width, 2.5.dp.toPx())
+                        )
+                    }
+                }
+            }
             .border(BorderStroke(DsBorder.Hairline, saturated.copy(alpha = if (theme.isDark) 0.45f else 0.35f)), shape)
             .clearAndSetSemantics { contentDescription = summary }
     ) {
-        // سطحِ پرشدن از پایین به اندازهٔ کسرِ مصرف + خطِ موییِ سطح.
-        if (!unlimited && animated > 0f) {
-            Box(
-                Modifier.align(Alignment.BottomStart).fillMaxWidth()
-                    .fillMaxHeight(animated.coerceIn(0f, 1f))
-                    .background(
-                        Brush.verticalGradient(
-                            listOf(saturated.copy(alpha = fillTopAlpha), saturated.copy(alpha = fillBottomAlpha))
-                        )
-                    )
-            ) {
-                Box(Modifier.align(Alignment.TopStart).fillMaxWidth().height(2.5.dp).background(tickBase))
-            }
-        }
         Column(
             Modifier.fillMaxWidth().padding(horizontal = DsSpacing.Screen, vertical = DsSpacing.Mid),
             verticalArrangement = Arrangement.spacedBy(DsSpacing.Md)

@@ -31,3 +31,22 @@ internal fun usageTickCount(fraction: Float): Int {
     if (fraction.isNaN() || fraction <= 0f) return 0
     return (fraction.coerceAtMost(1f) * USAGE_TICK_COUNT).roundToInt().coerceIn(1, USAGE_TICK_COUNT)
 }
+
+/**
+ * Height in px of the usage card's liquid fill region: [fraction] of the
+ * card's real measured height. Drawn with `drawBehind` against the card's
+ * actual size — a `fillMaxHeight(fraction)` child inside the wrap-content
+ * card collapses to zero because the card sits in a vertical scroll whose
+ * max height is unbounded, so only the surface line at the bottom edge
+ * ever showed on the phone.
+ */
+internal fun usageFillHeightPx(cardHeightPx: Float, fraction: Float): Float {
+    if (cardHeightPx.isNaN() || cardHeightPx <= 0f || fraction.isNaN() || fraction <= 0f) return 0f
+    return cardHeightPx * fraction.coerceAtMost(1f)
+}
+
+/** Y of the fill surface line: `cardHeight * (1 - fraction)`. */
+internal fun usageFillTopPx(cardHeightPx: Float, fraction: Float): Float {
+    if (cardHeightPx.isNaN() || cardHeightPx <= 0f) return 0f
+    return cardHeightPx - usageFillHeightPx(cardHeightPx, fraction)
+}
