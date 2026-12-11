@@ -55,7 +55,7 @@ internal fun OutboundUsageCard(state: OutboundLoadState, range: StatsRange, scop
             RoundedAppIcon(AppIcon.Gauge, tint = theme.accentPrimary, size = 14.dp)
             Text(stringResource(R.string.st_outbound_traffic), fontSize = DsFont.Body, fontWeight = FontWeight.SemiBold,
                 color = theme.inkColor, modifier = Modifier.weight(1f))
-            Text("${range.label} · $scopeLabel", fontSize = DsFont.Caption, color = theme.accentTextColor, maxLines = 1)
+            Text("${stringResource(range.labelRes)} · $scopeLabel", fontSize = DsFont.Caption, color = theme.accentTextColor, maxLines = 1)
         }
         Text(stringResource(R.string.st_outbound_desc), fontSize = DsFont.Caption, color = theme.mutedColor)
         when (state) {

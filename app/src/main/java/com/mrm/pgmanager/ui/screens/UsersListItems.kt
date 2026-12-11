@@ -154,6 +154,8 @@ internal fun metaTextOn(color: Color, surface: Color): Color = Color(
 @Composable
 internal fun DeviceBadge(count: Int, compact: Boolean = false, iconOnly: Boolean = false, cardSurface: Color = LocalThemeState.current.cardSurfaceColor) {
     val theme = LocalThemeState.current
+    val isFa = androidx.compose.ui.platform.LocalConfiguration.current.locales[0].language == "fa"
+    val countText = com.mrm.pgmanager.utils.localizedCount(count, isFa)
     // صفر = «دستگاهی ثبت نشده»؛ رنگِ خنثی تا با «چند دستگاه فعال» قاطی نشود.
     val tint = if (count > 0) DsSemantic.Info else theme.mutedColor
     val fill = tint.copy(alpha = 0.10f)
@@ -175,17 +177,16 @@ internal fun DeviceBadge(count: Int, compact: Boolean = false, iconOnly: Boolean
         ) {
             RoundedAppIcon(
                 AppIcon.Device,
-                contentDescription = if (iconOnly) pluralStringResource(R.plurals.us_devices_fmt, count, count) else null,
+                contentDescription = if (iconOnly) pluralStringResource(R.plurals.us_devices_fmt, count, countText) else null,
                 tint = tint,
                 size = if (compact) 10.dp else 11.dp
             )
             MrmText(
-                text = if (iconOnly) "$count" else pluralStringResource(R.plurals.us_devices_fmt, count, count),
+                text = if (iconOnly) countText else pluralStringResource(R.plurals.us_devices_fmt, count, countText),
                 fontSize = DsFont.Caption,
                 fontWeight = FontWeight.Medium,
                 color = textTint,
-                maxLines = 1,
-                isTechnical = true
+                maxLines = 1
             )
         }
     }
@@ -374,8 +375,7 @@ internal fun OnlineOrLastSeen(
             text = if (seen.isBlank()) "—" else seen,
             fontSize = fontSize,
             color = theme.mutedColor,
-            maxLines = 1,
-            isTechnical = true
+            maxLines = 1
         )
     }
 }

@@ -119,6 +119,26 @@ import com.mrm.pgmanager.ui.designsystem.DsTileRadius
 
 
 
+/**
+ * Stats-cards collapse progress 0..1. Height and alpha both derive from
+ * this single value: alpha used to run 1.3x faster, leaving a stretch
+ * where the cards were invisible but still occupied their height.
+ */
+internal fun usersStatsCollapseProgress(scrollOffsetPx: Float, maxHeightPx: Float): Float =
+    if (maxHeightPx > 0f) (scrollOffsetPx / maxHeightPx).coerceIn(0f, 1f) else 0f
+
+/**
+ * The retained header offset must reset when the list it collapses
+ * against is fresh at its top (language recreate, view-mode switch,
+ * loading finishing): the offset lives in SessionMemory-backed state
+ * while list states are plain remember, so after a recreate the cards
+ * stayed faded/collapsed over a list sitting at the top, leaving a
+ * blank gap. Never reset mid-gesture: collapsing the header consumes
+ * pre-scroll while the list is still at its top by design.
+ */
+internal fun shouldResetUsersHeader(listAtTop: Boolean, scrollInProgress: Boolean): Boolean =
+    listAtTop && !scrollInProgress
+
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 internal fun UsersScreen(
@@ -323,6 +343,23 @@ internal fun UsersScreen(
         ui.viewMode == ViewMode.GRID -> gridState
         ui.viewMode == ViewMode.COMPACT_LIST -> compactListState
         else -> microListState
+    }
+    // Fresh composition (first entry, language recreate): the list
+    // states above start at their top, so a retained collapse offset
+    // from SessionMemory would hide the stats cards over a blank gap.
+    remember { ui.scrollOffset.value = 0f }
+    // Same sync when the active list identity changes (view-mode switch,
+    // loading finishing, empty<->list): if that list sits at its top and
+    // no gesture is running, the header belongs fully expanded.
+    LaunchedEffect(activeList) {
+        val list = activeList ?: return@LaunchedEffect
+        if (shouldResetUsersHeader(
+                listAtTop = !list.canScrollBackward,
+                scrollInProgress = list.isScrollInProgress
+            )
+        ) {
+            ui.scrollOffset.value = 0f
+        }
     }
     val headerScrollState = rememberUsersHeaderScrollState(activeList)
 
@@ -612,16 +649,19 @@ internal fun UsersScreen(
                             .layout { measurable, constraints ->
                                 val placeable = measurable.measure(constraints)
                                 val maxH = if (statsCardsHeightPx.value > 0f) statsCardsHeightPx.value else placeable.height.toFloat()
-                                val progress = if (maxH > 0f) (ui.scrollOffset.value / maxH).coerceIn(0f, 1f) else 0f
+                                val progress = usersStatsCollapseProgress(ui.scrollOffset.value, maxH)
                                 val currentH = (placeable.height * (1f - progress)).roundToInt().coerceAtLeast(0)
                                 layout(placeable.width, currentH) {
                                     placeable.placeRelative(0, (-progress * placeable.height * 0.38f).roundToInt())
                                 }
                             }
                             .graphicsLayer {
+                                // Same progress as the height above: the
+                                // cards fade exactly as fast as they
+                                // collapse, never invisible-but-present.
                                 val maxH = if (statsCardsHeightPx.value > 0f) statsCardsHeightPx.value else 1f
-                                val progress = (ui.scrollOffset.value / maxH).coerceIn(0f, 1f)
-                                this.alpha = (1f - progress * 1.3f).coerceIn(0f, 1f)
+                                val progress = usersStatsCollapseProgress(ui.scrollOffset.value, maxH)
+                                this.alpha = 1f - progress
                             }
                             // فاصله از سربرگ. عمداً *داخلِ* زنجیرهٔ جمع‌شونده است (بعد از
                             // layout و graphicsLayer)، تا با اسکرول همراهِ خودِ کارت‌ها جمع

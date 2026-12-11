@@ -396,21 +396,22 @@ private fun TemplateRow(
     onDelete: (() -> Unit)?
 ) {
     val deleteTemplateLabel = stringResource(R.string.delete_template_cd)
+    val isFa = androidx.compose.ui.platform.LocalConfiguration.current.locales[0].language == "fa"
     val theme = LocalThemeState.current
     val unlimited = stringResource(R.string.tpl_unlimited)
     val daysLabel = stringResource(R.string.tpl_days)
     val gbLabel = stringResource(R.string.tpl_gb)
 
     // خلاصهٔ خوانا: «۱۰۰ گیگابایت • ۳۰ روز • Premium، Trial»
-    val summary = remember(template, groups, unlimited, daysLabel, gbLabel) {
+    val summary = remember(template, groups, unlimited, daysLabel, gbLabel, isFa) {
         val parts = mutableListOf<String>()
         parts += template.dataLimit
             // تقسیمِ اعشاری: تقسیمِ صحیح قبلی حجم‌های غیرِرندِ گیگابایتی (مثلاً ۱٫۵ گیگ) را به ۱ گیگ گرد می‌کرد.
-            ?.let { "${formatGbTrim(it)} $gbLabel" }
+            ?.let { "${com.mrm.pgmanager.utils.localizedDigits(formatGbTrim(it), isFa)} $gbLabel" }
             ?: unlimited
-        template.expireDuration?.takeIf { it > 0 }?.let { parts += "${it / SECONDS_PER_DAY} $daysLabel" }
+        template.expireDuration?.takeIf { it > 0 }?.let { parts += "${com.mrm.pgmanager.utils.localizedCount((it / SECONDS_PER_DAY).toInt(), isFa)} $daysLabel" }
         val names = template.groupIds.mapNotNull { id -> groups.firstOrNull { it.id == id }?.name }
-        if (names.isNotEmpty()) parts += names.joinToString(" · ")
+        if (names.isNotEmpty()) parts += names.joinToString(" · ") { com.mrm.pgmanager.utils.isolateLtr(it) }
         parts.joinToString(" • ")
     }
 

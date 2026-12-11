@@ -791,7 +791,7 @@ private fun AdminRow(
             AdminStat(
                 value = formatBytes(admin.usedTraffic),
                 label = if (admin.dataLimit != null) {
-                    stringResource(R.string.ar_stat_traffic_of, formatBytes(requireNotNull(admin.dataLimit)))
+                    stringResource(R.string.ar_stat_traffic_of, com.mrm.pgmanager.utils.formatBytesIsolated(requireNotNull(admin.dataLimit)))
                 } else stringResource(R.string.usage),
                 modifier = Modifier.weight(1f)
             )

@@ -67,8 +67,8 @@
     <string name="monitor_users">پایش کاربران</string>
     <string name="usage">مصرف</string>
     <string name="monitor_traffic_desc">پایش مصرف ترافیک مدیر\nدر طول زمان</string>
-    <string name="trending_up">٪%1$d افزایش ↗</string>
-    <string name="trending_down">٪%1$d کاهش ↘</string>
+    <string name="trending_up">٪%1$s افزایش ↗</string>
+    <string name="trending_down">٪%1$s کاهش ↘</string>
     <string name="no_trend">بدون روند</string>
     <string name="usage_during_period">مصرف دوره: %1$s</string>
     <string name="total_traffic_desc">مجموع مصرف ترافیک تمام سرورها</string>
@@ -176,28 +176,28 @@
     <string name="us_confirm_type_hint">برای فعال‌شدن دکمهٔ تأیید، %1$s را بنویسید</string>
     <string name="chart_a11y_summary">نمودار مصرف، %1$d نقطه، آخرین مقدار %2$s</string>
     <!-- مدیریت گروه‌ها -->
-    <string name="groups_subtitle">مدیریت گروه‌های inbound</string>
+    <string name="groups_subtitle">مدیریت گروه‌های اینباند</string>
     <string name="group_name">نام گروه</string>
     <string name="group_name_hint">مثلاً Premium</string>
-    <string name="inbound_tags">تگ‌های inbound</string>
+    <string name="inbound_tags">تگ‌های اینباند</string>
     <string name="create_group">ساخت گروه</string>
     <string name="edit_group">ویرایش گروه</string>
     <string name="delete_group">حذف گروه</string>
     <string name="delete_group_confirm">از حذف گروه «%1$s» مطمئنید؟</string>
-    <string name="delete_group_warning">این گروه به %1$d کاربر اختصاص دارد. دسترسی آن‌ها به inboundهای این گروه قطع می‌شود.</string>
+    <string name="delete_group_warning">این گروه به %1$d کاربر اختصاص دارد. دسترسی آن‌ها به اینباندهای این گروه قطع می‌شود.</string>
     <string name="group_disabled">غیرفعال</string>
     <string name="group_is_disabled_label">این گروه غیرفعال باشد</string>
     <string name="group_users_count">%1$d کاربر</string>
     <string name="no_groups">هنوز گروهی ساخته نشده</string>
-    <string name="no_groups_hint">اولین گروه را بسازید تا inboundها را دسته‌بندی کنید</string>
-    <string name="no_inbounds_available">هیچ inbound‌ای روی پنل موجود نیست</string>
+    <string name="no_groups_hint">اولین گروه را بسازید تا اینباندها را دسته‌بندی کنید</string>
+    <string name="no_inbounds_available">هیچ اینباندی روی پنل موجود نیست</string>
     <string name="search_groups">جست‌وجوی گروه</string>
     <string name="no_results">نتیجه‌ای یافت نشد</string>
     <string name="no_results_hint">جست‌وجوی دیگری امتحان کنید یا آن را پاک کنید</string>
     <string name="clear_search">پاک‌کردن جست‌وجو</string>
     <string name="err_name_short">نام باید حداقل ۳ کاراکتر باشد</string>
     <string name="err_name_long">نام باید حداکثر ۶۴ کاراکتر باشد</string>
-    <string name="err_no_inbound">حداقل یک inbound انتخاب کنید</string>
+    <string name="err_no_inbound">حداقل یک اینباند انتخاب کنید</string>
     <string name="err_name_taken">گروهی با این نام از قبل وجود دارد</string>
     <string name="group_created">گروه ساخته شد</string>
     <string name="group_updated">گروه به‌روزرسانی شد</string>
@@ -869,6 +869,12 @@
     <string name="chart_empty_refresh">دریافت دوباره</string>
     <string name="chart_empty_range">تغییر بازه</string>
     <string name="chart_range_selector">بازه نمودار، فعلاً %1$s</string>
+    <string name="chart_range_1h">۱ ساعت</string>
+    <string name="chart_range_6h">۶ ساعت</string>
+    <string name="chart_range_24h">۲۴ ساعت</string>
+    <string name="chart_range_3d">۳ روز</string>
+    <string name="chart_range_7d">۷ روز</string>
+    <string name="chart_range_30d">۳۰ روز</string>
     <string name="db_open_statistics">مشاهده آمار تفصیلی</string>
     <string name="err_technical">جزئیات فنی</string>
     <string name="err_technical_hint">برای دیدنِ جزئیات فنی، پیام را نگه دارید</string>
@@ -1055,8 +1061,8 @@
     <string name="set_conn_panel_compat_old">قدیمی — پنل را به %1$s یا بالاتر به‌روزرسانی کنید</string>
     <string name="set_conn_panel_compat_unknown">نامعلوم — برای خواندنِ نسخه، مجوزِ سیستمیِ پنل لازم است</string>
     <plurals name="us_devices_fmt">
-        <item quantity="one">%1$d دستگاه</item>
-        <item quantity="other">%1$d دستگاه</item>
+        <item quantity="one">%1$s دستگاه</item>
+        <item quantity="other">%1$s دستگاه</item>
     </plurals>
     <string name="us_cleanup_inactive">پاک‌سازیِ بی‌فعال‌ها</string>
     <string name="us_cleanup_inactive_title">کاربرانِ بی‌فعال</string>
@@ -1543,28 +1549,28 @@
     <string name="host_address">آدرس‌ها</string>
     <string name="host_address_hint">با کاما جدا کنید</string>
     <string name="host_port">پورت</string>
-    <string name="host_port_hint">خالی = پیش‌فرضِ inbound</string>
-    <string name="host_inbound">تگِ inbound</string>
+    <string name="host_port_hint">خالی = پیش‌فرضِ اینباند</string>
+    <string name="host_inbound">تگِ اینباند</string>
     <string name="chip_more_fmt">+%1$d دیگر</string>
     <string name="chip_show_less">نمایشِ کمتر</string>
     <string name="col_name">نام</string>
     <string name="col_address">آدرس</string>
-    <string name="col_inbound">ینباند</string>
+    <string name="col_inbound">اینباند</string>
     <string name="col_priority">اولویت</string>
     <string name="col_type">نوع</string>
     <string name="col_tags">تگ‌ها</string>
     <string name="col_sort">ترتیب</string>
     <string name="col_flags">پرچم‌ها</string>
     <string name="act_more">عملگرهای بیشتر</string>
-    <string name="host_inbound_auto">خودکار (از inbound)</string>
+    <string name="host_inbound_auto">خودکار (از اینباند)</string>
     <string name="host_security">امنیت</string>
-    <string name="host_security_inbound_default">پیش‌فرضِ inbound</string>
+    <string name="host_security_inbound_default">پیش‌فرضِ اینباند</string>
     <string name="host_security_none">بدون</string>
     <string name="host_security_tls">TLS</string>
     <string name="host_enabled_badge">فعال</string>
     <string name="host_disabled_badge">غیرفعال</string>
     <string name="host_priority_fmt">اولویت %1$d</string>
-    <string name="host_no_inbounds">تگِ inbound پیدا نشد — شاید هنوز کوری تعریف نشده است</string>
+    <string name="host_no_inbounds">تگِ اینباند پیدا نشد — شاید هنوز کوری تعریف نشده است</string>
     <string name="delete_host">حذف هاست</string>
     <string name="delete_host_confirm">«%1$s» حذف شود؟ لینک‌های اشتراکی که از آن استفاده می‌کنند از کار می‌افتند.</string>
     <string name="err_host_remark">نام نباید خالی باشد</string>
@@ -1588,8 +1594,8 @@
     <string name="core_type_wg">WireGuard</string>
     <string name="core_type_mtproto">MTProto</string>
     <string name="core_type_singbox">sing-box</string>
-    <string name="core_exclude_tags">inboundهای مستثنا</string>
-    <string name="core_fallback_tags">inboundهای جایگزین</string>
+    <string name="core_exclude_tags">اینباندهای مستثنا</string>
+    <string name="core_fallback_tags">اینباندهای جایگزین</string>
     <string name="core_no_tags">تگی برای انتخاب موجود نیست</string>
     <string name="core_restart_nodes">گره‌ها هم ری‌استارت شوند</string>
     <string name="core_restart_nodes_hint">برای تغییراتِ routing و outbound لازم است؛ اتصال لحظه‌ای قطع می‌شود.</string>
@@ -1920,15 +1926,15 @@
 
     <!-- Node administration and read-only infrastructure inventories. -->
     <string name="infra_tab_nodes">گره‌ها</string>
-    <string name="infra_tab_inbounds">این‌باندها</string>
+    <string name="infra_tab_inbounds">اینباندها</string>
     <string name="infra_tab_wireguard">WireGuard</string>
     <string name="infra_read_permission">دسترسی لازم است</string>
     <string name="infra_read_permission_hint">برای این نما مجوز %1$s لازم است.</string>
     <string name="infra_read_only_empty_hint">پنل موردی برنگرداند.</string>
-    <string name="inbounds_title">این‌باندها</string>
-    <string name="inbounds_subtitle">تگ، پروتکل و شبکهٔ این‌باندهای پنل؛ فقط برای مشاهده.</string>
-    <string name="inbounds_search">جست‌وجوی این‌باندها</string>
-    <string name="inbounds_empty">این‌باندی وجود ندارد</string>
+    <string name="inbounds_title">اینباندها</string>
+    <string name="inbounds_subtitle">تگ، پروتکل و شبکهٔ اینباندهای پنل؛ فقط برای مشاهده.</string>
+    <string name="inbounds_search">جست‌وجوی اینباندها</string>
+    <string name="inbounds_empty">اینباندی وجود ندارد</string>
     <string name="inbound_tag">تگ</string>
     <string name="inbound_protocol">پروتکل</string>
     <string name="inbound_network">شبکه</string>

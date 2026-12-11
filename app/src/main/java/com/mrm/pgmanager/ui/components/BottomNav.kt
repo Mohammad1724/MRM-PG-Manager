@@ -24,6 +24,7 @@ import androidx.compose.material3.Text
 import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -41,7 +42,10 @@ import androidx.compose.ui.graphics.Color
 import kotlin.math.abs
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -140,8 +144,11 @@ internal fun floatingNavLerp(from: Float, to: Float, fraction: Float): Float =
 /**
  * Indicator x/width for a fractional page position, from measured chip
  * offsets/widths keyed by tab index. Returns null when neither
- * neighbouring chip is measured. RTL needs no special case: offsets
- * are physical px.
+ * neighbouring chip is measured. Offsets must be PHYSICAL px measured
+ * against the capsule (see the chip geometry map in [MrmFloatingNav]):
+ * LazyListItemInfo.offset is logical — in RTL it is measured from the
+ * right (start) edge, so drawing it as a physical x mirrors the pill
+ * onto the wrong chip.
  */
 internal fun floatingNavIndicator(
     pageFraction: Float,
@@ -167,8 +174,9 @@ internal fun floatingNavIndicator(
  * Logical scroll delta (px, positive towards the list end) that brings
  * a chip fully inside the capsule viewport once its label expansion
  * settles; 0 when it already fits. [itemOffsetPx]/[itemSizePx] are the
- * chip's current physical bounds (LazyList offsets are physical px, as
- * the pill drawing relies on); [growthPx] is how much wider the chip
+ * chip's current PHYSICAL bounds measured against the capsule (never
+ * LazyListItemInfo.offset, which is logical and mirrors in RTL);
+ * [growthPx] is how much wider the chip
  * will still get as its label expands towards the end edge, and
  * [shiftTowardStartPx] how much a shrinking chip before it pulls it
  * towards the start edge. RTL mirrors both: the start edge is the
@@ -303,7 +311,11 @@ fun MrmFloatingNav(
     // Fractional pager position as a provider (currentPage +
     // offsetFraction): read only in the draw phase, so a swipe never
     // recomposes the chips. The pill tracks it 1:1, no lag.
-    pageFraction: () -> Float = { selectedTab.toFloat() }
+    pageFraction: () -> Float = { selectedTab.toFloat() },
+    // Test seam: reports the pill's physical x/width inside the capsule
+    // each draw, so a Compose test can assert the pill sits on the
+    // active chip in RTL (the pill itself is draw-only, no semantics).
+    onPillGeometry: ((Float, Float) -> Unit)? = null
 ) {
     val theme = LocalThemeState.current
     val listState = androidx.compose.foundation.lazy.rememberLazyListState()
@@ -337,6 +349,14 @@ fun MrmFloatingNav(
         maxOf(48.dp, DsSpacing.Screen + NavChipIconSize + DsSpacing.Screen).toPx()
     }
     val previousTab = remember { mutableStateOf(selectedTab) }
+    // Physical chip bounds (x, width) inside the capsule, measured with
+    // onGloballyPositioned. LazyListItemInfo.offset is logical (from the
+    // start edge), so in RTL it mirrors the pill onto the wrong chip;
+    // measured coordinates are physical in both directions. The map is
+    // snapshot state read only in the pill's draw phase, so geometry
+    // updates redraw the pill layer and recompose nothing.
+    val chipGeometry = remember { mutableStateMapOf<Int, Pair<Float, Float>>() }
+    val capsuleCoords = remember { object { var coords: LayoutCoordinates? = null } }
     LaunchedEffect(selectedTab) {
         // بخشِ فعال را کامل در دید بیاور — فقط اگر بعد از بازشدنِ برچسبش
         // کامل دیده نمی‌شود؛ اسکرولِ بی‌دلیلِ کپسول هم‌زمان با پیجر،
@@ -349,7 +369,16 @@ fun MrmFloatingNav(
         suspend fun reveal(settled: Boolean) {
             val info = listState.layoutInfo
             val item = info.visibleItemsInfo.firstOrNull { it.index == index }
-            if (item == null) {
+            // Physical bounds measured against the capsule; the lazy
+            // item's own offset is logical and mirrors in RTL.
+            val geometry = chipGeometry[index]
+            val capsuleWidthPx = capsuleCoords.coords?.size?.width?.toFloat() ?: 0f
+            if (item == null || geometry == null || capsuleWidthPx <= 0f) {
+                if (item != null) {
+                    // Visible but not measured yet (first frame): the
+                    // corrective pass below re-checks with real bounds.
+                    return
+                }
                 // Chip completely off-screen (or capsule not laid out
                 // yet): bring its start edge in; the expanded width
                 // always fits the capsule, so the label end follows.
@@ -366,18 +395,18 @@ fun MrmFloatingNav(
             // On first composition previous == selectedTab and the
             // chip is already expanded, so no growth is predicted.
             val growthPx = if (settled || previous == selectedTab) 0f else
-                (expandedChipWidthPx(labelWidthsPx[index]) - item.size)
+                (expandedChipWidthPx(labelWidthsPx[index]) - geometry.second)
                     .coerceAtLeast(0f)
             val shiftPx = if (settled || previous !in 0 until index) 0f else
                 (expandedChipWidthPx(labelWidthsPx[previous]) - iconChipWidthPx)
                     .coerceAtLeast(0f)
             val deltaPx = navChipRevealDeltaPx(
-                itemOffsetPx = item.offset.toFloat(),
-                itemSizePx = item.size.toFloat(),
+                itemOffsetPx = geometry.first,
+                itemSizePx = geometry.second,
                 growthPx = growthPx,
                 shiftTowardStartPx = shiftPx,
-                viewportStartPx = info.viewportStartOffset.toFloat(),
-                viewportEndPx = info.viewportEndOffset.toFloat(),
+                viewportStartPx = 0f,
+                viewportEndPx = capsuleWidthPx,
                 isRtl = isRtl,
                 edgeMarginPx = edgeMarginPx
             )
@@ -422,6 +451,8 @@ fun MrmFloatingNav(
             Modifier
                 .navigationBarsPadding()
                 .padding(horizontal = DsSpacing.Xl, vertical = DsSpacing.Mid)
+                .onGloballyPositioned { capsuleCoords.coords = it }
+                .testTag("nav_capsule")
                 .shadow(4.dp, DsRadius.Full, clip = false)
                 .clip(DsRadius.Full)
                 .background(theme.cardSurfaceColor)
@@ -437,40 +468,26 @@ fun MrmFloatingNav(
                     .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
                     .drawBehind {
                         val fraction = pageFraction()
-                        val items = listState.layoutInfo.visibleItemsInfo
-                        if (items.isEmpty()) return@drawBehind
-                        var minIndex = Int.MAX_VALUE
-                        var maxIndex = Int.MIN_VALUE
-                        for (item in items) {
-                            if (item.index < minIndex) minIndex = item.index
-                            if (item.index > maxIndex) maxIndex = item.index
-                        }
-                        val clamped = fraction.coerceIn(
-                            minIndex.toFloat(), maxIndex.toFloat()
-                        )
-                        val lowerIndex = kotlin.math.floor(clamped).toInt()
-                        val upperIndex = kotlin.math.ceil(clamped).toInt()
-                        var lowerItem: androidx.compose.foundation.lazy.LazyListItemInfo? = null
-                        var upperItem: androidx.compose.foundation.lazy.LazyListItemInfo? = null
-                        for (item in items) {
-                            if (item.index == lowerIndex) lowerItem = item
-                            if (item.index == upperIndex) upperItem = item
-                        }
-                        val lo = lowerItem ?: upperItem
-                        val hi = upperItem ?: lo
-                        if (lo != null && hi != null) {
-                            val f = clamped - lowerIndex
-                            lastGeometry[0] = floatingNavLerp(
-                                lo.offset.toFloat(), hi.offset.toFloat(), f
+                        if (chipGeometry.isNotEmpty()) {
+                            val clamped = fraction.coerceIn(
+                                chipGeometry.keys.min().toFloat(),
+                                chipGeometry.keys.max().toFloat()
                             )
-                            lastGeometry[1] = floatingNavLerp(
-                                lo.size.toFloat(), hi.size.toFloat(), f
-                            )
+                            val lowerIndex = kotlin.math.floor(clamped).toInt()
+                            val upperIndex = kotlin.math.ceil(clamped).toInt()
+                            val lo = chipGeometry[lowerIndex] ?: chipGeometry[upperIndex]
+                            val hi = chipGeometry[upperIndex] ?: lo
+                            if (lo != null && hi != null) {
+                                val f = clamped - lowerIndex
+                                lastGeometry[0] = floatingNavLerp(lo.first, hi.first, f)
+                                lastGeometry[1] = floatingNavLerp(lo.second, hi.second, f)
+                            }
                         }
                         val baseX = lastGeometry[0]
                         val baseWidth = lastGeometry[1]
                         val height = size.height - DsSpacing.Sm.toPx() * 2f
                         if (baseWidth <= 0f || height <= 0f) return@drawBehind
+                        onPillGeometry?.invoke(baseX, baseWidth)
                         val top = (size.height - height) / 2f
                         val grow = 1.0.dp.toPx()
                         drawRoundRect(
@@ -504,7 +521,19 @@ fun MrmFloatingNav(
                         selected = selectedTab == tab,
                         tab = tab,
                         pageFraction = pageFraction,
-                        pillContentColor = pillContentColor
+                        pillContentColor = pillContentColor,
+                        modifier = Modifier
+                            .onGloballyPositioned { coords ->
+                                val capsule = capsuleCoords.coords
+                                if (capsule != null && capsule.isAttached) {
+                                    val x = capsule.localPositionOf(coords, Offset.Zero).x
+                                    val measured = x to coords.size.width.toFloat()
+                                    if (chipGeometry[tab] != measured) {
+                                        chipGeometry[tab] = measured
+                                    }
+                                }
+                            }
+                            .testTag("nav_chip_$tab")
                     ) { onSelect(tab) }
                 }
             }

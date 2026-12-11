@@ -564,7 +564,7 @@ fun UserDetailsDialog(
                             Box(Modifier.size(5.dp).clip(CircleShape).background(statusColor))
                             Text(statusLabel, fontSize = DsFont.Caption, fontWeight = FontWeight.Bold, color = statusColor)
                             Text("·", fontSize = DsFont.Caption, color = theme.mutedColor)
-                            MrmText(lastSeenText(currentUser.onlineAt, currentUser.isOnline), fontSize = DsFont.Caption, color = theme.mutedColor, maxLines = 1, isTechnical = true)
+                            MrmText(lastSeenText(currentUser.onlineAt, currentUser.isOnline), fontSize = DsFont.Caption, color = theme.mutedColor, maxLines = 1)
                         }
                     }
                     com.mrm.pgmanager.ui.components.PGCloseButton(onClick = onDismiss)

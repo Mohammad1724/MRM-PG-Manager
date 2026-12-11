@@ -306,7 +306,7 @@ fun StatisticsScreen(
                             modifier = Modifier.weight(1f).fillMaxHeight(),
                             fraction = memFraction,
                             percent = memFraction.times(100).toInt(),
-                            sub = stringResource(R.string.of_total_fmt, formatBytes(s.memTotal)) + "\n" + stringResource(R.string.free_fmt, formatBytes((s.memTotal - s.memUsed).coerceAtLeast(0L)))
+                            sub = stringResource(R.string.of_total_fmt, com.mrm.pgmanager.utils.formatBytesIsolated(s.memTotal)) + "\n" + stringResource(R.string.free_fmt, com.mrm.pgmanager.utils.formatBytesIsolated((s.memTotal - s.memUsed).coerceAtLeast(0L)))
                         )
                     }
                     PGRingStatRow(spacing = DsSpacing.Md) {
@@ -317,7 +317,7 @@ fun StatisticsScreen(
                             modifier = Modifier.weight(1f).fillMaxHeight(),
                             fraction = diskFraction,
                             percent = diskFraction.times(100).toInt(),
-                            sub = stringResource(R.string.of_total_fmt, formatBytes(s.diskTotal)) + "\n" + stringResource(R.string.free_fmt, formatBytes((s.diskTotal - s.diskUsed).coerceAtLeast(0L)))
+                            sub = stringResource(R.string.of_total_fmt, com.mrm.pgmanager.utils.formatBytesIsolated(s.diskTotal)) + "\n" + stringResource(R.string.free_fmt, com.mrm.pgmanager.utils.formatBytesIsolated((s.diskTotal - s.diskUsed).coerceAtLeast(0L)))
                         )
                         // حلقهٔ ترافیک سقف ندارد؛ سهمِ دانلود/آپلود را با دو سایه از
                         // رنگِ تم نشان می‌دهد.
@@ -332,7 +332,7 @@ fun StatisticsScreen(
                             ),
                             ringColor = theme.accentPrimary,
                             centerIcon = AppIcon.Storage,
-                            sub = "↓ ${formatBytes(s.incomingBandwidth)}\n↑ ${formatBytes(s.outgoingBandwidth)}"
+                            sub = com.mrm.pgmanager.utils.isolateLtr("↓ ${formatBytes(s.incomingBandwidth)}") + "\n" + com.mrm.pgmanager.utils.isolateLtr("↑ ${formatBytes(s.outgoingBandwidth)}")
                         )
                     }
                     // دانلود/آپلود — حلقه سهمِ هرکدام از کلِ ترافیک را می‌گوید.
@@ -515,7 +515,7 @@ fun StatisticsScreen(
                                     )
                                 }
                                 MrmText(
-                                    stringResource(R.string.st_node_speed, formatBytes(live.incomingSpeed), formatBytes(live.outgoingSpeed)),
+                                    stringResource(R.string.st_node_speed, com.mrm.pgmanager.utils.formatBytesIsolated(live.incomingSpeed), com.mrm.pgmanager.utils.formatBytesIsolated(live.outgoingSpeed)),
                                     fontSize = DsFont.Caption, color = theme.tertiaryColor, maxLines = 1, isTechnical = true
                                 )
                             } else when {
@@ -543,7 +543,7 @@ fun StatisticsScreen(
                     // نصفه بریده می‌شد؛ حالا خط می‌شکنند.
                     PGWrapRow(modifier = Modifier.fillMaxWidth().selectableGroup(), horizontalGap = DsSpacing.Xs, verticalGap = DsSpacing.Xxs) {
                         StatsRange.entries.forEach { range ->
-                            StatsRangeChip(range.label, selected = range == trafficRange) { trafficRange = range }
+                            StatsRangeChip(stringResource(range.labelRes), selected = range == trafficRange) { trafficRange = range }
                         }
                     }
                     Text(stringResource(R.string.usage_in_range), fontSize = DsFont.Caption, color = theme.mutedColor)
@@ -585,7 +585,7 @@ fun StatisticsScreen(
                     Text(stringResource(R.string.status_history_note), fontSize = DsFont.Caption, color = theme.mutedColor, lineHeight = 12.sp)
                     PGWrapRow(modifier = Modifier.fillMaxWidth().selectableGroup(), horizontalGap = DsSpacing.Xs, verticalGap = DsSpacing.Xxs) {
                         StatsRange.entries.forEach { range ->
-                            StatsRangeChip(range.label, selected = range == countRange) { countRange = range }
+                            StatsRangeChip(stringResource(range.labelRes), selected = range == countRange) { countRange = range }
                         }
                         Box {
                             PGDropdown(value = stringResource(countMetric.labelRes), onClick = { metricMenuOpen = true })
@@ -641,15 +641,15 @@ private fun NodeTrafficCard(
         Row(horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm), verticalAlignment = Alignment.CenterVertically) {
             RoundedAppIcon(AppIcon.Gauge, tint = theme.accentPrimary, size = 14.dp)
             Text(stringResource(R.string.st_node_traffic), fontSize = DsFont.Body, fontWeight = FontWeight.SemiBold, color = theme.inkColor, modifier = Modifier.weight(1f))
-            Text("${range.label} · $scopeLabel", fontSize = DsFont.Caption, color = theme.accentTextColor, fontWeight = FontWeight.Medium, maxLines = 1)
+            Text("${stringResource(range.labelRes)} · $scopeLabel", fontSize = DsFont.Caption, color = theme.accentTextColor, fontWeight = FontWeight.Medium, maxLines = 1)
         }
         Text(stringResource(R.string.st_node_traffic_desc), fontSize = DsFont.Caption, color = theme.mutedColor, lineHeight = 13.sp)
         if (usage.isEmpty() || grandTotal == 0L) {
             Text(stringResource(R.string.st_node_traffic_empty), fontSize = DsFont.Caption, color = theme.mutedColor)
         } else {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(DsSpacing.Screen, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically) {
-                MrmText(stringResource(R.string.st_node_traffic_down, formatBytes(totalDown)), isTechnical = true, fontSize = DsFont.Caption, fontWeight = FontWeight.SemiBold, color = theme.successTextColor)
-                MrmText(stringResource(R.string.st_node_traffic_up, formatBytes(totalUp)), isTechnical = true, fontSize = DsFont.Caption, fontWeight = FontWeight.SemiBold, color = theme.accentTextColor)
+                MrmText(stringResource(R.string.st_node_traffic_down, com.mrm.pgmanager.utils.formatBytesIsolated(totalDown)), fontSize = DsFont.Caption, fontWeight = FontWeight.SemiBold, color = theme.successTextColor)
+                MrmText(stringResource(R.string.st_node_traffic_up, com.mrm.pgmanager.utils.formatBytesIsolated(totalUp)), fontSize = DsFont.Caption, fontWeight = FontWeight.SemiBold, color = theme.accentTextColor)
                 MrmText(formatBytes(grandTotal), isTechnical = true, fontSize = DsFont.Caption, fontWeight = FontWeight.Bold)
             }
             UsageChart(points = merged, accent = DsSemantic.Success, themeIsDark = theme.isDark, emptyActionLabel = if (onRefresh != null) stringResource(R.string.chart_empty_refresh) else null, onEmptyAction = onRefresh, valueFormatter = ::formatBytes)

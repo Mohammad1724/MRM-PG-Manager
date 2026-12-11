@@ -491,13 +491,18 @@ data class BulkCreateResult(val created: Int, val subscriptionUrls: List<String>
  * بازهٔ زمانیِ نمودارهای آمار.
  * `period` باید یکی از مقادیرِ مجازِ پنل باشد: minute | hour | day | month
  */
-enum class StatsRange(val label: String, val period: String, private val seconds: Long) {
-    LAST_1H("1h", "minute", 3_600L),
-    LAST_6H("6h", "hour", 21_600L),
-    LAST_24H("24h", "hour", 86_400L),
-    LAST_3D("3d", "hour", 259_200L),
-    LAST_7D("7d", "day", 604_800L),
-    LAST_30D("30d", "day", 2_592_000L);
+enum class StatsRange(
+    val label: String,
+    val period: String,
+    private val seconds: Long,
+    @androidx.annotation.StringRes val labelRes: Int
+) {
+    LAST_1H("1h", "minute", 3_600L, R.string.chart_range_1h),
+    LAST_6H("6h", "hour", 21_600L, R.string.chart_range_6h),
+    LAST_24H("24h", "hour", 86_400L, R.string.chart_range_24h),
+    LAST_3D("3d", "hour", 259_200L, R.string.chart_range_3d),
+    LAST_7D("7d", "day", 604_800L, R.string.chart_range_7d),
+    LAST_30D("30d", "day", 2_592_000L, R.string.chart_range_30d);
 
     /** زمانِ شروع به‌صورت ISO-8601 در UTC. */
     fun startIso(): String = java.time.Instant.now().minusSeconds(seconds).toString()

@@ -111,7 +111,7 @@ fun QuickActionSheet(
                         Spacer(Modifier.width(DsSpacing.Lg))
                         Column(Modifier.weight(1f)) { 
                             MrmText(user.username, fontWeight = FontWeight.ExtraBold, fontSize = DsFont.Headline, maxLines = 1, overflow = TextOverflow.Ellipsis, isTechnical = true)
-                            MrmText(lastSeenText(user.onlineAt, user.isOnline), fontSize = DsFont.Caption, color = if (user.isOnline) theme.successTextColor else theme.mutedColor, isTechnical = true)
+                            MrmText(lastSeenText(user.onlineAt, user.isOnline), fontSize = DsFont.Caption, color = if (user.isOnline) theme.successTextColor else theme.mutedColor)
                         }
                         run {
                             val (c, label) = when (user.status) {

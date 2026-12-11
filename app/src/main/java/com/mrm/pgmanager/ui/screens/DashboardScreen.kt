@@ -75,6 +75,7 @@ fun DashboardScreen(
     val settingsLabel = stringResource(R.string.app_settings)
     val refreshLabel = stringResource(R.string.refresh)
     val theme = LocalThemeState.current
+    val isFa = androidx.compose.ui.platform.LocalConfiguration.current.locales[0].language == "fa"
     val context = androidx.compose.ui.platform.LocalContext.current
     val scope = rememberCoroutineScope()
     // D4: همهٔ این فلگ‌ها به حساب وصل‌اند؛ با سوییچ حساب باید صفر شوند وگرنه
@@ -375,18 +376,18 @@ fun DashboardScreen(
                         Row(horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm), verticalAlignment = Alignment.CenterVertically) {
                             RoundedAppIcon(AppIcon.Users, tint = theme.accentPrimary, size = 12.dp); Text(stringResource(R.string.db_total_users), fontSize = DsFont.Caption, color = theme.mutedColor, fontWeight = FontWeight.Medium)
                         }
-                        Text("${animatedCount(s.totalUsers)}", fontSize = DsFont.Title, fontWeight = FontWeight.Bold, color = theme.inkColor)
+                        Text(com.mrm.pgmanager.utils.localizedCount(animatedCount(s.totalUsers), isFa), fontSize = DsFont.Title, fontWeight = FontWeight.Bold, color = theme.inkColor)
                     }
                     Row(Modifier.weight(1f).clip(DsRadius.Lg).background(theme.cardSurfaceColor).border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Lg).padding(DsSpacing.Card), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
                         Column(verticalArrangement = Arrangement.spacedBy(DsSpacing.Xs), modifier = Modifier.weight(1f)) {
                             Row(horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm), verticalAlignment = Alignment.CenterVertically) {
                                 RoundedAppIcon(AppIcon.CheckCircle, tint = theme.accentPrimary, size = 12.dp); Text(stringResource(R.string.active_users), fontSize = DsFont.Caption, color = theme.mutedColor, fontWeight = FontWeight.Medium, maxLines = 1)
                             }
-                            Text("${animatedCount(s.activeUsers)}", fontSize = DsFont.Title, fontWeight = FontWeight.Bold, color = theme.inkColor)
+                            Text(com.mrm.pgmanager.utils.localizedCount(animatedCount(s.activeUsers), isFa), fontSize = DsFont.Title, fontWeight = FontWeight.Bold, color = theme.inkColor)
                         }
                         // این بَج قبلاً عددِ ثابتِ «93.2%» بود و با دادهٔ واقعی جور
                         // درنمی‌آمد؛ حالا از خودِ آمار حساب می‌شود.
-                        PGBadge(percentOf(s.activeUsers, s.totalUsers))
+                        PGBadge(percentOf(s.activeUsers, s.totalUsers, isFa))
                     }
                 }
                 // Online Users full width
@@ -396,9 +397,9 @@ fun DashboardScreen(
                         Row(horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm), verticalAlignment = Alignment.CenterVertically) {
                             RoundedAppIcon(AppIcon.Wifi, tint = DsSemantic.Success, size = 12.dp); Text(stringResource(R.string.online_users), fontSize = DsFont.Caption, color = theme.mutedColor, fontWeight = FontWeight.Medium)
                         }
-                        Text("${animatedCount(s.onlineUsers)}", fontSize = DsFont.Title, fontWeight = FontWeight.Bold, color = theme.inkColor)
+                        Text(com.mrm.pgmanager.utils.localizedCount(animatedCount(s.onlineUsers), isFa), fontSize = DsFont.Title, fontWeight = FontWeight.Bold, color = theme.inkColor)
                     }
-                    PGBadge(percentOf(s.onlineUsers, s.totalUsers))
+                    PGBadge(percentOf(s.onlineUsers, s.totalUsers, isFa))
                 }
 
                 // ── معیارهای سیستم، حالا با نمودارِ حلقه‌ای
@@ -423,7 +424,7 @@ fun DashboardScreen(
                 PGRingStatRow(spacing = DsSpacing.CardGap) {
                     PGRingStatCard(
                         label = stringResource(R.string.cpu_usage),
-                        value = if (s.cpuUsage.isFinite()) "${formatPercent(s.cpuUsage)}%" else "—",
+                        value = if (s.cpuUsage.isFinite()) com.mrm.pgmanager.utils.localizedPercent(formatPercent(s.cpuUsage), isFa) else "—",
                         icon = AppIcon.Gauge,
                         modifier = statsCardModifier,
                         fraction = cpuFraction,
@@ -437,7 +438,7 @@ fun DashboardScreen(
                         modifier = statsCardModifier,
                         fraction = memFraction,
                         percent = memFraction.times(100).toInt(),
-                        sub = stringResource(R.string.of_total_fmt, formatBytes(s.memTotal)) + "\n" + stringResource(R.string.free_fmt, formatBytes((s.memTotal - s.memUsed).coerceAtLeast(0L)))
+                        sub = stringResource(R.string.of_total_fmt, com.mrm.pgmanager.utils.formatBytesIsolated(s.memTotal)) + "\n" + stringResource(R.string.free_fmt, com.mrm.pgmanager.utils.formatBytesIsolated((s.memTotal - s.memUsed).coerceAtLeast(0L)))
                     )
                 }
                 PGRingStatRow(spacing = DsSpacing.CardGap) {
@@ -448,7 +449,7 @@ fun DashboardScreen(
                         modifier = statsCardModifier,
                         fraction = diskFraction,
                         percent = diskFraction.times(100).toInt(),
-                        sub = stringResource(R.string.of_total_fmt, formatBytes(s.diskTotal)) + "\n" + stringResource(R.string.free_fmt, formatBytes((s.diskTotal - s.diskUsed).coerceAtLeast(0L)))
+                        sub = stringResource(R.string.of_total_fmt, com.mrm.pgmanager.utils.formatBytesIsolated(s.diskTotal)) + "\n" + stringResource(R.string.free_fmt, com.mrm.pgmanager.utils.formatBytesIsolated((s.diskTotal - s.diskUsed).coerceAtLeast(0L)))
                     )
                     // ترافیک سقف ندارد، پس حلقه‌اش «نسبتِ پرشدن» نیست؛ سهمِ دانلود
                     // و آپلود را از کلِ ترافیک نشان می‌دهد — با دو سایه از رنگِ تم.
@@ -464,7 +465,7 @@ fun DashboardScreen(
                         ),
                         ringColor = theme.accentPrimary,
                         centerIcon = AppIcon.Storage,
-                        sub = "↓ ${formatBytes(s.incomingBandwidth)}\n↑ ${formatBytes(s.outgoingBandwidth)}"
+                        sub = com.mrm.pgmanager.utils.isolateLtr("↓ ${formatBytes(s.incomingBandwidth)}") + "\n" + com.mrm.pgmanager.utils.isolateLtr("↑ ${formatBytes(s.outgoingBandwidth)}")
                     )
                 }
                 // Uptime — full width
@@ -478,7 +479,7 @@ fun DashboardScreen(
                         // قبلاً اینجا «3 day, 4 hour» دستی ساخته می‌شد و در حالتِ
                         // فارسی هم انگلیسی می‌ماند؛ حالا از همان مسیرِ ترجمه‌شدهٔ
                         // صفحهٔ آمار رد می‌شود.
-                        MrmText(com.mrm.pgmanager.utils.uptimeText(s.uptimeSeconds), isTechnical = true, fontSize = DsFont.Base, fontWeight = FontWeight.Bold)
+                        MrmText(com.mrm.pgmanager.utils.uptimeText(s.uptimeSeconds), fontSize = DsFont.Base, fontWeight = FontWeight.Bold)
                     }
                     // نسخهٔ پنل (از GET /api/system) — قبلاً فقط تهِ تنظیمات دیده می‌شد.
                     if (s.version.isNotBlank()) PGBadge("PasarGuard v${s.version}")
@@ -508,7 +509,9 @@ fun DashboardScreen(
                             UserBreakdownRow(stringResource(R.string.disabled_users), s.disabledUsers, DsNeutral.Muted, true),
                         ).forEach { row ->
                             val pct = if (row.showPercent && s.totalUsers > 0)
-                                String.format(java.util.Locale.US, "%.0f%%", row.count * 100.0 / s.totalUsers) else null
+                                com.mrm.pgmanager.utils.localizedPercent(
+                                    String.format(java.util.Locale.US, "%.0f", row.count * 100.0 / s.totalUsers), isFa
+                                ) else null
                             Row(Modifier.fillMaxWidth().clip(DsRadius.Sm).background(theme.searchBgColor).border(BorderStroke(DsBorder.Hairline, theme.borderSubtle), DsRadius.Sm).padding(horizontal = DsSpacing.Md, vertical = DsSpacing.Sm),
                                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
                                 Row(horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm), verticalAlignment = Alignment.CenterVertically) {
@@ -518,7 +521,7 @@ fun DashboardScreen(
                                 }
                                 Row(horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm), verticalAlignment = Alignment.CenterVertically) {
                                     if (pct != null) Text(pct, fontSize = DsFont.Caption, color = theme.mutedColor)
-                                    Text("${animatedCount(row.count)}", fontSize = DsFont.Caption, fontWeight = FontWeight.Bold, color = theme.inkColor)
+                                    Text(com.mrm.pgmanager.utils.localizedCount(animatedCount(row.count), isFa), fontSize = DsFont.Caption, fontWeight = FontWeight.Bold, color = theme.inkColor)
                                 }
                             }
                         }
@@ -533,7 +536,7 @@ fun DashboardScreen(
                         // بدونِ رفتارش. حالا واقعاً نمودار را عوض می‌کند.
                         Box {
                             // I1: بدون شرح، TalkBack فقط «▾» می‌خواند؛ حالا نقش و بازهٔ فعلی اعلام می‌شود.
-                            val rangeSelectorDescription = stringResource(R.string.chart_range_selector, chartRange.label)
+                            val rangeSelectorDescription = stringResource(R.string.chart_range_selector, stringResource(chartRange.labelRes))
                             Row(
                                 Modifier.padding(vertical = 8.dp).clip(DsRadius.Xs).clickable { chartMenuOpen = true }.background(theme.searchBgColor)
                                     .border(BorderStroke(0.5.dp, theme.borderColor), DsRadius.Xs)
@@ -543,7 +546,7 @@ fun DashboardScreen(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(DsSpacing.Xs)
                             ) {
-                                Text(chartRange.label, fontSize = DsFont.Caption, fontWeight = FontWeight.SemiBold, color = theme.inkColor)
+                                Text(stringResource(chartRange.labelRes), fontSize = DsFont.Caption, fontWeight = FontWeight.SemiBold, color = theme.inkColor)
                                 Text("▾", fontSize = DsFont.Caption, color = theme.mutedColor)
                             }
                             AppDropdownMenu(
@@ -552,7 +555,7 @@ fun DashboardScreen(
                             ) {
                                 StatsRange.entries.forEach { r ->
                                     androidx.compose.material3.DropdownMenuItem(
-                                        text = { Text(r.label, fontSize = DsFont.Body) },
+                                        text = { Text(stringResource(r.labelRes), fontSize = DsFont.Body) },
                                         onClick = { chartRange = r; chartMenuOpen = false }
                                     )
                                 }
@@ -578,8 +581,8 @@ fun DashboardScreen(
                             val trend = trafficTrendPercent(trafficPoints)
                             val trendingText = when {
                                 trend == null -> stringResource(R.string.no_trend)
-                                trend >= 0 -> stringResource(R.string.trending_up, trend)
-                                else -> stringResource(R.string.trending_down, -trend)
+                                trend >= 0 -> stringResource(R.string.trending_up, com.mrm.pgmanager.utils.localizedCount(trend, isFa))
+                                else -> stringResource(R.string.trending_down, com.mrm.pgmanager.utils.localizedCount(-trend, isFa))
                             }
                             val trendingColor = when {
                                 trend == null -> theme.mutedColor
@@ -588,7 +591,7 @@ fun DashboardScreen(
                             }
                             Column(verticalArrangement = Arrangement.spacedBy(DsSpacing.Xxs)) {
                                 Text(trendingText, fontSize = DsFont.Caption, color = trendingColor, fontWeight = FontWeight.SemiBold)
-                                Text(stringResource(R.string.usage_during_period, formatBytes(totalPeriod)) + "\n" + stringResource(R.string.total_traffic_desc), fontSize = DsFont.Caption, color = theme.mutedColor, lineHeight = 12.sp)
+                                Text(stringResource(R.string.usage_during_period, com.mrm.pgmanager.utils.formatBytesIsolated(totalPeriod)) + "\n" + stringResource(R.string.total_traffic_desc), fontSize = DsFont.Caption, color = theme.mutedColor, lineHeight = 12.sp)
                             }
                         }
                     }
@@ -662,8 +665,11 @@ private data class UserBreakdownRow(
 )
 
 /** درصدِ یک بخش از کل، با یک رقمِ اعشار — «۸۹.۰%». اگر کل صفر باشد، «—». */
-private fun percentOf(part: Int, total: Int): String =
-    if (total <= 0) "—" else String.format(java.util.Locale.US, "%.1f%%", part * 100.0 / total)
+private fun percentOf(part: Int, total: Int, isFa: Boolean): String =
+    if (total <= 0) "—"
+    else com.mrm.pgmanager.utils.localizedPercent(
+        String.format(java.util.Locale.US, "%.1f", part * 100.0 / total), isFa
+    )
 
 /**
  * درصدِ روندِ مصرف بین دو نیمهٔ سری زمانی (D1).

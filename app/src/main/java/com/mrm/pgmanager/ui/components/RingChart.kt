@@ -229,6 +229,7 @@ fun PGRingStatCard(
     val resolved = if (ringColor != Color.Unspecified) ringColor else meterColor(fraction)
     val segs = segments ?: listOf(RingSegment(fraction, resolved))
     val shownPercent = if (percent != null) animatedCount(percent) else null
+    val isFa = androidx.compose.ui.platform.LocalConfiguration.current.locales[0].language == "fa"
 
     Row(
         modifier
@@ -244,7 +245,7 @@ fun PGRingStatCard(
         RingChart(segments = segs, diameter = ringSize, stroke = 5.dp) {
             when {
                 shownPercent != null -> Text(
-                    "$shownPercent%",
+                    com.mrm.pgmanager.utils.localizedPercent(shownPercent.toString(), isFa),
                     fontSize = DsFont.Caption,
                     fontWeight = FontWeight.ExtraBold,
                     color = t.inkColor,
@@ -284,7 +285,13 @@ fun PGRingStatCard(
             }
             if (sub != null) {
                 // دو خط مجاز (با '\n')؛ minHeight=88dp جا را نگه می‌دارد تا کاشی‌های هم‌ردیف هم‌قد بمانند.
-                Text(sub, fontSize = DsFont.Caption, color = t.tertiaryColor, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.testTag("ring_sub"))
+                Text(
+                    sub, fontSize = DsFont.Caption, color = t.tertiaryColor, maxLines = 2,
+                    overflow = TextOverflow.Ellipsis, modifier = Modifier.testTag("ring_sub"),
+                    // Direction from content: Persian sub-lines read RTL
+                    // while direction-isolated byte values keep LTR order.
+                    style = TextStyle(textDirection = androidx.compose.ui.text.style.TextDirection.Content)
+                )
             }
         }
     }

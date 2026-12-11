@@ -67,8 +67,8 @@
     <string name="monitor_users">Monitor Users</string>
     <string name="usage">Usage</string>
     <string name="monitor_traffic_desc">Monitor admin traffic\nusage over time</string>
-    <string name="trending_up">Trending up by %1$d%% ↗</string>
-    <string name="trending_down">Trending down by %1$d%% ↘</string>
+    <string name="trending_up">Trending up by %1$s%% ↗</string>
+    <string name="trending_down">Trending down by %1$s%% ↘</string>
     <string name="no_trend">No trend yet</string>
     <string name="usage_during_period">Usage During Period: %1$s</string>
     <string name="total_traffic_desc">Total traffic usage across all servers</string>
@@ -869,6 +869,12 @@
     <string name="chart_empty_refresh">Refresh</string>
     <string name="chart_empty_range">Change range</string>
     <string name="chart_range_selector">Chart range, currently %1$s</string>
+    <string name="chart_range_1h">1h</string>
+    <string name="chart_range_6h">6h</string>
+    <string name="chart_range_24h">24h</string>
+    <string name="chart_range_3d">3d</string>
+    <string name="chart_range_7d">7d</string>
+    <string name="chart_range_30d">30d</string>
     <string name="db_open_statistics">Open detailed statistics</string>
     <string name="err_technical">Technical details</string>
     <string name="err_technical_hint">Long-press to see technical details</string>
@@ -1056,8 +1062,8 @@
     <string name="set_conn_panel_compat_old">Outdated — update the panel to %1$s or newer</string>
     <string name="set_conn_panel_compat_unknown">Unknown — needs the panel’s system permission to read the version</string>
     <plurals name="us_devices_fmt">
-        <item quantity="one">%1$d device</item>
-        <item quantity="other">%1$d devices</item>
+        <item quantity="one">%1$s device</item>
+        <item quantity="other">%1$s devices</item>
     </plurals>
     <string name="us_cleanup_inactive">Clean up inactive</string>
     <string name="us_cleanup_inactive_title">Inactive users</string>
