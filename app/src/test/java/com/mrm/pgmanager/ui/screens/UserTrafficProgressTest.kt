@@ -24,4 +24,19 @@ class UserTrafficProgressTest {
         assertEquals(UserTrafficProgress(0f, 0, TrafficBand.NORMAL), userTrafficProgress(-1, 100))
         assertEquals(UserTrafficProgress(1f, 100, TrafficBand.DANGER), userTrafficProgress(Long.MAX_VALUE, 100))
     }
+
+    @Test fun `tick count rounds percent by five with a minimum of one`() {
+        assertEquals(0, usageTickCount(0f))
+        assertEquals(1, usageTickCount(0.001f))
+        assertEquals(3, usageTickCount(0.14f))
+        assertEquals(10, usageTickCount(0.5f))
+        assertEquals(19, usageTickCount(0.94f))
+        assertEquals(20, usageTickCount(1f))
+    }
+
+    @Test fun `tick count is safe for out of range fractions`() {
+        assertEquals(0, usageTickCount(-0.5f))
+        assertEquals(0, usageTickCount(Float.NaN))
+        assertEquals(20, usageTickCount(2f))
+    }
 }

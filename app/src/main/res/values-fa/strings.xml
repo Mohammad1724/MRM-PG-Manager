@@ -457,6 +457,10 @@
     <string name="set_rs_ok_toast">بازیابی موفق</string>
     <!-- دیالوگ جزئیات کاربر (بازطراحی) -->
     <string name="ud_used">مصرف‌شده</string>
+    <string name="ud_data_used">حجم مصرف‌شده</string>
+    <string name="ud_data_left_value">%1$s باقی‌مانده</string>
+    <string name="ud_usage_summary">%1$s از %2$s مصرف شده، %3$d درصد، %4$s باقی‌مانده</string>
+    <string name="ud_usage_summary_unlimited">%1$s مصرف شده، حجم نامحدود</string>
     <string name="ud_remaining_time">زمان مانده</string>
     <string name="ud_remaining_data">حجم مانده</string>
     <string name="ud_note">توضیحات</string>

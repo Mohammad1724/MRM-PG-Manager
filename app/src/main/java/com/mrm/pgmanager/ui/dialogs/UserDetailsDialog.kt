@@ -32,11 +32,9 @@ import com.mrm.pgmanager.ui.designsystem.DsRadius
 import com.mrm.pgmanager.ui.designsystem.AppModalBottomSheet
 import com.mrm.pgmanager.ui.designsystem.rememberAppSheetState
 import com.mrm.pgmanager.ui.designsystem.sheetBottomClearance
-import com.mrm.pgmanager.ui.designsystem.DsNeutral
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.semantics.semantics
@@ -55,6 +53,10 @@ import androidx.compose.foundation.layout.Spacer
 import com.mrm.pgmanager.ui.components.*
 import com.mrm.pgmanager.ui.designsystem.*
 import com.mrm.pgmanager.ui.theme.*
+import com.mrm.pgmanager.ui.screens.TrafficBand
+import com.mrm.pgmanager.ui.screens.USAGE_TICK_COUNT
+import com.mrm.pgmanager.ui.screens.usageTickCount
+import com.mrm.pgmanager.ui.screens.userTrafficProgress
 import com.mrm.pgmanager.utils.formatCompactCount
 import com.mrm.pgmanager.utils.*
 import kotlinx.coroutines.launch
@@ -79,48 +81,143 @@ private fun SectionLabel(text: String) {
     )
 }
 
-// دایره کوچک‌تر: 100dp به‌جای 148dp
+/**
+ * کارتِ مصرفِ فشردهٔ جزئیات کاربر (انتخابِ کاربر «ب خیلی کوتاه»): کارتِ تیرهٔ
+ * گرادیانی با سطحِ پرشدن از پایین و ۲۰ تیکِ هم‌قد (هر تیک ۵٪)، جای حلقهٔ
+ * دایره‌ای را گرفت تا در حالتِ کوچکِ شیت اکشن‌ها بدون اسکرول دیده شوند.
+ * رنگ با باندِ [userTrafficProgress] عوض می‌شود: سبز عادی، کهربایی از ۷۰٪،
+ * قرمز از ۹۰٪. نامحدود: بدون تیک و پرشدن، فقط مقدار مصرف و ∞.
+ */
 @Composable
-private fun CircularUsage(
-    percentage: Int,
+private fun UsageTicksCard(
+    used: Long,
+    limit: Long,
     usedLabel: String,
     totalLabel: String,
-    unlimited: Boolean,
-    color: Color
+    leftLabel: String,
+    unlimitedLabel: String,
+    exhausted: Boolean = false
 ) {
-    val theme = LocalThemeState.current
-    // با بازشدنِ دیالوگ، کمان از صفر تا مقدارش جارو می‌شود؛ تغییراتِ بعدی (تمدید/ریست) از مقدارِ قبلی می‌لغزند.
+    val progress = userTrafficProgress(used, limit)
+    val unlimited = progress.band == TrafficBand.NO_LIMIT
+    // با بازشدنِ شیت، پرشدن و تیک‌ها از صفر تا مقدارشان می‌روند؛ تغییراتِ بعدی
+    // (ریست/تمدید) از مقدارِ قبلی می‌لغزند. DsAnim در حالت کاهش حرکت صفر است.
     var started by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { started = true }
     val animated by animateFloatAsState(
-        targetValue = if (!started) 0f else if (unlimited) 1f else percentage / 100f,
+        targetValue = if (!started || unlimited) 0f else progress.fraction,
         animationSpec = DsAnim.counter(),
-        label = "circular"
+        label = "usageTicks"
     )
-    Box(modifier = Modifier.size(100.dp), contentAlignment = Alignment.Center) {
-        androidx.compose.foundation.Canvas(modifier = Modifier.fillMaxSize()) {
-            val stroke = 6.dp.toPx()
-            drawArc(
-                color = if (theme.isDark) Color.White.copy(0.07f) else DsNeutral.HairlineSubtle,
-                startAngle = -90f,
-                sweepAngle = 360f,
-                useCenter = false,
-                style = Stroke(width = stroke, cap = StrokeCap.Round)
-            )
-            if (animated > 0f) {
-                drawArc(
-                    brush = Brush.sweepGradient(listOf(color.copy(0.7f), color)),
-                    startAngle = -90f,
-                    sweepAngle = 360f * animated,
-                    useCenter = false,
-                    style = Stroke(width = stroke, cap = StrokeCap.Round)
-                )
+    val (bgColors, accent, tickColors) = when (if (exhausted) TrafficBand.DANGER else progress.band) {
+        TrafficBand.WARNING -> Triple(
+            listOf(Color(0xFF241503), Color(0xFF3A2405), Color(0xFF713F12)),
+            Color(0xFFFBBF24),
+            listOf(Color(0xFFFDE68A), Color(0xFFF59E0B))
+        )
+        TrafficBand.DANGER -> Triple(
+            listOf(Color(0xFF2A0A0A), Color(0xFF450A0A), Color(0xFF7F1D1D)),
+            Color(0xFFF87171),
+            listOf(Color(0xFFFECACA), Color(0xFFEF4444))
+        )
+        else -> Triple(
+            listOf(Color(0xFF0C1F16), Color(0xFF123524), Color(0xFF14532D)),
+            Color(0xFF4ADE80),
+            listOf(Color(0xFFBBF7D0), Color(0xFF4ADE80))
+        )
+    }
+    val summary = if (unlimited) {
+        stringResource(R.string.ud_usage_summary_unlimited, usedLabel)
+    } else {
+        stringResource(R.string.ud_usage_summary, usedLabel, totalLabel, progress.roundedPercent, leftLabel)
+    }
+    val shape = RoundedCornerShape(20.dp)
+    Box(
+        Modifier.fillMaxWidth().clip(shape)
+            .background(Brush.linearGradient(bgColors))
+            .clearAndSetSemantics { contentDescription = summary }
+    ) {
+        // سطحِ پرشدن از پایین به اندازهٔ کسرِ مصرف + خطِ موییِ سطح.
+        if (!unlimited && animated > 0f) {
+            Box(
+                Modifier.align(Alignment.BottomStart).fillMaxWidth()
+                    .fillMaxHeight(animated.coerceIn(0f, 1f))
+                    .background(
+                        Brush.verticalGradient(
+                            listOf(accent.copy(alpha = 0.16f), accent.copy(alpha = 0.38f))
+                        )
+                    )
+            ) {
+                Box(Modifier.align(Alignment.TopStart).fillMaxWidth().height(1.dp).background(accent.copy(alpha = 0.6f)))
             }
         }
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(if (unlimited) "∞" else "$percentage%", fontSize = DsFont.Display, fontWeight = FontWeight.ExtraBold, color = color)
-            MrmText(usedLabel, fontSize = DsFont.Caption, fontWeight = FontWeight.Bold, color = theme.inkColor, isTechnical = true)
-            MrmText("/ $totalLabel", fontSize = DsFont.Caption, color = theme.mutedColor, isTechnical = true)
+        Column(
+            Modifier.fillMaxWidth().padding(horizontal = DsSpacing.Screen, vertical = 13.dp),
+            verticalArrangement = Arrangement.spacedBy(DsSpacing.Mid)
+        ) {
+            Row(
+                Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text(
+                        stringResource(R.string.ud_data_used),
+                        fontSize = DsFont.Small,
+                        color = Color.White.copy(alpha = 0.72f),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    MrmText(
+                        if (unlimited) usedLabel else "$usedLabel / $totalLabel",
+                        fontSize = 21.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = Color.White,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        isTechnical = true
+                    )
+                }
+                Column(horizontalAlignment = Alignment.End) {
+                    MrmText(
+                        if (unlimited) "∞" else "${progress.roundedPercent}%",
+                        fontSize = 21.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = accent,
+                        maxLines = 1,
+                        textAlign = TextAlign.End,
+                        isTechnical = true
+                    )
+                    Text(
+                        if (unlimited) unlimitedLabel else stringResource(R.string.ud_data_left_value, leftLabel),
+                        fontSize = DsFont.Small,
+                        color = Color.White.copy(alpha = 0.72f),
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                        textAlign = TextAlign.End
+                    )
+                }
+            }
+            if (!unlimited) {
+                val filled = usageTickCount(animated)
+                Row(
+                    Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(3.dp)
+                ) {
+                    repeat(USAGE_TICK_COUNT) { index ->
+                        Box(
+                            Modifier.weight(1f).height(16.dp)
+                                .clip(RoundedCornerShape(2.dp))
+                                .background(
+                                    if (index < filled) Brush.verticalGradient(tickColors)
+                                    else Brush.verticalGradient(
+                                        listOf(Color.White.copy(alpha = 0.16f), Color.White.copy(alpha = 0.16f))
+                                    )
+                                )
+                        )
+                    }
+                }
+            }
         }
     }
 }
@@ -342,8 +439,6 @@ fun UserDetailsDialog(
 
     val unlimitedData = currentUser.dataLimit == 0L
     val totalLabel = if (unlimitedData) unlimitedLabel else formatBytes(currentUser.dataLimit)
-    val percentage = if (currentUser.dataLimit > 0L) ((currentUser.usedTraffic * 100f / currentUser.dataLimit).toInt()).coerceIn(0, 100) else 0
-    val usageColor = when { percentage < 70 -> GlassGreen; percentage < 90 -> GlassAmber; else -> GlassRed }
     val remainingData = (currentUser.dataLimit - currentUser.usedTraffic).coerceAtLeast(0L)
     val isDisabled = currentUser.status == "disabled"
     val statusColor = when (currentUser.status) {
@@ -395,8 +490,16 @@ fun UserDetailsDialog(
                     Modifier.weight(1f, fill = false).verticalScroll(detailsScrollState).padding(horizontal = DsSpacing.Lg).padding(top = DsSpacing.Lg, bottom = DsSpacing.Mid + SheetRubberOvershootMaxDp),
                     verticalArrangement = Arrangement.spacedBy(DsSpacing.Mid), horizontalAlignment = Alignment.CenterHorizontally
                 ) {
-                    // دایره کوچک‌تر
-                    CircularUsage(percentage = percentage, usedLabel = formatBytes(currentUser.usedTraffic), totalLabel = totalLabel, unlimited = unlimitedData, color = if (unlimitedData) theme.accentPrimary else usageColor)
+                    // کارتِ مصرفِ فشرده (تیک + پرشدن) به‌جای حلقهٔ دایره‌ای
+                    UsageTicksCard(
+                        used = currentUser.usedTraffic,
+                        limit = currentUser.dataLimit,
+                        usedLabel = formatBytes(currentUser.usedTraffic),
+                        totalLabel = totalLabel,
+                        leftLabel = formatBytes(remainingData),
+                        unlimitedLabel = unlimitedLabel,
+                        exhausted = currentUser.status == "expired" || currentUser.status == "limited"
+                    )
 
                     // کادرهای خیلی کوچک‌تر
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)) {

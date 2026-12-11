@@ -457,6 +457,10 @@
     <string name="set_rs_ok_toast">Restore successful</string>
     <!-- دیالوگ جزئیات کاربر (بازطراحی) -->
     <string name="ud_used">Used</string>
+    <string name="ud_data_used">Data used</string>
+    <string name="ud_data_left_value">%1$s left</string>
+    <string name="ud_usage_summary">%1$s of %2$s used, %3$d percent, %4$s left</string>
+    <string name="ud_usage_summary_unlimited">%1$s used, unlimited data</string>
     <string name="ud_remaining_time">Time left</string>
     <string name="ud_remaining_data">Data left</string>
     <string name="ud_note">Note</string>

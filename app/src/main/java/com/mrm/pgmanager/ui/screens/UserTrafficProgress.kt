@@ -18,3 +18,16 @@ internal fun userTrafficProgress(used: Long, limit: Long): UserTrafficProgress {
     }
     return UserTrafficProgress(ratio.toFloat(), (ratio * 100).roundToInt(), band)
 }
+
+/** Number of equal ticks in the user-details usage card (each tick = 5%). */
+internal const val USAGE_TICK_COUNT = 20
+
+/**
+ * Filled ticks for [fraction]: round(percent / 5), at least one tick for any
+ * positive usage so a barely-used account never looks untouched, and safe
+ * for NaN / out-of-range fractions.
+ */
+internal fun usageTickCount(fraction: Float): Int {
+    if (fraction.isNaN() || fraction <= 0f) return 0
+    return (fraction.coerceAtMost(1f) * USAGE_TICK_COUNT).roundToInt().coerceIn(1, USAGE_TICK_COUNT)
+}
