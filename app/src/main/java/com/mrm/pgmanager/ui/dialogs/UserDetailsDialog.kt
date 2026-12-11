@@ -26,6 +26,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.toArgb
 import com.mrm.pgmanager.ui.designsystem.WcagContrast
 import com.mrm.pgmanager.ui.designsystem.DsRadius
@@ -83,10 +84,14 @@ private fun SectionLabel(text: String) {
 
 /**
  * کارتِ مصرفِ فشردهٔ جزئیات کاربر (انتخابِ کاربر «ب خیلی کوتاه»): کارتِ تیرهٔ
- * گرادیانی با سطحِ پرشدن از پایین و ۲۰ تیکِ هم‌قد (هر تیک ۵٪)، جای حلقهٔ
- * دایره‌ای را گرفت تا در حالتِ کوچکِ شیت اکشن‌ها بدون اسکرول دیده شوند.
- * رنگ با باندِ [userTrafficProgress] عوض می‌شود: سبز عادی، کهربایی از ۷۰٪،
- * قرمز از ۹۰٪. نامحدود: بدون تیک و پرشدن، فقط مقدار مصرف و ∞.
+ * گرادیانی با سطحِ پرشدن از پایین و ۴۰ تیکِ باریکِ هم‌قد (هر تیک ۲٫۵٪)، جای
+ * حلقهٔ دایره‌ای را گرفت تا در حالتِ کوچکِ شیت اکشن‌ها بدون اسکرول دیده شوند.
+ * حالتِ عادی از رنگِ لهجهٔ جاریِ اپ ساخته می‌شود (گرادیانِ تیره‌شدهٔ لهجه +
+ * تیک/درصدِ روشنِ همان فام) تا با تم و رنگِ انتخابیِ کاربر هماهنگ بماند؛
+ * تیره‌سازی آن‌قدر هست که حتی روی لهجهٔ سفید هم متنِ سفید و زیرنویسِ ۷۲٪
+ * روی روشن‌ترین توقفِ گرادیان AA بمانند. فقط هشدار معنایی است و لهجه را
+ * کنار می‌زند: کهربایی از ۷۰٪، قرمز از ۹۰٪/منقضی/محدود.
+ * نامحدود: بدون تیک و پرشدن، فقط مقدار مصرف و ∞.
  */
 @Composable
 private fun UsageTicksCard(
@@ -109,6 +114,10 @@ private fun UsageTicksCard(
         animationSpec = DsAnim.counter(),
         label = "usageTicks"
     )
+    // حالتِ عادی/نامحدود: پالت از لهجهٔ جاریِ اپ (صورتیِ اسکرین‌شات، طلایی،
+    // رنگِ سفارشی…) — پس‌زمینه لهجهٔ تیره‌شده به‌سمتِ سیاه، درصد و تیک‌ها
+    // روشن‌شدهٔ همان فام، و سطحِ پرشدن از همان accent شفاف ساخته می‌شود.
+    val themeAccent = LocalThemeState.current.accentPrimary
     val (bgColors, accent, tickColors) = when (if (exhausted) TrafficBand.DANGER else progress.band) {
         TrafficBand.WARNING -> Triple(
             listOf(Color(0xFF241503), Color(0xFF3A2405), Color(0xFF713F12)),
@@ -121,9 +130,13 @@ private fun UsageTicksCard(
             listOf(Color(0xFFFECACA), Color(0xFFEF4444))
         )
         else -> Triple(
-            listOf(Color(0xFF0C1F16), Color(0xFF123524), Color(0xFF14532D)),
-            Color(0xFF4ADE80),
-            listOf(Color(0xFFBBF7D0), Color(0xFF4ADE80))
+            listOf(
+                lerp(themeAccent, Color.Black, 0.88f),
+                lerp(themeAccent, Color.Black, 0.78f),
+                lerp(themeAccent, Color.Black, 0.66f)
+            ),
+            lerp(themeAccent, Color.White, 0.55f),
+            listOf(lerp(themeAccent, Color.White, 0.78f), lerp(themeAccent, Color.White, 0.42f))
         )
     }
     val summary = if (unlimited) {
@@ -200,14 +213,16 @@ private fun UsageTicksCard(
             }
             if (!unlimited) {
                 val filled = usageTickCount(animated)
+                // تیک‌های باریک: عرضِ ثابتِ ۳dp و فاصلهٔ کشسان بینشان، نه
+                // بلوک‌های پهنِ weight‌دارِ قبلی.
                 Row(
                     Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(3.dp)
+                    horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     repeat(USAGE_TICK_COUNT) { index ->
                         Box(
-                            Modifier.weight(1f).height(16.dp)
-                                .clip(RoundedCornerShape(2.dp))
+                            Modifier.width(3.dp).height(16.dp)
+                                .clip(RoundedCornerShape(1.5.dp))
                                 .background(
                                     if (index < filled) Brush.verticalGradient(tickColors)
                                     else Brush.verticalGradient(
