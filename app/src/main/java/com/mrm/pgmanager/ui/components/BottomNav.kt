@@ -313,8 +313,11 @@ fun MrmFloatingNav(
     // recomposes the chips. The pill tracks it 1:1, no lag.
     pageFraction: () -> Float = { selectedTab.toFloat() },
     // Test seam: reports the pill's physical x/width inside the capsule
-    // each draw, so a Compose test can assert the pill sits on the
-    // active chip in RTL (the pill itself is draw-only, no semantics).
+    // from the layout callbacks below, so a Compose test can assert the
+    // pill sits on the active chip in RTL (the pill itself is draw-only,
+    // no semantics). Layout, not draw: Robolectric settles composition
+    // and layout without guaranteeing a draw pass, so a seam inside
+    // drawBehind never fires there.
     onPillGeometry: ((Float, Float) -> Unit)? = null
 ) {
     val theme = LocalThemeState.current
@@ -357,6 +360,47 @@ fun MrmFloatingNav(
     // updates redraw the pill layer and recompose nothing.
     val chipGeometry = remember { mutableStateMapOf<Int, Pair<Float, Float>>() }
     val capsuleCoords = remember { object { var coords: LayoutCoordinates? = null } }
+    // Raw chip coordinates, kept so geometry can be (re)derived from
+    // whichever callback fires last: a chip measured before the capsule
+    // has coordinates would otherwise never enter chipGeometry until
+    // some unrelated relayout.
+    val chipCoords = remember { mutableMapOf<Int, LayoutCoordinates>() }
+    // Last pill geometry, kept when the active chip scrolls out of the
+    // capsule's visible window mid-gesture.
+    val lastGeometry = remember { floatArrayOf(0f, 0f) }
+
+    fun reportPillGeometry() {
+        val report = onPillGeometry ?: return
+        if (chipGeometry.isEmpty()) return
+        val clamped = pageFraction().coerceIn(
+            chipGeometry.keys.min().toFloat(),
+            chipGeometry.keys.max().toFloat()
+        )
+        val lowerIndex = kotlin.math.floor(clamped).toInt()
+        val upperIndex = kotlin.math.ceil(clamped).toInt()
+        val lo = chipGeometry[lowerIndex] ?: chipGeometry[upperIndex]
+        val hi = chipGeometry[upperIndex] ?: lo
+        if (lo == null || hi == null) return
+        val f = clamped - lowerIndex
+        val x = floatingNavLerp(lo.first, hi.first, f)
+        val width = floatingNavLerp(lo.second, hi.second, f)
+        if (width <= 0f) return
+        lastGeometry[0] = x
+        lastGeometry[1] = width
+        report(x, width)
+    }
+
+    fun refreshChipGeometry() {
+        val capsule = capsuleCoords.coords ?: return
+        if (!capsule.isAttached) return
+        for ((tab, coords) in chipCoords) {
+            if (!coords.isAttached) continue
+            val x = capsule.localPositionOf(coords, Offset.Zero).x
+            val measured = x to coords.size.width.toFloat()
+            if (chipGeometry[tab] != measured) chipGeometry[tab] = measured
+        }
+        reportPillGeometry()
+    }
     LaunchedEffect(selectedTab) {
         // بخشِ فعال را کامل در دید بیاور — فقط اگر بعد از بازشدنِ برچسبش
         // کامل دیده نمی‌شود؛ اسکرولِ بی‌دلیلِ کپسول هم‌زمان با پیجر،
@@ -444,14 +488,14 @@ fun MrmFloatingNav(
         val accent = theme.primaryFill
         val pillColor = remember(accent) { navPillColor(accent) }
         val pillContentColor = remember(accent) { navPillContentColor(accent) }
-        // Last measured geometry, kept when the active chip scrolls out
-        // of the capsule's visible window mid-gesture.
-        val lastGeometry = remember { floatArrayOf(0f, 0f) }
         Box(
             Modifier
                 .navigationBarsPadding()
                 .padding(horizontal = DsSpacing.Xl, vertical = DsSpacing.Mid)
-                .onGloballyPositioned { capsuleCoords.coords = it }
+                .onGloballyPositioned {
+                    capsuleCoords.coords = it
+                    refreshChipGeometry()
+                }
                 .testTag("nav_capsule")
                 .shadow(4.dp, DsRadius.Full, clip = false)
                 .clip(DsRadius.Full)
@@ -487,7 +531,6 @@ fun MrmFloatingNav(
                         val baseWidth = lastGeometry[1]
                         val height = size.height - DsSpacing.Sm.toPx() * 2f
                         if (baseWidth <= 0f || height <= 0f) return@drawBehind
-                        onPillGeometry?.invoke(baseX, baseWidth)
                         val top = (size.height - height) / 2f
                         val grow = 1.0.dp.toPx()
                         drawRoundRect(
@@ -524,14 +567,8 @@ fun MrmFloatingNav(
                         pillContentColor = pillContentColor,
                         modifier = Modifier
                             .onGloballyPositioned { coords ->
-                                val capsule = capsuleCoords.coords
-                                if (capsule != null && capsule.isAttached) {
-                                    val x = capsule.localPositionOf(coords, Offset.Zero).x
-                                    val measured = x to coords.size.width.toFloat()
-                                    if (chipGeometry[tab] != measured) {
-                                        chipGeometry[tab] = measured
-                                    }
-                                }
+                                chipCoords[tab] = coords
+                                refreshChipGeometry()
                             }
                             .testTag("nav_chip_$tab")
                     ) { onSelect(tab) }

@@ -46,6 +46,9 @@ class FloatingNavRtlTest {
             }
         }
         rule.waitForIdle()
+        // Geometry is reported from layout callbacks; give them a bounded
+        // window to land before asserting (assertion itself unchanged).
+        rule.waitUntil(5_000) { pillWidth > 0f }
         rule.onNodeWithTag("nav_capsule").assertIsDisplayed()
         val capsule = rule.onNodeWithTag("nav_capsule").fetchSemanticsNode().boundsInRoot
         val chip = rule.onNodeWithTag("nav_chip_$selectedTab").fetchSemanticsNode().boundsInRoot
