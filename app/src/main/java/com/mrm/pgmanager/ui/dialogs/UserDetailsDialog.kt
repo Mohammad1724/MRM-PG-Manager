@@ -58,6 +58,8 @@ import com.mrm.pgmanager.ui.components.*
 import com.mrm.pgmanager.ui.designsystem.*
 import com.mrm.pgmanager.ui.theme.*
 import com.mrm.pgmanager.ui.screens.TrafficBand
+import com.mrm.pgmanager.ui.screens.UsageCardBand
+import com.mrm.pgmanager.ui.screens.usageCardBand
 import com.mrm.pgmanager.ui.screens.USAGE_TICK_COUNT
 import com.mrm.pgmanager.ui.screens.usageFillHeightPx
 import com.mrm.pgmanager.ui.screens.usageFillTopPx
@@ -88,15 +90,16 @@ private fun SectionLabel(text: String) {
 }
 
 /**
- * کارتِ مصرفِ فشردهٔ جزئیات کاربر (انتخابِ کاربر «ب خیلی کوتاه» + گزینهٔ
- * «الف» برای پس‌زمینه): ته‌رنگِ روشنِ لهجه در تمِ روشن و ته‌رنگِ عمیق در
- * تمِ تیره — نه نزدیک‌مشکیِ قبلی که وسطِ تمِ روشن سنگین بود — با سطحِ
- * پرشدن از پایین و ۴۰ تیکِ باریکِ هم‌قد (هر تیک ۲٫۵٪)، جای حلقهٔ
- * دایره‌ای را گرفت تا در حالتِ کوچکِ شیت اکشن‌ها بدون اسکرول دیده شوند.
- * متن از تم می‌آید و درصد/تیک از همان فام با گاردِ کنتراستِ WCAG ساخته
- * می‌شوند تا روی هر لهجه‌ای AA بمانند. فقط هشدار معنایی است و لهجه را
- * کنار می‌زند: کهربایی از ۷۰٪، قرمز از ۹۰٪/منقضی/محدود.
- * نامحدود: بدون تیک و پرشدن، فقط مقدار مصرف و ∞.
+ * کارتِ مصرفِ فشردهٔ جزئیات کاربر: حاشیه با رنگِ تمِ انتخابی کاربر، ولی
+ * پرشدن/تیک/درصد معنایی‌اند (انتخابِ کاربر): ۰ تا ۵۰٪ سبز، ۵۰ تا ۸۰٪
+ * نارنجی، ۸۰ تا ۱۰۰٪ نارنجیِ تیره، ۱۰۰٪ و منقضی/محدود قرمز؛ نامحدود سبز
+ * با ∞ و بدون پرشدن، on_hold بنفشِ خنثی. پس‌زمینه سطحِ خنثیِ کارت است
+ * (روشن در تمِ روشن، سرمه‌ای در تیره، نزدیک‌مشکی در AMOLED) و متن همیشه
+ * جوهرِ تم است — گاردِ قبلی فقط روی ناحیهٔ پرشده حساب می‌کرد و در تمِ
+ * تیره متن را تیره می‌کرد تا روی سطحِ خالی ناخوانا شود. آلفای پرشدن و
+ * رنگِ زیرنویس طوری انتخاب شده‌اند که متن روی هر دو ناحیه AA بماند:
+ * بدترین حالت (نارنجی با آلفای پایینِ ۰٫۴۵) زیرنویسِ تیره ۴٫۵۹ و روشن
+ * ۵٫۹۴ می‌دهد؛ درصدِ معنایی روی هر دو ناحیه بالای ۴٫۵ است.
  */
 @Composable
 private fun UsageTicksCard(
@@ -108,10 +111,12 @@ private fun UsageTicksCard(
     unlimitedLabel: String,
     timeLeftValue: String,
     expireValue: String,
-    exhausted: Boolean = false
+    exhausted: Boolean = false,
+    onHold: Boolean = false
 ) {
     val progress = userTrafficProgress(used, limit)
     val unlimited = progress.band == TrafficBand.NO_LIMIT
+    val band = usageCardBand(used, limit, exhausted = exhausted, onHold = onHold)
     // با بازشدنِ شیت، پرشدن و تیک‌ها از صفر تا مقدارشان می‌روند؛ تغییراتِ بعدی
     // (ریست/تمدید) از مقدارِ قبلی می‌لغزند. DsAnim در حالت کاهش حرکت صفر است.
     var started by remember { mutableStateOf(false) }
@@ -121,73 +126,52 @@ private fun UsageTicksCard(
         animationSpec = DsAnim.counter(),
         label = "usageTicks"
     )
-    // گزینهٔ «الف» (انتخابِ کاربر): پس‌زمینه دیگر نزدیک‌مشکی نیست — در تمِ
-    // روشن ته‌رنگِ خیلی روشنِ لهجه (۹۰ تا ۹۶٪ به‌سمتِ سطح) با حاشیهٔ
-    // ته‌رنگ‌دار، و در تمِ تیره/AMOLED ته‌رنگِ عمیقِ همان فام روی سطحِ کارت.
-    // متن از خودِ تم می‌آید (جوهر/خاکستری) و درصد از همان فام با
-    // WcagContrast.forTextOn روی بدترین پس‌زمینهٔ مؤثر (تیره‌ترین توقفِ
-    // گرادیان + پرشدنِ کامل) ساخته می‌شود تا برای هر لهجه‌ای — از جمله
-    // سفارشیِ روشن مثل سفید/زرد — AA بماند. هشدار معنایی است: کهربایی از
-    // ۷۰٪، قرمز از ۹۰٪/منقضی/محدود، با همان رفتارِ ته‌رنگِ روشن.
     val theme = LocalThemeState.current
-    val saturated = when (if (exhausted) TrafficBand.DANGER else progress.band) {
-        TrafficBand.WARNING -> Color(0xFFF59E0B)
-        TrafficBand.DANGER -> Color(0xFFEF4444)
-        else -> theme.accentPrimary
+    // فامِ معناییِ پرشدن/تیک و نسخهٔ متنیِ درصد برای هر تم؛ درصد روی سطحِ
+    // خالی و روی پرشدنِ کامل هر دو AA است (متنِ درشتِ ۲۱sp است ولی
+    // آستانهٔ متنِ معمولی را هم رد می‌کند).
+    val saturated = when (band) {
+        UsageCardBand.ORANGE -> Color(0xFFF59E0B)
+        UsageCardBand.DEEP_ORANGE -> Color(0xFFEA580C)
+        UsageCardBand.RED -> Color(0xFFDC2626)
+        UsageCardBand.ON_HOLD -> DsSemantic.Violet
+        UsageCardBand.GREEN, UsageCardBand.UNLIMITED -> DsSemantic.Success
     }
-    val bgColors = if (theme.isDark) {
-        listOf(
-            lerp(saturated, theme.cardSurfaceColor, 0.84f),
-            lerp(saturated, theme.cardSurfaceColor, 0.78f),
-            lerp(saturated, theme.cardSurfaceColor, 0.72f)
-        )
-    } else {
-        listOf(
-            lerp(saturated, theme.cardSurfaceColor, 0.96f),
-            lerp(saturated, theme.cardSurfaceColor, 0.93f),
-            lerp(saturated, theme.cardSurfaceColor, 0.90f)
-        )
+    val percentColor = if (theme.isDark) when (band) {
+        UsageCardBand.ORANGE -> Color(0xFFFCD34D)
+        UsageCardBand.DEEP_ORANGE -> Color(0xFFFDBA74)
+        UsageCardBand.RED -> Color(0xFFFCA5A5)
+        UsageCardBand.ON_HOLD -> Color(0xFFC4B5FD)
+        UsageCardBand.GREEN, UsageCardBand.UNLIMITED -> Color(0xFF86EFAC)
+    } else when (band) {
+        UsageCardBand.ORANGE -> Color(0xFF92400E)
+        UsageCardBand.DEEP_ORANGE -> Color(0xFF7C2D12)
+        UsageCardBand.RED -> Color(0xFF7F1D1D)
+        UsageCardBand.ON_HOLD -> Color(0xFF4C1D95)
+        UsageCardBand.GREEN, UsageCardBand.UNLIMITED -> Color(0xFF14532D)
     }
-    // سطحِ پرشدن باید مثل سطحِ مایع خوانا باشد: ناحیهٔ زیرِ کسرِ مصرف
-    // به‌وضوح عمیق‌تر/اشباع‌تر از ته‌رنگِ کارت است و خطِ سطح تمامِ عرض را
-    // می‌بُرد — آلفای قبلی (۰٫۱۸ تا ۰٫۳۸) روی ته‌رنگِ هم‌فام محو می‌شد و
-    // کاربر مرزش را نمی‌دید. حالا روشن ۰٫۳۸→۰٫۶۲ و تیره ۰٫۴۰→۰٫۶۵.
-    val fillTopAlpha = if (theme.isDark) 0.40f else 0.38f
-    val fillBottomAlpha = if (theme.isDark) 0.65f else 0.62f
-    // بدترین پس‌زمینهٔ مؤثر زیرِ متن: تیره‌ترین توقفِ گرادیان (روشن‌ترین
-    // در تمِ تیره) با پرشدنِ کامل روی آن؛ همهٔ متن‌ها و تیک‌ها روی همین
-    // گارد می‌شوند تا داخلِ ناحیهٔ پرشده هم AA بمانند.
-    val worstBg = saturated.copy(alpha = fillBottomAlpha).compositeOver(bgColors[2])
-    // رنگِ پایهٔ تیک/خطِ سطح: همان فام، ولی اگر روی ناحیهٔ پرشده کنتراستِ
-    // غیرمتنی (۳:۱) نداشت (لهجهٔ سفید/زرد در تمِ روشن، یا تیکِ هم‌فام روی
-    // پرشدنِ اشباع) تا رسیدن به آن تیره/روشن می‌شود؛ هویتِ رنگی می‌ماند،
-    // ناپدید نمی‌شود.
-    val tickBase = Color(WcagContrast.forBorderOn(saturated.toArgb(), worstBg.toArgb()))
+    // سطحِ پرشدن مثل سطحِ مایع: زیرِ کسرِ مصرف به‌وضوح اشباع‌تر از سطحِ
+    // خنثیِ کارت است و خطِ سطحِ روشن تمامِ عرض را می‌بُرد. آلفای پایین
+    // ۰٫۴۵ سقفِ کنتراستِ متن است (بالاتر از آن زیرنویس در تمِ تیره روی
+    // نارنجی زیر AA می‌افتد).
+    val fillTopAlpha = if (theme.isDark) 0.32f else 0.30f
+    val fillBottomAlpha = 0.45f
+    val surfaceLine = if (theme.isDark) percentColor else saturated
     val tickColors = if (theme.isDark) {
-        listOf(lerp(tickBase, Color.White, 0.35f), tickBase)
+        listOf(percentColor, saturated)
     } else {
-        listOf(lerp(tickBase, Color.White, 0.22f), lerp(tickBase, Color.Black, 0.10f))
+        listOf(lerp(saturated, Color.White, 0.18f), saturated)
     }
-    // تیکِ خالی از همان رنگِ گاردشده با آلفاست تا هم روی ته‌رنگِ روشن و هم
-    // داخلِ ناحیهٔ پرشدهٔ عمیق دیده شود (ردیفِ تیک‌ها بسته به کسرِ مصرف
-    // گاهی بالای سطح و گاهی زیرِ آن می‌افتد).
-    val emptyTick = tickBase.copy(alpha = 0.35f)
-    // مقدارِ مصرف متنِ درشتِ ۲۱sp است (آستانهٔ AA آن ۳:۱) تا در تمِ تیره
-    // روی لهجهٔ روشن بی‌جهت به متنِ تیره برنگردد؛ بقیهٔ متن‌ها ۴٫۵ می‌گیرند.
-    val ink = Color(WcagContrast.forTextOn(theme.inkColor.toArgb(), worstBg.toArgb(), WcagContrast.AA_NON_TEXT))
-    val muted = Color(
-        WcagContrast.forTextOn(
-            (if (theme.isDark) theme.mutedColor else theme.tertiaryColor).toArgb(),
-            worstBg.toArgb()
-        )
-    )
-    val accent = Color(WcagContrast.forTextOn(saturated.toArgb(), worstBg.toArgb()))
-    // نوارِ پایین شفافِ ملایم است تا مرزِ پرشدن را نپوشاند و سطحِ مایع از
-    // پشتش پیوسته دیده شود.
-    val stripBg = saturated.copy(alpha = if (theme.isDark) 0.10f else 0.06f)
-    val stripWorstBg = stripBg.compositeOver(worstBg)
-    val stripInk = Color(WcagContrast.forTextOn(theme.inkColor.toArgb(), stripWorstBg.toArgb()))
-    val stripAccent = Color(WcagContrast.forTextOn(saturated.toArgb(), stripWorstBg.toArgb()))
+    // تیکِ خالی خنثی است تا هم روی سطحِ خالی و هم داخلِ پرشدن دیده شود.
+    val emptyTick = if (theme.isDark) Color.White.copy(alpha = 0.22f) else theme.inkColor.copy(alpha = 0.18f)
+    // متن همیشه جوهرِ تم؛ زیرنویس یک پله قوی‌تر از خاکستریِ معمول تا روی
+    // پرشدن هم AA بماند (روشن: InkSoft، تیره: آبیِ روشنِ ملایم).
+    val ink = theme.inkColor
+    val muted = if (theme.isDark) Color(0xFFD0D9EC) else DsNeutral.InkSoft
+    // نوارِ زمان/انقضا خنثی و شفاف است تا مرزِ پرشدن از پشتش دیده شود.
+    val stripBg = if (theme.isDark) Color.White.copy(alpha = 0.07f) else theme.inkColor.copy(alpha = 0.06f)
+    val stripInk = ink
+    val stripAccent = percentColor
     val usageSummary = if (unlimited) {
         stringResource(R.string.ud_usage_summary_unlimited, usedLabel)
     } else {
@@ -198,7 +182,7 @@ private fun UsageTicksCard(
     val shape = RoundedCornerShape(20.dp)
     Box(
         Modifier.fillMaxWidth().clip(shape)
-            .background(Brush.linearGradient(bgColors))
+            .background(theme.cardSurfaceColor)
             // سطحِ پرشدن از پایین به اندازهٔ کسرِ مصرف + خطِ سطح، رسم‌شده
             // روی ارتفاعِ واقعیِ کارت. فرزندِ fillMaxHeight(کسر) اینجا کار
             // نمی‌کند: کارت wrap-content است و داخلِ اسکرولِ عمودی با
@@ -222,14 +206,14 @@ private fun UsageTicksCard(
                             size = Size(size.width, fillHeight)
                         )
                         drawRect(
-                            color = tickBase,
+                            color = surfaceLine,
                             topLeft = Offset(0f, top),
                             size = Size(size.width, 2.5.dp.toPx())
                         )
                     }
                 }
             }
-            .border(BorderStroke(DsBorder.Hairline, saturated.copy(alpha = if (theme.isDark) 0.45f else 0.35f)), shape)
+            .border(BorderStroke(1.5.dp, theme.accentPrimary), shape)
             .clearAndSetSemantics { contentDescription = summary }
     ) {
         Column(
@@ -264,7 +248,7 @@ private fun UsageTicksCard(
                         if (unlimited) "∞" else "${progress.roundedPercent}%",
                         fontSize = 21.sp,
                         fontWeight = FontWeight.ExtraBold,
-                        color = accent,
+                        color = percentColor,
                         maxLines = 1,
                         textAlign = TextAlign.End,
                         isTechnical = true
@@ -301,7 +285,7 @@ private fun UsageTicksCard(
             }
             // ردیفِ پایینِ کارت: زمانِ مانده (شروع) و تاریخِ انقضا (پایان) —
             // قبلاً دو مینی‌کارتِ جدا زیرِ کارت بودند. روی نوارِ ته‌رنگِ
-            // ملایمِ همان فام می‌نشیند، نه نوارِ مشکیِ قبلی.
+            // خنثیِ شفاف می‌نشیند تا مرزِ پرشدن را نپوشاند.
             Row(
                 Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
                     .background(stripBg)
@@ -612,7 +596,8 @@ fun UserDetailsDialog(
                             currentUser.expire.isNullOrBlank() || currentUser.expire == "0" || currentUser.expire == "null" -> unlimitedLabel
                             else -> JalaliCalendar.isoToShamsi(currentUser.expire).ifBlank { currentUser.expire!!.take(10) }
                         },
-                        exhausted = currentUser.status == "expired" || currentUser.status == "limited"
+                        exhausted = currentUser.status == "expired" || currentUser.status == "limited",
+                        onHold = currentUser.status == "on_hold" || currentUser.onHoldDays != null
                     )
 
                     // ── اکشن‌ها: ویرایش تمام‌عرض + ردیفِ سه‌تایی

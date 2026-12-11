@@ -25,6 +25,25 @@ class UserTrafficProgressTest {
         assertEquals(UserTrafficProgress(1f, 100, TrafficBand.DANGER), userTrafficProgress(Long.MAX_VALUE, 100))
     }
 
+    @Test fun `details card bands switch at 50 80 and 100 percent`() {
+        assertEquals(UsageCardBand.GREEN, usageCardBand(0, 1000))
+        assertEquals(UsageCardBand.GREEN, usageCardBand(499, 1000))
+        assertEquals(UsageCardBand.ORANGE, usageCardBand(500, 1000))
+        assertEquals(UsageCardBand.ORANGE, usageCardBand(799, 1000))
+        assertEquals(UsageCardBand.DEEP_ORANGE, usageCardBand(800, 1000))
+        assertEquals(UsageCardBand.DEEP_ORANGE, usageCardBand(999, 1000))
+        assertEquals(UsageCardBand.RED, usageCardBand(1000, 1000))
+        assertEquals(UsageCardBand.RED, usageCardBand(1500, 1000))
+    }
+
+    @Test fun `details card band overrides for exhausted on-hold and unlimited`() {
+        assertEquals(UsageCardBand.RED, usageCardBand(10, 1000, exhausted = true))
+        assertEquals(UsageCardBand.RED, usageCardBand(10, 0, exhausted = true))
+        assertEquals(UsageCardBand.ON_HOLD, usageCardBand(900, 1000, onHold = true))
+        assertEquals(UsageCardBand.UNLIMITED, usageCardBand(900, 0))
+        assertEquals(UsageCardBand.GREEN, usageCardBand(-5, 1000))
+    }
+
     @Test fun `tick count rounds fraction over forty thin ticks with a minimum of one`() {
         assertEquals(0, usageTickCount(0f))
         assertEquals(1, usageTickCount(0.001f))
