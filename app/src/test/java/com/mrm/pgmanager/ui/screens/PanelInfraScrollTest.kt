@@ -6,7 +6,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -123,6 +125,23 @@ class PanelInfraScrollTest {
     }
 
 
+    private data class RenderParams(
+        val target: Session,
+        val width: Dp,
+        val height: Dp,
+        val direction: LayoutDirection,
+        val fontScale: Float,
+        val embedded: Boolean,
+        val section: String
+    )
+
+    // setContent may run only once per test, so the viewport/section live in
+    // snapshot state and switching sections recomposes instead of re-setting
+    // content. key(section) gives each section a fresh composition, exactly
+    // as opening it directly from the hub does.
+    private var renderParams by mutableStateOf<RenderParams?>(null)
+    private var contentSet = false
+
     private fun render(
         target: Session = session,
         width: Dp = 320.dp,
@@ -132,16 +151,22 @@ class PanelInfraScrollTest {
         embedded: Boolean = false,
         section: String = "nodes"
     ) {
-        sectionSwitcher = { next -> render(target, width, height, direction, fontScale, embedded, next) }
+        renderParams = RenderParams(target, width, height, direction, fontScale, embedded, section)
+        if (contentSet) return
+        contentSet = true
         rule.setContent {
-            val density = LocalDensity.current
-            CompositionLocalProvider(
-                LocalDensity provides Density(density.density, fontScale),
-                LocalLayoutDirection provides direction,
-                LocalEmbeddedInShell provides embedded
-            ) {
-                Box(Modifier.size(width, height)) {
-                    PanelInfraScreen(target, onBack = { backs++ }, initialTabId = section)
+            renderParams?.let { params ->
+                val density = LocalDensity.current
+                CompositionLocalProvider(
+                    LocalDensity provides Density(density.density, params.fontScale),
+                    LocalLayoutDirection provides params.direction,
+                    LocalEmbeddedInShell provides params.embedded
+                ) {
+                    Box(Modifier.size(params.width, params.height)) {
+                        key(params.section) {
+                            PanelInfraScreen(params.target, onBack = { backs++ }, initialTabId = params.section)
+                        }
+                    }
                 }
             }
         }
@@ -149,11 +174,9 @@ class PanelInfraScrollTest {
 
     /** No inner tab bar any more: a section is opened directly, as the hub does. */
     private fun openSection(section: String) {
-        // Re-render with the same viewport parameters as the last render.
-        sectionSwitcher?.invoke(section)
+        rule.runOnIdle { renderParams = renderParams?.copy(section = section) }
+        rule.waitForIdle()
     }
-
-    private var sectionSwitcher: ((String) -> Unit)? = null
 
     private fun titleBounds(): Rect =
         rule.onNodeWithTag("infra_page_header", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
