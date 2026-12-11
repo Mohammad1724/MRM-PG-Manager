@@ -271,7 +271,8 @@ private fun CoresSectionContent(
                         InfraRowAction(
                             R.string.core_reality_scan, enabled = busyId == null
                         ) { scanOpen = true }
-                    ) else emptyList()
+                    ) else emptyList(),
+                    overflowTag = "cores_section_overflow"
                 )
                 if (canRead && toast != null) InfraBanner(text = toast.orEmpty(), success = true)
                 if (canRead) banner?.let { InfraBanner(text = it, success = false) { banner = null } }

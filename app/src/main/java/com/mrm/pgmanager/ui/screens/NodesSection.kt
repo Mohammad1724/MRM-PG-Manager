@@ -419,7 +419,8 @@ private fun NodesSectionContent(session: Session) {
                         enabled = !reconnectAllBusy && action == null && !bulkBusy
                     ) { reconnectAllConfirm = true }
                 ) else emptyList(),
-                overflowBusy = reconnectAllBusy
+                overflowBusy = reconnectAllBusy,
+                overflowTag = "nodes_section_overflow"
             )
             if (canRead) toast?.let { InfraBanner(it, success = true) }
             if (canRead) banner?.let { InfraBanner(it, success = false) { banner = null } }

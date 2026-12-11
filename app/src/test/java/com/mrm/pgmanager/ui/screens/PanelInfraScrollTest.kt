@@ -26,6 +26,8 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onParent
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToIndex
@@ -210,8 +212,12 @@ class PanelInfraScrollTest {
         openTab(1)
         // No full-width utility row: the tool is one tap into the header ⋮.
         rule.onNodeWithText(str(R.string.core_reality_scan)).assertDoesNotExist()
-        rule.onNodeWithTag("infra_section_overflow").assertIsDisplayed().performClick()
-        rule.onNodeWithText(str(R.string.core_reality_scan))
+        // Unique tag: the pager also composes the neighbouring Nodes page,
+        // whose header overflow shares the generic tag/description.
+        rule.onNodeWithTag("cores_section_overflow")
+            .assertIsDisplayed().assertWidthIsEqualTo(48.dp).assertHeightIsEqualTo(48.dp)
+            .performClick()
+        rule.onNode(hasText(str(R.string.core_reality_scan)) and hasClickAction())
             .assertIsDisplayed().assertHeightIsAtLeast(48.dp)
     }
 

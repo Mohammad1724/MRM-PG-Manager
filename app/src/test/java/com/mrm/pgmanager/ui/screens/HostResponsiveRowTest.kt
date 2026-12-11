@@ -126,9 +126,18 @@ class HostResponsiveRowTest {
         return node.boundsInRoot.top + results[0].firstBaseline
     }
 
-    private fun assertLabelBaselinesAligned() {
+    // Grid cells stack label above value: label fully above, start-aligned
+    // with the value, never overlapping it (either direction).
+    private fun assertLabelBaselinesAligned(direction: LayoutDirection = LayoutDirection.Ltr) {
         listOf("host_readable_address", "host_readable_inbound", "host_readable_priority").forEach { tag ->
-            assertEquals("Label and value should share a baseline for $tag", firstBaseline("${tag}_label"), firstBaseline(tag), 1f)
+            val label = bounds("${tag}_label")
+            val value = bounds(tag)
+            assertTrue("Label sits above its value for $tag", label.bottom <= value.top + 1f)
+            if (direction == LayoutDirection.Ltr) {
+                assertEquals("Label and value share a start edge for $tag", label.left, value.left, 1f)
+            } else {
+                assertEquals("Label and value share a start edge for $tag", label.right, value.right, 1f)
+            }
         }
     }
 
@@ -145,8 +154,18 @@ class HostResponsiveRowTest {
         val priority = bounds("host_readable_priority")
         val more = rule.onNodeWithContentDescription(str(R.string.act_more)).fetchSemanticsNode().boundsInRoot
         assertTrue("Name precedes address", name.bottom <= address.top + 1f)
-        assertTrue("Address and inbound must not overlap", address.bottom <= inbound.top + 1f)
-        assertTrue("Inbound and priority must not overlap", inbound.bottom <= priority.top + 1f)
+        // 2-column grid: address|inbound share the first row without
+        // overlapping; priority starts below both.
+        val addressLabel = bounds("host_readable_address_label")
+        val inboundLabel = bounds("host_readable_inbound_label")
+        assertEquals("Grid pair shares a row", addressLabel.top, inboundLabel.top, 1f)
+        if (direction == LayoutDirection.Ltr) {
+            assertTrue("Inbound is the second column", address.right <= inbound.left + 1f)
+        } else {
+            assertTrue("Inbound is the second column in RTL", inbound.right <= address.left + 1f)
+        }
+        assertTrue("Priority below address", address.bottom <= priority.top + 1f)
+        assertTrue("Priority below inbound", inbound.bottom <= priority.top + 1f)
         assertTrue("Technical values get a readable width", address.width >= 130.dp.value * density)
         assertTrue("Values stay inside the row", address.left >= row.left && address.right <= row.right)
         if (direction == LayoutDirection.Ltr) {
@@ -190,7 +209,7 @@ class HostResponsiveRowTest {
     fun `RTL and 200 percent text keep representative values legible and separated`() {
         render(direction = LayoutDirection.Rtl, fontScale = 2f)
         assertSeparated(LayoutDirection.Rtl)
-        assertLabelBaselinesAligned()
+        assertLabelBaselinesAligned(LayoutDirection.Rtl)
         assertLabelsFit()
         assertValueFits("host_readable_name")
         assertValueFits("host_readable_address")
@@ -210,7 +229,7 @@ class HostResponsiveRowTest {
         val priority = bounds("host_readable_priority")
         assertTrue(address.width > 40f * density)
         assertTrue(address.left >= row.left && address.right <= row.right)
-        assertTrue(address.bottom <= inbound.top + 1f && inbound.bottom <= priority.top + 1f)
+        assertTrue(address.right <= inbound.left + 1f && address.bottom <= priority.top + 1f && inbound.bottom <= priority.top + 1f)
         assertLabelBaselinesAligned()
         assertLabelsFit()
         assertValueFits("host_readable_address")

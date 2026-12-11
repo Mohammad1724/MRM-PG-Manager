@@ -106,7 +106,11 @@ class NodePresentationTest {
         val trafficLabel = rule.onNodeWithText(str(R.string.node_traffic_used), useUnmergedTree = true)
             .fetchSemanticsNode().boundsInRoot
         assertEquals("Grid pair shares a row", addressLabel.top, trafficLabel.top, 1f)
-        assertTrue("Traffic is the second column", trafficLabel.left > addressLabel.left)
+        if (direction == LayoutDirection.Ltr) {
+            assertTrue("Traffic is the second column", trafficLabel.left > addressLabel.left)
+        } else {
+            assertTrue("Traffic is the second column in RTL", trafficLabel.right < addressLabel.right)
+        }
         val labels = listOf(R.string.node_ver_core, R.string.node_ver_node,
             R.string.upload, R.string.download, R.string.node_lifetime)
         labels.forEach {

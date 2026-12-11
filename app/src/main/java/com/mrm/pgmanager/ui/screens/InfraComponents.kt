@@ -178,7 +178,10 @@ internal fun InfraSectionHeader(
     // Section tools (Reconnect All Nodes, Reality Scan) live in the header
     // overflow instead of a full-width utility row under the header.
     overflowActions: List<InfraRowAction> = emptyList(),
-    overflowBusy: Boolean = false
+    overflowBusy: Boolean = false,
+    // Unique per section: the pager composes neighbour pages, so a shared
+    // tag would match two overflow buttons at once.
+    overflowTag: String = "infra_section_overflow"
 ) {
     val theme = LocalThemeState.current
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(DsSpacing.Xxs)) {
@@ -220,7 +223,7 @@ internal fun InfraSectionHeader(
                 onClick = onAdd
             )
             if (overflowActions.isNotEmpty()) InfraOverflowButton(
-                actions = overflowActions, busy = overflowBusy
+                actions = overflowActions, busy = overflowBusy, tag = overflowTag
             )
         }
         if (title.isNotBlank() && subtitle.isNotBlank()) Text(
@@ -304,7 +307,7 @@ internal fun InfraIconButton(
 /** Header ⋮ overflow for section tools; [busy] spins in place of the icon
  * while a tool (e.g. Reconnect All Nodes) is running. */
 @Composable
-internal fun InfraOverflowButton(actions: List<InfraRowAction>, busy: Boolean = false) {
+internal fun InfraOverflowButton(actions: List<InfraRowAction>, busy: Boolean = false, tag: String = "infra_section_overflow") {
     val theme = LocalThemeState.current
     val menuOpen = remember { mutableStateOf(false) }
     Box {
@@ -314,7 +317,7 @@ internal fun InfraOverflowButton(actions: List<InfraRowAction>, busy: Boolean = 
             tint = theme.inkColor,
             onClick = { menuOpen.value = true },
             busy = busy,
-            tag = "infra_section_overflow"
+            tag = tag
         )
         AppDropdownMenu(expanded = menuOpen.value, onDismissRequest = { menuOpen.value = false }) {
             actions.forEach { action ->
@@ -1054,7 +1057,6 @@ internal fun InfraInfoGrid(lines: List<InfraInfoLine>) {
                         Text(
                             line.label, fontSize = DsFont.Caption, lineHeight = 14.sp,
                             fontWeight = FontWeight.SemiBold, color = theme.mutedColor,
-                            maxLines = 1, overflow = TextOverflow.Ellipsis,
                             textAlign = PGStartAlign(),
                             modifier = if (line.tag != null) {
                                 Modifier.testTag("${line.tag}_label")
