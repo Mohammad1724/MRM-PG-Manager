@@ -58,7 +58,14 @@ class FontSizeSettingsTest {
         val reset = str(R.string.set_font_size_reset)
         val unit = RuntimeEnvironment.getApplication().getString(R.string.set_unit_percent).replace("%%", "%")
 
-        rule.onNodeWithText("100 $unit").assertExists()
+        // Value is a direct-entry field now: editable digits + unit text,
+        // with the full "100 %" as the row state description.
+        assertEquals(
+            "100",
+            rule.onNodeWithContentDescription(label).fetchSemanticsNode()
+                .config[androidx.compose.ui.semantics.SemanticsProperties.EditableText].text
+        )
+        rule.onNodeWithText(unit).assertExists()
         rule.onNodeWithText(reset).assertIsNotEnabled()
         rule.onNodeWithContentDescription(smaller)
             .assertWidthIsAtLeast(48.dp).assertHeightIsAtLeast(48.dp).performClick()

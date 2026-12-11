@@ -544,7 +544,7 @@ fun PGSegmentedControl(
                 Modifier.weight(1f).heightIn(min = 48.dp)
                     .clip(segmentShape).primarySurface(theme, selected, segmentShape, idle = Color.Transparent)
                     .indication(interaction, LocalIndication.current)
-                    .selectable(selected = selected, enabled = active, interactionSource = interaction, indication = null, role = Role.Tab, onClick = { onSelect(index) })
+                    .selectable(selected = selected, enabled = active, interactionSource = interaction, indication = null, role = Role.RadioButton, onClick = { onSelect(index) })
                     .padding(horizontal = DsSpacing.Lg, vertical = DsSpacing.Sm),
                 contentAlignment = Alignment.Center
             ) {
@@ -901,7 +901,7 @@ fun PGTextButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifie
     Box(
         modifier.heightIn(min = DsComponent.ButtonCompact)
             .clip(DsRadius.Full)
-            .clickable(enabled = enabled) { onClick() }
+            .clickable(enabled = enabled, role = Role.Button) { onClick() }
             .padding(horizontal = DsSpacing.Xl),
         contentAlignment = Alignment.Center
     ) {

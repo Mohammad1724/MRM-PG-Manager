@@ -87,10 +87,11 @@ class MonitoringWorkerSessionTest {
         store.saveMonitoringSettings(store.readMonitoringSettings().copy(
             notificationsEnabled = true, notifyLimited = false, notifyExpired = false,
             notifyNearLimit = false, notifyNearExpiry = false, notifyNodeOffline = false,
-            offlineCacheEnabled = false, notifySystemHealth = true
+            offlineCacheEnabled = true, notifySystemHealth = true
         ))
         store.saveAlertFlag(first, "cpu", true)
         server.enqueue(MockResponse().setBody("""{"total_user":2,"mem_total":1,"disk_total":1}"""))
+        server.enqueue(MockResponse().setBody("""{"users":[]}"""))
 
         assertEquals(ListenableWorker.Result.success(), worker().doWork())
         assertTrue(store.readAlertFlag(first, "cpu"))

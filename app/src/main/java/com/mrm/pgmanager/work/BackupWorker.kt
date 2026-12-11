@@ -101,9 +101,12 @@ class BackupWorker(context: Context, params: WorkerParameters) : CoroutineWorker
         private const val UNIQUE_NAME = "mrm_periodic_backup"
 
         fun schedule(context: Context, hours: Int) {
-            val wm = WorkManager.getInstance(context)
+            // Best-effort: WorkManager may be uninitialized (tests, restricted
+            // startup). Scheduling must never crash restore/settings; the
+            // next app start re-schedules from stored settings.
+            val wm = runCatching { WorkManager.getInstance(context) }.getOrNull() ?: return
             if (hours <= 0 || !com.mrm.pgmanager.utils.backupDestinationReady(context, SessionStore(context).readBackupUri())) {
-                wm.cancelUniqueWork(UNIQUE_NAME)
+                runCatching { wm.cancelUniqueWork(UNIQUE_NAME) }
                 return
             }
             // پشتیبان‌گیری هم از پنل داده می‌گیرد، پس بدونِ شبکه اجرا نشود.
@@ -115,11 +118,13 @@ class BackupWorker(context: Context, params: WorkerParameters) : CoroutineWorker
                     .setRequiredNetworkType(androidx.work.NetworkType.CONNECTED)
                     .build()
             ).build()
-            wm.enqueueUniquePeriodicWork(UNIQUE_NAME, ExistingPeriodicWorkPolicy.UPDATE, request)
+            runCatching {
+                wm.enqueueUniquePeriodicWork(UNIQUE_NAME, ExistingPeriodicWorkPolicy.UPDATE, request)
+            }
         }
 
         fun cancel(context: Context) {
-            WorkManager.getInstance(context).cancelUniqueWork(UNIQUE_NAME)
+            runCatching { WorkManager.getInstance(context).cancelUniqueWork(UNIQUE_NAME) }
         }
     }
 }

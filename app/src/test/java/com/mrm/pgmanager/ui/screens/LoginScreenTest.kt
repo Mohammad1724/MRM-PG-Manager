@@ -131,7 +131,7 @@ class LoginScreenTest {
         render()
         rule.onNodeWithText(str(R.string.login_mode_password)).assertIsSelected()
             .assertHeightIsAtLeast(48.dp)
-            .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab))
+            .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.RadioButton))
         rule.onNodeWithContentDescription(str(R.string.cc_show_password))
             .assertWidthIsAtLeast(48.dp).assertHeightIsAtLeast(48.dp).performClick()
         rule.onNodeWithContentDescription(str(R.string.cc_hide_password)).assertExists()

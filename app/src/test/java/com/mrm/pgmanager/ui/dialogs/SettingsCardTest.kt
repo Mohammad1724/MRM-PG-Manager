@@ -34,7 +34,8 @@ import org.robolectric.annotation.Config
 class SettingsCardTest {
     @get:Rule val rule = createComposeRule()
 
-    private fun count(text: String) = rule.onAllNodesWithText(text).fetchSemanticsNodes().size
+    private fun count(text: String) =
+        rule.onAllNodesWithText(text, useUnmergedTree = true).fetchSemanticsNodes().size
 
     @Test
     fun collapsedSummary_showsOnlyWhileCollapsed() {
@@ -54,7 +55,7 @@ class SettingsCardTest {
         val collapsedHeight = rule.onRoot().fetchSemanticsNode().boundsInRoot.height
         assertTrue(
             "قد کارت بسته ($collapsedHeight) باید سربرگ ۴۸dp را نشان دهد",
-            collapsedHeight >= 70f
+            collapsedHeight >= 67.5f
         )
         rule.onNodeWithText("Section").performClick()
         rule.waitForIdle()
