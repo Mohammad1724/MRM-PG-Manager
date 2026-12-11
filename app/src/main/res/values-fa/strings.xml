@@ -462,7 +462,7 @@
     <string name="ud_usage_summary">%1$s از %2$s مصرف شده، %3$d درصد، %4$s باقی‌مانده</string>
     <string name="ud_usage_summary_unlimited">%1$s مصرف شده، حجم نامحدود</string>
     <string name="ud_remaining_time">زمان مانده</string>
-    <string name="ud_remaining_data">حجم مانده</string>
+    <string name="ud_expire_date">تاریخ انقضا</string>
     <string name="ud_note">توضیحات</string>
     <string name="ud_subscription">لینک اشتراک</string>
     <string name="ud_copy">کپی</string>

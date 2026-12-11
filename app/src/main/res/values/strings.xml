@@ -462,7 +462,7 @@
     <string name="ud_usage_summary">%1$s of %2$s used, %3$d percent, %4$s left</string>
     <string name="ud_usage_summary_unlimited">%1$s used, unlimited data</string>
     <string name="ud_remaining_time">Time left</string>
-    <string name="ud_remaining_data">Data left</string>
+    <string name="ud_expire_date">Expire Date</string>
     <string name="ud_note">Note</string>
     <string name="ud_subscription">Subscription link</string>
     <string name="ud_copy">Copy</string>

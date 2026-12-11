@@ -88,8 +88,10 @@ private fun SectionLabel(text: String) {
  * حلقهٔ دایره‌ای را گرفت تا در حالتِ کوچکِ شیت اکشن‌ها بدون اسکرول دیده شوند.
  * حالتِ عادی از رنگِ لهجهٔ جاریِ اپ ساخته می‌شود (گرادیانِ تیره‌شدهٔ لهجه +
  * تیک/درصدِ روشنِ همان فام) تا با تم و رنگِ انتخابیِ کاربر هماهنگ بماند؛
- * تیره‌سازی آن‌قدر هست که حتی روی لهجهٔ سفید هم متنِ سفید و زیرنویسِ ۷۲٪
- * روی روشن‌ترین توقفِ گرادیان AA بمانند. فقط هشدار معنایی است و لهجه را
+ * تیره‌سازی آن‌قدر هست که حتی روی لهجهٔ سفید هم متنِ سفید و زیرنویسِ ۸۲٪
+ * روی روشن‌ترین توقفِ گرادیان AA بمانند (بدترین حالت: سفید ۶٫۲، زیرنویس
+ * ۴٫۸، درصد ۶٫۲). سطحِ پرشدن عمداً پررنگ است تا در مصرفِ میانه (مثل ۴۳٪
+ * اسکرین‌شات) واقعاً دیده شود، نه فقط حدس زده شود. فقط هشدار معنایی است و لهجه را
  * کنار می‌زند: کهربایی از ۷۰٪، قرمز از ۹۰٪/منقضی/محدود.
  * نامحدود: بدون تیک و پرشدن، فقط مقدار مصرف و ∞.
  */
@@ -120,20 +122,20 @@ private fun UsageTicksCard(
     val themeAccent = LocalThemeState.current.accentPrimary
     val (bgColors, accent, tickColors) = when (if (exhausted) TrafficBand.DANGER else progress.band) {
         TrafficBand.WARNING -> Triple(
-            listOf(Color(0xFF241503), Color(0xFF3A2405), Color(0xFF713F12)),
+            listOf(Color(0xFF2E1C04), Color(0xFF472C06), Color(0xFF7C450E)),
             Color(0xFFFBBF24),
             listOf(Color(0xFFFDE68A), Color(0xFFF59E0B))
         )
         TrafficBand.DANGER -> Triple(
-            listOf(Color(0xFF2A0A0A), Color(0xFF450A0A), Color(0xFF7F1D1D)),
-            Color(0xFFF87171),
+            listOf(Color(0xFF330C0C), Color(0xFF520E0E), Color(0xFF8B1A1A)),
+            Color(0xFFFCA5A5),
             listOf(Color(0xFFFECACA), Color(0xFFEF4444))
         )
         else -> Triple(
             listOf(
-                lerp(themeAccent, Color.Black, 0.88f),
-                lerp(themeAccent, Color.Black, 0.78f),
-                lerp(themeAccent, Color.Black, 0.66f)
+                lerp(themeAccent, Color.Black, 0.85f),
+                lerp(themeAccent, Color.Black, 0.74f),
+                lerp(themeAccent, Color.Black, 0.62f)
             ),
             lerp(themeAccent, Color.White, 0.55f),
             listOf(lerp(themeAccent, Color.White, 0.78f), lerp(themeAccent, Color.White, 0.42f))
@@ -157,11 +159,11 @@ private fun UsageTicksCard(
                     .fillMaxHeight(animated.coerceIn(0f, 1f))
                     .background(
                         Brush.verticalGradient(
-                            listOf(accent.copy(alpha = 0.16f), accent.copy(alpha = 0.38f))
+                            listOf(accent.copy(alpha = 0.30f), accent.copy(alpha = 0.55f))
                         )
                     )
             ) {
-                Box(Modifier.align(Alignment.TopStart).fillMaxWidth().height(1.dp).background(accent.copy(alpha = 0.6f)))
+                Box(Modifier.align(Alignment.TopStart).fillMaxWidth().height(1.5.dp).background(accent.copy(alpha = 0.9f)))
             }
         }
         Column(
@@ -177,7 +179,7 @@ private fun UsageTicksCard(
                     Text(
                         stringResource(R.string.ud_data_used),
                         fontSize = DsFont.Small,
-                        color = Color.White.copy(alpha = 0.72f),
+                        color = Color.White.copy(alpha = 0.82f),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -204,7 +206,7 @@ private fun UsageTicksCard(
                     Text(
                         if (unlimited) unlimitedLabel else stringResource(R.string.ud_data_left_value, leftLabel),
                         fontSize = DsFont.Small,
-                        color = Color.White.copy(alpha = 0.72f),
+                        color = Color.White.copy(alpha = 0.82f),
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                         textAlign = TextAlign.End
@@ -519,7 +521,20 @@ fun UserDetailsDialog(
                     // کادرهای خیلی کوچک‌تر
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)) {
                         MiniStat(icon = AppIcon.Timer, label = stringResource(R.string.ud_remaining_time), value = currentUser.onHoldDays?.let { stringResource(R.string.dl_on_hold_days, it) } ?: daysLeftLabel(currentUser.expire), modifier = Modifier.weight(1f))
-                        MiniStat(icon = AppIcon.Storage, label = stringResource(R.string.ud_remaining_data), value = if (unlimitedData) unlimitedLabel else formatBytes(remainingData), modifier = Modifier.weight(1f))
+                        // «حجم مانده» اینجا تکرارِ همان «X left» کارتِ مصرف بود؛
+                        // جایش تاریخِ انقضاست (برچسبِ دقیقِ پنل: Expire Date).
+                        // on_hold هنوز شروع نشده، بی‌انقضا «نامحدود»، وگرنه
+                        // تاریخِ شمسی مثل «ساخته شده» در همین شیت.
+                        MiniStat(
+                            icon = AppIcon.Calendar,
+                            label = stringResource(R.string.ud_expire_date),
+                            value = when {
+                                currentUser.onHoldDays != null -> stringResource(R.string.on_hold)
+                                currentUser.expire.isNullOrBlank() || currentUser.expire == "0" || currentUser.expire == "null" -> unlimitedLabel
+                                else -> JalaliCalendar.isoToShamsi(currentUser.expire).ifBlank { currentUser.expire!!.take(10) }
+                            },
+                            modifier = Modifier.weight(1f)
+                        )
                     }
 
                     // اشتراک جمع‌وجور
