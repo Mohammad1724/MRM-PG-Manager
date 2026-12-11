@@ -83,15 +83,13 @@ private fun SectionLabel(text: String) {
 }
 
 /**
- * کارتِ مصرفِ فشردهٔ جزئیات کاربر (انتخابِ کاربر «ب خیلی کوتاه»): کارتِ تیرهٔ
- * گرادیانی با سطحِ پرشدن از پایین و ۴۰ تیکِ باریکِ هم‌قد (هر تیک ۲٫۵٪)، جای
- * حلقهٔ دایره‌ای را گرفت تا در حالتِ کوچکِ شیت اکشن‌ها بدون اسکرول دیده شوند.
- * حالتِ عادی از رنگِ لهجهٔ جاریِ اپ ساخته می‌شود (گرادیانِ تیره‌شدهٔ لهجه +
- * تیک/درصدِ روشنِ همان فام) تا با تم و رنگِ انتخابیِ کاربر هماهنگ بماند؛
- * تیره‌سازی آن‌قدر هست که حتی روی لهجهٔ سفید هم متنِ سفید و زیرنویسِ ۸۲٪
- * روی روشن‌ترین توقفِ گرادیان AA بمانند (بدترین حالت: سفید ۶٫۲، زیرنویس
- * ۴٫۸، درصد ۶٫۲). سطحِ پرشدن عمداً پررنگ است تا در مصرفِ میانه (مثل ۴۳٪
- * اسکرین‌شات) واقعاً دیده شود، نه فقط حدس زده شود. فقط هشدار معنایی است و لهجه را
+ * کارتِ مصرفِ فشردهٔ جزئیات کاربر (انتخابِ کاربر «ب خیلی کوتاه» + گزینهٔ
+ * «الف» برای پس‌زمینه): ته‌رنگِ روشنِ لهجه در تمِ روشن و ته‌رنگِ عمیق در
+ * تمِ تیره — نه نزدیک‌مشکیِ قبلی که وسطِ تمِ روشن سنگین بود — با سطحِ
+ * پرشدن از پایین و ۴۰ تیکِ باریکِ هم‌قد (هر تیک ۲٫۵٪)، جای حلقهٔ
+ * دایره‌ای را گرفت تا در حالتِ کوچکِ شیت اکشن‌ها بدون اسکرول دیده شوند.
+ * متن از تم می‌آید و درصد/تیک از همان فام با گاردِ کنتراستِ WCAG ساخته
+ * می‌شوند تا روی هر لهجه‌ای AA بمانند. فقط هشدار معنایی است و لهجه را
  * کنار می‌زند: کهربایی از ۷۰٪، قرمز از ۹۰٪/منقضی/محدود.
  * نامحدود: بدون تیک و پرشدن، فقط مقدار مصرف و ∞.
  */
@@ -118,45 +116,64 @@ private fun UsageTicksCard(
         animationSpec = DsAnim.counter(),
         label = "usageTicks"
     )
-    // حالتِ عادی/نامحدود: پالت از لهجهٔ جاریِ اپ (صورتیِ اسکرین‌شات، طلایی،
-    // رنگِ سفارشی…) — پس‌زمینه لهجهٔ تیره‌شده به‌سمتِ سیاه، درصد و تیک‌ها
-    // روشن‌شدهٔ همان فام، و سطحِ پرشدن از همان accent شفاف ساخته می‌شود.
-    val themeAccent = LocalThemeState.current.accentPrimary
-    val (bgColors, accent, tickColors) = when (if (exhausted) TrafficBand.DANGER else progress.band) {
-        TrafficBand.WARNING -> Triple(
-            listOf(Color(0xFF2E1C04), Color(0xFF472C06), Color(0xFF7C450E)),
-            Color(0xFFFBBF24),
-            listOf(Color(0xFFFDE68A), Color(0xFFF59E0B))
-        )
-        TrafficBand.DANGER -> Triple(
-            listOf(Color(0xFF330C0C), Color(0xFF520E0E), Color(0xFF8B1A1A)),
-            Color(0xFFFCA5A5),
-            listOf(Color(0xFFFECACA), Color(0xFFEF4444))
-        )
-        else -> Triple(
-            listOf(
-                lerp(themeAccent, Color.Black, 0.85f),
-                lerp(themeAccent, Color.Black, 0.74f),
-                lerp(themeAccent, Color.Black, 0.62f)
-            ),
-            lerp(themeAccent, Color.White, 0.55f),
-            listOf(lerp(themeAccent, Color.White, 0.78f), lerp(themeAccent, Color.White, 0.42f))
-        )
-    }
-    // سطحِ پرشدن از رنگِ اشباعِ همان فام ساخته می‌شود (نه روشن‌شدهٔ کم‌رنگِ
-    // قبلی که در اسکرین‌شات دیده نمی‌شد) با آلفای بالا و خطِ سطحِ روشنِ ۲dp؛
-    // برای لهجه‌های روشن (طلایی/سفید/زرد) رنگِ پرشدن به نسبتِ روشنایی‌اش
-    // تیره می‌شود تا متنِ سفیدِ ردیفِ بالا روی پرشدنِ بلند AA بماند، و ردیفِ
-    // پایین روی نوارِ تیرهٔ خودش می‌نشیند. بدترین حالت‌ها (محاسبه‌شده):
-    // گامِ مرزِ پرشدن برای صورتی ۱٫۷۰، زیرنویسِ سفیدِ ۸۸٪ روی پرشدن ≥۴٫۶،
-    // متنِ ردیفِ پایین روی نوار ≥۱۱.
+    // گزینهٔ «الف» (انتخابِ کاربر): پس‌زمینه دیگر نزدیک‌مشکی نیست — در تمِ
+    // روشن ته‌رنگِ خیلی روشنِ لهجه (۹۰ تا ۹۶٪ به‌سمتِ سطح) با حاشیهٔ
+    // ته‌رنگ‌دار، و در تمِ تیره/AMOLED ته‌رنگِ عمیقِ همان فام روی سطحِ کارت.
+    // متن از خودِ تم می‌آید (جوهر/خاکستری) و درصد از همان فام با
+    // WcagContrast.forTextOn روی بدترین پس‌زمینهٔ مؤثر (تیره‌ترین توقفِ
+    // گرادیان + پرشدنِ کامل) ساخته می‌شود تا برای هر لهجه‌ای — از جمله
+    // سفارشیِ روشن مثل سفید/زرد — AA بماند. هشدار معنایی است: کهربایی از
+    // ۷۰٪، قرمز از ۹۰٪/منقضی/محدود، با همان رفتارِ ته‌رنگِ روشن.
+    val theme = LocalThemeState.current
     val saturated = when (if (exhausted) TrafficBand.DANGER else progress.band) {
         TrafficBand.WARNING -> Color(0xFFF59E0B)
         TrafficBand.DANGER -> Color(0xFFEF4444)
-        else -> themeAccent
+        else -> theme.accentPrimary
     }
-    val fillDarken = ((WcagContrast.relativeLuminance(saturated.toArgb()) - 0.16) * 1.1).coerceIn(0.0, 0.55).toFloat()
-    val fillColor = lerp(saturated, Color.Black, fillDarken)
+    val bgColors = if (theme.isDark) {
+        listOf(
+            lerp(saturated, theme.cardSurfaceColor, 0.84f),
+            lerp(saturated, theme.cardSurfaceColor, 0.78f),
+            lerp(saturated, theme.cardSurfaceColor, 0.72f)
+        )
+    } else {
+        listOf(
+            lerp(saturated, theme.cardSurfaceColor, 0.96f),
+            lerp(saturated, theme.cardSurfaceColor, 0.93f),
+            lerp(saturated, theme.cardSurfaceColor, 0.90f)
+        )
+    }
+    // رنگِ پایهٔ تیک/خطِ سطح: همان فام، ولی اگر روی پس‌زمینهٔ کارت کنتراستِ
+    // غیرمتنی (۳:۱) نداشت (لهجهٔ سفید/زرد در تمِ روشن) تا رسیدن به آن
+    // تیره/روشن می‌شود؛ هویتِ رنگی می‌ماند، ناپدید نمی‌شود.
+    val tickBase = Color(WcagContrast.forBorderOn(saturated.toArgb(), bgColors[1].toArgb()))
+    val tickColors = if (theme.isDark) {
+        listOf(lerp(tickBase, Color.White, 0.35f), tickBase)
+    } else {
+        listOf(lerp(tickBase, Color.White, 0.22f), lerp(tickBase, Color.Black, 0.10f))
+    }
+    val emptyTick = if (theme.isDark) Color.White.copy(alpha = 0.16f) else saturated.copy(alpha = 0.16f)
+    // سطحِ پرشدن: آلفای گرادیانیِ همان فام، پررنگ‌تر در پایین + خطِ سطحِ
+    // اشباع؛ در تمِ روشن روی ته‌رنگِ روشن واقعاً دیده می‌شود.
+    val fillTopAlpha = if (theme.isDark) 0.22f else 0.18f
+    val fillBottomAlpha = if (theme.isDark) 0.42f else 0.38f
+    // بدترین پس‌زمینهٔ مؤثر زیرِ متنِ ردیفِ بالا: تیره‌ترین توقفِ گرادیان
+    // (روشن‌ترین در تمِ تیره) با پرشدنِ کامل روی آن.
+    val worstBg = saturated.copy(alpha = fillBottomAlpha).compositeOver(bgColors[2])
+    // مقدارِ مصرف متنِ درشتِ ۲۱sp است (آستانهٔ AA آن ۳:۱) تا در تمِ تیره
+    // روی لهجهٔ روشن بی‌جهت به متنِ تیره برنگردد؛ بقیهٔ متن‌ها ۴٫۵ می‌گیرند.
+    val ink = Color(WcagContrast.forTextOn(theme.inkColor.toArgb(), worstBg.toArgb(), WcagContrast.AA_NON_TEXT))
+    val muted = Color(
+        WcagContrast.forTextOn(
+            (if (theme.isDark) theme.mutedColor else theme.tertiaryColor).toArgb(),
+            worstBg.toArgb()
+        )
+    )
+    val accent = Color(WcagContrast.forTextOn(saturated.toArgb(), worstBg.toArgb()))
+    val stripBg = saturated.copy(alpha = if (theme.isDark) 0.18f else 0.10f)
+    val stripWorstBg = stripBg.compositeOver(worstBg)
+    val stripInk = Color(WcagContrast.forTextOn(theme.inkColor.toArgb(), stripWorstBg.toArgb()))
+    val stripAccent = Color(WcagContrast.forTextOn(saturated.toArgb(), stripWorstBg.toArgb()))
     val usageSummary = if (unlimited) {
         stringResource(R.string.ud_usage_summary_unlimited, usedLabel)
     } else {
@@ -168,6 +185,7 @@ private fun UsageTicksCard(
     Box(
         Modifier.fillMaxWidth().clip(shape)
             .background(Brush.linearGradient(bgColors))
+            .border(BorderStroke(DsBorder.Hairline, saturated.copy(alpha = if (theme.isDark) 0.45f else 0.35f)), shape)
             .clearAndSetSemantics { contentDescription = summary }
     ) {
         // سطحِ پرشدن از پایین به اندازهٔ کسرِ مصرف + خطِ موییِ سطح.
@@ -177,11 +195,11 @@ private fun UsageTicksCard(
                     .fillMaxHeight(animated.coerceIn(0f, 1f))
                     .background(
                         Brush.verticalGradient(
-                            listOf(fillColor.copy(alpha = 0.48f), fillColor.copy(alpha = 0.74f))
+                            listOf(saturated.copy(alpha = fillTopAlpha), saturated.copy(alpha = fillBottomAlpha))
                         )
                     )
             ) {
-                Box(Modifier.align(Alignment.TopStart).fillMaxWidth().height(2.dp).background(accent))
+                Box(Modifier.align(Alignment.TopStart).fillMaxWidth().height(1.5.dp).background(tickBase))
             }
         }
         Column(
@@ -197,7 +215,7 @@ private fun UsageTicksCard(
                     Text(
                         stringResource(R.string.ud_data_used),
                         fontSize = DsFont.Small,
-                        color = Color.White.copy(alpha = 0.88f),
+                        color = muted,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -205,7 +223,7 @@ private fun UsageTicksCard(
                         if (unlimited) usedLabel else "$usedLabel / $totalLabel",
                         fontSize = 21.sp,
                         fontWeight = FontWeight.ExtraBold,
-                        color = Color.White,
+                        color = ink,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                         isTechnical = true
@@ -224,7 +242,7 @@ private fun UsageTicksCard(
                     Text(
                         if (unlimited) unlimitedLabel else stringResource(R.string.ud_data_left_value, leftLabel),
                         fontSize = DsFont.Small,
-                        color = Color.White.copy(alpha = 0.88f),
+                        color = muted,
                         maxLines = 2,
                         overflow = TextOverflow.Ellipsis,
                         textAlign = TextAlign.End
@@ -245,20 +263,18 @@ private fun UsageTicksCard(
                                 .clip(RoundedCornerShape(1.5.dp))
                                 .background(
                                     if (index < filled) Brush.verticalGradient(tickColors)
-                                    else Brush.verticalGradient(
-                                        listOf(Color.White.copy(alpha = 0.16f), Color.White.copy(alpha = 0.16f))
-                                    )
+                                    else Brush.verticalGradient(listOf(emptyTick, emptyTick))
                                 )
                         )
                     }
                 }
             }
             // ردیفِ پایینِ کارت: زمانِ مانده (شروع) و تاریخِ انقضا (پایان) —
-            // قبلاً دو مینی‌کارتِ جدا زیرِ کارت بودند. روی نوارِ تیرهٔ خودش
-            // می‌نشیند تا روی هر سطحِ پرشدنی خوانا بماند.
+            // قبلاً دو مینی‌کارتِ جدا زیرِ کارت بودند. روی نوارِ ته‌رنگِ
+            // ملایمِ همان فام می‌نشیند، نه نوارِ مشکیِ قبلی.
             Row(
                 Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
-                    .background(Color.Black.copy(alpha = 0.48f))
+                    .background(stripBg)
                     .padding(horizontal = DsSpacing.Mid, vertical = DsSpacing.Sm),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
@@ -268,12 +284,12 @@ private fun UsageTicksCard(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)
                 ) {
-                    RoundedAppIcon(AppIcon.Timer, tint = accent, size = 12.dp)
+                    RoundedAppIcon(AppIcon.Timer, tint = stripAccent, size = 12.dp)
                     MrmText(
                         timeLeftValue,
                         fontSize = DsFont.Caption,
                         fontWeight = FontWeight.Bold,
-                        color = Color.White,
+                        color = stripInk,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         isTechnical = true
@@ -284,12 +300,12 @@ private fun UsageTicksCard(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm, Alignment.End)
                 ) {
-                    RoundedAppIcon(AppIcon.Calendar, tint = accent, size = 12.dp)
+                    RoundedAppIcon(AppIcon.Calendar, tint = stripAccent, size = 12.dp)
                     MrmText(
                         expireValue,
                         fontSize = DsFont.Caption,
                         fontWeight = FontWeight.Bold,
-                        color = Color.White,
+                        color = stripInk,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         textAlign = TextAlign.End,
@@ -569,33 +585,6 @@ fun UserDetailsDialog(
                         exhausted = currentUser.status == "expired" || currentUser.status == "limited"
                     )
 
-                    // اشتراک: یک ردیفِ باریک بدون برچسبِ بخش — متنِ لینک
-                    // خوانا نیست، پس فقط میزبان/مسیرِ بریده + کپی و QR با
-                    // هدفِ لمسیِ ۴۸dp می‌ماند.
-                    Row(
-                        Modifier.fillMaxWidth().clip(DsRadius.Md).background(theme.cardSurfaceColor).border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Md).padding(start = DsSpacing.Mid, end = DsSpacing.Xs, top = DsSpacing.Xs, bottom = DsSpacing.Xs),
-                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md)
-                    ) {
-                        RoundedAppIcon(AppIcon.Link, tint = theme.mutedColor, size = 13.dp)
-                        MrmText(currentUser.subUrl.ifBlank { "—" }, fontSize = DsFont.Caption, color = theme.mutedColor, maxLines = 1, overflow = TextOverflow.Ellipsis, isTechnical = true, modifier = Modifier.weight(1f))
-                        Row {
-                            Box(Modifier.size(48.dp).clip(CircleShape).clickable { ensureSub { url -> val cb = context.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager; cb.setPrimaryClip(android.content.ClipData.newPlainText("Sub", url)); com.mrm.pgmanager.ui.feedback.AppFeedback.success(copiedMsg) } }.background(theme.searchBgColor).semantics { contentDescription = copySubscriptionLabel }.pressScale(0.9f), contentAlignment = Alignment.Center) { RoundedAppIcon(AppIcon.Copy, tint = theme.inkColor, size = 16.dp) }
-                            Box(Modifier.size(48.dp).clip(CircleShape).clickable { ensureSub { qrOpen = true } }.background(theme.searchBgColor).semantics { contentDescription = showQrLabel }.pressScale(0.9f), contentAlignment = Alignment.Center) { RoundedAppIcon(AppIcon.Qr, tint = theme.inkColor, size = 16.dp) }
-                        }
-                    }
-
-                    if (!currentUser.note.isNullOrBlank()) {
-                        Row(
-                            Modifier.heightIn(min = 48.dp).fillMaxWidth().clip(DsRadius.Md).clickable { notesSheetOpen = true }.background(theme.accentPrimary.copy(0.06f)).border(BorderStroke(DsBorder.Hairline, theme.accentPrimary.copy(0.12f)), DsRadius.Md)
-                                .pressScale(0.98f).padding(horizontal = DsSpacing.Mid, vertical = DsSpacing.Sm),
-                            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md)
-                        ) {
-                            RoundedAppIcon(AppIcon.Note, tint = theme.accentPrimary, size = 12.dp)
-                            Text(currentUser.note!!.trim(), fontSize = DsFont.Caption, color = theme.inkColor, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                            Text("↗", fontSize = DsFont.Caption, color = theme.accentTextColor)
-                        }
-                    }
-
                     // ── اکشن‌ها: ویرایش تمام‌عرض + یک ردیفِ چهارتایی
                     // (قالب/ریستِ حجم/ریستِ زمان/حذف) تا در حالتِ کوچکِ شیت
                     // همه بدون اسکرول دیده شوند؛ فعال/غیرفعال ردیفِ باریکِ
@@ -621,6 +610,35 @@ fun UserDetailsDialog(
                             tint = if (isDisabled) GlassGreen else GlassAmber,
                             horizontal = true
                         )
+                    }
+
+                    if (!currentUser.note.isNullOrBlank()) {
+                        Row(
+                            Modifier.heightIn(min = 48.dp).fillMaxWidth().clip(DsRadius.Md).clickable { notesSheetOpen = true }.background(theme.accentPrimary.copy(0.06f)).border(BorderStroke(DsBorder.Hairline, theme.accentPrimary.copy(0.12f)), DsRadius.Md)
+                                .pressScale(0.98f).padding(horizontal = DsSpacing.Mid, vertical = DsSpacing.Sm),
+                            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md)
+                        ) {
+                            RoundedAppIcon(AppIcon.Note, tint = theme.accentPrimary, size = 12.dp)
+                            Text(currentUser.note!!.trim(), fontSize = DsFont.Caption, color = theme.inkColor, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                            Text("↗", fontSize = DsFont.Caption, color = theme.accentTextColor)
+                        }
+                    }
+
+                    // اشتراک پایینِ اکشن‌ها و یادداشت است (انتخابِ کاربر): چیزی
+                    // نیست که هر بار لازم باشد و بالای اکشن‌ها Disable را هل می‌داد.
+                    // یک ردیفِ باریک بدون برچسبِ بخش — متنِ لینک
+                    // خوانا نیست، پس فقط میزبان/مسیرِ بریده + کپی و QR با
+                    // هدفِ لمسیِ ۴۸dp می‌ماند.
+                    Row(
+                        Modifier.fillMaxWidth().clip(DsRadius.Md).background(theme.cardSurfaceColor).border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Md).padding(start = DsSpacing.Mid, end = DsSpacing.Xs, top = DsSpacing.Xs, bottom = DsSpacing.Xs),
+                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md)
+                    ) {
+                        RoundedAppIcon(AppIcon.Link, tint = theme.mutedColor, size = 13.dp)
+                        MrmText(currentUser.subUrl.ifBlank { "—" }, fontSize = DsFont.Caption, color = theme.mutedColor, maxLines = 1, overflow = TextOverflow.Ellipsis, isTechnical = true, modifier = Modifier.weight(1f))
+                        Row {
+                            Box(Modifier.size(48.dp).clip(CircleShape).clickable { ensureSub { url -> val cb = context.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager; cb.setPrimaryClip(android.content.ClipData.newPlainText("Sub", url)); com.mrm.pgmanager.ui.feedback.AppFeedback.success(copiedMsg) } }.background(theme.searchBgColor).semantics { contentDescription = copySubscriptionLabel }.pressScale(0.9f), contentAlignment = Alignment.Center) { RoundedAppIcon(AppIcon.Copy, tint = theme.inkColor, size = 16.dp) }
+                            Box(Modifier.size(48.dp).clip(CircleShape).clickable { ensureSub { qrOpen = true } }.background(theme.searchBgColor).semantics { contentDescription = showQrLabel }.pressScale(0.9f), contentAlignment = Alignment.Center) { RoundedAppIcon(AppIcon.Qr, tint = theme.inkColor, size = 16.dp) }
+                        }
                     }
 
                     // اطلاعات بیشتر — همان کارتِ کشوییِ یکدستِ بقیهٔ بخش‌های این شیت.
