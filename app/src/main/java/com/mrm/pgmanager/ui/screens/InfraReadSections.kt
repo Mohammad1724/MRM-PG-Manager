@@ -1,4 +1,11 @@
 package com.mrm.pgmanager.ui.screens
+import com.mrm.pgmanager.ui.designsystem.MrmBusyIndicator
+import com.mrm.pgmanager.ui.components.PGPrimaryButton
+import com.mrm.pgmanager.data.api.InboundDetail
+import androidx.compose.ui.unit.sp
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
+import androidx.compose.foundation.layout.width
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -9,19 +16,16 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -30,23 +34,19 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.mrm.pgmanager.R
 import com.mrm.pgmanager.data.AdminAccess
-import com.mrm.pgmanager.data.api.InboundDetail
 import com.mrm.pgmanager.data.api.PanelApi
 import com.mrm.pgmanager.data.api.WireGuardSubnet
 import com.mrm.pgmanager.data.model.Session
 import com.mrm.pgmanager.ui.components.AppIcon
 import com.mrm.pgmanager.ui.components.MrmEmptyState
 import com.mrm.pgmanager.ui.components.MrmErrorState
-import com.mrm.pgmanager.ui.components.PGPrimaryButton
 import com.mrm.pgmanager.ui.components.PGSecondaryButton
 import com.mrm.pgmanager.ui.designsystem.DsBorder
 import com.mrm.pgmanager.ui.designsystem.DsFont
 import com.mrm.pgmanager.ui.designsystem.DsRadius
 import com.mrm.pgmanager.ui.designsystem.DsSpacing
-import com.mrm.pgmanager.ui.designsystem.MrmBusyIndicator
 import com.mrm.pgmanager.ui.theme.LocalThemeState
 import com.mrm.pgmanager.utils.ApiErrorKind
 import com.mrm.pgmanager.utils.ApiErrorMapper
@@ -60,7 +60,6 @@ import kotlinx.coroutines.launch
 internal fun WireGuardSection(session: Session) {
     InfraReadSection(
         session = session, listTag = "infra_wireguard_list",
-        title = stringResource(R.string.wireguard_title),
         searchLabel = stringResource(R.string.wireguard_search), emptyTitle = stringResource(R.string.wireguard_empty),
         permission = "cores.read", allowed = AdminAccess.can("cores", "read"),
         fetch = { PanelApi.wireGuardSubnets(session) },
@@ -76,7 +75,6 @@ internal fun WireGuardSection(session: Session) {
 private fun <T> InfraReadSection(
     session: Session,
     listTag: String,
-    title: String,
     searchLabel: String,
     emptyTitle: String,
     permission: String,
@@ -135,17 +133,13 @@ private fun <T> InfraReadSection(
     }
     val initialLoading = loading && items.isEmpty()
     val showControls = allowed && (items.isNotEmpty() || query.isNotBlank())
+    RegisterSectionRefresh(
+        refreshing = refreshing && items.isNotEmpty(),
+        onRefresh = if (allowed) ({ scope.launch { loading = items.isEmpty(); load() } }) else null
+    )
     InfraScrollableContent(listTag = listTag, refreshing = refreshing && !initialLoading,
         onRefresh = if (allowed) ({ scope.launch { load() } }) else null, header = {
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(DsSpacing.Sm)) {
-            InfraSectionHeader(title = title, subtitle = "",
-                count = when {
-                    !allowed || initialLoading || (error != null && items.isEmpty()) -> null
-                    query.isNotBlank() -> filtered.size
-                    else -> items.size
-                }, alignActionsToEnd = true, refreshing = refreshing && items.isNotEmpty(),
-                onRefresh = if (allowed) ({ scope.launch { loading = items.isEmpty(); load() } }) else null,
-                onAdd = null, addLabel = "")
             if (allowed && items.isNotEmpty()) error?.let { InfraBanner(it, success = false) { error = null } }
             if (showControls) InfraSearchRow(
                 query = query, onQueryChange = { query = it }, placeholder = searchLabel

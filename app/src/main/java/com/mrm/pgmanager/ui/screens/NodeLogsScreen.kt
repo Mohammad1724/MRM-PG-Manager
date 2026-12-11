@@ -1,4 +1,7 @@
 package com.mrm.pgmanager.ui.screens
+import androidx.compose.ui.unit.dp
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -29,12 +32,10 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -48,7 +49,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
 import com.mrm.pgmanager.R
 import com.mrm.pgmanager.data.AdminAccess
 import com.mrm.pgmanager.data.api.NodeLogReadResult
@@ -498,17 +498,13 @@ internal fun NodeLogsContent(
             ),
         verticalArrangement = Arrangement.spacedBy(DsSpacing.Mid)
     ) {
-        // Embedded: section header instead of the duplicate page header
-        // card (like Infra/Admins/API); standalone keeps the back chevron.
+        // Embedded: no title row; shell header names the section and
+        // carries refresh. Without nodes.logs refresh could only no-op,
+        // so it stays hidden. Standalone keeps the page header.
         if (embedded) {
-            InfraSectionHeader(
-                title = stringResource(R.string.nl_title),
-                subtitle = stringResource(R.string.nl_subtitle),
-                count = null, alignActionsToEnd = true,
-                // Without nodes.logs the refresh could only no-op; hide it
-                // like the other permission-gated header actions.
-                onRefresh = if (canLogs) onRefresh else null,
-                onAdd = null, addLabel = ""
+            RegisterSectionRefresh(
+                refreshing = false,
+                onRefresh = if (canLogs) onRefresh else null
             )
         } else {
             PGPageHeader(

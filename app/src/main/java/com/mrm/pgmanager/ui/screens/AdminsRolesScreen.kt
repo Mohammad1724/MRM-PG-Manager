@@ -1,4 +1,10 @@
 package com.mrm.pgmanager.ui.screens
+import com.mrm.pgmanager.ui.designsystem.MrmBusyIndicator
+import com.mrm.pgmanager.ui.components.PGFAB
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.getValue
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -24,12 +30,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -50,10 +52,8 @@ import com.mrm.pgmanager.data.model.PanelAdminRole
 import com.mrm.pgmanager.data.model.PermissionScope
 import com.mrm.pgmanager.data.model.Session
 import com.mrm.pgmanager.ui.components.AppIcon
-import com.mrm.pgmanager.ui.components.PGFAB
 import com.mrm.pgmanager.ui.components.PGPageHeader
 import com.mrm.pgmanager.ui.components.PGProgressBar
-import com.mrm.pgmanager.ui.components.PGSearchBar
 import com.mrm.pgmanager.ui.components.PGTabBar
 import com.mrm.pgmanager.ui.components.MrmEmptyState
 import com.mrm.pgmanager.ui.components.MrmErrorState
@@ -74,7 +74,6 @@ import com.mrm.pgmanager.ui.designsystem.DsSpacing
 import com.mrm.pgmanager.ui.designsystem.listIntro
 import com.mrm.pgmanager.ui.designsystem.pressScale
 import com.mrm.pgmanager.ui.designsystem.rememberListIntro
-import com.mrm.pgmanager.ui.designsystem.MrmBusyIndicator
 import com.mrm.pgmanager.ui.dialogs.CheckboxIcon
 import com.mrm.pgmanager.ui.dialogs.ConfirmActionDialog
 import com.mrm.pgmanager.ui.dialogs.SettingsInfoRow
@@ -440,6 +439,10 @@ fun AdminsRolesScreen(
         )
     }
 
+    RegisterSectionRefresh(
+        refreshing = refreshing,
+        onRefresh = if (canReadAdmins || canReadRoles) ({ scope.launch { load() } }) else null
+    )
     val embedded = com.mrm.pgmanager.ui.components.LocalEmbeddedInShell.current
     Column(Modifier.fillMaxSize().background(theme.backgroundColor)
         .then(if (embedded) Modifier else Modifier.statusBarsPadding().navigationBarsPadding())) {
@@ -458,23 +461,18 @@ fun AdminsRolesScreen(
                     InfraScrollableContent(listTag = "panel_admins_list", refreshing = refreshing,
                         onRefresh = { scope.launch { load() } }, header = {
                             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(DsSpacing.Mid)) {
-                                InfraSectionHeader(title = stringResource(R.string.ar_tab_admins),
-                                    subtitle = stringResource(R.string.ar_subtitle),
-                                    count = when {
-                                        !canReadAdmins || (adminsLoading && admins.isEmpty()) -> null
-                                        adminQuery.isNotBlank() -> filteredAdmins.size
-                                        else -> admins.size
-                                    }, alignActionsToEnd = true,
-                                    onRefresh = if (canReadAdmins) ({ scope.launch { load() } }) else null, refreshing = refreshing,
-                                    onAdd = if (canCreateAdmins) ({ creatingAdmin = true }) else null,
-                                    addLabel = stringResource(R.string.ar_add_admin))
                                 notice?.let { InfraBanner(it, success = true) { notice = null } }
                                 if (canReadAdmins && admins.size > 10_000) InfraBanner(
                                     stringResource(R.string.ar_admins_cap_fmt, admins.size),
                                     success = false
                                 )
                                 if (canReadAdmins && admins.isNotEmpty()) {
-                                    PGSearchBar(adminQuery, onQueryChange = { adminQuery = it }, placeholder = stringResource(R.string.search_cd))
+                                    InfraSearchRow(
+                                        query = adminQuery, onQueryChange = { adminQuery = it },
+                                        placeholder = stringResource(R.string.search_cd),
+                                        onAdd = if (canCreateAdmins) ({ creatingAdmin = true }) else null,
+                                        addLabel = stringResource(R.string.ar_add_admin)
+                                    )
                                     adminsError?.let { InfraBanner(it, success = false) { adminsError = null } }
                                 }
                             }
@@ -573,16 +571,6 @@ fun AdminsRolesScreen(
                     InfraScrollableContent(listTag = "panel_roles_list", refreshing = refreshing,
                         onRefresh = { scope.launch { load() } }, header = {
                             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(DsSpacing.Mid)) {
-                                InfraSectionHeader(title = stringResource(R.string.ar_tab_roles),
-                                    subtitle = stringResource(R.string.ar_subtitle),
-                                    count = when {
-                                        !canReadRoles || (rolesLoading && roles.isEmpty()) -> null
-                                        roleQuery.isNotBlank() -> filteredRoles.size
-                                        else -> roles.size
-                                    }, alignActionsToEnd = true,
-                                    onRefresh = if (canReadRoles) ({ scope.launch { load() } }) else null, refreshing = refreshing,
-                                    onAdd = if (canCreateRoles) ({ creatingRole = true }) else null,
-                                    addLabel = stringResource(R.string.ar_add_role))
                                 notice?.let { InfraBanner(it, success = true) { notice = null } }
                                 if (canReadRoles && rolesTotal > roles.size) InfraBanner(
                                     stringResource(
@@ -591,7 +579,12 @@ fun AdminsRolesScreen(
                                     success = false
                                 )
                                 if (roles.isNotEmpty()) {
-                                    PGSearchBar(roleQuery, onQueryChange = { roleQuery = it }, placeholder = stringResource(R.string.search_cd))
+                                    InfraSearchRow(
+                                        query = roleQuery, onQueryChange = { roleQuery = it },
+                                        placeholder = stringResource(R.string.search_cd),
+                                        onAdd = if (canCreateRoles) ({ creatingRole = true }) else null,
+                                        addLabel = stringResource(R.string.ar_add_role)
+                                    )
                                     rolesError?.let { InfraBanner(it, success = false) { rolesError = null } }
                                 }
                             }

@@ -12,18 +12,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.assertIsSelected
-import androidx.compose.ui.test.hasAnyAncestor
-import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.onParent
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.unit.LayoutDirection
@@ -53,7 +47,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
-/** Hub redesign: swipe always moves main menus; inner tabs are tap-only. */
+/** Hub redesign: swipe moves main menus; sections open from hub cards, no inner tab bar. */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], qualifiers = "w360dp-h800dp")
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -122,18 +116,15 @@ class PanelSwipeNavigationTest {
         }
     }
 
-    private fun tab(group: String, index: Int) = rule.onNode(
-        hasTestTag("pg_tab_visual_$index") and hasAnyAncestor(hasTestTag(group)),
-        useUnmergedTree = true
-    ).onParent()
-
     @Test fun `hub cards flatten infra sections and open directly`() {
         render()
         rule.onNodeWithTag("panel_hub").assertIsDisplayed()
         rule.onNodeWithTag("panel_hub_card_hosts").performClick()
         rule.waitForIdle()
-        // Hosts is infra tab index 3, opened in one tap from the hub.
-        tab("infra_scrollable_tabs", 3).assertIsSelected()
+        // Hosts opens in one tap from the hub; no inner tab bar, and the
+        // shell header names the section instead of a title row.
+        rule.onNodeWithTag("infra_scrollable_tabs", useUnmergedTree = true).assertDoesNotExist()
+        rule.onNodeWithText("Hosts").assertIsDisplayed()
     }
 
     @Test fun `back from section returns to hub`() {
@@ -154,15 +145,20 @@ class PanelSwipeNavigationTest {
         rule.runOnIdle { assertEquals(2, outer.settledPage) }
     }
 
-    @Test fun `inner infra tabs switch by tap only`() {
+    @Test fun `section has no tab bar and header carries refresh`() {
         render()
         rule.onNodeWithTag("panel_hub_card_nodes").performClick()
         rule.waitForIdle()
-        tab("infra_scrollable_tabs", 0).assertIsSelected()
-        tab("infra_scrollable_tabs", 1).performSemanticsAction(SemanticsActions.OnClick) { it() }
-        rule.waitForIdle()
-        tab("infra_scrollable_tabs", 1).assertIsSelected()
+        rule.onNodeWithTag("infra_scrollable_tabs", useUnmergedTree = true).assertDoesNotExist()
+        // Refresh lives in the shell header beside the settings gear.
+        rule.onNodeWithContentDescription("Refresh").assertIsDisplayed()
+        rule.onNodeWithText("Nodes").assertIsDisplayed()
         rule.runOnIdle { assertEquals(1, outer.settledPage) }
+        // Back to the hub is how sections switch now.
+        rule.onNodeWithContentDescription("Back to Manage Panel").performClick()
+        rule.waitForIdle()
+        rule.onNodeWithTag("panel_hub").assertIsDisplayed()
+        rule.onNodeWithContentDescription("Refresh").assertDoesNotExist()
     }
 
     @Test fun `deep link opens section once`() {

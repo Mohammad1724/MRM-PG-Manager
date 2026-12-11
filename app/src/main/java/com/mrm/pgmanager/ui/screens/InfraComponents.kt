@@ -1,4 +1,7 @@
 package com.mrm.pgmanager.ui.screens
+import androidx.compose.ui.draw.shadow
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
 
 import androidx.compose.ui.graphics.toArgb
 
@@ -30,9 +33,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.offset
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.unit.IntOffset
@@ -48,13 +49,15 @@ import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.platform.testTag
@@ -98,6 +101,52 @@ import com.mrm.pgmanager.ui.theme.LocalThemeState
  * نسخهٔ خودش را می‌داشت، بعد از اولین تغییرِ سبک، سه ظاهرِ کمی متفاوت می‌شد.
  * این‌ها `internal` هستند و بیرون از این پکیج استفاده نمی‌شوند.
  */
+
+
+/**
+ * Refresh action of the currently open Manage Panel section, registered by
+ * the section and rendered by the shell header beside the settings gear
+ * (the same place refresh lives on other app screens). Sections no longer
+ * carry their own title row, so this is how their refresh stays reachable
+ * next to pull-to-refresh. A token guards disposal: during the hub
+ * transition the leaving section must not clear the entering one's action.
+ */
+internal class SectionRefreshRegistry {
+    var action by mutableStateOf<SectionRefresh?>(null)
+}
+
+internal data class SectionRefresh(
+    val token: Any,
+    val refreshing: Boolean,
+    val enabled: Boolean,
+    val run: () -> Unit
+)
+
+internal val LocalSectionRefresh = compositionLocalOf<SectionRefreshRegistry?> { null }
+
+/** Register this section's refresh with the shell header; no-op standalone. */
+@Composable
+internal fun RegisterSectionRefresh(
+    refreshing: Boolean,
+    enabled: Boolean = true,
+    onRefresh: (() -> Unit)?
+) {
+    val registry = LocalSectionRefresh.current ?: return
+    val token = remember { Any() }
+    // Latest lambda without re-registering on every recomposition: writing
+    // a fresh action each pass would recompose the shell header, which
+    // recomposes the section, which would register again.
+    val currentRefresh by rememberUpdatedState(onRefresh)
+    val hasRefresh = onRefresh != null
+    DisposableEffect(registry, token, refreshing, enabled, hasRefresh) {
+        registry.action = if (hasRefresh) {
+            SectionRefresh(token, refreshing, enabled) { currentRefresh?.invoke() }
+        } else null
+        onDispose {
+            if (registry.action?.token === token) registry.action = null
+        }
+    }
+}
 
 /** A single scroll viewport for tabs, section controls and lazy rows.
  * Pull-to-refresh mirrors Dashboard/Users; [onRefresh] null disables it
@@ -149,87 +198,6 @@ internal fun InfraScrollableContent(
             list()
         }
         overlay()
-    }
-}
-
-/**
- * سرِبخشِ «زیرساختِ پنل»: عنوان + توضیح + شمارش + تازه‌سازی + ساخت.
- *
- * ناحیهٔ لمسیِ دکمه‌ها ۴۸dp است (کمینهٔ استانداردِ خودِ اپ) و برای صفحه‌خوان
- * `contentDescription` می‌گیرند — آیکونِ تنها بدونِ برچسب برای کاربرِ صفحه‌خوان
- * بی‌معناست.
- *
- * توضیح عمداً در خطِ *دوم* و با سراسرِ عرض است: قبلاً داخلِ همان Columnی بود که
- * کنارِ بجِ شمارش و دو دکمهٔ ۴۰dp جا می‌شد، پس به ~۲/۳ عرض می‌رسید و کلمهٔ آخرِ
- * جمله تنهایی به خطِ بعد می‌افتاد («…behind subscription / links»).
- */
-@Composable
-internal fun InfraSectionHeader(
-    title: String,
-    subtitle: String,
-    count: Int?,
-    onRefresh: (() -> Unit)?,
-    refreshing: Boolean = false,
-    refreshEnabled: Boolean = true,
-    onAdd: (() -> Unit)?,
-    addLabel: String,
-    alignActionsToEnd: Boolean = false,
-    prominentCount: Boolean = false,
-    // Section tools (Reconnect All Nodes, Reality Scan) live in the header
-    // overflow instead of a full-width utility row under the header.
-    overflowActions: List<InfraRowAction> = emptyList(),
-    overflowBusy: Boolean = false,
-    // Unique per section: the pager composes neighbour pages, so a shared
-    // tag would match two overflow buttons at once.
-    overflowTag: String = "infra_section_overflow"
-) {
-    val theme = LocalThemeState.current
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(DsSpacing.Xxs)) {
-        Row(
-            Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)
-        ) {
-            // Default: keep title/count together. The compact Nodes toolbar
-            // opts into a filled title slot to anchor refresh/add at the end.
-            // Both variants leave the fixed 48dp action targets intact.
-            Text(
-                text = title.ifBlank { subtitle },
-                fontSize = if (title.isBlank()) DsFont.Caption else DsFont.BodyLg,
-                fontWeight = if (title.isBlank()) FontWeight.Normal else FontWeight.Bold,
-                color = if (title.isBlank()) theme.mutedColor else theme.inkColor,
-                maxLines = if (title.isBlank()) 2 else 1, overflow = TextOverflow.Ellipsis, textAlign = PGStartAlign(),
-                modifier = Modifier.weight(1f, fill = alignActionsToEnd)
-                    .semantics { heading() }
-            )
-            if (count != null) {
-                // The bare number is meaningless spoken alone; name it.
-                val countDescription = stringResource(R.string.panel_hub_count_fmt, count)
-                Box(Modifier.clearAndSetSemantics { contentDescription = countDescription }) {
-                    PGBadge("$count", prominent = prominentCount)
-                }
-            }
-            if (onRefresh != null) InfraIconButton(
-                icon = AppIcon.Refresh,
-                description = stringResource(R.string.refresh),
-                tint = theme.mutedColor,
-                onClick = onRefresh,
-                enabled = refreshEnabled && !refreshing,
-                busy = refreshing
-            )
-            if (onAdd != null) InfraIconButton(
-                icon = AppIcon.Add,
-                description = addLabel,
-                tint = theme.accentTextColor,
-                onClick = onAdd
-            )
-            if (overflowActions.isNotEmpty()) InfraOverflowButton(
-                actions = overflowActions, busy = overflowBusy, tag = overflowTag
-            )
-        }
-        if (title.isNotBlank() && subtitle.isNotBlank()) Text(
-            subtitle, fontSize = DsFont.Caption, color = theme.mutedColor, maxLines = 2,
-            textAlign = PGStartAlign()
-        )
     }
 }
 
@@ -343,7 +311,7 @@ internal fun InfraOverflowButton(actions: List<InfraRowAction>, busy: Boolean = 
 }
 
 /**
- * The one compact controls row under the section header: search field,
+ * The one compact controls row of a section: search field,
  * filter icon (badged with the active count) and add icon. The expanded
  * filter panel itself renders below this row, owned by the caller.
  * [filterActiveCount] null means the section has no filters; [showSearch]
@@ -359,7 +327,12 @@ internal fun InfraSearchRow(
     filterTag: String? = null,
     onToggleFilters: (() -> Unit)? = null,
     onAdd: (() -> Unit)? = null,
-    addLabel: String = ""
+    addLabel: String = "",
+    // Section tools (Reconnect All Nodes, Reality Scan) live in this row's
+    // overflow; there is no section title row to host them any more.
+    overflowActions: List<InfraRowAction> = emptyList(),
+    overflowBusy: Boolean = false,
+    overflowTag: String = "infra_section_overflow"
 ) {
     val theme = LocalThemeState.current
     Row(
@@ -393,6 +366,9 @@ internal fun InfraSearchRow(
             description = addLabel,
             tint = theme.accentTextColor,
             onClick = onAdd
+        )
+        if (overflowActions.isNotEmpty()) InfraOverflowButton(
+            actions = overflowActions, busy = overflowBusy, tag = overflowTag
         )
     }
 }

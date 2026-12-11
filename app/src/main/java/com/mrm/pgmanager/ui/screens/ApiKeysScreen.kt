@@ -1,23 +1,30 @@
 package com.mrm.pgmanager.ui.screens
+import com.mrm.pgmanager.ui.components.RoundedAppIcon
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.getValue
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.clickable
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -26,21 +33,15 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
 import com.mrm.pgmanager.ui.designsystem.AppDialog
 import com.mrm.pgmanager.R
 import com.mrm.pgmanager.data.AdminAccess
@@ -61,8 +62,6 @@ import com.mrm.pgmanager.ui.components.MrmErrorState
 import com.mrm.pgmanager.ui.components.MrmText
 import com.mrm.pgmanager.ui.components.PGBadge
 import com.mrm.pgmanager.ui.components.PGPrimaryButton
-import com.mrm.pgmanager.ui.components.PGSearchBar
-import com.mrm.pgmanager.ui.components.RoundedAppIcon
 import com.mrm.pgmanager.ui.dialogs.CheckboxIcon
 import com.mrm.pgmanager.ui.components.PGTextButton
 import com.mrm.pgmanager.ui.components.SelectionBarOverlay
@@ -268,6 +267,10 @@ fun ApiKeysScreen(
     // غیرخالی سربرگ تنها مسیر است).
     val emptyStateCreate = canCreate && keys.isEmpty() && !loading && loadError == null
     val embedded = com.mrm.pgmanager.ui.components.LocalEmbeddedInShell.current
+    RegisterSectionRefresh(
+        refreshing = refreshing,
+        onRefresh = if (canRead) ({ scope.launch { load() } }) else null
+    )
     Column(Modifier.fillMaxSize().background(theme.backgroundColor)
         .then(if (embedded) Modifier else Modifier.statusBarsPadding().navigationBarsPadding())) {
         if (!embedded) PGPageHeader(title = stringResource(R.string.ak_title),
@@ -278,23 +281,19 @@ fun ApiKeysScreen(
             InfraScrollableContent(listTag = "panel_api_keys_list", refreshing = refreshing,
                 onRefresh = if (canRead) ({ scope.launch { load() } }) else null, header = {
                     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(DsSpacing.Mid)) {
-                        InfraSectionHeader(title = stringResource(R.string.ak_title),
-                            subtitle = stringResource(R.string.ak_subtitle),
-                            count = when {
-                                !canRead || (loading && keys.isEmpty()) -> null
-                                query.isNotBlank() -> filtered.size
-                                else -> keys.size
-                            }, alignActionsToEnd = true,
-                            onRefresh = if (canRead) ({ scope.launch { load() } }) else null, refreshing = refreshing,
-                            onAdd = if (canCreate && !emptyStateCreate) ({ creating = true }) else null, addLabel = stringResource(R.string.ak_create))
                         toast?.let { InfraBanner(it, success = true) }
                         banner?.let { InfraBanner(it, success = false) { banner = null } }
                         if (canRead && totalKeys > keys.size) InfraBanner(
                             stringResource(R.string.ak_list_truncated_fmt, keys.size, totalKeys),
                             success = false
                         )
-                        if (canRead && keys.isNotEmpty()) PGSearchBar(query, onQueryChange = { query = it },
-                            placeholder = stringResource(R.string.search_cd))
+                        if (canRead && (keys.isNotEmpty() || (canCreate && !emptyStateCreate))) InfraSearchRow(
+                            query = query, onQueryChange = { query = it },
+                            placeholder = stringResource(R.string.search_cd),
+                            showSearch = keys.isNotEmpty(),
+                            onAdd = if (canCreate && !emptyStateCreate) ({ creating = true }) else null,
+                            addLabel = stringResource(R.string.ak_create)
+                        )
                     }
                 }) {
                 when {

@@ -1,4 +1,6 @@
 package com.mrm.pgmanager.ui.screens
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -16,11 +18,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -263,20 +263,16 @@ fun PanelSettingsScreen(
             ),
         verticalArrangement = Arrangement.spacedBy(DsSpacing.Mid)
     ) {
-        // Embedded in the shell the entry header already names the page, so
-        // the section header (like Infra/Admins/API) replaces the duplicate
-        // page header card; standalone keeps the back chevron.
+        // Embedded: no title row; shell header names the section and
+        // carries refresh (disabled while a draft is dirty, as before).
+        // Standalone keeps the page header with its back chevron.
         if (embedded) {
-            InfraSectionHeader(
-                title = stringResource(R.string.panel_settings_title),
-                subtitle = stringResource(R.string.panel_settings_subtitle),
-                count = null, alignActionsToEnd = true,
+            RegisterSectionRefresh(
+                refreshing = loading && settings != null,
+                enabled = !saving && !toolsBusy && !drafts.isDirty,
                 onRefresh = if (canRead) ({
                     if (!saving && !toolsBusy && !drafts.isDirty) scope.launch { loading = settings == null; load() }
-                }) else null,
-                refreshing = loading && settings != null,
-                refreshEnabled = !saving && !toolsBusy && !drafts.isDirty,
-                onAdd = null, addLabel = ""
+                }) else null
             )
         } else {
             PGPageHeader(

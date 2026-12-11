@@ -1,4 +1,6 @@
 package com.mrm.pgmanager.ui.screens
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -16,11 +18,8 @@ import androidx.compose.runtime.LaunchedEffect
 import com.mrm.pgmanager.data.api.PanelApi
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.launch
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -31,16 +30,13 @@ import com.mrm.pgmanager.ui.components.LocalEmbeddedInShell
 import com.mrm.pgmanager.ui.components.MrmEmptyState
 import com.mrm.pgmanager.ui.components.LocalPageActive
 import com.mrm.pgmanager.ui.components.PGPageHeader
-import com.mrm.pgmanager.ui.components.PGTabBar
 import com.mrm.pgmanager.ui.designsystem.DsSpacing
-import com.mrm.pgmanager.ui.designsystem.MotionPrefs
 import com.mrm.pgmanager.ui.theme.LocalThemeState
 
 /** Server infrastructure, including node management and read-only network inventories.
- * The page header and the section tab bar stay fixed; the sections themselves
- * are pager pages, so they switch by swipe as well as by tapping a tab —
- * the same pattern as app Settings. [onBack] is null inside the Manage
- * Panel shell (no back chevron; the shell is the context).
+ * One section at a time, chosen from the Manage Panel hub cards: no inner
+ * tab bar, switching sections goes back through the hub. [onBack] is null
+ * inside the Manage Panel shell (the shell header carries back-to-hub).
  */
 @Composable
 fun PanelInfraScreen(
@@ -70,47 +66,13 @@ fun PanelInfraScreen(
     val canReadCores = com.mrm.pgmanager.data.AdminAccess.can("cores", "read")
     val canCreateCore = canReadCores && com.mrm.pgmanager.data.AdminAccess.can("cores", "create")
     val canUpdateCore = canReadCores && com.mrm.pgmanager.data.AdminAccess.can("cores", "update")
-    // ایندکسِ تب با rememberSaveable نگه داشته می‌شود تا با چرخشِ صفحه یا
-    // بازسازیِ activity (تغییرِ زبان) کاربر به تبِ اول برنگردد؛ پیجر از همان
-    // ایندکس شروع می‌کند و صفحهٔ تثبیت‌شده را در آن می‌نویسد.
-    var selectedTabId by rememberSaveable(initialTabId) { mutableStateOf(initialTabId) }
-    // پرش از جزئیاتِ یک اینباند به ویرایشگرِ کورش: تبِ کورها باز می‌شود و
-    // CoresSection به‌محضِ آماده‌شدنِ فهرست، ویرایشگرِ همان کور را باز می‌کند.
     var pendingCoreEditId by remember { mutableStateOf<Int?>(null) }
     var coreScanOpen by remember { mutableStateOf(false) }
-    // ترتیبِ تب‌ها عینِ پنلِ وب است: Nodes ← Core Configs ← WireGuard؛
-    // دو تبِ اضافهٔ اپ (Hosts و Client Templates) بعد از آن‌ها. تبِ Inbounds
-    // حذف شد (۲۰۲۶-۱۱-۳۰، دستورِ کاربر): اینباندها داخلِ خودِ ویرایشگرِ کورن،
-    // عینِ پنل.
-    val tabs = buildList {
-        if (com.mrm.pgmanager.data.AdminAccess.can("nodes", "read")) add("nodes" to R.string.infra_tab_nodes)
-        if (canReadCores) {
-            add("cores" to R.string.infra_tab_cores)
-            add("wireguard" to R.string.infra_tab_wireguard)
-        }
-        if (com.mrm.pgmanager.data.AdminAccess.can("hosts", "read")) add("hosts" to R.string.infra_tab_hosts)
-        if (com.mrm.pgmanager.data.AdminAccess.can("client_templates", "read")) add("templates" to R.string.infra_tab_templates)
-    }
-    val tabIds = tabs.map { it.first }
-    val pagerState = androidx.compose.foundation.pager.rememberPagerState(
-        initialPage = tabIds.indexOf(selectedTabId).coerceAtLeast(0)
-    ) { tabs.size }
-    LaunchedEffect(tabIds) {
-        if (tabIds.isNotEmpty()) {
-            val destination = tabIds.indexOf(selectedTabId).coerceAtLeast(0)
-            pagerState.scrollToPage(destination)
-            selectedTabId = tabIds[destination]
-        }
-    }
-    LaunchedEffect(pagerState.settledPage) {
-        tabIds.getOrNull(pagerState.settledPage)?.let { selectedTabId = it }
-    }
-    LaunchedEffect(pendingCoreEditId, tabIds) {
-        val destination = tabIds.indexOf("cores")
-        if (pendingCoreEditId != null && destination >= 0 && pagerState.currentPage != destination) {
-            if (MotionPrefs.reduceMotion) pagerState.scrollToPage(destination)
-            else pagerState.animateScrollToPage(destination)
-        }
+    val readableSectionIds = buildList {
+        if (com.mrm.pgmanager.data.AdminAccess.can("nodes", "read")) add("nodes")
+        if (canReadCores) { add("cores"); add("wireguard") }
+        if (com.mrm.pgmanager.data.AdminAccess.can("hosts", "read")) add("hosts")
+        if (com.mrm.pgmanager.data.AdminAccess.can("client_templates", "read")) add("templates")
     }
     // ویرایشگرِ درختیِ کور روی صفحه‌هاست: تا باز است، سوایپ نباید صفحهٔ زیرش
     // را جابه‌جا کند (نه پیجرِ تب‌ها، نه پیجرِ ورودی‌های شل).
@@ -130,7 +92,6 @@ fun PanelInfraScreen(
         it.session == session && com.mrm.pgmanager.data.AdminAccess.can("hosts", "read") &&
             com.mrm.pgmanager.data.AdminAccess.can("hosts", if (it.initial.id == 0) "create" else "update")
     } == true || templateTarget != null
-    val navigateToTab = com.mrm.pgmanager.ui.components.rememberTabPagerNavigation(pagerState, !editorOpen)
     LaunchedEffect(editorOpen) { onModalOpenChange(editorOpen) }
     DisposableEffect(Unit) { onDispose { onModalOpenChange(false) } }
 
@@ -155,7 +116,15 @@ fun PanelInfraScreen(
                 compact = true
             )
         }
-        if (tabs.isEmpty()) {
+        val accessUnknown = accessState == com.mrm.pgmanager.data.AdminAccessState.Unknown ||
+            accessState == com.mrm.pgmanager.data.AdminAccessState.Loading
+        // Create-only node admins mount Nodes without read; an open editor
+        // stays mounted on permission loss. Otherwise an unreadable
+        // section shows the permission state instead of cached data.
+        val sectionMountable = initialTabId in readableSectionIds || editorOpen ||
+            (initialTabId == "nodes" &&
+                com.mrm.pgmanager.data.AdminAccess.can("nodes", "create"))
+        if (accessUnknown || !sectionMountable) {
             // No readable section: never a blank page. While permissions are
             // unknown the access skeleton stands in; once resolved with no
             // read granted, an explicit permission empty-state replaces it.
@@ -164,9 +133,7 @@ fun PanelInfraScreen(
                     start = DsSpacing.Screen, end = DsSpacing.Screen, top = DsSpacing.Mid
                 )
             ) {
-                if (accessState == com.mrm.pgmanager.data.AdminAccessState.Unknown ||
-                    accessState == com.mrm.pgmanager.data.AdminAccessState.Loading
-                ) {
+                if (accessUnknown) {
                     Box(Modifier.testTag("infra_access_loading")) { InfraSkeletonRows(readable = true) }
                 } else {
                     MrmEmptyState(
@@ -183,36 +150,9 @@ fun PanelInfraScreen(
                 }
             }
         } else {
-        // نوارِ تب ثابت بالای پیجر می‌نشیند (قبلاً داخلِ اسکرولِ هر بخش بود و
-        // با لیست می‌رفت) — مثلِ تنظیماتِ اپ.
-        Box(
-            Modifier.fillMaxWidth().padding(
-                start = DsSpacing.Screen, end = DsSpacing.Screen, top = DsSpacing.Mid
-            )
-        ) {
-            PGTabBar(
-                labels = tabs.map { stringResource(it.second) },
-                selectedIndex = pagerState.currentPage,
-                onSelect = { index ->
-                    navigateToTab(index)
-                },
-                modifier = Modifier.testTag("infra_scrollable_tabs"),
-                compact = true,
-                singleRow = true
-            )
-        }
-        androidx.compose.foundation.pager.HorizontalPager(
-            state = pagerState,
-            modifier = Modifier.fillMaxWidth().weight(1f),
-            beyondViewportPageCount = 1,
-            userScrollEnabled = false, // swipe belongs to main menus; tabs by tap
-            key = { tabIds[it] }
-        ) { page ->
-            CompositionLocalProvider(
-                LocalPageActive provides (shellPageActive && pagerState.settledPage == page)
-            ) {
-                when (tabIds.getOrNull(page)) {
-                    "nodes" -> NodesSection(session)
+        Box(Modifier.fillMaxWidth().weight(1f)) {
+            CompositionLocalProvider(LocalPageActive provides shellPageActive) {
+                when (initialTabId) {
                     "cores" -> CoresSection(
                         session,
                         pendingEditCoreId = pendingCoreEditId,
@@ -221,6 +161,7 @@ fun PanelInfraScreen(
                     "wireguard" -> WireGuardSection(session)
                     "hosts" -> HostsSection(session)
                     "templates" -> ClientTemplatesSection(session)
+                    else -> NodesSection(session)
                 }
             }
         }

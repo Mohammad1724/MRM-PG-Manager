@@ -1,11 +1,15 @@
 package com.mrm.pgmanager.ui.screens
+import androidx.compose.ui.Alignment
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.Row
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -13,18 +17,14 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.material3.Text
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -392,6 +392,13 @@ private fun NodesSectionContent(session: Session) {
     val showControls = canRead && (nodes.isNotEmpty() || controlsActive)
     val initialLoading = loading && nodes.isEmpty()
     val intro = if (filtered.isNotEmpty()) rememberListIntro() else null
+    // No title row: shell header names the section and carries refresh;
+    // Reconnect All lives in the search row overflow. Registered outside
+    // the lazy list so scrolling the header away keeps refresh alive.
+    RegisterSectionRefresh(
+        refreshing = refreshing && nodes.isNotEmpty(),
+        onRefresh = if (canRead) ({ scope.launch { loading = nodes.isEmpty(); load() } }) else null
+    )
     BoxWithConstraints(Modifier.fillMaxSize()) {
     val readableRows = maxWidth < 560.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)
     InfraScrollableContent(
@@ -400,28 +407,6 @@ private fun NodesSectionContent(session: Session) {
         onRefresh = if (canRead) ({ scope.launch { load() } }) else null,
         header = {
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(DsSpacing.Mid)) {
-            InfraSectionHeader(
-                title = stringResource(R.string.nodes),
-                subtitle = "",
-                count = when {
-                    !canRead || initialLoading || (loadError != null && nodes.isEmpty()) -> null
-                    controlsActive -> filtered.size
-                    else -> nodes.size
-                }, alignActionsToEnd = true,
-                onRefresh = if (canRead) ({ scope.launch { loading = nodes.isEmpty(); load() } }) else null,
-                refreshing = refreshing && nodes.isNotEmpty(),
-                onAdd = null,
-                addLabel = "",
-                // Reconnect All Nodes: header overflow, same confirm/busy.
-                overflowActions = if (canRead && canReconnect && nodes.isNotEmpty()) listOf(
-                    InfraRowAction(
-                        R.string.nodes_reconnect_all,
-                        enabled = !reconnectAllBusy && action == null && !bulkBusy
-                    ) { reconnectAllConfirm = true }
-                ) else emptyList(),
-                overflowBusy = reconnectAllBusy,
-                overflowTag = "nodes_section_overflow"
-            )
             if (canRead) toast?.let { InfraBanner(it, success = true) }
             if (canRead) banner?.let { InfraBanner(it, success = false) { banner = null } }
             if (canRead && nodes.isNotEmpty()) loadError?.let { InfraBanner(it, success = false) { loadError = null } }
@@ -437,7 +422,15 @@ private fun NodesSectionContent(session: Session) {
                 filterTag = "node_filters",
                 onToggleFilters = { filtersExpanded = !filtersExpanded },
                 onAdd = addNode,
-                addLabel = stringResource(R.string.node_create_title)
+                addLabel = stringResource(R.string.node_create_title),
+                overflowActions = if (canRead && canReconnect && nodes.isNotEmpty()) listOf(
+                    InfraRowAction(
+                        R.string.nodes_reconnect_all,
+                        enabled = !reconnectAllBusy && action == null && !bulkBusy
+                    ) { reconnectAllConfirm = true }
+                ) else emptyList(),
+                overflowBusy = reconnectAllBusy,
+                overflowTag = "nodes_section_overflow"
             )
             if (showControls) {
                 NodeFilterRow(

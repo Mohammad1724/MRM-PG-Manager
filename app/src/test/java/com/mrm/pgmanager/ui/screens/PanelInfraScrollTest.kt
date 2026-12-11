@@ -18,7 +18,6 @@ import androidx.compose.ui.test.assertHasNoClickAction
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertHeightIsEqualTo
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.assertWidthIsEqualTo
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -28,13 +27,11 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.onParent
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
-import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
@@ -125,14 +122,17 @@ class PanelInfraScrollTest {
         })
     }
 
+
     private fun render(
         target: Session = session,
         width: Dp = 320.dp,
         height: Dp = 640.dp,
         direction: LayoutDirection = LayoutDirection.Ltr,
         fontScale: Float = 1f,
-        embedded: Boolean = false
+        embedded: Boolean = false,
+        section: String = "nodes"
     ) {
+        sectionSwitcher = { next -> render(target, width, height, direction, fontScale, embedded, next) }
         rule.setContent {
             val density = LocalDensity.current
             CompositionLocalProvider(
@@ -141,35 +141,19 @@ class PanelInfraScrollTest {
                 LocalEmbeddedInShell provides embedded
             ) {
                 Box(Modifier.size(width, height)) {
-                    PanelInfraScreen(target, onBack = { backs++ })
+                    PanelInfraScreen(target, onBack = { backs++ }, initialTabId = section)
                 }
             }
         }
     }
 
-    /**
-     * تب‌ها حالا با ترتیبِ پنل باز می‌شوند (اول Nodes)؛ تست‌های هاست اول تبش را باز می‌کنند.
-     * ایندکسِ تب به مجوزها بستگی دارد: تبِ بخشی که مجوزِ خواندنش نیست اصلاً ساخته نمی‌شود،
-     * پس سناریوهای محدود ایندکسِ خودشان را می‌دهند (پیش‌فرض: مالک با هر پنج تب).
-     */
-    /**
-     * ردیفِ تب‌ها اسکرول‌خور است و با متنِ بزرگ (مثلاً برچسبِ لاتینِ
-     * WireGuard در RTL) تب‌ها بیرون از قاب می‌افتند؛ ضربهٔ مختصاتی روی
-     * مرکزِ بیرون‌ازقاب به هیچ‌جا نمی‌رسد و لغزاندنِ ردیف هم به جهت و
-     * فاصله حساس است. تگِ visual روی جعبهٔ داخلی است؛ گرهٔ والدش همان
-     * تبِ selectable با اکشنِ OnClick است، پس تب را با معناشناسی باز
-     * می‌کنیم — مثلِ TalkBack — بی‌ربط به جای تب در قاب.
-     */
-    private fun openTab(tabIndex: Int) {
-        rule.onNodeWithTag("pg_tab_visual_$tabIndex", useUnmergedTree = true)
-            .onParent()
-            .performSemanticsAction(SemanticsActions.OnClick)
+    /** No inner tab bar any more: a section is opened directly, as the hub does. */
+    private fun openSection(section: String) {
+        // Re-render with the same viewport parameters as the last render.
+        sectionSwitcher?.invoke(section)
     }
 
-    private fun openHosts(tabIndex: Int = 3) = openTab(tabIndex)
-
-    /** تبِ قالب‌ها آخرین تب است و معمولاً بیرون از قابِ ردیفِ تب‌هاست. */
-    private fun openTemplates(rtl: Boolean = false, tabIndex: Int = 4) = openTab(tabIndex)
+    private var sectionSwitcher: ((String) -> Unit)? = null
 
     private fun titleBounds(): Rect =
         rule.onNodeWithTag("infra_page_header", useUnmergedTree = true).fetchSemanticsNode().boundsInRoot
@@ -177,7 +161,7 @@ class PanelInfraScrollTest {
     private fun checkSectionScroll(tag: String, item: String, searchLabel: Int) {
         val before = titleBounds()
         rule.onNodeWithTag("infra_page_header", useUnmergedTree = true).assertIsDisplayed()
-        rule.onNodeWithTag("infra_scrollable_tabs", useUnmergedTree = true).assertExists()
+        rule.onNodeWithTag("infra_scrollable_tabs", useUnmergedTree = true).assertDoesNotExist()
         rule.onNodeWithContentDescription(str(searchLabel)).assertExists()
         rule.onNodeWithTag(tag).performScrollToIndex(20)
         rule.onNodeWithTag("infra_page_header", useUnmergedTree = true).assertIsDisplayed()
@@ -185,14 +169,13 @@ class PanelInfraScrollTest {
         val after = titleBounds()
         assertEquals("The page header must stay fixed", before.top, after.top, 1f)
         assertEquals("The page header must keep its height", before.bottom, after.bottom, 1f)
-        // نوارِ تب بالای پیجر ثابت است و با لیست نمی‌رود؛ کنترل‌های خودِ بخش
-        // (جست‌وجو) همچنان با لیست اسکرول می‌شوند.
-        rule.onNodeWithTag("infra_scrollable_tabs", useUnmergedTree = true).assertIsDisplayed()
+        // No inner tab bar; section controls (search) scroll with the list.
+        rule.onNodeWithTag("infra_scrollable_tabs", useUnmergedTree = true).assertDoesNotExist()
         rule.onNodeWithContentDescription(str(searchLabel)).assertDoesNotExist()
         rule.onNodeWithText(item).assertIsDisplayed()
         rule.onNodeWithTag(tag).performScrollToIndex(0)
         rule.onNodeWithTag("infra_page_header", useUnmergedTree = true).assertIsDisplayed()
-        rule.onNodeWithTag("infra_scrollable_tabs", useUnmergedTree = true).assertExists()
+        rule.onNodeWithTag("infra_scrollable_tabs", useUnmergedTree = true).assertDoesNotExist()
         rule.onNodeWithContentDescription(str(searchLabel)).assertExists()
     }
 
@@ -207,13 +190,11 @@ class PanelInfraScrollTest {
         assertTrue("Details should begin at the card gutter, not after empty controls", address.left - card.left < card.width * 0.08f)
     }
 
-    @Test fun `core scan lives in the section header overflow menu`() {
+    @Test fun `core scan lives in the search row overflow menu`() {
         render(embedded = true)
-        openTab(1)
-        // No full-width utility row: the tool is one tap into the header ⋮.
+        openSection("cores")
+        // No title row: the tool is one tap into the search row ⋮.
         rule.onNodeWithText(str(R.string.core_reality_scan)).assertDoesNotExist()
-        // Unique tag: the pager also composes the neighbouring Nodes page,
-        // whose header overflow shares the generic tag/description.
         rule.onNodeWithTag("cores_section_overflow")
             .assertIsDisplayed().assertWidthIsEqualTo(48.dp).assertHeightIsEqualTo(48.dp)
             .performClick()
@@ -221,46 +202,37 @@ class PanelInfraScrollTest {
             .assertIsDisplayed().assertHeightIsAtLeast(48.dp)
     }
 
-    @Test fun `embedded infrastructure omits the duplicate page header but keeps its tabs`() {
+    @Test fun `embedded infrastructure omits page header tab bar and title row`() {
         render(embedded = true)
         rule.onNodeWithTag("infra_page_header", useUnmergedTree = true).assertDoesNotExist()
-        rule.onNodeWithTag("infra_scrollable_tabs", useUnmergedTree = true).assertIsDisplayed()
+        rule.onNodeWithTag("infra_scrollable_tabs", useUnmergedTree = true).assertDoesNotExist()
         rule.onNodeWithContentDescription(str(R.string.node_search)).assertExists()
     }
 
-    @Test fun `all three tabs keep the page header and tab bar fixed while section controls scroll away`() {
+    @Test fun `sections keep the page header fixed while section controls scroll away`() {
         render()
         rule.onNodeWithContentDescription(str(R.string.cd_back))
             .assertWidthIsEqualTo(48.dp).assertHeightIsEqualTo(48.dp)
-        rule.onNodeWithText(str(R.string.infra_tab_hosts)).assertWidthIsAtLeast(48.dp).assertHeightIsAtLeast(48.dp)
-        openHosts()
+        rule.onNodeWithTag("infra_scrollable_tabs", useUnmergedTree = true).assertDoesNotExist()
+        openSection("hosts")
         checkSectionScroll("infra_hosts_list", "Host 19", R.string.search_hosts)
-        openTab(1)
+        openSection("cores")
         checkSectionScroll("infra_cores_list", "Core 19", R.string.search_cores)
-        openTemplates()
+        openSection("templates")
         checkSectionScroll("infra_templates_list", "Template 19", R.string.search_ct)
         rule.onNodeWithContentDescription(str(R.string.cd_back)).performClick()
         rule.runOnIdle { assertEquals(1, backs) }
     }
 
-    @Test fun `tab bar stays fixed and content swipe does not switch tabs but tap does`() {
+    @Test fun `no tab bar and content swipe does not switch sections`() {
         render()
-        openHosts()
+        openSection("hosts")
         val headerBefore = titleBounds()
-        val tabsBefore = rule.onNodeWithTag("infra_scrollable_tabs", useUnmergedTree = true)
-            .fetchSemanticsNode().boundsInRoot
-        // کشیدنِ عمودی روی نوارِ تب دیگر لیست را نمی‌برد: نوار ثابت است.
-        rule.onNodeWithTag("infra_scrollable_tabs", useUnmergedTree = true).performTouchInput {
-            swipeUp(startY = height * 0.8f, endY = 2f, durationMillis = 500)
-        }
-        val tabsAfter = rule.onNodeWithTag("infra_scrollable_tabs", useUnmergedTree = true)
-            .fetchSemanticsNode().boundsInRoot
-        assertEquals("Tabs must stay fixed above the pager", tabsBefore.top, tabsAfter.top, 1f)
-        rule.onNodeWithTag("infra_page_header", useUnmergedTree = true).assertIsDisplayed()
-        assertEquals(headerBefore.top, titleBounds().top, 1f)
-        // سوایپِ افقی مالِ منوهای اصلی است، نه تب‌های داخلی: روی محتوا
-        // نباید تب عوض شود. حرکت روی ناحیهٔ غیرتعاملیِ سرِبخش انجام می‌شود
-        // تا در این تستِ بدونِ پیجرِ اصلی، ردیفِ هاست ویرایشگر باز نکند.
+        rule.onNodeWithTag("infra_scrollable_tabs", useUnmergedTree = true).assertDoesNotExist()
+        // Horizontal swipe belongs to the main menus: on section content it
+        // must not switch sections. The move starts on the non-interactive
+        // header area so a host row does not open its editor in this test
+        // without the main pager.
         rule.onNodeWithTag("infra_hosts_list").performTouchInput {
             swipe(
                 start = Offset(width * 0.70f, height * 0.08f),
@@ -269,19 +241,18 @@ class PanelInfraScrollTest {
             )
         }
         rule.onNodeWithContentDescription(str(R.string.search_hosts)).assertIsDisplayed()
-        rule.onNodeWithContentDescription(str(R.string.search_ct)).assertIsNotDisplayed()
-        // تب‌های داخلی فقط با ضربه عوض می‌شوند.
-        openTemplates()
+        rule.onNodeWithContentDescription(str(R.string.search_ct)).assertDoesNotExist()
+        assertEquals(headerBefore.top, titleBounds().top, 1f)
+        // Switching sections is a direct open (hub card), not a tab tap.
+        openSection("templates")
         rule.onNodeWithContentDescription(str(R.string.search_ct)).assertIsDisplayed()
-        rule.onNodeWithContentDescription(str(R.string.search_hosts)).assertIsNotDisplayed()
-        val tabsFinal = rule.onNodeWithTag("infra_scrollable_tabs", useUnmergedTree = true)
-            .fetchSemanticsNode().boundsInRoot
-        assertEquals("Tabs must stay fixed above the pager", tabsBefore.top, tabsFinal.top, 1f)
+        rule.onNodeWithContentDescription(str(R.string.search_hosts)).assertDoesNotExist()
+        assertEquals(headerBefore.top, titleBounds().top, 1f)
     }
 
     @Test fun `back remains interactive while the list is scrolled`() {
         render()
-        openHosts()
+        openSection("hosts")
         rule.onNodeWithTag("infra_hosts_list").performScrollToIndex(20)
         rule.onNodeWithContentDescription(str(R.string.cd_back))
             .assertIsDisplayed().assertWidthIsEqualTo(48.dp).assertHeightIsEqualTo(48.dp).performClick()
@@ -290,7 +261,7 @@ class PanelInfraScrollTest {
 
     @Test fun `search and clear still update the real host list`() {
         render()
-        openHosts()
+        openSection("hosts")
         val search = rule.onNodeWithContentDescription(str(R.string.search_hosts))
         search.performSemanticsAction(SemanticsActions.SetText) { it(AnnotatedString("not-a-host")) }
         rule.onNodeWithText(str(R.string.no_results)).assertExists()
@@ -303,7 +274,7 @@ class PanelInfraScrollTest {
 
     @Test fun `template type filter remains interactive inside the scrolling header`() {
         render()
-        openTemplates()
+        openSection("templates")
         rule.onNodeWithTag("template_filters_toggle").performClick()
         rule.onNodeWithTag("infra_template_filter_${ClientTemplateType.XRAY}", useUnmergedTree = true).performClick()
         rule.onNodeWithTag("infra_templates_list").performScrollToIndex(1)
@@ -318,15 +289,15 @@ class PanelInfraScrollTest {
     @Test fun `empty sections retain navigation and their empty states`() {
         seed(session, count = 0)
         render()
-        openHosts()
+        openSection("hosts")
         rule.onNodeWithTag("infra_hosts_list").performScrollToIndex(1)
         rule.onNodeWithText(str(R.string.no_hosts)).assertExists()
         rule.onNodeWithTag("infra_hosts_list").performScrollToIndex(0)
-        openTab(1)
+        openSection("cores")
         rule.onNodeWithTag("infra_cores_list").performScrollToIndex(1)
         rule.onNodeWithText(str(R.string.no_cores)).assertExists()
         rule.onNodeWithTag("infra_cores_list").performScrollToIndex(0)
-        openTemplates()
+        openSection("templates")
         rule.onNodeWithTag("infra_templates_list").performScrollToIndex(1)
         rule.onNodeWithText(str(R.string.no_ct)).assertExists()
     }
@@ -335,11 +306,11 @@ class PanelInfraScrollTest {
     @Config(qualifiers = "fa-rIR-w320dp-h800dp")
     fun `RTL with large text keeps the header fixed while section content scrolls`() {
         render(direction = LayoutDirection.Rtl, fontScale = 2f)
-        openHosts()
+        openSection("hosts")
         checkSectionScroll("infra_hosts_list", "Host 19", R.string.search_hosts)
-        openTab(1)
+        openSection("cores")
         checkSectionScroll("infra_cores_list", "Core 19", R.string.search_cores)
-        openTemplates(rtl = true)
+        openSection("templates")
         checkSectionScroll("infra_templates_list", "Template 19", R.string.search_ct)
         rule.onNodeWithContentDescription(str(R.string.cd_back))
             .assertWidthIsEqualTo(48.dp).assertHeightIsEqualTo(48.dp)
@@ -349,7 +320,7 @@ class PanelInfraScrollTest {
     @Config(qualifiers = "fa-rIR-w320dp-h800dp")
     fun `short RTL viewport keeps navigation and scrolled content reachable at large text`() {
         render(height = 320.dp, direction = LayoutDirection.Rtl, fontScale = 2f)
-        openHosts()
+        openSection("hosts")
         val before = titleBounds()
         rule.onNodeWithTag("infra_hosts_list").performScrollToIndex(20)
         rule.onNodeWithContentDescription(str(R.string.cd_back))
@@ -366,10 +337,11 @@ class PanelInfraScrollTest {
         rule.setContent {
             val density = LocalDensity.current
             CompositionLocalProvider(LocalDensity provides Density(density.density, scale)) {
-                Box(Modifier.size(800.dp, 640.dp)) { PanelInfraScreen(session, onBack = {}) }
+                Box(Modifier.size(800.dp, 640.dp)) {
+                    PanelInfraScreen(session, onBack = {}, initialTabId = "hosts")
+                }
             }
         }
-        openHosts()
         assertEquals(0, rule.onAllNodesWithTag("host_readable_row", useUnmergedTree = true).fetchSemanticsNodes().size)
         rule.onNodeWithText(str(R.string.col_address)).assertExists()
         rule.runOnIdle { scale = 2f }
@@ -379,13 +351,12 @@ class PanelInfraScrollTest {
     @Test fun `core cache stays hidden while permissions are unknown`() {
         AdminAccess.reset()
         render()
-        // Unknown permissions build no section tabs at all, so there is no
-        // cores tab to open and the seeded core cache must not surface.
-        rule.onNodeWithTag("pg_tab_visual_1", useUnmergedTree = true).assertDoesNotExist()
-        rule.onNodeWithText(str(R.string.infra_tab_cores)).assertDoesNotExist()
+        // Unknown permissions mount no section, so the seeded cache must
+        // not surface and no tab bar exists to switch with.
+        rule.onNodeWithTag("infra_scrollable_tabs", useUnmergedTree = true).assertDoesNotExist()
         rule.onNodeWithText("Core 0").assertDoesNotExist()
         rule.onNodeWithContentDescription(str(R.string.search_cores)).assertDoesNotExist()
-        // Not blank: the access-loading skeleton stands in for the tabs.
+        // Not blank: the access-loading skeleton stands in.
         rule.onNodeWithTag("infra_access_loading", useUnmergedTree = true).assertExists()
     }
 
@@ -416,13 +387,12 @@ class PanelInfraScrollTest {
             runBlocking { AdminAccess.refresh(readOnly) }
             seed(readOnly)
             render(target = readOnly)
-            // No nodes.read: the Nodes tab is omitted, so the tabs are
-            // Cores, WireGuard, Hosts, Client Templates (indices 0-3).
-            openHosts(tabIndex = 2)
+            // No nodes.read; Hosts/Templates open directly from the hub.
+            openSection("hosts")
             rule.onNodeWithContentDescription(str(R.string.add_host)).assertDoesNotExist()
             rule.onNodeWithContentDescription(str(R.string.act_more)).assertDoesNotExist()
             rule.onAllNodesWithTag("host_readable_row")[0].assertHasNoClickAction()
-            openTemplates(tabIndex = 3)
+            openSection("templates")
             rule.onNodeWithContentDescription(str(R.string.ct_create)).assertDoesNotExist()
             rule.onNodeWithContentDescription(str(R.string.act_more)).assertDoesNotExist()
         } finally {
@@ -440,9 +410,8 @@ class PanelInfraScrollTest {
             // setUp verified the example session, so verify this one as owner
             // too or the hosts load is (correctly) refused before any request.
             runBlocking { AdminAccess.refreshWith(target) { AdminSelf(id = 1, username = target.username, isOwner = true) } }
-            // The Nodes tab also loads cores for its filter; a fresh cache entry
-            // keeps that load from consuming the queued host responses below.
-            // Same for the Client Templates neighbour page the pager pre-composes.
+            // Fresh cache entries keep unrelated loads from consuming the
+            // queued host responses below.
             PanelCache.put(PanelCache.coresKey(target), emptyList<PanelCore>())
             PanelCache.put(PanelCache.clientTemplatesKey(target), emptyList<ClientTemplate>())
             server.enqueue(MockResponse().setBody("[]"))
@@ -451,7 +420,7 @@ class PanelInfraScrollTest {
             server.enqueue(MockResponse().setBody("[]"))
             server.enqueue(MockResponse().setBody("[]"))
             render(target = target)
-            openHosts()
+            openSection("hosts")
             rule.waitUntil(15_000) { PanelCache.get<List<String>>(PanelCache.inboundsKey(target)) != null }
             rule.onNodeWithTag("infra_hosts_list").performScrollToIndex(1)
             rule.onNodeWithText(str(R.string.load_failed)).assertExists()

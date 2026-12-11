@@ -1,4 +1,7 @@
 package com.mrm.pgmanager.ui.screens
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
+import androidx.compose.foundation.layout.heightIn
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
@@ -18,7 +21,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -30,12 +32,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -75,9 +75,11 @@ import com.mrm.pgmanager.utils.uptimeText
 /**
  * Manage Panel hub: status header + grouped section cards, one tap to any
  * section (flattened — Core Configs/Hosts/WireGuard/Client Templates are no
- * longer buried under a Nodes entry). Horizontal swipe always belongs to the
- * main menus; inner tab pagers are tap-only. Back from a section returns to
- * the hub. Editors/dirty drafts lock navigation exactly as before.
+ * longer buried under a Nodes entry). A section has no inner tab bar and no
+ * title row of its own: the shell header names it, carries back-to-hub and
+ * the section's registered refresh beside the settings gear, and switching
+ * sections goes through the hub. Horizontal swipe always belongs to the
+ * main menus. Editors/dirty drafts lock navigation exactly as before.
  */
 @Composable
 fun PanelScreen(
@@ -106,6 +108,7 @@ fun PanelScreen(
     var apiModal by remember(session) { mutableStateOf(false) }
     var settingsLock by remember(session) { mutableStateOf(false) }
     var settingsBackNonce by remember(session) { mutableStateOf(0) }
+    val sectionRefresh = remember { SectionRefreshRegistry() }
     val panelMemory: SessionMemory = androidx.lifecycle.viewmodel.compose.viewModel()
     var apiCreating by panelMemory.bucket("panel-api-keys").retain("creating") { mutableStateOf(false) }
     val apiEntryPresent = "api_keys" in sectionIds && AdminAccess.can("api_keys", "create")
@@ -177,13 +180,16 @@ fun PanelScreen(
             // back row under it. Settings keeps its discard confirmation:
             // the chevron asks the section instead of dropping drafts.
             PGScreenHeader(
-                title = stringResource(R.string.acct_open_panel),
+                title = stringResource(panelSectionTitleRes(selectedSection)),
                 subtitle = if (selectedSection == null) {
                     stringResource(R.string.panel_subtitle)
                 } else "",
                 compact = true,
                 modifier = Modifier.testTag("manage_panel_header"),
-                refreshing = false, onRefresh = {}, showRefresh = false,
+                refreshing = sectionRefresh.action?.refreshing == true,
+                onRefresh = { sectionRefresh.action?.run?.invoke() },
+                showRefresh = selectedSection != null && sectionRefresh.action != null,
+                refreshEnabled = sectionRefresh.action?.enabled == true,
                 onOpenSettings = { if (!navigationLocked) onOpenSettings() },
                 settingsEnabled = !navigationLocked,
                 settingsLabel = stringResource(R.string.app_settings),
@@ -229,7 +235,8 @@ fun PanelScreen(
         ) { section ->
             CompositionLocalProvider(
                 LocalPageActive provides mainPageActive,
-                LocalEmbeddedInShell provides true
+                LocalEmbeddedInShell provides true,
+                LocalSectionRefresh provides sectionRefresh
             ) {
                 when (section) {
                     null -> PanelHub(
@@ -280,6 +287,21 @@ fun PanelScreen(
             }
         }
     }
+}
+
+/** Shell header title: the hub names itself; a section names itself there
+ * instead of carrying its own title row. */
+internal fun panelSectionTitleRes(section: String?): Int = when (section) {
+    "nodes" -> R.string.infra_tab_nodes
+    "cores" -> R.string.infra_tab_cores
+    "hosts" -> R.string.infra_tab_hosts
+    "wireguard" -> R.string.infra_tab_wireguard
+    "templates" -> R.string.infra_tab_templates
+    "settings" -> R.string.panel_settings_entry_title
+    "api_keys" -> R.string.ak_entry_title
+    "admins" -> R.string.ar_entry_title
+    "logs" -> R.string.nl_entry_title
+    else -> R.string.acct_open_panel
 }
 
 /** Permission-filtered hub sections in display order. */

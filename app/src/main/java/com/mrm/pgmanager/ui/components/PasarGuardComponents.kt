@@ -1,4 +1,6 @@
 package com.mrm.pgmanager.ui.components
+import androidx.compose.ui.unit.sp
+import androidx.compose.runtime.getValue
 
 import androidx.compose.ui.res.stringResource
 
@@ -28,7 +30,6 @@ import androidx.compose.material3.Text
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.draw.drawBehind
@@ -62,7 +63,6 @@ import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.mrm.pgmanager.ui.designsystem.DsAccent
 import com.mrm.pgmanager.ui.designsystem.DsBorder
 import com.mrm.pgmanager.ui.designsystem.DsComponent
@@ -160,6 +160,7 @@ fun PGScreenHeader(
     refreshLabel: String,
     badge: @Composable (() -> Unit)? = null,
     showRefresh: Boolean = true,
+    refreshEnabled: Boolean = true,
     compact: Boolean = false,
     // چرخ‌دنده هم مثل بقیهٔ ناوبری قفل می‌شود (پیش‌نویسِ کثیفِ پنل): غیرفعال و کم‌رنگ.
     settingsEnabled: Boolean = true,
@@ -200,7 +201,7 @@ fun PGScreenHeader(
             )
         }
         Row {
-            if (showRefresh) PGHeaderAction(AppIcon.Refresh, refreshLabel, onRefresh, spinning = refreshing, compact = true)
+            if (showRefresh) PGHeaderAction(AppIcon.Refresh, refreshLabel, onRefresh, spinning = refreshing, compact = true, enabled = refreshEnabled && !refreshing)
             PGHeaderAction(AppIcon.Settings, settingsLabel, onOpenSettings, compact = true, enabled = settingsEnabled)
         }
     }

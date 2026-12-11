@@ -325,30 +325,40 @@ class SharedHeaderControlsTest {
 
     @Test
     @Config(qualifiers = "fa-rIR-w320dp-h800dp")
-    fun `infrastructure section header keeps refresh and add independent in RTL`() {
-        var refreshes = 0
+    fun `search row keeps filter add and overflow independent in RTL`() {
         var additions = 0
+        var tools = 0
         rule.setContent {
             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
                 Box(Modifier.width(320.dp)) {
-                    InfraSectionHeader(
-                        title = "Infrastructure", subtitle = "Manage infrastructure", count = 6,
-                        onRefresh = { refreshes++ }, onAdd = { additions++ }, addLabel = "Add server"
+                    InfraSearchRow(
+                        query = "", onQueryChange = {},
+                        placeholder = "Search",
+                        filterActiveCount = 0, filterTag = "test_filters",
+                        onToggleFilters = {},
+                        onAdd = { additions++ }, addLabel = "Add server",
+                        overflowActions = listOf(
+                            InfraRowAction(R.string.nodes_reconnect_all) { tools++ }
+                        ),
+                        overflowTag = "test_section_overflow"
                     )
                 }
             }
         }
-        val refresh = rule.onNodeWithContentDescription(str(R.string.refresh))
+        val filter = rule.onNodeWithTag("test_filters_toggle")
             .assertWidthIsEqualTo(48.dp).assertHeightIsEqualTo(48.dp)
         val add = rule.onNodeWithContentDescription("Add server")
             .assertWidthIsEqualTo(48.dp).assertHeightIsEqualTo(48.dp)
-        assertTrue(!overlaps(refresh.fetchSemanticsNode().boundsInRoot, add.fetchSemanticsNode().boundsInRoot))
-        rule.onNodeWithTag("infra_refresh_visual", useUnmergedTree = true).assertWidthIsEqualTo(36.dp)
-        refresh.performTouchInput { click(Offset(1f, 1f)) }
-        add.performClick()
+        val overflow = rule.onNodeWithTag("test_section_overflow")
+            .assertWidthIsEqualTo(48.dp).assertHeightIsEqualTo(48.dp)
+        assertTrue(!overlaps(filter.fetchSemanticsNode().boundsInRoot, add.fetchSemanticsNode().boundsInRoot))
+        assertTrue(!overlaps(add.fetchSemanticsNode().boundsInRoot, overflow.fetchSemanticsNode().boundsInRoot))
+        add.performTouchInput { click(Offset(1f, 1f)) }
+        overflow.performClick()
+        rule.onNodeWithText(str(R.string.nodes_reconnect_all)).performClick()
         rule.runOnIdle {
-            assertEquals(1, refreshes)
             assertEquals(1, additions)
+            assertEquals(1, tools)
         }
     }
 
