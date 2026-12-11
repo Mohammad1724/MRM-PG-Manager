@@ -1054,13 +1054,22 @@ internal fun InfraInfoGrid(lines: List<InfraInfoLine>) {
                         Modifier.weight(1f),
                         verticalArrangement = Arrangement.spacedBy(DsSpacing.Xxs)
                     ) {
+                        // Both texts fill the cell width: a wrap-content
+                        // label's paragraph is still measured at the full
+                        // cell width, so its layout size (glyph width)
+                        // disagrees with the paragraph width and reports
+                        // visual overflow for a fully visible label.
+                        // Filling also keeps label/value start edges on
+                        // the cell edge in both directions.
                         Text(
                             line.label, fontSize = DsFont.Caption, lineHeight = 14.sp,
                             fontWeight = FontWeight.SemiBold, color = theme.mutedColor,
                             textAlign = PGStartAlign(),
-                            modifier = if (line.tag != null) {
-                                Modifier.testTag("${line.tag}_label")
-                            } else Modifier
+                            modifier = Modifier.fillMaxWidth().then(
+                                if (line.tag != null) {
+                                    Modifier.testTag("${line.tag}_label")
+                                } else Modifier
+                            )
                         )
                         Text(
                             line.value, fontSize = DsFont.BodyLg, lineHeight = 18.sp,
@@ -1072,7 +1081,9 @@ internal fun InfraInfoGrid(lines: List<InfraInfoLine>) {
                             } else {
                                 androidx.compose.ui.text.TextStyle()
                             },
-                            modifier = if (line.tag != null) Modifier.testTag(line.tag) else Modifier
+                            modifier = Modifier.fillMaxWidth().then(
+                                if (line.tag != null) Modifier.testTag(line.tag) else Modifier
+                            )
                         )
                     }
                 }
