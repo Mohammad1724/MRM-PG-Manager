@@ -69,7 +69,6 @@ import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.isActive
 
-@OptIn(ExperimentalMaterial3Api::class)
 /**
  * Dashboard body state for the shared crossfade. Content carries the
  * stats snapshot for the leaving layer; the content key is the kind
@@ -83,6 +82,7 @@ private sealed interface DashboardBodyState {
     data object None : DashboardBodyState
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DashboardScreen(
     session: Session,

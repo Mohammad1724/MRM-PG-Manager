@@ -188,7 +188,7 @@ fun MrmFab(
     val shown = remember { androidx.compose.animation.core.Animatable(0f) }
     var introduced by remember { mutableStateOf(false) }
     LaunchedEffect(visible) {
-        val spec = when {
+        val spec: androidx.compose.animation.core.FiniteAnimationSpec<Float> = when {
             !visible -> DsAnim.exit()
             !introduced -> DsAnim.bouncy()
             else -> DsAnim.enter()

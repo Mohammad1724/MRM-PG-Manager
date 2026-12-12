@@ -43,6 +43,7 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.VectorConverter
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.input.pointer.PointerEvent
@@ -228,11 +229,17 @@ object DsTransition {
      */
     fun stateCrossfade(instant: Boolean = false): ContentTransform =
         if (instant) {
-            (fadeIn(snap()) togetherWith fadeOut(snap()))
-                .using(SizeTransform(clip = true) { _, _ -> snap() })
+            ContentTransform(
+                fadeIn(snap()),
+                fadeOut(snap()),
+                SizeTransform(clip = true) { _, _ -> snap() }
+            )
         } else {
-            (fadeIn(DsAnim.enter()) togetherWith fadeOut(DsAnim.exit()))
-                .using(SizeTransform(clip = true) { _, _ -> DsAnim.enter() })
+            ContentTransform(
+                fadeIn(DsAnim.enter()),
+                fadeOut(DsAnim.exit()),
+                SizeTransform(clip = true) { _, _ -> DsAnim.enter() }
+            )
         }
 
     /**
@@ -245,11 +252,11 @@ object DsTransition {
      * حرکت نکند (هدرِ هاب زیرعنوان دارد و بخش ندارد).
      */
     fun hubSwitch(sign: Int): ContentTransform =
-        (slideInHorizontally(DsAnim.enter()) { sign * it / 4 } + fadeIn(DsAnim.enter()))
-            .togetherWith(
-                slideOutHorizontally(DsAnim.exit()) { -sign * it / 4 } + fadeOut(DsAnim.exit())
-            )
-            .using(SizeTransform(clip = true) { _, _ -> DsAnim.enter() })
+        ContentTransform(
+            slideInHorizontally(DsAnim.enter()) { sign * it / 4 } + fadeIn(DsAnim.enter()),
+            slideOutHorizontally(DsAnim.exit()) { -sign * it / 4 } + fadeOut(DsAnim.exit()),
+            SizeTransform(clip = true) { _, _ -> DsAnim.enter() }
+        )
 
     /**
      * جابه‌جاییِ محتوای تب‌ها. جهت از روی اینکه تبِ جدید سمتِ راست است یا چپ
@@ -548,13 +555,17 @@ fun animatedCount(target: Int): Int {
 /** Byte counter: same start/glide behaviour as [animatedCount]. */
 @Composable
 fun animatedBytes(target: Long): Long {
+    // No animateLongAsState in animation-core 1.7; Animatable with the
+    // Long converter gives the same glide without float precision loss
+    // on large byte counts.
     val started = rememberCounterStarted()
-    val value by androidx.compose.animation.core.animateLongAsState(
-        targetValue = if (started) target else 0L,
-        animationSpec = DsAnim.counter(),
-        label = "animatedBytes"
-    )
-    return value
+    val animatable = remember {
+        Animatable(0L, Long.VectorConverter)
+    }
+    LaunchedEffect(started, target) {
+        animatable.animateTo(if (started) target else 0L, DsAnim.counter())
+    }
+    return animatable.value
 }
 
 /** Fractional counter (percents): same behaviour as [animatedCount]. */
@@ -854,6 +865,14 @@ fun LazyItemScope.dsAnimateItem(): Modifier = Modifier.animateItem(
     placementSpec = DsAnim.snappy(),
     fadeOutSpec = DsAnim.exit()
 )
+
+/** Grid twin of [dsAnimateItem]: grid items live in [LazyGridItemScope]. */
+fun androidx.compose.foundation.lazy.grid.LazyGridItemScope.dsAnimateItem(): Modifier =
+    Modifier.animateItem(
+        fadeInSpec = DsAnim.enter(),
+        placementSpec = DsAnim.snappy(),
+        fadeOutSpec = DsAnim.exit()
+    )
 
 /**
  * The same crossfade for state cards that live inside a lazy list

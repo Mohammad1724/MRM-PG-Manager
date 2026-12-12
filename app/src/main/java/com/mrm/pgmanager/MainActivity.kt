@@ -820,9 +820,10 @@ fun MRMApp() {
                 // flips once when the keyboard opens/closes, instead
                 // of recomposing the shell on every IME animation frame.
                 val imeDensity = androidx.compose.ui.platform.LocalDensity.current
-                val imeOpen by remember(imeDensity) {
+                val imeInsets = WindowInsets.ime
+                val imeOpen by remember(imeDensity, imeInsets) {
                     androidx.compose.runtime.derivedStateOf {
-                        WindowInsets.ime.getBottom(imeDensity) > 0
+                        imeInsets.getBottom(imeDensity) > 0
                     }
                 }
                 MrmFloatingNav(

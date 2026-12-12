@@ -943,6 +943,9 @@ internal fun NodeLogsContent(
                                         }
                                     }
                                 }
+                                // Sealed state: unreachable, keeps the
+                                // when exhaustive as an expression.
+                                else -> Unit
                             }
                             }
                         }

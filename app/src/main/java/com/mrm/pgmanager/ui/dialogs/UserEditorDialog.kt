@@ -359,9 +359,10 @@ internal fun UserEditorDialog(
                 // With the keyboard open, keep the focused field in an unobstructed viewport.
                 // Boolean through derivedStateOf: flips once per
                 // keyboard open/close, no recomposition per IME frame.
-                val overlayActions by remember(density) {
+                val imeInsets = WindowInsets.ime
+                val overlayActions by remember(density, imeInsets) {
                     androidx.compose.runtime.derivedStateOf {
-                        WindowInsets.ime.getBottom(density) == 0
+                        imeInsets.getBottom(density) == 0
                     }
                 }
                 Box(Modifier.weight(1f).fillMaxWidth()) {

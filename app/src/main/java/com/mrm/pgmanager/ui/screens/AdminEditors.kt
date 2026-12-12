@@ -193,9 +193,10 @@ internal fun EditorPageScaffold(
                 footer(Modifier, false)
             } else {
                 val density = LocalDensity.current
-                val floating by remember(density) {
+                val imeInsets = WindowInsets.ime
+                val floating by remember(density, imeInsets) {
                     androidx.compose.runtime.derivedStateOf {
-                        WindowInsets.ime.getBottom(density) == 0
+                        imeInsets.getBottom(density) == 0
                     }
                 }
                 var footerHeightPx by remember { mutableStateOf(0) }

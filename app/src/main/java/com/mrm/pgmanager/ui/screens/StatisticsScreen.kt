@@ -72,7 +72,6 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 
-@OptIn(ExperimentalMaterial3Api::class)
 /**
  * Statistics system-card state for the shared crossfade; the sections
  * below it do not depend on /api/system and stay outside. Content
@@ -101,6 +100,7 @@ private sealed interface NodeUsageState {
     data class Content(val usage: List<NodeUsage>, val error: String?) : NodeUsageState
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun StatisticsScreen(
     session: Session,
