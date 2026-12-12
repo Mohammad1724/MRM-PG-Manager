@@ -86,11 +86,23 @@ class UsageProgressBarTest {
         assertEquals(0.5f, observed, 0.001f)
 
         // Turning reduce motion off later still gets the fill-in.
+        // The main clock is paused, so runOnIdle alone never applies
+        // the show toggles: advance a frame each time so the row
+        // really leaves composition and re-enters as a fresh one.
         MotionPrefs.reduceMotion = false
         show = false
+        rule.mainClock.advanceTimeByFrame()
         rule.runOnIdle { }
         show = true
+        rule.mainClock.advanceTimeByFrame()
         rule.runOnIdle { }
-        assertEquals(0f, observed, 0.001f)
+        assertTrue(
+            "later fill should start from zero, was $observed",
+            observed >= 0f && observed < 0.05f
+        )
+
+        rule.mainClock.advanceTimeBy(850)
+        rule.runOnIdle { }
+        assertEquals(0.5f, observed, 0.001f)
     }
 }
