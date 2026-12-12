@@ -96,7 +96,7 @@ class MicroRowLayoutTest {
      */
     @Test fun checkboxFootprint_isCompact_nowRowsAreShorter() {
         render()
-        val box = rule.onNodeWithContentDescription(str(R.string.cd_select)).fetchSemanticsNode().boundsInRoot
+        val box = rule.onNodeWithContentDescription(str(R.string.cd_select_item, worst.username)).fetchSemanticsNode().boundsInRoot
         val wDp = box.width / density; val hDp = box.height / density
         assertTrue("ظرفِ چک‌باکس ${wDp}dp عرض گرفت (سقفِ ۳۰dp، قبلاً ۴۰dp)", wDp <= 30.5f)
         assertTrue("ظرفِ چک‌باکس ${hDp}dp ارتفاع گرفت (سقفِ ۳۰dp، قبلاً ۴۰dp)", hDp <= 30.5f)

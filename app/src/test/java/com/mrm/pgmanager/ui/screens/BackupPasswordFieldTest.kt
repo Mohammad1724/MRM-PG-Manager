@@ -9,9 +9,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onParent
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
@@ -67,7 +70,16 @@ class BackupPasswordFieldTest {
             assertEquals("•".repeat(password.length), displayed)
         }
         val saveLabel = RuntimeEnvironment.getApplication().getString(R.string.set_bk_password_save)
-        rule.onNodeWithText(saveLabel).performScrollTo().performClick()
+        // ذخیره بدون تأییدِ همسان ممکن نیست (مرحله ۶): دکمه غیرفعال است و
+        // راهنمای عدم‌تطابق دیده می‌شود تا کاربر بداند چرا.
+        val mismatch = RuntimeEnvironment.getApplication().getString(R.string.set_bk_password_mismatch)
+        rule.onNodeWithText(mismatch).performScrollTo().assertExists()
+        rule.onNodeWithText(saveLabel).performScrollTo().onParent().assertIsNotEnabled()
+        rule.runOnIdle { assertEquals("", store.readBackupPassword()) }
+        val confirmLabel = RuntimeEnvironment.getApplication().getString(R.string.set_bk_password_confirm)
+        rule.onNodeWithContentDescription(confirmLabel).performScrollTo().performTextInput(password)
+        rule.onNodeWithText(saveLabel).performScrollTo().onParent().assertIsEnabled()
+        rule.onNodeWithText(saveLabel).performClick()
         rule.runOnIdle { assertEquals(password, store.readBackupPassword()) }
     }
 }

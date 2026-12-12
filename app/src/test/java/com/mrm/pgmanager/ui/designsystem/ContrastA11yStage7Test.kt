@@ -160,10 +160,14 @@ class ContrastA11yStage7Test {
     @Test fun `content clearance clears the capsule and the FAB`() {
         // Capsule top edge: bottom margin + capsule height above the
         // screen bottom (excluding the system-bar inset it pads for).
+        // The capsule's own top padding is transparent space above the
+        // visual capsule, so it does not raise the top edge: 10 + 60.
         val capsuleTop = DsSpacing.NavCapsuleBottomMargin + DsSpacing.NavCapsuleHeight
-        assertEquals(80.dp, capsuleTop)
-        // Last card must end above the capsule with a readable gap.
-        assertTrue(DsSpacing.NavClearance >= capsuleTop + 12.dp)
+        assertEquals(70.dp, capsuleTop)
+        // Last card must end above the capsule with a readable gap,
+        // with allowance for the system-bar inset the capsule pads
+        // for but page content does not.
+        assertTrue(DsSpacing.NavClearance >= capsuleTop + 12.dp + 10.dp)
         // FAB anchors above the capsule, not inside its band (was 72dp).
         assertTrue(DsSpacing.FabClearance >= capsuleTop + 12.dp)
         // Users list bottom padding clears FAB top (anchor + 48) + gap.

@@ -837,7 +837,7 @@ internal fun BackupSection(
                 keyboardType = if (showBackupPassword) KeyboardType.Text else KeyboardType.Password,
                 forceLtrText = true
             )
-            if (backupPasswordConfirm.isNotEmpty() && backupPasswordConfirm != backupPassword) {
+            if (backupPasswordConfirm != backupPassword) {
                 Text(
                     stringResource(R.string.set_bk_password_mismatch),
                     fontSize = DsFont.Caption, color = theme.dangerTextColor, fontWeight = FontWeight.Bold

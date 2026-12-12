@@ -104,7 +104,7 @@ class UsersShareActionTest {
             assertEquals("Share touches must not open the row", 0, rowClicks)
         }
         rule.onNodeWithTag("first_row").performTouchInput { click(Offset(90.dp.toPx(), center.y)) }
-        rule.onNodeWithContentDescription(str(R.string.cd_select)).performTouchInput { click(center) }
+        rule.onNodeWithContentDescription(str(R.string.cd_select_item, first.username)).performTouchInput { click(center) }
         rule.runOnIdle {
             assertEquals(1, rowClicks)
             assertEquals(1, selectionClicks)

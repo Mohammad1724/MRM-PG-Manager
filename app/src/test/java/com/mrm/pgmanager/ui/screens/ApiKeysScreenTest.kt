@@ -182,7 +182,10 @@ class ApiKeysScreenTest {
         assertEquals(0, count("pg_key_full_secret"))
         // جست‌وجو و چک‌باکسِ انتخابِ گروهی همیشه دیده می‌شوند (مثل پنل، مرحله ۳ج).
         assertTrue(countDesc(str(R.string.search_cd)) > 0)
-        assertTrue(countDesc(str(R.string.cd_select)) > 0)
+        // چک‌باکس نام‌دار است (مرحله ۷): «Select widget» نه «Select» خالی.
+        assertEquals(1, countDesc(str(R.string.cd_select_item, "widget")))
+        assertEquals(1, countDesc(str(R.string.cd_select_item, "ci")))
+        assertEquals(0, countDesc(str(R.string.cd_select)))
     }
 
     @Test fun exhausted_key_shows_limit_and_offers_disable_not_enable() {

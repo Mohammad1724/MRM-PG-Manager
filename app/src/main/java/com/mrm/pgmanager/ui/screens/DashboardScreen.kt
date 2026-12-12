@@ -633,7 +633,10 @@ fun DashboardScreen(
                                 )
                             }
                         }
-                        if (trafficPoints.isNotEmpty()) run {
+                        // While a range loads (or failed), no trend/period
+                        // text under the new label; once loaded empty,
+                        // "No trend yet" is the honest state.
+                        if (trafficPoints.isNotEmpty() || (!chartLoading && chartError == null)) run {
                             val totalPeriod = trafficPoints.sumOf { it.totalTraffic }
                             // D1: مقایسهٔ سطل اول/آخر حذف شد (سطل آخر ناقص است و
                             // coerceAtLeast(1) درصد پوچ می‌ساخت)؛ میانگین دو نیمه با
