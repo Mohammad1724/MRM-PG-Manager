@@ -132,6 +132,35 @@ object DateLogic {
         data class Days(val count: Int) : DaysLeft
     }
 
+    /**
+     * مدتِ کلِ دوره به روز، فقط وقتی شروعِ دوره معلوم است — پنل فیلدِ
+     * «مدت کل» برای کاربر فعال ندارد، پس عددِ ساختگی نشان داده نمی‌شود:
+     * - on_hold: خودِ [onHoldExpireSeconds] مدتِ کل است (گرد به بالا).
+     * - وگرنه شروع = دیرترِ تاریخِ ساخت و تاریخِ تمدیدِ محلیِ اپ؛
+     *   مدت = انقضا − شروع.
+     * شروعِ نامعلوم/آینده، مدتِ نامثبت یا کمتر از روزهای مانده → null
+     * (نمایش فقط «N روز» می‌ماند). انقضای نامحدود هم null است.
+     */
+    fun totalDurationDays(
+        expire: String?,
+        createdAt: String?,
+        renewalDate: String?,
+        onHoldExpireSeconds: Long? = null,
+        today: LocalDate = LocalDate.now()
+    ): Int? {
+        onHoldExpireSeconds?.takeIf { it > 0L }?.let {
+            return ((it + 86_399L) / 86_400L).toInt()
+        }
+        val end = expiryDate(expire) ?: return null
+        val start = listOfNotNull(expiryDate(createdAt), expiryDate(renewalDate)).maxOrNull()
+            ?: return null
+        if (start.isAfter(today)) return null
+        val total = ChronoUnit.DAYS.between(start, end)
+        val remaining = ChronoUnit.DAYS.between(today, end)
+        if (total <= 0L || (remaining > 0L && total < remaining)) return null
+        return total.toInt()
+    }
+
     fun daysLeft(expire: String?): DaysLeft {
         if (expire.isNullOrBlank() || expire == "0" || expire == "null") return DaysLeft.Unlimited
         val days = remainingDays(expire) ?: return DaysLeft.Unlimited

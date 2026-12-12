@@ -196,4 +196,43 @@ class DateLogicTest {
         assertNull(DateLogic.shiftIsoDays("0", 30))
         assertNull(DateLogic.shiftIsoDays("not-a-date", 30))
     }
+
+    // ── مدتِ کلِ دوره برای «24 / 30 days» ────────────────────────────────
+
+    @Test fun `totalDurationDays from creation date`() {
+        val today = LocalDate.of(2026, 12, 12)
+        // ساخته ۶ روز پیش، انقضا ۲۴ روز دیگر → دورهٔ ۳۰ روزه
+        assertEquals(30, DateLogic.totalDurationDays("2027-01-05", "2026-12-06T10:00:00Z", null, today = today))
+    }
+
+    @Test fun `totalDurationDays prefers the later renewal date`() {
+        val today = LocalDate.of(2026, 12, 12)
+        // حساب قدیمی است ولی ۶ روز پیش داخل اپ تمدید شده → باز هم ۳۰
+        assertEquals(30, DateLogic.totalDurationDays("2027-01-05", "2025-01-01T10:00:00Z", "2026-12-06", today = today))
+        // تمدید قدیمی‌تر از ساخت نادیده گرفته می‌شود
+        assertEquals(30, DateLogic.totalDurationDays("2027-01-05", "2026-12-06T10:00:00Z", "2026-01-01", today = today))
+    }
+
+    @Test fun `totalDurationDays on hold is the duration itself`() {
+        assertEquals(30, DateLogic.totalDurationDays(null, null, null, onHoldExpireSeconds = 30L * 86_400L))
+        assertEquals(2, DateLogic.totalDurationDays(null, null, null, onHoldExpireSeconds = 36L * 3_600L))
+    }
+
+    @Test fun `totalDurationDays unknown or implausible start is null`() {
+        val today = LocalDate.of(2026, 12, 12)
+        // شروع نامعلوم
+        assertNull(DateLogic.totalDurationDays("2027-01-05", null, null, today = today))
+        assertNull(DateLogic.totalDurationDays("2027-01-05", "garbage", "also-garbage", today = today))
+        // نامحدود
+        assertNull(DateLogic.totalDurationDays(null, "2026-12-06", null, today = today))
+        assertNull(DateLogic.totalDurationDays("0", "2026-12-06", null, today = today))
+        // شروع در آینده / بعد از انقضا
+        assertNull(DateLogic.totalDurationDays("2027-01-05", "2026-12-20", null, today = today))
+        assertNull(DateLogic.totalDurationDays("2026-12-01", "2026-12-06", null, today = today))
+    }
+
+    @Test fun `totalDurationDays expired user keeps known total`() {
+        val today = LocalDate.of(2026, 12, 12)
+        assertEquals(30, DateLogic.totalDurationDays("2026-12-05", "2026-11-05", null, today = today))
+    }
 }

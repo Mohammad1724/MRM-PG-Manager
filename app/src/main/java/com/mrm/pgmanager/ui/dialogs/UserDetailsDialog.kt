@@ -69,14 +69,6 @@ import com.mrm.pgmanager.utils.formatCompactCount
 import com.mrm.pgmanager.utils.*
 import kotlinx.coroutines.launch
 
-/**
- * همان منطقِ فهرست (`DateLogic.daysLeft` + `daysLeftText`) تا «امروز/منقضی/N روز»
- * در کارت و در جزئیات یکی باشد؛ قبلاً اینجا یک پارسرِ جداگانه داشت که صفر روز را
- * «۰ روز» نشان می‌داد و offsetهای غیر از Z را به‌درستی نمی‌خواند.
- */
-@Composable
-private fun daysLeftLabel(expire: String?): String = daysLeftText(expire)
-
 @Composable
 private fun SectionLabel(text: String) {
     Text(
@@ -141,8 +133,10 @@ private fun UsageRingCard(
     )
     val innerBg = theme.backgroundColor
     // درصد وسطِ حلقه: وقتی موج از مرکز گذشته روی موج می‌نشیند، وگرنه روی
-    // سطحِ داخلی. دو لایهٔ موج (۰٫۵۰ و ۰٫۳۶) روی هم ≈ ۰٫۶۸ آلفا می‌شوند.
-    val waveComposite = saturated.copy(alpha = 0.68f).compositeOver(innerBg)
+    // سطحِ داخلی. دو لایهٔ موج (۰٫۵۵ پشت و ۰٫۹۲ جلو) روی هم ≈ ۰٫۹۶۴ آلفا
+    // می‌شوند تا موج هم‌خانوادهٔ کمان و زنده دیده شود، نه قهوه‌ایِ کدرِ
+    // ترکیبِ شفافِ قبلی (۰٫۵۰/۰٫۳۶) روی پس‌زمینهٔ تیره.
+    val waveComposite = saturated.copy(alpha = 0.964f).compositeOver(innerBg)
     val percentBg = if (!unlimited && animated >= 0.46f) waveComposite else innerBg
     val percentColor = listOf(Color.White, DsAccent.OnAccentInk, theme.inkColor)
         .maxByOrNull { WcagContrast.ratio(it.toArgb(), percentBg.toArgb()) }
@@ -176,7 +170,7 @@ private fun UsageRingCard(
                     // از clip(CircleShape) خودِ Box می‌آید.
                     val levelY = usageWaveLevelPx(size.height, animated)
                     val amplitude = 4.dp.toPx()
-                    listOf(0.50f to 0f, 0.36f to 1.9f).forEach { (alpha, phase) ->
+                    listOf(0.55f to 0f, 0.92f to 1.9f).forEach { (alpha, phase) ->
                         val path = Path().apply {
                             moveTo(0f, levelY)
                             val steps = 48
@@ -232,7 +226,14 @@ private fun UsageRingCard(
             Modifier.weight(1f),
             verticalArrangement = Arrangement.spacedBy(DsSpacing.Md)
         ) {
-            UsageStatRow(stringResource(R.string.ud_used), usedLabel, technical = true)
+            // حجمِ کل همیشه کنارِ مصرف است («12.34 GB / 20 GB») تا کاربر
+            // مجبور به جمع‌زدنِ مصرف و باقی‌مانده نباشد؛ نامحدود همان
+            // مصرف + ردیفِ «نامحدود» می‌ماند.
+            UsageStatRow(
+                stringResource(R.string.ud_used),
+                if (unlimited) usedLabel else "$usedLabel / $totalLabel",
+                technical = true
+            )
             UsageStatRow(
                 stringResource(R.string.ud_remaining),
                 if (unlimited) unlimitedLabel else leftLabel,
@@ -394,6 +395,7 @@ fun UserDetailsDialog(
 ) {
     val theme = LocalThemeState.current
     val context = LocalContext.current
+    val store = remember { com.mrm.pgmanager.data.storage.SessionStore(context) }
     val scope = rememberCoroutineScope()
     val memory: com.mrm.pgmanager.ui.screens.SessionMemory = androidx.lifecycle.viewmodel.compose.viewModel()
     val detailsScrollState = rememberScrollState()
@@ -610,7 +612,12 @@ fun UserDetailsDialog(
                         totalLabel = totalLabel,
                         leftLabel = formatBytes(remainingData),
                         unlimitedLabel = unlimitedLabel,
-                        timeLeftValue = currentUser.onHoldDays?.let { stringResource(R.string.dl_on_hold_days, it) } ?: daysLeftLabel(currentUser.expire),
+                        // «24 / 30 days»: مدتِ کل از شروعِ معلومِ دوره
+                        // (ساخت/تمدیدِ داخلِ اپ)؛ نامعلوم باشد فقط مانده.
+                        timeLeftValue = remainingWithTotalText(
+                            currentUser,
+                            session?.let { store.readRenewalDate(it.baseUrl, currentUser.id) }
+                        ),
                         // on_hold هنوز شروع نشده، بی‌انقضا «نامحدود»، وگرنه
                         // تاریخِ شمسی مثل «ساخته شده» در همین شیت.
                         expireValue = when {

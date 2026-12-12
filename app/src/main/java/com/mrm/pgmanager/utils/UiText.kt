@@ -58,6 +58,29 @@ fun remainingTextShort(user: PanelUser): String {
     }
 }
 
+/**
+ * زمانِ مانده همراهِ مدتِ کل («24 / 30 days») وقتی شروعِ دوره معلوم است
+ * ([DateLogic.totalDurationDays])؛ وگرنه همان [remainingText] تا عددِ
+ * ساختگی نشان داده نشود. on_hold خودش مدتِ کل را می‌گوید و دست نمی‌خورد.
+ * ارقام در فارسی فارسی‌اند.
+ */
+@Composable
+fun remainingWithTotalText(user: PanelUser, renewalDate: String?): String {
+    if (user.onHoldDays != null) return remainingText(user)
+    val total = DateLogic.totalDurationDays(user.expire, user.createdAt, renewalDate)
+        ?: return daysLeftText(user.expire)
+    val isFa = rememberIsFa()
+    return when (val d = DateLogic.daysLeft(user.expire)) {
+        DateLogic.DaysLeft.Unlimited -> stringResource(R.string.dl_unlimited)
+        DateLogic.DaysLeft.Expired ->
+            stringResource(R.string.dl_expired_of_total, localizedCount(total, isFa))
+        DateLogic.DaysLeft.Today ->
+            stringResource(R.string.dl_days_of_total, localizedCount(0, isFa), localizedCount(total, isFa))
+        is DateLogic.DaysLeft.Days ->
+            stringResource(R.string.dl_days_of_total, localizedCount(d.count, isFa), localizedCount(total, isFa))
+    }
+}
+
 /** نسخهٔ غیرکامپوزبل برای جاهایی مثل رندرِ کارتِ اشتراک روی بوم. */
 fun Context.daysLeftText(expire: String?): String = when (val d = DateLogic.daysLeft(expire)) {
     DateLogic.DaysLeft.Unlimited -> getString(R.string.dl_unlimited)
