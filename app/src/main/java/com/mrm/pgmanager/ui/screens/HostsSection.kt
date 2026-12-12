@@ -186,9 +186,9 @@ internal fun HostsSection(session: Session) {
 
     val allTags = remember(hosts) { hosts.mapNotNull { it.inboundTag }.filter { it.isNotBlank() }.distinct().sorted() }
 
-    val canCreate = canRead && com.mrm.pgmanager.data.AdminAccess.can("hosts", "create")
+    val canCreate = com.mrm.pgmanager.data.AdminAccess.can("hosts", "create")
     val canUpdate = canRead && com.mrm.pgmanager.data.AdminAccess.can("hosts", "update")
-    val canDeleteHosts = canRead && com.mrm.pgmanager.data.AdminAccess.can("hosts", "delete")
+    val canDeleteHosts = canUpdate
 
     // Prune against the full list, not the search/filtered one.
     LaunchedEffect(hosts, canUpdate, canDeleteHosts) {
@@ -468,7 +468,8 @@ internal fun HostsSection(session: Session) {
     }
 
     activeEditor?.takeIf {
-        canRead && com.mrm.pgmanager.data.AdminAccess.can("hosts", if (it.initial.id == 0) "create" else "update")
+        if (it.initial.id == 0) com.mrm.pgmanager.data.AdminAccess.can("hosts", "create")
+        else canRead && com.mrm.pgmanager.data.AdminAccess.can("hosts", "update")
     }?.let { current ->
         HostEditorDialog(
             initial = current.initial,

@@ -62,6 +62,7 @@ import com.mrm.pgmanager.ui.components.MrmErrorState
 import com.mrm.pgmanager.ui.components.MrmText
 import com.mrm.pgmanager.ui.components.PGBadge
 import com.mrm.pgmanager.ui.components.PGPrimaryButton
+import com.mrm.pgmanager.ui.components.PGSecondaryButton
 import com.mrm.pgmanager.ui.dialogs.CheckboxIcon
 import com.mrm.pgmanager.ui.components.PGTextButton
 import com.mrm.pgmanager.ui.components.SelectionBarOverlay
@@ -69,7 +70,6 @@ import com.mrm.pgmanager.ui.designsystem.DsFont
 import com.mrm.pgmanager.ui.dialogs.ChipSelector
 import com.mrm.pgmanager.ui.dialogs.CompactGlassField
 import com.mrm.pgmanager.ui.dialogs.ConfirmActionDialog
-import com.mrm.pgmanager.ui.dialogs.SettingsInfoRow
 import com.mrm.pgmanager.ui.dialogs.SettingsSwitchRow
 import com.mrm.pgmanager.ui.designsystem.DsBorder
 import com.mrm.pgmanager.ui.designsystem.DsRadius
@@ -146,8 +146,9 @@ fun ApiKeysScreen(
     var bulkBusy by sectionMemory.retain("bulkBusy") { mutableStateOf(false) }
     var rotateBusy by sectionMemory.retain("rotateBusy") { mutableStateOf(false) }
     var totalKeys by sectionMemory.retain("totalKeys") { mutableStateOf(0) }
+    var loadingMore by sectionMemory.retain("loadingMore") { mutableStateOf(false) }
 
-    val canCreate = canRead && AdminAccess.canFor(session, "api_keys", "create")
+    val canCreate = AdminAccess.canFor(session, "api_keys", "create")
     val canUpdate = canRead && AdminAccess.canFor(session, "api_keys", "update")
     val canDelete = canRead && AdminAccess.canFor(session, "api_keys", "delete")
 
@@ -220,6 +221,31 @@ fun ApiKeysScreen(
             }
         } finally {
             if (request == loadRequest) { loading = false; refreshing = false }
+        }
+    }
+
+    suspend fun loadMore() {
+        if (loadingMore || !AdminAccess.canFor(session, "api_keys", "read")) return
+        if (keys.size >= totalKeys) return
+        loadingMore = true
+        try {
+            val result = PanelApi.apiKeysPage(session, offset = keys.size)
+            currentCoroutineContext().ensureActive()
+            if (AdminAccess.canFor(session, "api_keys", "read")) {
+                val known = keys.map { it.id }.toSet()
+                keys = keys + result.keys.filter { it.id !in known }
+                totalKeys = maxOf(result.total, keys.size)
+                PanelCache.put(cacheKey, keys)
+            }
+        } catch (error: CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            currentCoroutineContext().ensureActive()
+            if (AdminAccess.canFor(session, "api_keys", "read")) {
+                banner = ApiErrorMapper.friendly(context, error)
+            }
+        } finally {
+            loadingMore = false
         }
     }
 
@@ -297,8 +323,13 @@ fun ApiKeysScreen(
                     }
                 }) {
                 when {
-                    !canRead -> item("permission") { MrmEmptyState(title = stringResource(R.string.err_forbidden_panel),
-                        subtitle = stringResource(R.string.common_forbidden_hint), icon = AppIcon.Lock) }
+                    !canRead -> item("permission") {
+                        MrmEmptyState(title = stringResource(R.string.err_forbidden_panel),
+                            subtitle = stringResource(R.string.common_forbidden_hint), icon = AppIcon.Lock) {
+                            if (canCreate) PGPrimaryButton(stringResource(R.string.ak_create),
+                                onClick = { creating = true }, icon = AppIcon.Add)
+                        }
+                    }
                     loading && keys.isEmpty() -> item("loading") { InfraSkeletonRows() }
                     loadError != null && keys.isEmpty() -> item("error") {
                         MrmErrorState(onRetry = { scope.launch { loading = true; load() } }, message = loadError)
@@ -334,6 +365,18 @@ fun ApiKeysScreen(
                                 onEditQuota = { editingQuota = key }
                             )
                         }
+                    }
+                }
+                if (canRead && keys.isNotEmpty() && keys.size < totalKeys) {
+                    item("load_more") {
+                        PGSecondaryButton(
+                            text = stringResource(
+                                if (loadingMore) R.string.ak_loading_more else R.string.ak_load_more
+                            ),
+                            onClick = { scope.launch { loadMore() } },
+                            enabled = !loadingMore,
+                            modifier = Modifier.fillMaxWidth()
+                        )
                     }
                 }
             }
@@ -427,7 +470,7 @@ fun ApiKeysScreen(
     // گزارش نمی‌کند و `performClick` روی دکمهٔ بازکردنش کلاس را ۶۰ ثانیه می‌خواباند
     // (`docs/CI.md` §۳).
     revealed?.let { fresh ->
-        AppDialog(onDismissRequest = { revealed = null }) {
+        AppDialog(onDismissRequest = { revealed = null }, paneTitle = stringResource(R.string.ak_reveal_title)) {
             // The full API key is a secret; protect this dialog's own window as well.
             com.mrm.pgmanager.ui.designsystem.SecureContent {
                 ApiKeyRevealContent(fresh = fresh, onDismiss = { revealed = null })
@@ -566,11 +609,33 @@ internal fun ApiKeyRevealContent(fresh: CreatedApiKey, onDismiss: () -> Unit) {
         if (!fresh.requestLimitConfirmed) {
             InfraBanner(text = stringResource(R.string.ak_quota_not_confirmed), success = false)
         }
-        SettingsInfoRow(
-            label = fresh.item.name,
-            value = fresh.key,
-            copyable = true
-        )
+        // Full key, wrapped (never ellipsised), with show/hide and a
+        // sensitive-marked copy: this is the only time it exists.
+        var shown by remember(fresh.key) { mutableStateOf(true) }
+        val context = LocalContext.current
+        val copiedLabel = stringResource(R.string.copied)
+        Column(
+            Modifier.fillMaxWidth().clip(DsRadius.Md).background(theme.searchBgColor)
+                .border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Md)
+                .padding(horizontal = DsSpacing.Lg, vertical = DsSpacing.Mid),
+            verticalArrangement = Arrangement.spacedBy(DsSpacing.Sm)
+        ) {
+            Text(fresh.item.name, fontSize = DsFont.Caption, color = theme.mutedColor, fontWeight = FontWeight.Bold)
+            MrmText(
+                if (shown) fresh.key else "••••••••••••••••",
+                fontSize = DsFont.Body, fontWeight = FontWeight.Bold, isTechnical = true
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md)) {
+                PGTextButton(
+                    stringResource(if (shown) R.string.common_hide else R.string.common_show),
+                    onClick = { shown = !shown }
+                )
+                PGTextButton(stringResource(R.string.ud_copy), onClick = {
+                    com.mrm.pgmanager.utils.copySensitiveText(context, fresh.item.name, fresh.key)
+                    com.mrm.pgmanager.ui.feedback.AppFeedback.success(copiedLabel)
+                })
+            }
+        }
         PGPrimaryButton(
             text = stringResource(R.string.ak_reveal_done),
             onClick = onDismiss,
@@ -648,7 +713,7 @@ private fun ApiKeyRow(
         verticalArrangement = Arrangement.spacedBy(DsSpacing.Sm)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)) {
-            if (selected != null) CheckboxIcon(selected = selected, onToggle = onToggleSelected, enabled = selectionEnabled)
+            if (selected != null) CheckboxIcon(selected = selected, onToggle = onToggleSelected, enabled = selectionEnabled, itemName = key.name)
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(DsSpacing.Xxs)) {
                 Text(
                     key.name, fontSize = DsFont.Base, fontWeight = FontWeight.Bold,

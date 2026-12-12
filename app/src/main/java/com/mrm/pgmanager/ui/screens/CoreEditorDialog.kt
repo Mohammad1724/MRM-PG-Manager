@@ -141,6 +141,8 @@ internal fun CoreEditorDialog(
         draft.tagsTooLong() -> stringResource(R.string.err_core_tags_length)
         draft.hasUnstorableTags() -> stringResource(R.string.err_core_tags_storage)
         draft.wireGuardHasTags() -> stringResource(R.string.err_core_wg_tags)
+        configEdited && draft.duplicateTags().isNotEmpty() ->
+            stringResource(R.string.err_core_duplicate_tag, draft.duplicateTags().joinToString(", "))
         else -> null
     }
     val displayedError = error ?: validationMessage
@@ -153,6 +155,7 @@ internal fun CoreEditorDialog(
         else ((if (initial.type == null) listOf("") else emptyList()) +
             listOf(CoreType.XRAY, CoreType.WG) + listOfNotNull(initial.type)).distinct()
     val wireGuard = type == CoreType.WG
+    val unsupportedType = draft.isUnsupportedType()
     val currentLogLevel = remember(draft.config) {
         runCatching { JSONObject(draft.config).optJSONObject("log")?.optString("loglevel") }
             .getOrNull()?.ifBlank { "warning" } ?: "warning"
@@ -193,7 +196,7 @@ internal fun CoreEditorDialog(
                         }
                         Text(stringResource(R.string.core_type_conversion_hint), fontSize = DsFont.Body, color = theme.mutedColor)
                     }
-                    if (!wireGuard) {
+                    if (!wireGuard && !unsupportedType) {
                         Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
                             PGTabBar(
                                 labels = listOf(
@@ -221,7 +224,22 @@ internal fun CoreEditorDialog(
                     ) {
                         // تب‌های ویرایشگر عینِ پنل (Inbounds اول)؛ «اتصال‌ها»
                         // همان انتخابِ تگ‌های مستثنی/فالبکِ پنل است.
-                        if (wireGuard) {
+                        if (unsupportedType) {
+                            // Panel implements only Xray/WireGuard cores; an
+                            // mtproto/singbox core gets an honest limited
+                            // editor (name/type + raw JSON), not Xray tabs.
+                            Text(
+                                stringResource(R.string.core_unsupported_type_hint, coreTypeLabel(type)),
+                                fontSize = DsFont.Body, color = theme.warningTextColor,
+                                modifier = Modifier.testTag("core_unsupported_type_hint")
+                            )
+                            PGSecondaryButton(
+                                stringResource(R.string.core_open_json),
+                                onClick = { jsonOpen = true },
+                                modifier = Modifier.fillMaxWidth(),
+                                enabled = !saving && !blocked
+                            )
+                        } else if (wireGuard) {
                             Text(stringResource(R.string.core_visual_wg_hint), fontSize = DsFont.Body, color = theme.mutedColor)
                             CoreBindingsContent(
                                 draft = draft, saving = saving || blocked, tagsLoading = tagsLoading,
@@ -295,7 +313,8 @@ internal fun CoreEditorDialog(
                             cancelLabel = stringResource(R.string.cancel), saveLabel = stringResource(if (creating) R.string.core_create_title else R.string.save_changes),
                             onCancel = ::requestDismiss, onSave = { attempted = true
                 if (draft.nameError() == null && (!configEdited || draft.configError() == null) &&
-                    !draft.tagsTooLong() && !draft.hasUnstorableTags() && !draft.wireGuardHasTags()) onSave() },
+                    !draft.tagsTooLong() && !draft.hasUnstorableTags() && !draft.wireGuardHasTags() &&
+                    (!configEdited || draft.duplicateTags().isEmpty())) onSave() },
                             saveEnabled = coreSaveEnabled(creating, dirty, blocked), saving = saving,
                             cancelTag = "core_editor_cancel", saveTag = "core_editor_save"
                         )
@@ -582,14 +601,14 @@ private fun CoreBindingsContent(
     val fallbacks = draft.fallbacks
     HostEditorPickerField(
         label = stringResource(R.string.core_exclude_tags),
-        value = stringResource(R.string.selected_count, exclude.size),
+        value = stringResource(R.string.selected_count, com.mrm.pgmanager.utils.localizedCount(exclude.size, com.mrm.pgmanager.utils.rememberIsFa())),
         enabled = !saving && !tagsLoading && (availableTags != null || exclude.isNotEmpty()) &&
             (!wireGuard || exclude.isNotEmpty()),
         tag = "core_editor_exclude", expanded = picker == "exclude", onClick = { onPickerChange("exclude") }
     )
     HostEditorPickerField(
         label = stringResource(R.string.core_fallback_tags),
-        value = stringResource(R.string.selected_count, fallbacks.size),
+        value = stringResource(R.string.selected_count, com.mrm.pgmanager.utils.localizedCount(fallbacks.size, com.mrm.pgmanager.utils.rememberIsFa())),
         enabled = !saving && !tagsLoading && (availableTags != null || fallbacks.isNotEmpty()) &&
             (!wireGuard || fallbacks.isNotEmpty()),
         tag = "core_editor_fallbacks", expanded = picker == "fallbacks", onClick = { onPickerChange("fallbacks") }

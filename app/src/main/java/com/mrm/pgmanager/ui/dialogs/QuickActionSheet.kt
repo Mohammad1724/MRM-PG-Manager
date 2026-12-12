@@ -1,5 +1,6 @@
 package com.mrm.pgmanager.ui.dialogs
 
+import androidx.compose.ui.semantics.Role
 import android.content.Context
 import com.mrm.pgmanager.ui.designsystem.DsRadius
 import com.mrm.pgmanager.ui.designsystem.AppModalBottomSheet
@@ -81,7 +82,9 @@ fun QuickActionSheet(
     onRevoke: (() -> Unit)? = null,
     canRevoke: Boolean = true,
     /** «مدیریتِ دستگاه‌ها» — فقط با مجوزِ `hwids.read` پاس داده می‌شود. */
-    onDevices: (() -> Unit)? = null
+    onDevices: (() -> Unit)? = null,
+    /** Another user action is running; mutating rows pause (copy/QR/devices stay). */
+    busy: Boolean = false
 ) {
     val theme = LocalThemeState.current
     val sheetState = rememberAppSheetState()
@@ -130,12 +133,12 @@ fun QuickActionSheet(
                     
                     Column(verticalArrangement = Arrangement.spacedBy(DsSpacing.Mid)) {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(DsSpacing.Mid)) {
-                            if (canEdit) QuickActionRow(AppIcon.Template, stringResource(R.string.qa_template), theme.inkColor, Modifier.weight(1f)) { onUseTemplate(); onDismiss() }
-                            if (canEdit) QuickActionRow(AppIcon.Edit, stringResource(R.string.qa_edit), theme.accentPrimary, Modifier.weight(1f)) { onEdit(); onDismiss() }
+                            if (canEdit) QuickActionRow(AppIcon.Template, stringResource(R.string.qa_template), theme.inkColor, Modifier.weight(1f), enabled = !busy) { onUseTemplate(); onDismiss() }
+                            if (canEdit) QuickActionRow(AppIcon.Edit, stringResource(R.string.qa_edit), theme.accentPrimary, Modifier.weight(1f), enabled = !busy) { onEdit(); onDismiss() }
                         }
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(DsSpacing.Mid)) {
-                            if (canResetUsage) QuickActionRow(AppIcon.Reset, stringResource(R.string.qa_reset_data), theme.inkColor, Modifier.weight(1f)) { onResetUsage(); onDismiss() }
-                            if (canEdit) QuickActionRow(AppIcon.Calendar, stringResource(R.string.qa_reset_time), theme.inkColor, Modifier.weight(1f)) { onResetExpiry(); onDismiss() }
+                            if (canResetUsage) QuickActionRow(AppIcon.Reset, stringResource(R.string.qa_reset_data), theme.inkColor, Modifier.weight(1f), enabled = !busy) { onResetUsage(); onDismiss() }
+                            if (canEdit) QuickActionRow(AppIcon.Calendar, stringResource(R.string.qa_reset_time), theme.inkColor, Modifier.weight(1f), enabled = !busy) { onResetExpiry(); onDismiss() }
                         }
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(DsSpacing.Mid)) {
                             QuickActionRow(AppIcon.Copy, stringResource(R.string.qa_copy_link), theme.inkColor, Modifier.weight(1f)) { onCopySub(); onDismiss() }
@@ -153,18 +156,18 @@ fun QuickActionSheet(
                             // می‌نشیند؛ بدونِ مجوز/هندلر، فاصله‌گذار می‌ماند تا کاشیِ
                             // بدهکار دقیقاً همان اندازه و جایِ قبلی‌اش را نگه دارد.
                             if (canRevoke && onRevoke != null) {
-                                QuickActionRow(AppIcon.Reset, stringResource(R.string.ud_revoke), GlassAmber, Modifier.weight(1f)) { onRevoke(); onDismiss() }
+                                QuickActionRow(AppIcon.Reset, stringResource(R.string.ud_revoke), GlassAmber, Modifier.weight(1f), enabled = !busy) { onRevoke(); onDismiss() }
                             } else {
                                 Spacer(Modifier.weight(1f))
                             }
-                            QuickActionRow(if (isDebtor) AppIcon.CheckCircle else AppIcon.Warning, stringResource(if (isDebtor) R.string.qa_settle_debt else R.string.qa_debtor), GlassRed, Modifier.weight(1f)) {
+                            QuickActionRow(if (isDebtor) AppIcon.CheckCircle else AppIcon.Warning, stringResource(if (isDebtor) R.string.qa_settle_debt else R.string.qa_debtor), GlassRed, Modifier.weight(1f), enabled = !busy) {
                                 if (onDebtor != null) { onDebtor(); onDismiss() } else { onDismiss() }
                             }
                         }
                         if (canToggle || canDelete) {
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(DsSpacing.Mid)) {
-                                if (canToggle) QuickActionRow(if (user.status == "disabled") AppIcon.CheckCircle else AppIcon.StatusDisabled, stringResource(if (user.status == "disabled") R.string.qa_enable else R.string.qa_disable), if (user.status == "disabled") GlassGreen else GlassAmber, Modifier.weight(1f)) { onToggle(); onDismiss() }
-                                if (canDelete) QuickActionRow(AppIcon.Delete, stringResource(R.string.qa_delete), GlassRed, Modifier.weight(1f)) { onDelete(); onDismiss() }
+                                if (canToggle) QuickActionRow(if (user.status == "disabled") AppIcon.CheckCircle else AppIcon.StatusDisabled, stringResource(if (user.status == "disabled") R.string.qa_enable else R.string.qa_disable), if (user.status == "disabled") GlassGreen else GlassAmber, Modifier.weight(1f), enabled = !busy) { onToggle(); onDismiss() }
+                                if (canDelete) QuickActionRow(AppIcon.Delete, stringResource(R.string.qa_delete), GlassRed, Modifier.weight(1f), enabled = !busy) { onDelete(); onDismiss() }
                             }
                         }
                     }
@@ -176,12 +179,14 @@ fun QuickActionSheet(
 
 
 @Composable
-private fun QuickActionRow(icon: AppIcon, label: String, color: Color, modifier: Modifier = Modifier, onClick: () -> Unit) {
+private fun QuickActionRow(icon: AppIcon, label: String, color: Color, modifier: Modifier = Modifier, enabled: Boolean = true, onClick: () -> Unit) {
     val theme = LocalThemeState.current
     val background = color.copy(alpha = 0.10f).compositeOver(theme.dialogBgColor)
     val content = Color(WcagContrast.forTextOn(color.toArgb(), background.toArgb()))
     Box(
-        modifier.heightIn(min = 48.dp).clip(DsRadius.Md).clickable(onClick = onClick)
+        modifier.heightIn(min = 48.dp).clip(DsRadius.Md)
+            .graphicsLayer { alpha = if (enabled) 1f else 0.45f }
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .background(background).border(BorderStroke(1.dp, content.copy(alpha = 0.26f)), DsRadius.Md)
             .padding(horizontal = DsSpacing.Sm, vertical = DsSpacing.Sm),
         contentAlignment = Alignment.Center

@@ -48,6 +48,7 @@ import com.mrm.pgmanager.ui.theme.GlassRed
 import com.mrm.pgmanager.ui.theme.ThemeState
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import com.mrm.pgmanager.R
 import com.mrm.pgmanager.ui.theme.LocalThemeState
@@ -166,22 +167,25 @@ fun LoginScreen(
                     error = null; errorDetail = null; showDetail = false; diagReport = null
                     urlError = null; userError = null; passError = null; keyError = null
                     var blocked = false
-                    val trimmedUrl = url.trim()
-                    val prepared = if (trimmedUrl.startsWith("http://") || trimmedUrl.startsWith("https://")) trimmedUrl else "https://$trimmedUrl"
-                        val uri = runCatching { java.net.URI(prepared) }.getOrNull()
-                        val host = uri?.host
-                        val loopback = host == "localhost" || host == "127.0.0.1"
-                        val isHttp = uri?.scheme.equals("http", ignoreCase = true)
-                        when {
-                            trimmedUrl.isEmpty() -> { urlError = errUrl; blocked = true }
-                            uri == null || host.isNullOrBlank() -> { urlError = errUrl; blocked = true }
+                    // همان قاعدهٔ لایهٔ شبکه (PanelAddress): HTTPS:// بزرگ‌حروف،
+                    // IPv6 بدون کروشه و زیرمسیر پنل اینجا هم معتبرند.
+                    val parsedAddress = com.mrm.pgmanager.utils.parsePanelAddress(url)
+                    when (parsedAddress) {
+                        is com.mrm.pgmanager.utils.PanelAddressResult.Err -> {
+                            urlError = errUrl; blocked = true
+                        }
+                        is com.mrm.pgmanager.utils.PanelAddressResult.Ok -> {
+                            val address = parsedAddress.address
                             // L2: در تولید همه‌ی http رد می‌شود (usesCleartextTraffic=false و
                             // لایه شبکه هم رد می‌کند). استثنا فقط پشت فلگ تست است تا تست‌های
                             // رفتاری بتوانند جریان کامل را با MockWebServer لوکال برانند.
-                            isHttp && !(PanelApi.allowCleartextLoopbackForTests && loopback) -> {
+                            if (address.isHttp &&
+                                !(PanelApi.allowCleartextLoopbackForTests && address.isLoopback)
+                            ) {
                                 urlError = errHttps; blocked = true
                             }
                         }
+                    }
                     if (useApiKey) {
                         val key = apiKey.trim()
                         when {
@@ -246,16 +250,16 @@ fun LoginScreen(
                 }
 
                 // B2: فیلد آدرس کیبورد URI می‌گیرد (کلیدهای / و .com در دسترس باشد).
-                PGField(label = stringResource(R.string.panel_address), value = url, onValueChange = { url = it; urlError = null }, placeholder = stringResource(R.string.panel_hint), icon = AppIcon.Link, keyboardType = KeyboardType.Uri, imeAction = androidx.compose.ui.text.input.ImeAction.Next, testTag = "login_url", error = urlError)
+                PGField(enabled = !loading, label = stringResource(R.string.panel_address), value = url, onValueChange = { url = it; urlError = null }, placeholder = stringResource(R.string.panel_hint), icon = AppIcon.Link, keyboardType = KeyboardType.Uri, imeAction = androidx.compose.ui.text.input.ImeAction.Next, testTag = "login_url", error = urlError)
                 if (useApiKey) {
                     // C1: کلید API برای مدیر رمز عبور یک «رمز» است → contentType=Password.
-                    PGField(label = stringResource(R.string.login_api_key), value = apiKey, onValueChange = { apiKey = it.trim(); keyError = null }, placeholder = stringResource(R.string.login_api_key_hint), icon = AppIcon.Lock, isPassword = true, imeAction = androidx.compose.ui.text.input.ImeAction.Done, onSubmit = submitLogin, autofillType = FieldAutofill.Password, testTag = "login_api_key", error = keyError)
+                    PGField(enabled = !loading, label = stringResource(R.string.login_api_key), value = apiKey, onValueChange = { apiKey = it.trim(); keyError = null }, placeholder = stringResource(R.string.login_api_key_hint), icon = AppIcon.Lock, isPassword = true, imeAction = androidx.compose.ui.text.input.ImeAction.Done, onSubmit = submitLogin, autofillType = FieldAutofill.Password, testTag = "login_api_key", error = keyError)
                     Text(stringResource(R.string.login_api_key_desc), fontSize = DsFont.Caption, color = theme.mutedColor)
                 } else {
                     // C1: نام کاربری و رمز با contentType معرفی می‌شوند تا Google Password
                     // Manager/مدیرهای رمز دیگر بتوانند پیشنهاد پرکردن بدهند.
-                    PGField(label = stringResource(R.string.username), value = username, onValueChange = { input -> if (input.trim().startsWith(Session.API_KEY_PREFIX)) { username = ""; apiKey = input.trim(); useApiKey = true } else { username = input }; userError = null }, placeholder = stringResource(R.string.username), icon = AppIcon.User, imeAction = androidx.compose.ui.text.input.ImeAction.Next, autofillType = FieldAutofill.Username, testTag = "login_username", error = userError)
-                    PGField(label = stringResource(R.string.password), value = password, onValueChange = { input -> if (input.trim().startsWith(Session.API_KEY_PREFIX)) { password = ""; apiKey = input.trim(); useApiKey = true } else { password = input }; passError = null }, placeholder = stringResource(R.string.password), icon = AppIcon.Lock, isPassword = true, imeAction = androidx.compose.ui.text.input.ImeAction.Done, onSubmit = submitLogin, autofillType = FieldAutofill.Password, testTag = "login_password", error = passError)
+                    PGField(enabled = !loading, label = stringResource(R.string.username), value = username, onValueChange = { input -> if (input.trim().startsWith(Session.API_KEY_PREFIX)) { username = ""; apiKey = input.trim(); useApiKey = true } else { username = input }; userError = null }, placeholder = stringResource(R.string.username), icon = AppIcon.User, imeAction = androidx.compose.ui.text.input.ImeAction.Next, autofillType = FieldAutofill.Username, testTag = "login_username", error = userError)
+                    PGField(enabled = !loading, label = stringResource(R.string.password), value = password, onValueChange = { input -> if (input.trim().startsWith(Session.API_KEY_PREFIX)) { password = ""; apiKey = input.trim(); useApiKey = true } else { password = input }; passError = null }, placeholder = stringResource(R.string.password), icon = AppIcon.Lock, isPassword = true, imeAction = androidx.compose.ui.text.input.ImeAction.Done, onSubmit = submitLogin, autofillType = FieldAutofill.Password, testTag = "login_password", error = passError)
                 }
 
                 if (loading) {
@@ -265,8 +269,8 @@ fun LoginScreen(
                 if (error != null) {
                     Row(Modifier.fillMaxWidth().clip(DsRadius.Md).background(DsSemantic.DangerBg).border(BorderStroke(DsBorder.Hairline, DsSemantic.DangerBorder), DsRadius.Md).padding(DsSpacing.Mid),
                         horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md), verticalAlignment = Alignment.CenterVertically) {
-                        RoundedAppIcon(AppIcon.Warning, tint = GlassRed, size = 16.dp)
-                        Text(error!!, color = GlassRed, fontSize = DsFont.Caption, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
+                        RoundedAppIcon(AppIcon.Warning, tint = theme.dangerTextColor, size = 16.dp)
+                        Text(error!!, color = theme.dangerTextColor, fontSize = DsFont.Caption, fontWeight = FontWeight.Medium, modifier = Modifier.weight(1f))
                     }
                     // «چرا؟» — متنِ خامِ خطا برای پنلِ self-hosted: کدِ وضعیت و پاسخِ سرور.
                     // پیش‌فرض بسته است تا رابط شلوغ نشود و متنِ خام به‌عنوانِ پیامِ اصلی دیده نشود.
@@ -311,7 +315,7 @@ fun LoginScreen(
                                     Text(
                                         "${if (step.ok) "✅" else "❌"} ${step.label}: ${step.detail}",
                                         fontSize = DsFont.Small,
-                                        color = if (step.ok) theme.inkColor else GlassRed,
+                                        color = if (step.ok) theme.inkColor else theme.dangerTextColor,
                                         modifier = Modifier.fillMaxWidth()
                                     )
                                 }
@@ -358,7 +362,7 @@ fun LoginScreen(
 
             if (onBack != null) {
                 Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
-                    androidx.compose.material3.TextButton(onClick = onBack) { Text(stringResource(R.string.login_back), color = theme.mutedColor, fontSize = DsFont.Body, fontWeight = FontWeight.Medium) }
+                    androidx.compose.material3.TextButton(onClick = onBack, enabled = !loading) { Text(stringResource(R.string.login_back), color = theme.mutedColor, fontSize = DsFont.Body, fontWeight = FontWeight.Medium) }
                 }
             }
 
@@ -414,7 +418,7 @@ private fun LanguageToggle(
     val nextLabel = if (currentIsFa) stringResource(R.string.language_en) else stringResource(R.string.language_fa)
     val switchLabel = stringResource(R.string.cd_change_language)
     Row(
-        Modifier.heightIn(min = 48.dp).clip(DsRadius.Sm).clickable { onLanguageChange(if (currentIsFa) "en" else "fa") }
+        Modifier.heightIn(min = 48.dp).clip(DsRadius.Sm).clickable(role = Role.Button) { onLanguageChange(if (currentIsFa) "en" else "fa") }
             .background(theme.cardSurfaceColor)
             .border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Sm)
             .semantics { contentDescription = switchLabel }
@@ -453,6 +457,7 @@ private fun Autofill?.requestAutofillSafely(node: AutofillNode) {
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
 private fun PGField(
+    enabled: Boolean = true,
     label: String,
     value: String,
     onValueChange: (String) -> Unit,
@@ -492,7 +497,7 @@ private fun PGField(
         LocalAutofillTree.current += autofillNode
         Modifier
             .onFocusChanged { if (it.isFocused) autofill.requestAutofillSafely(autofillNode) }
-            .clickable { autofill.requestAutofillSafely(autofillNode) }
+            .clickable(enabled = enabled, role = Role.Button) { autofill.requestAutofillSafely(autofillNode) }
     } else Modifier
     // یک استایلِ مشترک برای متنِ واقعی و متنِ راهنما.
     //
@@ -504,7 +509,7 @@ private fun PGField(
     // یک ارتفاعِ خط دارند.
     val fieldStyle = TextStyle(fontSize = DsFont.BodyLg, lineHeight = 16.sp, color = theme.inkColor)
     Column(verticalArrangement = Arrangement.spacedBy(DsSpacing.Sm)) {
-        Text(label, fontSize = DsFont.Caption, fontWeight = FontWeight.SemiBold, color = if (error != null) GlassRed else theme.inkColor)
+        Text(label, fontSize = DsFont.Caption, fontWeight = FontWeight.SemiBold, color = if (error != null) theme.dangerTextColor else theme.inkColor)
         Box(
             Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(DsRadius.Md).background(theme.searchBgColor)
                 .border(
@@ -520,7 +525,7 @@ private fun PGField(
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DsSpacing.Mid)) {
                 RoundedAppIcon(icon, tint = theme.mutedColor, size = 16.dp)
                 androidx.compose.foundation.text.BasicTextField(
-                    value = value, onValueChange = onValueChange, singleLine = true,
+                    value = value, onValueChange = onValueChange, singleLine = true, enabled = enabled,
                     interactionSource = interaction,
                     visualTransformation = if (isPassword && !visible) androidx.compose.ui.text.input.PasswordVisualTransformation() else androidx.compose.ui.text.input.VisualTransformation.None,
                     keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = if (isPassword) KeyboardType.Password else keyboardType, imeAction = imeAction),
@@ -553,14 +558,14 @@ private fun PGField(
                     }
                 )
                 if (isPassword) {
-                    Box(Modifier.size(48.dp).clip(DsRadius.Sm).clickable { visible = !visible }.background(theme.searchBgColor).border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Sm), contentAlignment = Alignment.Center) {
+                    Box(Modifier.size(48.dp).clip(DsRadius.Sm).clickable(enabled = enabled, role = Role.Button) { visible = !visible }.background(theme.searchBgColor).border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Sm), contentAlignment = Alignment.Center) {
                         PasswordEyeIcon(visible = visible)
                     }
                 }
             }
         }
         if (error != null) {
-            Text(error, fontSize = DsFont.Caption, fontWeight = FontWeight.Medium, color = GlassRed)
+            Text(error, fontSize = DsFont.Caption, fontWeight = FontWeight.Medium, color = theme.dangerTextColor)
         }
     }
 }

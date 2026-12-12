@@ -244,7 +244,9 @@ internal data class HostDraft(
     val finalMaskSupported: Boolean,
     val finalMaskTouched: Boolean,
     val xdriveReported: Boolean,
-    val fields: Map<String, String>
+    val fields: Map<String, String>,
+    /** قالب ذخیره‌شده شناسایی نشد؛ دست‌زدن به انتخاب‌گر حتی با همان شناسه تغییر است. */
+    val templateUnrecognized: Boolean = false
 ) {
     val addresses: List<String> get() = hostStringValues(addressesText)
     val port: Int? get() = portText.trim().takeIf { it.isNotEmpty() }?.toIntOrNull()
@@ -274,7 +276,24 @@ internal data class HostDraft(
 
     fun isDirtyComparedTo(original: HostDraft): Boolean {
         val sameHeaders = sameHttpHeaders(original)
+        // هر چیزی که changes() تغییر حساب نمی‌کند اینجا هم نباید dirty باشد:
+        // ترتیبِ آدرس‌ها/فیلدهای SET، فاصلهٔ اول‌ و آخرِ remark، صفرِ اولِ
+        // درگاه و دست‌خوردنِ قالب با همان شناسه. وگرنه ذخیره فعال می‌شد،
+        // changes() خالی برمی‌گشت و فرم با خطای «تغییری نیست» dirty می‌ماند.
+        val normalizedFields = fields.mapValues { (key, value) ->
+            val spec = HOST_EDITABLE_FIELDS.firstOrNull { it.key == key }
+            if (spec != null && spec.isSame(value, original.field(key))) original.field(key) else value
+        }
         return copy(
+            remark = if (remark.trim() == original.remark.trim()) original.remark else remark,
+            addressesText = if (addresses.toSet() == original.addresses.toSet()) {
+                original.addressesText
+            } else addressesText,
+            portText = if (port == original.port) original.portText else portText,
+            templateTouched = if (templateId == original.templateId && !templateUnrecognized) {
+                original.templateTouched
+            } else templateTouched,
+            fields = normalizedFields,
             status = if (status.toSet() == original.status.toSet()) original.status else status,
             httpHeaders = if (sameHeaders) original.httpHeaders else httpHeaders,
             httpHeadersTouched = if (sameHeaders) original.httpHeadersTouched else httpHeadersTouched,
@@ -460,7 +479,8 @@ internal data class HostDraft(
                 finalMaskSupported = finalMaskSupported,
                 finalMaskTouched = false,
                 xdriveReported = raw.optJSONObject("transport_settings")?.has("xdrive_settings") == true,
-                fields = HOST_EDITABLE_FIELDS.associate { it.key to it.read(raw) }
+                fields = HOST_EDITABLE_FIELDS.associate { it.key to it.read(raw) },
+                templateUnrecognized = hasUnrecognizedTemplate(host.raw)
             )
         }
 

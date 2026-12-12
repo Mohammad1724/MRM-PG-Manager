@@ -1,5 +1,6 @@
 package com.mrm.pgmanager.data.model
 
+import com.mrm.pgmanager.utils.normalizePersianDigits
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -151,6 +152,8 @@ object PanelSettingsErrors {
     const val ANNOUNCE_TOO_LONG = "settings_err_announce_long"
     const val URL_INVALID = "settings_err_url"
     const val LIMITS_ORDER = "settings_err_limits"
+    const val HEADER_EMPTY = "settings_err_header_empty"
+    const val HEADER_DUP = "settings_err_header_dup"
     const val RETRIES_RANGE = "settings_err_retries"
 }
 
@@ -326,6 +329,18 @@ data class PanelSubscriptionSection(
         if (announce.trim().length > 128) return PanelSettingsErrors.ANNOUNCE_TOO_LONG
         if (!isHttpUrl(supportUrl)) return PanelSettingsErrors.URL_INVALID
         if (!isHttpUrl(announceUrl)) return PanelSettingsErrors.URL_INVALID
+        // Duplicate/empty header keys were silently dropped by toJson's
+        // JSONObject (last wins / blank skipped); reject them instead.
+        for (headers in listOf(responseHeaders) + rules.map { it.headers }) {
+            if (headers.any { it.key.isBlank() && it.value.isNotBlank() }) {
+                return PanelSettingsErrors.HEADER_EMPTY
+            }
+            val keys = headers.map { it.key.trim().lowercase() }.filter { it.isNotEmpty() }
+            if (keys.size != keys.toSet().size) return PanelSettingsErrors.HEADER_DUP
+            if (headers.any { it.key.isBlank() && it.value.isBlank() }) {
+                return PanelSettingsErrors.HEADER_EMPTY
+            }
+        }
         if (rules.any { it.pattern.isBlank() }) return PanelSettingsErrors.SUB_RULE_PATTERN
         if (rules.any { it.target !in RULE_TARGETS }) return PanelSettingsErrors.SUB_RULE_PATTERN
         for (app in applications) {
@@ -460,6 +475,19 @@ data class PanelHwidSection(
     companion object {
         private fun nullableInt(o: JSONObject?, key: String): Int? =
             if (o == null || o.isNull(key)) null else o.optInt(key)
+
+        /**
+         * Parse one limit field: blank = unlimited (null), Persian/Arabic
+         * digits are accepted, anything else invalid returns [INVALID]
+         * instead of silently becoming unlimited.
+         */
+        const val INVALID = -1
+        fun parseLimit(text: String): Int? {
+            val normalized = normalizePersianDigits(text.trim())
+            if (normalized.isEmpty()) return null
+            if (normalized.length > 4 || !normalized.all { it in '0'..'9' }) return INVALID
+            return normalized.toInt()
+        }
 
         fun from(o: JSONObject?): PanelHwidSection = PanelHwidSection(
             enabled = o?.optBoolean("enabled", true) ?: true,

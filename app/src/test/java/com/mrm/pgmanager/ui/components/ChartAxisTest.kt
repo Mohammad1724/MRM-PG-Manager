@@ -44,7 +44,7 @@ class ChartAxisTest {
 
     @Test fun empty_single_and_invalid_timestamps_are_safe() {
         assertTrue(chartAxisTicks(emptyList()).isEmpty())
-        assertEquals(0f, chartAxisTicks(points(1)).single().fraction)
+        assertEquals(0.5f, chartAxisTicks(points(1)).single().fraction)
         assertEquals("invalid", chartAxisTicks(listOf(TrafficPoint("invalid", 1))).single().label)
     }
 }

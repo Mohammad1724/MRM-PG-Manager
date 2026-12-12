@@ -5,6 +5,7 @@ import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import com.mrm.pgmanager.R
 import com.mrm.pgmanager.data.api.PanelApi
+import com.mrm.pgmanager.data.model.notificationBaselineSignature
 import com.mrm.pgmanager.data.storage.SessionStore
 import com.mrm.pgmanager.utils.DateLogic
 import com.mrm.pgmanager.utils.NotificationHelper
@@ -35,6 +36,14 @@ class MonitoringWorker(context: Context, params: WorkerParameters) : CoroutineWo
         val store = SessionStore(applicationContext)
         val session = store.read() ?: return Result.success()
         val settings = store.readMonitoringSettings()
+        // Baseline freshness: if the notification configuration changed
+        // since the baseline was built (e.g. notifications were off for a
+        // while, then enabled), this run re-baselines silently. Alerting
+        // against the stale baseline either fired old alerts for
+        // transitions that happened while off, or missed ones whose
+        // threshold had moved.
+        val baselineSignature = settings.notificationBaselineSignature()
+        val baselineStale = store.readMonitoringSignature(session) != baselineSignature
         return runCatching {
             val stats = PanelApi.systemStats(session)
             if (store.read() != session) return Result.success()
@@ -57,16 +66,17 @@ class MonitoringWorker(context: Context, params: WorkerParameters) : CoroutineWo
             val users: List<com.mrm.pgmanager.data.model.PanelUser> = if (needUsers) PanelApi.users(session) else emptyList()
             if (store.read() != session) return Result.success()
             if (needUsers) store.saveUsersCache(session, users)
-            // اعلان‌ها فقط در صورت فعال‌بودن؛ کش/ویجت بالا مستقل از اعلان‌هاست.
-            if (settings.notificationsEnabled) {
-            if (perUserNotifications) {
+            // Baseline stays fresh whenever users were fetched, even with
+            // notifications off; only the alerting is gated.
+            if (needUsers) {
             val oldStates = store.readNotificationStates(session)
             val newStates = users.associate { user ->
                 val usage = if (user.dataLimit > 0L) ((user.usedTraffic * 100L) / user.dataLimit).toInt() else 0
                 val nearExpiry = DateLogic.isNearExpiry(user.expire, settings.nearExpiryDays)
                 user.id to "${user.status}|$usage|$nearExpiry"
             }
-            if (oldStates.isNotEmpty()) users.forEach { user ->
+            if (settings.notificationsEnabled && perUserNotifications && !baselineStale &&
+                oldStates.isNotEmpty()) users.forEach { user ->
                 val old = oldStates[user.id] ?: return@forEach; val now = newStates[user.id] ?: return@forEach
                 if (old == now) return@forEach
                 fun notify(kind: String, title: String, body: String) = NotificationHelper.post(applicationContext, NotificationIds.userEvent(kind, user.id), NotificationHelper.CHANNEL_EVENTS, title, body, targetUsername = user.username, targetSession = session, targetUserId = user.id, kind = kind)
@@ -77,27 +87,28 @@ class MonitoringWorker(context: Context, params: WorkerParameters) : CoroutineWo
                 if (settings.notifyNearExpiry && now.substringAfterLast("|").toBoolean() && !old.substringAfterLast("|").toBoolean()) notify("near_expiry", applicationContext.getString(R.string.us_n_near_expiry), applicationContext.getString(R.string.us_n_near_expiry_body, user.username))
             }
             store.saveNotificationStates(session, newStates)
-            } // if perUserNotifications
+            } // if needUsers (baseline)
 
             // وضعیت نودها: تغییر آنلاین/آفلاین در پس‌زمینه هم هشدار می‌دهد (baseline ذخیره می‌شود).
             // فقط وقتی هشدارِ نود روشن است؛ وگرنه یک درخواستِ اضافه (و برای ادمینِ بدونِ nodes.stats یک ۴۰۳ بیهوده) است.
+            var nodeBaselineOk = !settings.notifyNodeOffline
             if (settings.notifyNodeOffline) runCatching { PanelApi.nodeOnlineStates(session) }.onSuccess { states ->
+                nodeBaselineOk = true
                 if (store.read() != session) return Result.success()
                 val oldNodes = store.readNodeStates(session)
-                if (settings.notifyNodeOffline && oldNodes.isNotEmpty()) states.forEach { (id, online) ->
+                if (settings.notificationsEnabled && !baselineStale && oldNodes.isNotEmpty()) states.forEach { (id, online) ->
                     val prev = oldNodes[id]
                     if (prev == true && !online) NotificationHelper.post(applicationContext, NotificationIds.nodeOffline(id), NotificationHelper.CHANNEL_SYSTEM, applicationContext.getString(R.string.mw_node_offline), applicationContext.getString(R.string.mw_node_offline_body, id), targetTab = NotificationHelper.DEST_STATISTICS, kind = "node_offline")
                     if (prev == false && online) NotificationHelper.post(applicationContext, NotificationIds.nodeOnline(id), NotificationHelper.CHANNEL_SYSTEM, applicationContext.getString(R.string.mw_node_online), applicationContext.getString(R.string.mw_node_online_body, id), targetTab = NotificationHelper.DEST_STATISTICS)
                 }
                 if (store.read() == session) store.saveNodeStates(session, states)
             }
-            } // if notificationsEnabled
             currentCoroutineContext().ensureActive()
             if (store.read() != session) return Result.success()
 
             // === بدهکاران: قطع خودکار پس از X ساعت ===
             if (settings.debtorAutoDisableEnabled) {
-                val debtors = store.readDebtors().values.filter { it.baseUrl == session.baseUrl }
+                val debtors = store.readDebtors().values.filter { it.belongsToAdmin(session.baseUrl, session.username) }
                 debtors.forEach { d ->
                     currentCoroutineContext().ensureActive()
                     if (store.read() != session) return Result.success()
@@ -117,12 +128,13 @@ class MonitoringWorker(context: Context, params: WorkerParameters) : CoroutineWo
             // با برطرف‌شدن شرط، latch آزاد می‌شود تا هشدار بعدی دوباره صادر شود.
             // F1: ظرفیت آنلاین سوییچِ مستقل است و نباید پشت گیتِ notifySystemHealth زندانی باشد.
             fun healthAlert(key: String, id: Int, title: String, body: String, condition: Boolean) {
-                if (condition && !store.readAlertFlag(session, key)) {
+                if (condition && settings.notificationsEnabled && !baselineStale &&
+                    !store.readAlertFlag(session, key)) {
                     NotificationHelper.post(applicationContext, id, NotificationHelper.CHANNEL_SYSTEM, title, body, targetTab = NotificationHelper.DEST_STATISTICS, kind = if (key == "capacity") "capacity" else "system_health")
                 }
                 store.saveAlertFlag(session, key, condition)
             }
-            if (settings.notificationsEnabled && settings.notifySystemHealth) {
+            if (settings.notifySystemHealth) {
                 val ram = if (stats.memTotal > 0L) (stats.memUsed * 100 / stats.memTotal).toInt() else 0
                 val disk = if (stats.diskTotal > 0L) (stats.diskUsed * 100 / stats.diskTotal).toInt() else 0
                 if (stats.cpuUsage.isFinite()) {
@@ -133,8 +145,13 @@ class MonitoringWorker(context: Context, params: WorkerParameters) : CoroutineWo
             }
             // هشدار ظرفیت آنلاین: بلوک مستقل با کلید و latch خودش؛ با خاموش‌کردن سوییچ،
             // condition=false می‌شود و latch هم خودکار ریست می‌گردد.
-            if (settings.notificationsEnabled && settings.notifyCapacity) {
+            if (settings.notifyCapacity) {
                 healthAlert("capacity", NotificationIds.CAPACITY, applicationContext.getString(R.string.mw_capacity), applicationContext.getString(R.string.mw_capacity_body, stats.onlineUsers, settings.capacityOnlineLimit), stats.onlineUsers >= settings.capacityOnlineLimit)
+            }
+            // Only mark the baseline fresh when every part of it was
+            // actually refreshed this run.
+            if (nodeBaselineOk && store.read() == session) {
+                store.saveMonitoringSignature(session, baselineSignature)
             }
             Result.success()
         }.getOrElse { e ->
@@ -170,10 +187,10 @@ class MonitoringWorker(context: Context, params: WorkerParameters) : CoroutineWo
                     val online = deviceHasInternet()
                     val strikes = if (online) store.readAlertCount(session, "panel_offline") + 1 else 0
                     store.saveAlertCount(session, "panel_offline", strikes)
-                    if (online && strikes >= 2 &&
-                        settings.notificationsEnabled && settings.notifyPanelOffline &&
+                    if (online && strikes >= 2 && settings.notifyPanelOffline &&
                         !store.readAlertFlag(session, "panel_offline")
                     ) {
+                        if (settings.notificationsEnabled && !baselineStale) {
                         val host = runCatching { java.net.URI(session.baseUrl).host }.getOrNull()
                             ?.takeIf { it.isNotBlank() } ?: session.baseUrl
                         NotificationHelper.post(
@@ -182,6 +199,9 @@ class MonitoringWorker(context: Context, params: WorkerParameters) : CoroutineWo
                             applicationContext.getString(R.string.mw_unreachable_body, host),
                             kind = "panel_offline"
                         )
+                        }
+                        // Latch even when silent (off/stale) so enabling
+                        // notifications mid-outage does not fire an old alert.
                         store.saveAlertFlag(session, "panel_offline", true)
                     }
                     Result.retry()

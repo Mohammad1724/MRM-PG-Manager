@@ -198,7 +198,7 @@ private fun CoresSectionContent(
     }
 
     val canUpdate = canRead && com.mrm.pgmanager.data.AdminAccess.can("cores", "update")
-    val canCreate = canRead && com.mrm.pgmanager.data.AdminAccess.can("cores", "create")
+    val canCreate = com.mrm.pgmanager.data.AdminAccess.can("cores", "create")
 
     // جابه‌جاییِ کورها با درگ از دستگیرهٔ ردیف (جایگزینِ دیالوگِ ترتیب)؛
     // فقط وقتی جست‌وجو خالی است تا ایندکس‌ها با فهرستِ کامل یکی بمانند.

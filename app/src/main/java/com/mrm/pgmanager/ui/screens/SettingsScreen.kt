@@ -629,7 +629,7 @@ private fun LampSwatch(
                 .background(Brush.linearGradient(listOf(lamp.primary, lamp.light))),
             contentAlignment = Alignment.Center
         ) {
-            if (selected) RoundedAppIcon(AppIcon.Check, tint = Color.White, size = 12.dp)
+            if (selected) RoundedAppIcon(AppIcon.Check, tint = Color(com.mrm.pgmanager.ui.designsystem.WcagContrast.contentOnAccent(lamp.primary.toArgb(), com.mrm.pgmanager.ui.designsystem.DsAccent.OnAccentInk.toArgb())), size = 12.dp)
         }
         // نامِ رنگ از منابع می‌آید، نه از فیلدهای label/labelFa؛ نسخهٔ قبلی
         // بینشان با LayoutDirection انتخاب می‌کرد که با زبان یکی نیست.
@@ -684,7 +684,7 @@ private fun CustomColorCard(themeState: ThemeState, onThemeChange: (ThemeState) 
                     .border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Md),
                 contentAlignment = Alignment.Center
             ) {
-                if (activeCustom != null) RoundedAppIcon(AppIcon.Check, tint = Color.White, size = 15.dp)
+                if (activeCustom != null) RoundedAppIcon(AppIcon.Check, tint = Color(com.mrm.pgmanager.ui.designsystem.WcagContrast.contentOnAccent(preview.toArgb(), com.mrm.pgmanager.ui.designsystem.DsAccent.OnAccentInk.toArgb())), size = 15.dp)
             }
             Column(Modifier.weight(1f)) {
                 Text(
@@ -730,7 +730,7 @@ private fun CustomColorCard(themeState: ThemeState, onThemeChange: (ThemeState) 
                 ) {
                     Text(
                         stringResource(R.string.set_remove_color), fontSize = DsFont.Caption,
-                        fontWeight = FontWeight.Bold, color = GlassRed
+                        fontWeight = FontWeight.Bold, color = theme.dangerTextColor
                     )
                 }
             }
@@ -760,7 +760,7 @@ private fun ColorSlider(
                 thumbColor = accent, activeTrackColor = accent,
                 inactiveTrackColor = theme.searchBgColor
             ),
-            modifier = Modifier.weight(1f).height(22.dp).semantics { contentDescription = label }
+            modifier = Modifier.weight(1f).heightIn(min = 48.dp).semantics { contentDescription = label }
         )
     }
 }
@@ -789,7 +789,7 @@ private fun ThemePreviewCard(themeState: ThemeState) {
                             .background(theme.accentPrimary.copy(if (theme.isDark) 0.18f else 0.12f))
                             .border(BorderStroke(DsBorder.Hairline, theme.accentPrimary.copy(0.25f)), DsRadius.Sm),
                         contentAlignment = Alignment.Center
-                    ) { RoundedAppIcon(AppIcon.Gauge, tint = theme.accentPrimary, size = 12.dp) }
+                    ) { RoundedAppIcon(AppIcon.Gauge, tint = theme.accentIconColor, size = 12.dp) }
                     Text(
                         stringResource(R.string.set_sample_card), fontSize = DsFont.Caption,
                         color = theme.inkColor, fontWeight = FontWeight.Medium

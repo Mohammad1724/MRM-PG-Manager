@@ -11,6 +11,15 @@ data class Session(val baseUrl: String, val token: String, val username: String)
      */
     val isApiKey: Boolean get() = token.startsWith(API_KEY_PREFIX)
 
+    /**
+     * Saved-account identity. The same admin name on the same panel can be
+     * saved twice — once with a password (JWT) and once with an API key —
+     * and those are different accounts with different lifetimes; keying by
+     * (baseUrl, username) alone silently overwrote one with the other.
+     */
+    fun sameAccountAs(other: Session): Boolean =
+        baseUrl == other.baseUrl && username == other.username && isApiKey == other.isApiKey
+
     companion object {
         const val API_KEY_PREFIX = "pg_key_"
     }
@@ -250,6 +259,17 @@ data class SystemStats(
 
 data class TrafficPoint(val timestamp: String, val totalTraffic: Long)
 
+/**
+ * پاسخِ `GET /api/users/counts/{metric}`: سریِ زمانی + فیلدِ بالاسطحیِ
+ * `count_during_period` پنل (همان عددی که پنل زیر برچسبِ «Count During
+ * Period» نشان می‌دهد). null یعنی پنل این فیلد را نفرستاده؛ در آن حالت
+ * نباید قلهٔ سری جای آن عدد جا زده شود.
+ */
+data class UserCountMetricResult(
+    val points: List<TrafficPoint>,
+    val countDuringPeriod: Long?
+)
+
 /** یک نقطهٔ نمودارِ ترافیکِ نود — `NodeUsageStat` پنل (uplink/downlink جدا). */
 data class NodeTrafficPoint(val timestamp: String, val uplink: Long, val downlink: Long) {
     val total: Long get() = uplink + downlink
@@ -283,6 +303,15 @@ data class NodeUsage(val nodeId: Int, val points: List<NodeTrafficPoint>) {
  * برنمی‌گرداند؛ مدلِ سنگین‌تر فقط پارسِ بی‌مصرف بود.
  */
 data class UserRef(val id: Long, val username: String)
+
+/**
+ * پیش‌نمایشِ منجمدِ پاک‌سازی: نام‌هایی که کاربر دیده و شناسه‌های دقیقِ همان‌ها.
+ *
+ * حذف فقط با همین شناسه‌ها انجام می‌شود، نه با ارزیابیِ دوبارهٔ هدف در پنل
+ * (`DELETE /api/users/expired`) — وگرنه کاربری که بین پیش‌نمایش و تأیید
+ * منقضی/محدود شده بی‌آنکه دیده شود حذف می‌شد.
+ */
+data class CleanupPreview(val names: List<String>, val ids: List<Long>)
 
 /**
  * تنظیماتِ عمومیِ پنل — `GET /api/settings/general` (مجوزِ `settings.read_general`).
@@ -968,9 +997,12 @@ object ClientTemplateValidation {
         return null
     }
 
-    /** پنل هنگامِ ذخیره، JSON را با تورفتگیِ ۲تایی مرتب می‌کند؛ YAML دست نمی‌خورد. */
-    fun normalizeContent(type: String, content: String): String =
-        if (isYamlType(type)) content else prettyJson(content) ?: content
+    /**
+     * Content is sent byte-for-byte as typed: the panel stores the raw
+     * string, and rewriting through org.json reordered keys, dropped
+     * duplicate keys and reformatted numbers on every save.
+     */
+    fun normalizeContent(type: String, content: String): String = content
 
     private fun prettyJson(content: String): String? = runCatching {
         val trimmed = content.trim()

@@ -190,7 +190,7 @@ internal fun InfraScrollableContent(
                     PullToRefreshDefaults.Indicator(
                         isRefreshing = refreshing, state = pullState,
                         modifier = Modifier.align(Alignment.TopCenter),
-                        containerColor = theme.cardSurfaceColor, color = theme.accentPrimary
+                        containerColor = theme.cardSurfaceColor, color = theme.accentIconColor
                     )
                 }
             ) { list() }
@@ -244,7 +244,7 @@ internal fun InfraIconButton(
             contentAlignment = Alignment.Center
         ) {
             if (busy) {
-                MrmBusyIndicator(color = theme.accentPrimary, size = 16.dp, strokeWidth = 2.dp)
+                MrmBusyIndicator(color = theme.accentIconColor, size = 16.dp, strokeWidth = 2.dp)
             } else {
                 RoundedAppIcon(
                     icon, tint = iconTint, size = 16.dp,
@@ -416,7 +416,7 @@ internal fun InfraBulkBar(
         actions = actions.map { action ->
             com.mrm.pgmanager.ui.components.SelectionAction(
                 label = action.label, icon = action.icon, caption = action.caption,
-                tint = if (action.danger) DsSemantic.Danger else theme.accentPrimary,
+                tint = if (action.danger) theme.dangerTextColor else theme.accentIconColor,
                 onClick = action.onClick
             )
         }
@@ -435,14 +435,14 @@ internal fun InfraUtilityButton(
     val theme = LocalThemeState.current
     Row(
         Modifier.heightIn(min = 48.dp).clip(DsRadius.Md)
-            .clickable(enabled = enabled, onClick = onClick)
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .padding(horizontal = DsSpacing.Md),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)
     ) {
         RoundedAppIcon(
             icon, size = 16.dp,
-            tint = if (enabled) theme.accentPrimary else theme.mutedColor.copy(alpha = 0.5f)
+            tint = if (enabled) theme.accentIconColor else theme.mutedColor.copy(alpha = 0.5f)
         )
         Text(
             label, fontSize = DsFont.Body, fontWeight = FontWeight.SemiBold,
@@ -566,7 +566,7 @@ internal fun InfraFieldLabel(text: String, color: Color? = null) {
 internal fun InfraFieldError(text: String) {
     Text(
         text, fontSize = DsFont.Caption, fontWeight = FontWeight.SemiBold,
-        color = DsSemantic.Danger,
+        color = LocalThemeState.current.dangerTextColor,
         modifier = Modifier.semantics { liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite }
     )
 }
@@ -879,7 +879,7 @@ internal fun InfraTableRow(
         modifier.fillMaxWidth().clip(DsRadius.Lg)
             .background(if (selected == true) theme.accentPrimary.copy(alpha = 0.12f) else theme.cardSurfaceColor)
             .border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Lg)
-            .then(if (onEdit != null) Modifier.clickable { onEdit() } else Modifier)
+            .then(if (onEdit != null) Modifier.clickable(role = Role.Button) { onEdit() } else Modifier)
             .padding(horizontal = DsSpacing.Card, vertical = DsSpacing.Xxs)
     ) {
         Row(
@@ -972,7 +972,7 @@ internal fun InfraReadableRow(
             .clip(DsRadius.Lg)
             .background(if (selected == true) theme.accentPrimary.copy(alpha = 0.12f) else theme.cardSurfaceColor)
             .border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Lg)
-            .then(if (onEdit != null) Modifier.clickable { onEdit() } else Modifier)
+            .then(if (onEdit != null) Modifier.clickable(role = Role.Button) { onEdit() } else Modifier)
             .padding(start = DsSpacing.Card, end = DsSpacing.Card, top = if (fullWidthDetails) DsSpacing.Xs else DsSpacing.Xxs,
                 bottom = if (fullWidthDetails) DsSpacing.Sm else DsSpacing.Sm),
         // The 48dp menu slot already leaves air under the name, so the
@@ -1110,7 +1110,7 @@ internal fun InfraRowActions(busy: Boolean, actions: List<InfraRowAction>) {
     val menuOpen = remember { mutableStateOf(false) }
     Box(Modifier.size(InfraActionSlot), contentAlignment = Alignment.Center) {
         if (busy) {
-            MrmBusyIndicator(color = theme.accentPrimary, size = 16.dp, strokeWidth = 2.dp)
+            MrmBusyIndicator(color = theme.accentIconColor, size = 16.dp, strokeWidth = 2.dp)
         } else if (actions.isNotEmpty()) {
             Box {
                 InfraIconButton(
@@ -1126,7 +1126,7 @@ internal fun InfraRowActions(busy: Boolean, actions: List<InfraRowAction>) {
                                 Text(
                                     stringResource(action.labelRes),
                                     fontSize = DsFont.Body,
-                                    color = if (action.danger) DsSemantic.Danger else theme.inkColor
+                                    color = if (action.danger) theme.dangerTextColor else theme.inkColor
                                 )
                             },
                             enabled = action.enabled,

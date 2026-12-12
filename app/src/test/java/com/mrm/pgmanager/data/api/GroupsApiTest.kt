@@ -186,6 +186,53 @@ class GroupsApiTest {
         assertEquals("Bearer tok", auth)
     }
 
+    // ── groups() simple list: errors propagate, never false-empty ──
+
+    @Test fun `groups uses simple endpoint and parses`() = runBlocking {
+        server.enqueue(MockResponse().setBody(
+            """{"groups":[{"id":1,"name":"Alpha"},{"id":2,"name":"Beta"}],"total":2}"""))
+        val groups = PanelApi.groups(session)
+        assertTrue(server.takeRequest().path!!.startsWith("/api/groups/simple"))
+        assertEquals(listOf("Alpha", "Beta"), groups.map { it.name })
+    }
+
+    @Test fun `groups falls back to full list only on 403 when permissions unknown`() = runBlocking {
+        server.enqueue(MockResponse().setResponseCode(403).setBody("""{"detail":"Permission denied: groups.read_simple"}"""))
+        server.enqueue(MockResponse().setBody(
+            """{"groups":[{"id":1,"name":"Alpha","inbound_tags":[],"is_disabled":false,"total_users":0}],"total":1}"""))
+        val groups = PanelApi.groups(session)
+        assertEquals(1, groups.size)
+        assertTrue(server.takeRequest().path!!.startsWith("/api/groups/simple"))
+        assertTrue(server.takeRequest().path!!.startsWith("/api/groups?"))
+    }
+
+    @Test fun `groups propagates server error instead of empty list`() {
+        server.enqueue(MockResponse().setResponseCode(500).setBody("boom"))
+        val err = runCatching { runBlocking { PanelApi.groups(session) } }.exceptionOrNull()
+        assertTrue("500 must not be swallowed as no-groups", err != null)
+        assertTrue(err!!.message!!.contains("500"))
+    }
+
+    @Test fun `groups propagates forbidden from both endpoints`() {
+        server.enqueue(MockResponse().setResponseCode(403).setBody("""{"detail":"denied"}"""))
+        server.enqueue(MockResponse().setResponseCode(403).setBody("""{"detail":"denied"}"""))
+        val err = runCatching { runBlocking { PanelApi.groups(session) } }.exceptionOrNull()
+        assertTrue(err != null && err.message!!.contains("403"))
+    }
+
+    @Test fun `groups rejects malformed body instead of empty list`() {
+        server.enqueue(MockResponse().setBody("""{"unexpected":[]}"""))
+        val err = runCatching { runBlocking { PanelApi.groups(session) } }.exceptionOrNull()
+        assertTrue(err != null)
+    }
+
+    @Test fun `groups rejects incomplete page instead of partial list`() {
+        server.enqueue(MockResponse().setBody(
+            """{"groups":[{"id":1,"name":"Alpha"}],"total":5}"""))
+        val err = runCatching { runBlocking { PanelApi.groups(session) } }.exceptionOrNull()
+        assertTrue(err != null)
+    }
+
     // ── parse مستقیم ─────────────────────────────────────────
 
     @Test fun `parseGroupDetail skips blank tags`() {

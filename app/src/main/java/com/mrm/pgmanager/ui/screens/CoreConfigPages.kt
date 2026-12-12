@@ -182,7 +182,7 @@ internal fun CoreConfigJsonPage(
                 Text(
                     stringResource(if (valid) R.string.core_json_valid else R.string.core_json_invalid),
                     fontSize = DsFont.Body, fontWeight = FontWeight.SemiBold,
-                    color = if (valid) DsSemantic.Success else DsSemantic.Danger
+                    color = if (valid) theme.successTextColor else theme.dangerTextColor
                 )
                 Text(
                     stringResource(R.string.nl_lines_count, lineCount),

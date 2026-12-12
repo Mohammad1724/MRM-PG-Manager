@@ -17,6 +17,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.draw.clip
@@ -48,6 +49,7 @@ import com.mrm.pgmanager.ui.designsystem.DsAccent
 import com.mrm.pgmanager.ui.designsystem.DsBorder
 import com.mrm.pgmanager.ui.designsystem.pressScale
 import com.mrm.pgmanager.ui.designsystem.spinWhile
+import com.mrm.pgmanager.ui.designsystem.MrmBusyIndicator
 import com.mrm.pgmanager.ui.designsystem.animatedCount
 import com.mrm.pgmanager.ui.designsystem.DsRadius
 import com.mrm.pgmanager.ui.designsystem.DsSpacing
@@ -78,16 +80,17 @@ fun DashboardScreen(
     val isFa = androidx.compose.ui.platform.LocalConfiguration.current.locales[0].language == "fa"
     val context = androidx.compose.ui.platform.LocalContext.current
     val scope = rememberCoroutineScope()
-    // D4: همهٔ این فلگ‌ها به حساب وصل‌اند؛ با سوییچ حساب باید صفر شوند وگرنه
-    // وضعیت نودهای حساب قبلی برای حساب جدید نوتیف کاذب می‌سازد.
-    var cpuAlerted by remember(session) { mutableStateOf(false) }
-    var ramAlerted by remember(session) { mutableStateOf(false) }
-    var diskAlerted by remember(session) { mutableStateOf(false) }
-    var capacityAlerted by remember(session) { mutableStateOf(false) }
-    // D4: baseline نود در حافظه‌ی مخصوص هر حساب می‌ماند (اولین لود هر حساب بی‌صداست)
-    // و هم‌زمان روی SessionStore نوشته می‌شود تا ورکرِ پس‌زمینه همان baseline را ببیند.
-    var lastNodeStates by remember(session) { mutableStateOf<Map<Int, Boolean>>(emptyMap()) }
     val store = remember { com.mrm.pgmanager.data.storage.SessionStore(context) }
+    // latch هشدارها در SessionStore می‌ماند (همان کلیدهای ورکر: cpu/ram/disk/
+    // capacity) نه در remember؛ صفحه با رفتن از تب dispose می‌شود و remember
+    // صفر می‌شد، پس هر برگشت به تب همان هشدار را دوباره می‌فرستاد. فلگ‌ها
+    // owner-scoped‌اند، پس سوییچ حساب هم هشدار کاذب نمی‌سازد.
+    // baseline نود هم از همان حافظهٔ ماندگار می‌آید تا گذارِ دیده‌شده تکرار نشود.
+    var lastNodeStates by remember(session) { mutableStateOf(store.readNodeStates(session)) }
+    var sessionExpiredNotified by remember(session) { mutableStateOf(false) }
+    fun notifySessionExpired() {
+        if (!sessionExpiredNotified) { sessionExpiredNotified = true; onSessionExpired() }
+    }
     // D4: مهر زمانِ آفلاین هم متعلق به همین حساب است؛ با سوییچ نباید بنر حساب قبلی بماند.
     var offlineAt by remember(session) { mutableStateOf<Long?>(null) }
     var lastWidgetUpdateAt by remember { mutableStateOf(0L) }
@@ -116,6 +119,12 @@ fun DashboardScreen(
     // D2: بازه‌ای که همین حالا برایش درخواست ترافیک در پرواز است؛ از دو درخواست
     // یکسانِ هم‌زمان (لود صفحه + افکت تغییر بازه) جلوگیری می‌کند.
     var trafficRangeInFlight by remember(session) { mutableStateOf<StatsRange?>(null) }
+    var chartLoading by remember(session) { mutableStateOf(trafficPoints.isEmpty()) }
+    var chartError by remember(session) { mutableStateOf<String?>(null) }
+    // نگهبانِ نسل: پاسخِ درخواستِ کهنه (رفرشِ هم‌پوشان/تغییر بازه) روی دادهٔ
+    // تازه‌تر نمی‌نشیند.
+    val loadGuard = remember(session) { GenerationGuard() }
+    val trafficGuard = remember(session) { GenerationGuard() }
     // فهرستِ ادمین‌ها: فقط برای حسابی که مجوزِ خواندنش را دارد. اگر پنل ۴۰۳ داد،
     // بخش کلاً پنهان می‌شود به‌جای اینکه خطا نشان بدهیم.
     var admins by remember(session) { mutableStateOf<List<PanelAdmin>?>(null) }
@@ -123,15 +132,14 @@ fun DashboardScreen(
     var debtorCount by remember { mutableStateOf(0) }
     var debtorCurrency by remember { mutableStateOf(settings.debtorCurrency) }
     fun refreshDebtors() {
-        val all = store.readDebtors().values.filter { it.baseUrl == session.baseUrl }
+        val all = store.readDebtors().values.filter { it.belongsToAdmin(session.baseUrl, session.username) }
         debtorCount = all.size; debtorTotalAmount = all.sumOf { it.amount }
         debtorCurrency = all.firstOrNull()?.currency ?: settings.debtorCurrency
     }
     LaunchedEffect(Unit) { refreshDebtors() }
 
-    // D4: latch مشترکِ قطع پنل با سوییچ حساب ریست شود تا هشدارِ حساب قبلی،
-    // هشدارِ حساب جدید را سرکوب نکند (معادل remember(session) قبلی برای فلگ ماندگار).
-    LaunchedEffect(session) { store.saveAlertFlag(session, "panel_offline", false) }
+    // latch قطع پنل owner-scoped است و فقط با موفقیتِ واقعی آزاد می‌شود؛
+    // ریست‌کردنش هنگام ساخته‌شدن صفحه یعنی هشدار تکراری در هر برگشت به تب.
 
     // D2: تنها مسیر درخواست ترافیک. اگر همان بازه در پرواز است، صدا زدنِ دوباره
     // (از load و از افکت تغییر بازه) ریکوئست تکراری نمی‌سازد. نتیجه فقط وقتی به
@@ -139,43 +147,73 @@ fun DashboardScreen(
     fun fetchTraffic(range: StatsRange) {
         if (trafficRangeInFlight == range) return
         trafficRangeInFlight = range
+        val token = trafficGuard.next()
+        if (range == chartRange) { chartLoading = true; chartError = null }
         scope.launch {
             try {
-                runCatching { PanelApi.trafficUsage(session, range) }.onSuccess { pts ->
-                    PanelCache.put(PanelCache.trafficKey(session, range.name), pts)
-                    if (range == chartRange) trafficPoints = pts
-                }
+                runCatching { PanelApi.trafficUsage(session, range) }
+                    .onSuccess { pts ->
+                        PanelCache.put(PanelCache.trafficKey(session, range.name), pts)
+                        if (trafficGuard.isCurrent(token) && range == chartRange) {
+                            trafficPoints = pts; chartError = null
+                        }
+                    }
+                    .onFailure { e ->
+                        if (e is kotlinx.coroutines.CancellationException) throw e
+                        if (!trafficGuard.isCurrent(token) || range != chartRange) return@onFailure
+                        // خطای نمودار خاموش نمی‌ماند: زیر نمودار با تلاش مجدد.
+                        if (PanelApi.isUnauthorized(e)) notifySessionExpired()
+                        else chartError = com.mrm.pgmanager.utils.ApiErrorMapper.friendly(context, e)
+                    }
             } finally {
-                trafficRangeInFlight = null
+                if (trafficGuard.isCurrent(token)) {
+                    trafficRangeInFlight = null
+                    if (range == chartRange) chartLoading = false
+                }
             }
         }
     }
     fun evaluateHealth(s: SystemStats) {
         if (!settings.notificationsEnabled) return
         fun alert(id: Int, title: String, message: String, kind: String? = null) = NotificationHelper.post(context, id, NotificationHelper.CHANNEL_SYSTEM, title, message, targetTab = NotificationHelper.DEST_STATISTICS, kind = kind)
+        // latch ماندگارِ مشترک با ورکر: تا شرط برقرار است فقط یک هشدار، حتی
+        // با رفت‌وبرگشتِ تب یا اجرای هم‌زمانِ ورکر.
+        fun latch(key: String, condition: Boolean, fire: () -> Unit) {
+            val (shouldFire, newLatch) = alertTransition(condition, store.readAlertFlag(session, key))
+            if (shouldFire) fire()
+            store.saveAlertFlag(session, key, newLatch)
+        }
         // F1: ظرفیت آنلاین سوییچِ مستقل دارد؛ early-return قبلی روی notifySystemHealth
         // باعث می‌شد با خاموش‌بودن هشدار سلامت، هشدار ظرفیت هم هرگز نرسد.
         if (settings.notifySystemHealth) {
             if (s.cpuUsage.isFinite()) {
-                if (s.cpuUsage >= settings.cpuThreshold) { if (!cpuAlerted) alert(NotificationIds.CPU, context.getString(R.string.mw_cpu), context.getString(R.string.mw_cpu_body, "%.1f".format(s.cpuUsage)), "system_health"); cpuAlerted = true } else cpuAlerted = false
+                latch("cpu", s.cpuUsage >= settings.cpuThreshold) {
+                    alert(NotificationIds.CPU, context.getString(R.string.mw_cpu), context.getString(R.string.mw_cpu_body, "%.1f".format(s.cpuUsage)), "system_health")
+                }
             }
             val ram = if (s.memTotal > 0L) (s.memUsed * 100 / s.memTotal).toInt() else 0
-            if (ram >= settings.ramThreshold) { if (!ramAlerted) alert(NotificationIds.RAM, context.getString(R.string.mw_ram), context.getString(R.string.mw_ram_body, ram), "system_health"); ramAlerted = true } else ramAlerted = false
+            latch("ram", ram >= settings.ramThreshold) {
+                alert(NotificationIds.RAM, context.getString(R.string.mw_ram), context.getString(R.string.mw_ram_body, ram), "system_health")
+            }
             val disk = if (s.diskTotal > 0L) (s.diskUsed * 100 / s.diskTotal).toInt() else 0
-            if (disk >= settings.diskThreshold) { if (!diskAlerted) alert(NotificationIds.DISK, context.getString(R.string.mw_disk), context.getString(R.string.mw_disk_body, disk), "system_health"); diskAlerted = true } else diskAlerted = false
+            latch("disk", disk >= settings.diskThreshold) {
+                alert(NotificationIds.DISK, context.getString(R.string.mw_disk), context.getString(R.string.mw_disk_body, disk), "system_health")
+            }
         }
-        // IDهای یکسان با ورکر (NotificationIds): انتشار هم‌زمان دو موتور جایگزین می‌شود، نه انباشته.
-        if (settings.notifyCapacity && s.onlineUsers >= settings.capacityOnlineLimit) {
-            if (!capacityAlerted) alert(NotificationIds.CAPACITY, context.getString(R.string.mw_capacity), context.getString(R.string.mw_capacity_body, s.onlineUsers, settings.capacityOnlineLimit), "capacity"); capacityAlerted = true
-        } else capacityAlerted = false
+        if (settings.notifyCapacity) {
+            latch("capacity", s.onlineUsers >= settings.capacityOnlineLimit) {
+                alert(NotificationIds.CAPACITY, context.getString(R.string.mw_capacity), context.getString(R.string.mw_capacity_body, s.onlineUsers, settings.capacityOnlineLimit), "capacity")
+            }
+        }
     }
     suspend fun load(silent: Boolean = false) {
+        val token = loadGuard.next()
         if (!silent) loading = true
         error = null
         var expired = false
         runCatching { PanelApi.systemStats(session) }.onSuccess {
             kotlinx.coroutines.currentCoroutineContext().ensureActive()
-            if (store.read() != session) return
+            if (!loadGuard.isCurrent(token) || store.read() != session) return
             stats = it; store.saveAlertFlag(session, "panel_offline", false); offlineAt = null
             PanelCache.put(statsKey, it)
             // نسخهٔ پنل برای دروازهٔ قابلیت‌های 5.5 (همین پاسخ، بدونِ درخواستِ اضافه).
@@ -186,9 +224,9 @@ fun DashboardScreen(
             evaluateHealth(it)
         }.onFailure { e ->
             if (e is kotlinx.coroutines.CancellationException) throw e
-            if (store.read() != session) return
+            if (!loadGuard.isCurrent(token) || store.read() != session) return
             if (PanelApi.isUnauthorized(e)) {
-                onSessionExpired()
+                notifySessionExpired()
                 expired = true
             } else if (com.mrm.pgmanager.utils.ApiErrorMapper.kindOf(e) == com.mrm.pgmanager.utils.ApiErrorKind.FORBIDDEN) {
                 stats = null
@@ -207,19 +245,19 @@ fun DashboardScreen(
             }
         }
         // D6: با نشست منقضی، سه درخواست بعدی قطعاً ۴۰۱ می‌گیرند؛ ادامه نده.
-        if (expired) { loading = false; return }
+        if (expired) { if (loadGuard.isCurrent(token)) loading = false; return }
         // D2: از مسیر واحدِ واجد گاردِ تکرار می‌رود.
         fetchTraffic(chartRange)
         // D3: فقط ۴۰۳ (نبودِ مجوز) بخش را پنهان می‌کند؛ خطای گذرای شبکه لیستِ قبلی را نگه می‌دارد.
         runCatching { PanelApi.admins(session) }
-            .onSuccess { admins = it }
+            .onSuccess { if (loadGuard.isCurrent(token)) admins = it }
             .onFailure { e ->
-                if (com.mrm.pgmanager.utils.ApiErrorMapper.kindOf(e) == com.mrm.pgmanager.utils.ApiErrorKind.FORBIDDEN) admins = emptyList()
+                if (loadGuard.isCurrent(token) && com.mrm.pgmanager.utils.ApiErrorMapper.kindOf(e) == com.mrm.pgmanager.utils.ApiErrorKind.FORBIDDEN) admins = emptyList()
             }
         // N6-followup: realtime_stats نیازمند nodes.stats است؛ بدون مجوز درخواست ۴۰۳ نزن.
         if (com.mrm.pgmanager.data.AdminAccess.can("nodes", "stats")) runCatching { PanelApi.nodeOnlineStates(session) }.onSuccess { states ->
             kotlinx.coroutines.currentCoroutineContext().ensureActive()
-            if (store.read() != session) return
+            if (!loadGuard.isCurrent(token) || store.read() != session) return
             if (settings.notificationsEnabled && settings.notifyNodeOffline && lastNodeStates.isNotEmpty()) states.forEach { (id, online) ->
                 val prev = lastNodeStates[id]
                 // F3: IDهای هش‌محورِ مشترک با ورکر (NotificationIds) — بدون برخورد باندی روی idهای بزرگ.
@@ -230,7 +268,7 @@ fun DashboardScreen(
             // write-through روی baseline مشترک تا تیک بعدیِ ورکر گذارِ دیده‌شده را دوباره هشدار ندهد.
             store.saveNodeStates(session, states)
         }
-        loading = false
+        if (loadGuard.isCurrent(token)) loading = false
     }
     LaunchedEffect(session, settings.autoRefreshEnabled, settings.refreshIntervalSeconds) {
         // اگر داده تازه است، همین حالا درخواست نمی‌دهیم؛ سوایپ نباید با یک
@@ -256,8 +294,11 @@ fun DashboardScreen(
     // نشان داده می‌شود تا نمودار بلافاصله خالی نشود، بعد درخواست تازه از مسیرِ
     // واحدِ واجد گاردِ تکرار (D2/D5).
     LaunchedEffect(chartRange) {
-        PanelCache.get<List<TrafficPoint>>(PanelCache.trafficKey(session, chartRange.name))
-            ?.let { trafficPoints = it }
+        // فقط دادهٔ همان بازه زیر برچسبش می‌نشیند: کشِ همان بازه یا خالی +
+        // نشانگر بارگذاری؛ دادهٔ بازهٔ قبلی هرگز زیر برچسب تازه نمی‌ماند.
+        trafficPoints = PanelCache.get<List<TrafficPoint>>(PanelCache.trafficKey(session, chartRange.name))
+            ?: emptyList()
+        chartError = null
         fetchTraffic(chartRange)
     }
 
@@ -276,7 +317,7 @@ fun DashboardScreen(
 
     val pullState = rememberPullToRefreshState()
     PullToRefreshBox(isRefreshing = manualRefreshing, onRefresh = { refreshManually() }, state = pullState, modifier = Modifier.fillMaxSize(),
-        indicator = { PullToRefreshDefaults.Indicator(isRefreshing = manualRefreshing, state = pullState, modifier = Modifier.align(Alignment.TopCenter), containerColor = theme.cardSurfaceColor, color = theme.accentPrimary) }) {
+        indicator = { PullToRefreshDefaults.Indicator(isRefreshing = manualRefreshing, state = pullState, modifier = Modifier.align(Alignment.TopCenter), containerColor = theme.cardSurfaceColor, color = theme.accentIconColor) }) {
 
         Column(Modifier.fillMaxSize().background(theme.backgroundColor).statusBarsPadding().verticalScroll(rememberScrollState()).padding(start = DsSpacing.Screen, end = DsSpacing.Screen, top = DsSpacing.Mid, bottom = DsSpacing.Mid), verticalArrangement = Arrangement.spacedBy(DsSpacing.Mid)) {
 
@@ -312,11 +353,11 @@ fun DashboardScreen(
             }
             if (error != null && stats == null) {
                 MrmErrorState(onRetry = { scope.launch { load() } }, message = error)
-            } else error?.let { Text(it, color = com.mrm.pgmanager.ui.theme.GlassRed, fontSize = DsFont.Caption) }
+            } else error?.let { Text(it, color = theme.dangerTextColor, fontSize = DsFont.Caption) }
             offlineAt?.let { cachedAt ->
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm),
                     modifier = Modifier.fillMaxWidth().clip(DsRadius.Md).background(theme.accentPrimary.copy(alpha = 0.12f)).border(BorderStroke(DsBorder.Hairline, theme.accentPrimary.copy(alpha = 0.24f)), DsRadius.Md).padding(horizontal = DsSpacing.Mid, vertical = DsSpacing.Md)) {
-                    RoundedAppIcon(AppIcon.Warning, tint = if (theme.isDark) theme.accentPrimary else GlassAmber, size = 12.dp)
+                    RoundedAppIcon(AppIcon.Warning, tint = theme.accentIconColor, size = 12.dp)
                     Text(
                         stringResource(R.string.offline_state, java.text.SimpleDateFormat("HH:mm", java.util.Locale.US).format(java.util.Date(cachedAt))),
                         color = theme.accentTextColor, fontSize = DsFont.Caption, fontWeight = FontWeight.Medium,
@@ -338,7 +379,7 @@ fun DashboardScreen(
                         .border(BorderStroke(DsBorder.Hairline, GlassAmber.copy(alpha = 0.30f)), DsRadius.Md)
                         .padding(horizontal = DsSpacing.Mid, vertical = DsSpacing.Md)
                 ) {
-                    RoundedAppIcon(AppIcon.Warning, tint = GlassAmber, size = 13.dp)
+                    RoundedAppIcon(AppIcon.Warning, tint = theme.warningTextColor, size = 13.dp)
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                         Text(
                             stringResource(
@@ -374,14 +415,14 @@ fun DashboardScreen(
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(DsSpacing.CardGap)) {
                     Column(Modifier.weight(1f).clip(DsRadius.Lg).background(theme.cardSurfaceColor).border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Lg).padding(DsSpacing.Card), verticalArrangement = Arrangement.spacedBy(DsSpacing.Sm)) {
                         Row(horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm), verticalAlignment = Alignment.CenterVertically) {
-                            RoundedAppIcon(AppIcon.Users, tint = theme.accentPrimary, size = 12.dp); Text(stringResource(R.string.db_total_users), fontSize = DsFont.Caption, color = theme.mutedColor, fontWeight = FontWeight.Medium)
+                            RoundedAppIcon(AppIcon.Users, tint = theme.accentIconColor, size = 12.dp); Text(stringResource(R.string.db_total_users), fontSize = DsFont.Caption, color = theme.mutedColor, fontWeight = FontWeight.Medium)
                         }
                         Text(com.mrm.pgmanager.utils.localizedCount(animatedCount(s.totalUsers), isFa), fontSize = DsFont.Title, fontWeight = FontWeight.Bold, color = theme.inkColor)
                     }
                     Row(Modifier.weight(1f).clip(DsRadius.Lg).background(theme.cardSurfaceColor).border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Lg).padding(DsSpacing.Card), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
                         Column(verticalArrangement = Arrangement.spacedBy(DsSpacing.Xs), modifier = Modifier.weight(1f)) {
                             Row(horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm), verticalAlignment = Alignment.CenterVertically) {
-                                RoundedAppIcon(AppIcon.CheckCircle, tint = theme.accentPrimary, size = 12.dp); Text(stringResource(R.string.active_users), fontSize = DsFont.Caption, color = theme.mutedColor, fontWeight = FontWeight.Medium, maxLines = 1)
+                                RoundedAppIcon(AppIcon.CheckCircle, tint = theme.accentIconColor, size = 12.dp); Text(stringResource(R.string.active_users), fontSize = DsFont.Caption, color = theme.mutedColor, fontWeight = FontWeight.Medium, maxLines = 1)
                             }
                             Text(com.mrm.pgmanager.utils.localizedCount(animatedCount(s.activeUsers), isFa), fontSize = DsFont.Title, fontWeight = FontWeight.Bold, color = theme.inkColor)
                         }
@@ -411,7 +452,8 @@ fun DashboardScreen(
                 val diskFraction = if (s.diskTotal > 0) (s.diskUsed.toFloat() / s.diskTotal) else 0f
                 val cpuFraction = if (s.cpuUsage.isFinite()) (s.cpuUsage / 100f).coerceIn(0f, 1f) else 0f
                 val totalTraffic = s.incomingBandwidth + s.outgoingBandwidth
-                val downShare = if (totalTraffic > 0) s.incomingBandwidth.toFloat() / totalTraffic else 0f
+                // ترافیک صفر: هر دو سهم صفر، نه آپلودِ ۱۰۰٪.
+                val (downShare, upShare) = trafficShares(s.incomingBandwidth, s.outgoingBandwidth)
                 // I2: تپ روی هر کارت حلقه‌ای به تب آمار می‌رود؛ شرحِ اقدام برای TalkBack.
                 val openStatsLabel = stringResource(R.string.db_open_statistics)
                 val statsCardModifier = Modifier
@@ -429,7 +471,7 @@ fun DashboardScreen(
                         modifier = statsCardModifier,
                         fraction = cpuFraction,
                         percent = cpuFraction.times(100).toInt(),
-                        sub = stringResource(R.string.cpu_cores_fmt, s.cpuCores)
+                        sub = stringResource(R.string.cpu_cores_fmt, com.mrm.pgmanager.utils.localizedCount(s.cpuCores, isFa))
                     )
                     PGRingStatCard(
                         label = stringResource(R.string.ram_usage),
@@ -461,7 +503,7 @@ fun DashboardScreen(
                         modifier = statsCardModifier,
                         segments = listOf(
                             RingSegment(downShare, downColor),
-                            RingSegment(1f - downShare, upColor)
+                            RingSegment(upShare, upColor)
                         ),
                         ringColor = theme.accentPrimary,
                         centerIcon = AppIcon.Storage,
@@ -472,7 +514,7 @@ fun DashboardScreen(
                 Row(Modifier.fillMaxWidth().clip(DsRadius.Lg).background(theme.cardSurfaceColor).border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Lg).padding(DsSpacing.Card),
                     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DsSpacing.Mid)) {
                     Box(Modifier.size(28.dp).clip(DsRadius.Sm).background(theme.accentPrimary.copy(alpha = 0.12f)).border(BorderStroke(DsBorder.Hairline, theme.accentPrimary.copy(alpha = 0.24f)), DsRadius.Sm), contentAlignment = Alignment.Center) {
-                        RoundedAppIcon(AppIcon.Timer, tint = theme.accentPrimary, size = 15.dp)
+                        RoundedAppIcon(AppIcon.Timer, tint = theme.accentIconColor, size = 15.dp)
                     }
                     Column(Modifier.weight(1f)) {
                         Text(stringResource(R.string.uptime), fontSize = DsFont.Caption, color = theme.mutedColor, fontWeight = FontWeight.Medium)
@@ -538,7 +580,7 @@ fun DashboardScreen(
                             // I1: بدون شرح، TalkBack فقط «▾» می‌خواند؛ حالا نقش و بازهٔ فعلی اعلام می‌شود.
                             val rangeSelectorDescription = stringResource(R.string.chart_range_selector, stringResource(chartRange.labelRes))
                             Row(
-                                Modifier.padding(vertical = 8.dp).clip(DsRadius.Xs).clickable { chartMenuOpen = true }.background(theme.searchBgColor)
+                                Modifier.padding(vertical = 8.dp).clip(DsRadius.Xs).clickable(role = Role.Button) { chartMenuOpen = true }.background(theme.searchBgColor)
                                     .border(BorderStroke(0.5.dp, theme.borderColor), DsRadius.Xs)
                                     .pressScale(0.95f)
                                     .semantics { contentDescription = rangeSelectorDescription }
@@ -547,7 +589,7 @@ fun DashboardScreen(
                                 horizontalArrangement = Arrangement.spacedBy(DsSpacing.Xs)
                             ) {
                                 Text(stringResource(chartRange.labelRes), fontSize = DsFont.Caption, fontWeight = FontWeight.SemiBold, color = theme.inkColor)
-                                Text("▾", fontSize = DsFont.Caption, color = theme.mutedColor)
+                                RoundedAppIcon(AppIcon.ChevronDown, tint = theme.mutedColor, size = 14.dp)
                             }
                             AppDropdownMenu(
                                 expanded = chartMenuOpen,
@@ -573,7 +615,25 @@ fun DashboardScreen(
                             emptyActionLabel = stringResource(R.string.chart_empty_refresh),
                             onEmptyAction = { scope.launch { load(silent = true) } }
                         )
-                        run {
+                        if (chartLoading && trafficPoints.isEmpty()) {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
+                                MrmBusyIndicator(color = theme.accentIconColor, size = 18.dp, strokeWidth = 2.dp)
+                            }
+                        }
+                        chartError?.let { message ->
+                            Column(verticalArrangement = Arrangement.spacedBy(DsSpacing.Xs)) {
+                                Text(message, fontSize = DsFont.Caption, color = theme.dangerTextColor)
+                                Text(
+                                    stringResource(R.string.retry),
+                                    fontSize = DsFont.Caption, fontWeight = FontWeight.Bold,
+                                    color = theme.accentTextColor,
+                                    modifier = Modifier.clip(DsRadius.Sm)
+                                        .clickable(role = Role.Button) { fetchTraffic(chartRange) }
+                                        .padding(horizontal = DsSpacing.Md, vertical = DsSpacing.Xs)
+                                )
+                            }
+                        }
+                        if (trafficPoints.isNotEmpty()) run {
                             val totalPeriod = trafficPoints.sumOf { it.totalTraffic }
                             // D1: مقایسهٔ سطل اول/آخر حذف شد (سطل آخر ناقص است و
                             // coerceAtLeast(1) درصد پوچ می‌ساخت)؛ میانگین دو نیمه با
@@ -586,8 +646,8 @@ fun DashboardScreen(
                             }
                             val trendingColor = when {
                                 trend == null -> theme.mutedColor
-                                trend >= 0 -> DsSemantic.Success
-                                else -> DsSemantic.Danger
+                                trend >= 0 -> theme.successTextColor
+                                else -> theme.dangerTextColor
                             }
                             Column(verticalArrangement = Arrangement.spacedBy(DsSpacing.Xxs)) {
                                 Text(trendingText, fontSize = DsFont.Caption, color = trendingColor, fontWeight = FontWeight.SemiBold)
@@ -615,18 +675,38 @@ fun DashboardScreen(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md)
                             ) {
+                                // وضعیت با متن، نه فقط رنگ آیکون؛ و از پرچم‌های
+                                // is_disabled/is_limited، نه فقط status که ممکن
+                                // است از پرچم‌ها عقب مانده باشد.
+                                val adminStatusText = stringResource(
+                                    when {
+                                        a.isDisabled -> R.string.ar_status_disabled
+                                        a.isLimited -> R.string.ar_status_limited
+                                        else -> R.string.ar_status_active
+                                    }
+                                )
                                 RoundedAppIcon(
                                     AppIcon.User,
-                                    tint = if (a.status == "active") theme.accentPrimary else theme.mutedColor,
+                                    tint = if (!a.isDisabled && !a.isLimited) {
+                                        theme.accentIconColor
+                                    } else theme.mutedColor,
                                     size = 13.dp
                                 )
                                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(DsSpacing.Xxs)) {
                                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)) {
                                         MrmText(a.username, fontSize = DsFont.Caption, fontWeight = FontWeight.Bold, maxLines = 1, isTechnical = true)
                                         if (a.isOwner) PGBadge(stringResource(R.string.db_admin_owner))
+                                        PGBadge(
+                                            adminStatusText,
+                                            color = when {
+                                                a.isDisabled -> com.mrm.pgmanager.ui.designsystem.DsSemantic.Danger
+                                                a.isLimited -> com.mrm.pgmanager.ui.designsystem.DsSemantic.Warning
+                                                else -> com.mrm.pgmanager.ui.designsystem.DsSemantic.Success
+                                            }
+                                        )
                                     }
                                     Text(
-                                        stringResource(R.string.db_admin_users, a.totalUsers),
+                                        stringResource(R.string.db_admin_users, com.mrm.pgmanager.utils.localizedCount(a.totalUsers, isFa)),
                                         fontSize = DsFont.Caption, color = theme.mutedColor, maxLines = 1
                                     )
                                 }
@@ -644,7 +724,7 @@ fun DashboardScreen(
                 if (debtorCount > 0) {
                     Text(stringResource(R.string.debtors), fontSize = DsFont.BodyLg, fontWeight = FontWeight.SemiBold, color = theme.inkColor)
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(DsSpacing.CardGap)) {
-                        PGStatCard(label = stringResource(R.string.db_debtor_count), value = stringResource(R.string.db_debtor_people, debtorCount), icon = AppIcon.Warning, modifier = Modifier.weight(1f), accent = com.mrm.pgmanager.ui.theme.GlassRed)
+                        PGStatCard(label = stringResource(R.string.db_debtor_count), value = stringResource(R.string.db_debtor_people, com.mrm.pgmanager.utils.localizedCount(debtorCount, isFa)), icon = AppIcon.Warning, modifier = Modifier.weight(1f), accent = com.mrm.pgmanager.ui.theme.GlassRed)
                         PGStatCard(label = stringResource(R.string.db_debt_total), value = "${formatDebtorAmountFull(debtorTotalAmount)} $debtorCurrency", icon = AppIcon.Money, modifier = Modifier.weight(1f), accent = com.mrm.pgmanager.ui.theme.GlassRed)
                     }
                 }

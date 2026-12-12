@@ -321,7 +321,7 @@ fun PanelSettingsScreen(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)
             ) {
-                MrmBusyIndicator(color = theme.accentPrimary, size = DsComponent.SpinnerSmall, strokeWidth = DsBorder.SpinnerStroke)
+                MrmBusyIndicator(color = theme.accentIconColor, size = DsComponent.SpinnerSmall, strokeWidth = DsBorder.SpinnerStroke)
                 Text(stringResource(R.string.ux_saving), fontSize = DsFont.Body, color = theme.mutedColor)
             }
         }
@@ -338,7 +338,7 @@ fun PanelSettingsScreen(
                 loading && current == null -> Box(
                     Modifier.fillMaxWidth().heightIn(min = DsComponent.LoadingBoxMin),
                     contentAlignment = Alignment.Center
-                ) { MrmBusyIndicator(color = theme.accentPrimary, size = DsComponent.SpinnerLarge, strokeWidth = DsBorder.SpinnerStroke) }
+                ) { MrmBusyIndicator(color = theme.accentIconColor, size = DsComponent.SpinnerLarge, strokeWidth = DsBorder.SpinnerStroke) }
 
                 loadError != null && current == null -> MrmErrorState(
                     onRetry = { scope.launch { loading = true; load() } },

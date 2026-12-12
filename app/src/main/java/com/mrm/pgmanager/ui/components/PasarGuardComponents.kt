@@ -107,7 +107,14 @@ fun PGStatCard(
     val isGold = resolvedAccent == DsAccent.Gold || resolvedAccent == t.accentPrimary
     val iconBg = if (isGold) { if (t.isDark) t.accentPrimary.copy(0.15f) else t.accentPrimary.copy(0.10f) } else resolvedAccent.copy(0.10f)
     val iconBorder = if (isGold) { if (t.isDark) t.accentPrimary.copy(0.25f) else t.accentPrimary.copy(0.22f) } else resolvedAccent.copy(0.18f)
-    val iconTint = if (isGold) { t.accentPrimary } else resolvedAccent
+    // Icon on its own tinted tile: raw accent fails non-text AA on the
+    // light tile (gold 1.44, turquoise 2.54), so guard to >= 3:1.
+    val iconTint = Color(
+        WcagContrast.forBorderOn(
+            resolvedAccent.toArgb(),
+            iconBg.compositeOver(t.cardSurfaceColor).toArgb()
+        )
+    )
     Column(
         modifier
             .heightIn(min = 92.dp)
@@ -607,7 +614,7 @@ fun PGFilterChip(
                 fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
                 color = when {
                     selected -> theme.onPrimary
-                    danger -> DsSemantic.Danger
+                    danger -> theme.dangerTextColor
                     else -> theme.mutedColor
                 },
                 maxLines = 1, overflow = TextOverflow.Ellipsis
@@ -907,7 +914,7 @@ fun PGTextButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifie
     ) {
         Text(
             text, fontSize = DsFont.BodyLg, fontWeight = FontWeight.SemiBold,
-            color = if (danger) DsSemantic.Danger
+            color = if (danger) theme.dangerTextColor
                 else if (enabled) theme.mutedColor else theme.mutedColor.copy(alpha = 0.5f),
             maxLines = 1
         )

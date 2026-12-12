@@ -42,6 +42,7 @@ import com.mrm.pgmanager.data.api.PanelApi
 import com.mrm.pgmanager.data.cache.PanelCache
 import com.mrm.pgmanager.data.model.Group
 import com.mrm.pgmanager.data.model.Session
+import com.mrm.pgmanager.data.model.TemplateFormFields
 import com.mrm.pgmanager.data.model.TemplateOptions
 import com.mrm.pgmanager.data.model.TemplateValidation
 import com.mrm.pgmanager.data.model.UserTemplateItem
@@ -67,22 +68,29 @@ import com.mrm.pgmanager.ui.designsystem.rememberSheetAutoFocus
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.ensureActive
 
-/** یک گیگابایت بر حسب بایت — پنل حجم را بایتی می‌گیرد. */
-private const val BYTES_PER_GB = 1_073_741_824L
-/** ثانیه‌های یک روز — پنل مدت را ثانیه‌ای می‌گیرد. */
-private const val SECONDS_PER_DAY = 86_400L
-
 /**
- * بایت → رشتهٔ گیگابایتِ اعشاری، بدونِ صفرهای اضافه (۱ نه ۱٫۰۰، ۱٫۵ همان ۱٫۵).
- *
- * قبلاً همه‌جا از تقسیمِ صحیح (`it / BYTES_PER_GB`) استفاده می‌شد؛ برای حجم‌هایی
- * که دقیقاً مضربِ گیگابایت نیستند (مثلاً تمپلتی که حجمش مستقیم از API/دیتابیس
- * ۱٫۵ گیگ ست شده) این گرد به پایین می‌کرد و هم در خلاصهٔ فهرست و هم در فرمِ
- * ویرایش، مقدارِ واقعی را اشتباه نشان می‌داد — و اگر کاربر بدونِ دست‌زدن به این
- * فیلد ذخیره می‌کرد، حجمِ واقعیِ تمپلت بی‌سروصدا به عددِ گردشده کم می‌شد.
+ * Group choices need `groups.read_simple` (simple list) or `groups.read`
+ * (full list); the panel grants neither from the other, and the default
+ * reseller role has only read_simple.
  */
-private fun formatGbTrim(bytes: Long): String =
-    "%.2f".format(java.util.Locale.US, bytes / BYTES_PER_GB.toDouble()).trimEnd('0').trimEnd('.')
+private fun canReadGroupChoices(session: Session): Boolean =
+    com.mrm.pgmanager.data.AdminAccess.canFor(session, "groups", "read_simple") ||
+        com.mrm.pgmanager.data.AdminAccess.canFor(session, "groups", "read")
+
+/** Exact duration text for summaries: 36 h -> "1 days 12 hours", never "1 days". */
+@Composable
+private fun templateDurationText(seconds: Long): String {
+    val isFa = androidx.compose.ui.platform.LocalConfiguration.current.locales[0].language == "fa"
+    val labels = mapOf(
+        TemplateFormFields.DurationUnit.DAY to stringResource(R.string.tpl_days),
+        TemplateFormFields.DurationUnit.HOUR to stringResource(R.string.tpl_hours),
+        TemplateFormFields.DurationUnit.MINUTE to stringResource(R.string.tpl_minutes),
+        TemplateFormFields.DurationUnit.SECOND to stringResource(R.string.tpl_seconds)
+    )
+    return TemplateFormFields.durationParts(seconds).joinToString(" ") { (count, unit) ->
+        "${com.mrm.pgmanager.utils.localizedCount(count.toInt(), isFa)} ${labels[unit]}"
+    }
+}
 
 /**
  * صفحهٔ مدیریت تمپلت‌های کاربر — فهرست، ساخت، ویرایش و حذف.
@@ -132,6 +140,7 @@ fun TemplatesScreen(session: Session, onOpenSettings: () -> Unit = {}) {
     // ویرایشگر: null یعنی بسته. id=0 یعنی «ساخت جدید».
     var editing by sectionMemory.retain("editing") { mutableStateOf<UserTemplateItem?>(null) }
     var deleting by sectionMemory.retain("deleting") { mutableStateOf<UserTemplateItem?>(null) }
+    var deleteBusyId by sectionMemory.retain("deleteBusyId") { mutableStateOf<Int?>(null) }
     var detail by sectionMemory.retain("detail") { mutableStateOf<UserTemplateItem?>(null) }
     // Optional group choices: failure is stored for the editor (where it is
     // relevant), never bannered permanently over the list.
@@ -154,11 +163,11 @@ fun TemplatesScreen(session: Session, onOpenSettings: () -> Unit = {}) {
             if (request == loadRequest && com.mrm.pgmanager.data.AdminAccess.canFor(session, "templates", "read")) {
                 templates = result; loadError = null; PanelCache.put(templatesKey, result)
             }
-            if (com.mrm.pgmanager.data.AdminAccess.canFor(session, "groups", "read")) {
+            if (canReadGroupChoices(session)) {
                 try {
                     val choices = PanelApi.groups(session)
                     kotlinx.coroutines.currentCoroutineContext().ensureActive()
-                    if (request == loadRequest && com.mrm.pgmanager.data.AdminAccess.canFor(session, "groups", "read")) {
+                    if (request == loadRequest && canReadGroupChoices(session)) {
                         availableGroups = choices; groupsError = null; PanelCache.put(templateGroupsKey, choices)
                     }
                 } catch (error: kotlinx.coroutines.CancellationException) {
@@ -188,7 +197,7 @@ fun TemplatesScreen(session: Session, onOpenSettings: () -> Unit = {}) {
         }
     }
 
-    val canReadGroups = com.mrm.pgmanager.data.AdminAccess.canFor(session, "groups", "read")
+    val canReadGroups = canReadGroupChoices(session)
     LaunchedEffect(session, canRead, canReadGroups) {
         if (!canRead) detail = null
         if (!canRead || !PanelCache.isFresh(templatesKey) ||
@@ -211,7 +220,7 @@ fun TemplatesScreen(session: Session, onOpenSettings: () -> Unit = {}) {
     val canCreate = com.mrm.pgmanager.data.AdminAccess.canFor(session, "templates", "create")
     val canUpdate = com.mrm.pgmanager.data.AdminAccess.canFor(session, "templates", "update")
     val canDelete = com.mrm.pgmanager.data.AdminAccess.canFor(session, "templates", "delete")
-    val showAdd = canRead && canCreate
+    val showAdd = canCreate
     var fabVisible by remember { mutableStateOf(true) }
     val fabScroll = remember {
         object : NestedScrollConnection {
@@ -231,7 +240,7 @@ fun TemplatesScreen(session: Session, onOpenSettings: () -> Unit = {}) {
         PGScreenHeader(title = stringResource(R.string.templates_title), subtitle = stringResource(R.string.templates_subtitle), compact = true,
             refreshing = refreshing, onRefresh = { if (!refreshing) scope.launch { load(true) } }, showRefresh = canRead,
             onOpenSettings = onOpenSettings, settingsLabel = settingsLabel, refreshLabel = refreshLabel,
-            badge = templateCount?.let { count -> { PGBadge("$count", prominent = true) } },
+            badge = templateCount?.let { count -> { PGBadge(com.mrm.pgmanager.utils.localizedCount(count, com.mrm.pgmanager.utils.rememberIsFa()), prominent = true) } },
             modifier = Modifier.padding(horizontal = DsSpacing.Screen, vertical = DsSpacing.Mid))
         InfraScrollableContent(listTag = "templates_inventory_list", refreshing = refreshing,
             modifier = Modifier.nestedScroll(fabScroll),
@@ -268,7 +277,10 @@ fun TemplatesScreen(session: Session, onOpenSettings: () -> Unit = {}) {
                     PGSecondaryButton(stringResource(R.string.clear_filter), onClick = { query = "" })
                 } }
                 else -> itemsIndexed(filtered, key = { _, item -> item.id }) { _, item ->
-                    TemplateRow(template = item, groups = availableGroups, onEdit = { if (canUpdate) editing = item else detail = item }, canEdit = canUpdate, onDelete = if (canDelete) ({ deleting = item }) else null)
+                    TemplateRow(template = item, groups = availableGroups,
+                        onEdit = { if (deleteBusyId == null) { if (canUpdate) editing = item else detail = item } },
+                        canEdit = canUpdate, busy = deleteBusyId == item.id,
+                        onDelete = if (canDelete && deleteBusyId == null) ({ deleting = item }) else null)
                 }
             }
         }
@@ -282,18 +294,19 @@ fun TemplatesScreen(session: Session, onOpenSettings: () -> Unit = {}) {
             initialSeed = target,
             availableGroups = availableGroups,
             groupsError = groupsError,
+            onRetryGroups = { scope.launch { load(silent = true) } },
             onDismiss = { memory.forget("user-template-editor:${target.id}"); editing = null },
             onSave = { draft, onResult ->
                 scope.launch {
                     val isCreate = target.id == 0
-                    if (!com.mrm.pgmanager.data.AdminAccess.canFor(session, "templates", "read") ||
+                    if ((!isCreate && !com.mrm.pgmanager.data.AdminAccess.canFor(session, "templates", "read")) ||
                         !com.mrm.pgmanager.data.AdminAccess.canFor(session, "templates", if (isCreate) "create" else "update")) {
                         onResult(context.getString(R.string.err_forbidden_panel), false)
                         return@launch
                     }
                     runCatching {
                         if (isCreate) PanelApi.createUserTemplate(session, draft)
-                        else PanelApi.modifyUserTemplate(session, target.id, draft)
+                        else PanelApi.modifyUserTemplateSafely(session, target, draft)
                     }.onSuccess {
                         kotlinx.coroutines.currentCoroutineContext().ensureActive()
                         memory.forget("user-template-editor:${target.id}")
@@ -302,7 +315,10 @@ fun TemplatesScreen(session: Session, onOpenSettings: () -> Unit = {}) {
                         load(silent = true)
                     }.onFailure { e ->
                         if (e is kotlinx.coroutines.CancellationException) throw e
-                        onResult(com.mrm.pgmanager.utils.ApiErrorMapper.friendly(context, e),
+                        onResult(
+                            if (e is com.mrm.pgmanager.data.api.StaleEditException)
+                                context.getString(R.string.stale_edit_conflict)
+                            else com.mrm.pgmanager.utils.ApiErrorMapper.friendly(context, e),
                             com.mrm.pgmanager.utils.ApiErrorMapper.kindOf(e) == com.mrm.pgmanager.utils.ApiErrorKind.WRITE_UNCONFIRMED)
                     }
                 }
@@ -317,18 +333,27 @@ fun TemplatesScreen(session: Session, onOpenSettings: () -> Unit = {}) {
             message = stringResource(R.string.delete_template_confirm, target.name),
             confirmLabel = stringResource(R.string.delete_template),
             danger = true,
-            onDismiss = { deleting = null },
+            busy = deleteBusyId == target.id,
+            onDismiss = { if (deleteBusyId == null) deleting = null },
             onConfirm = {
-                deleting = null
+                if (deleteBusyId != null) return@ConfirmActionDialog
+                deleteBusyId = target.id
                 scope.launch {
-                    if (!com.mrm.pgmanager.data.AdminAccess.canFor(session, "templates", "read") ||
-                        !com.mrm.pgmanager.data.AdminAccess.canFor(session, "templates", "delete")) {
-                        banner = context.getString(R.string.err_forbidden_panel)
-                        return@launch
+                    try {
+                        if (!com.mrm.pgmanager.data.AdminAccess.canFor(session, "templates", "read") ||
+                            !com.mrm.pgmanager.data.AdminAccess.canFor(session, "templates", "delete")) {
+                            banner = context.getString(R.string.err_forbidden_panel)
+                            return@launch
+                        }
+                        runCatching { PanelApi.deleteUserTemplate(session, target.id) }
+                            .onSuccess { toast = msgDeleted; load(silent = true) }
+                            .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it; banner = com.mrm.pgmanager.utils.ApiErrorMapper.friendly(context, it) }
+                    } finally {
+                        // Keep the row gated until the delete settles: no double
+                        // delete and no edit-after-delete while it is in flight.
+                        deleteBusyId = null
+                        if (deleting?.id == target.id) deleting = null
                     }
-                    runCatching { PanelApi.deleteUserTemplate(session, target.id) }
-                        .onSuccess { toast = msgDeleted; load(silent = true) }
-                        .onFailure { if (it is kotlinx.coroutines.CancellationException) throw it; banner = com.mrm.pgmanager.utils.ApiErrorMapper.friendly(context, it) }
                 }
             }
         )
@@ -344,9 +369,7 @@ fun TemplatesScreen(session: Session, onOpenSettings: () -> Unit = {}) {
 private fun TemplateDetailsDialog(template: UserTemplateItem, groups: List<Group>, onDismiss: () -> Unit) {
     val theme = LocalThemeState.current
     val unlimited = stringResource(R.string.tpl_unlimited)
-    val gbLabel = stringResource(R.string.tpl_gb)
-    val daysLabel = stringResource(R.string.tpl_days)
-    AppDialog(onDismissRequest = onDismiss) {
+    AppDialog(onDismissRequest = onDismiss, paneTitle = template.name) {
         Column(
             Modifier.fillMaxWidth().clip(DsRadius.Xxl).background(theme.dialogBgColor)
                 .border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Xxl)
@@ -357,12 +380,13 @@ private fun TemplateDetailsDialog(template: UserTemplateItem, groups: List<Group
                 color = theme.inkColor, maxLines = 2, overflow = TextOverflow.Ellipsis)
             SettingsInfoRow(
                 stringResource(R.string.tpl_data_limit),
-                template.dataLimit?.let { formatGbTrim(it) + " " + gbLabel } ?: unlimited
+                template.dataLimit?.takeIf { it > 0 }
+                    ?.let { com.mrm.pgmanager.utils.formatBytesIsolated(it) } ?: unlimited
             )
             SettingsInfoRow(
                 stringResource(R.string.tpl_expire_duration),
                 template.expireDuration?.takeIf { it > 0 }
-                    ?.let { (it / SECONDS_PER_DAY).toString() + " " + daysLabel }
+                    ?.let { templateDurationText(it) }
                     ?: unlimited
             )
             if (template.groupIds.isNotEmpty()) {
@@ -393,23 +417,19 @@ private fun TemplateRow(
     groups: List<Group>,
     onEdit: () -> Unit,
     canEdit: Boolean,
+    busy: Boolean = false,
     onDelete: (() -> Unit)?
 ) {
     val deleteTemplateLabel = stringResource(R.string.delete_template_cd)
-    val isFa = androidx.compose.ui.platform.LocalConfiguration.current.locales[0].language == "fa"
     val theme = LocalThemeState.current
     val unlimited = stringResource(R.string.tpl_unlimited)
-    val daysLabel = stringResource(R.string.tpl_days)
-    val gbLabel = stringResource(R.string.tpl_gb)
-
-    // خلاصهٔ خوانا: «۱۰۰ گیگابایت • ۳۰ روز • Premium، Trial»
-    val summary = remember(template, groups, unlimited, daysLabel, gbLabel, isFa) {
-        val parts = mutableListOf<String>()
-        parts += template.dataLimit
-            // تقسیمِ اعشاری: تقسیمِ صحیح قبلی حجم‌های غیرِرندِ گیگابایتی (مثلاً ۱٫۵ گیگ) را به ۱ گیگ گرد می‌کرد.
-            ?.let { "${com.mrm.pgmanager.utils.localizedDigits(formatGbTrim(it), isFa)} $gbLabel" }
-            ?: unlimited
-        template.expireDuration?.takeIf { it > 0 }?.let { parts += "${com.mrm.pgmanager.utils.localizedCount((it / SECONDS_PER_DAY).toInt(), isFa)} $daysLabel" }
+    // GB/TB stay Latin and LTR-isolated; small limits show as MB/KB, never 0.
+    val dataText = template.dataLimit?.takeIf { it > 0 }
+        ?.let { com.mrm.pgmanager.utils.formatBytesIsolated(it) } ?: unlimited
+    val durationText = template.expireDuration?.takeIf { it > 0 }?.let { templateDurationText(it) }
+    val summary = remember(template, groups, unlimited, dataText, durationText) {
+        val parts = mutableListOf(dataText)
+        durationText?.let { parts += it }
         val names = template.groupIds.mapNotNull { id -> groups.firstOrNull { it.id == id }?.name }
         if (names.isNotEmpty()) parts += names.joinToString(" · ") { com.mrm.pgmanager.utils.isolateLtr(it) }
         parts.joinToString(" • ")
@@ -418,7 +438,7 @@ private fun TemplateRow(
     Row(
         Modifier.fillMaxWidth().clip(DsRadius.Lg).background(theme.cardSurfaceColor)
             .border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Lg)
-            .clickable { onEdit() }
+            .clickable(enabled = !busy, role = Role.Button) { onEdit() }
             .heightIn(min = 48.dp)
             .padding(horizontal = DsSpacing.Card, vertical = DsSpacing.Mid),
         verticalAlignment = Alignment.CenterVertically,
@@ -428,7 +448,7 @@ private fun TemplateRow(
             Modifier.size(36.dp).clip(DsRadius.Md).background(theme.accentPrimary.copy(0.14f)),
             contentAlignment = Alignment.Center
         ) {
-            RoundedAppIcon(AppIcon.Template, tint = theme.accentPrimary, size = 17.dp)
+            RoundedAppIcon(AppIcon.Template, tint = theme.accentIconColor, size = 17.dp)
         }
 
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(DsSpacing.Xs)) {
@@ -451,7 +471,8 @@ private fun TemplateRow(
             )
         }
 
-        if (!canEdit) RoundedAppIcon(AppIcon.Next, tint = theme.mutedColor, size = 15.dp)
+        if (busy) MrmBusyIndicator(color = theme.accentIconColor, size = 15.dp, strokeWidth = 2.dp)
+        else if (!canEdit) RoundedAppIcon(AppIcon.Next, tint = theme.mutedColor, size = 15.dp)
         if (onDelete != null) Box(
             Modifier.size(48.dp).clip(DsRadius.Sm).clickable(role = Role.Button) { onDelete() }
                 .semantics { contentDescription = deleteTemplateLabel },
@@ -486,6 +507,7 @@ internal fun UserTemplateEditorPage(
     initialSeed: UserTemplateItem,
     availableGroups: List<Group>,
     groupsError: String? = null,
+    onRetryGroups: (() -> Unit)? = null,
     onDismiss: () -> Unit,
     onSave: (UserTemplateItem, (String, Boolean) -> Unit) -> Unit
 ) {
@@ -499,11 +521,13 @@ internal fun UserTemplateEditorPage(
 
     var name by editorMemory.retain("name") { mutableStateOf(initial.name) }
     // حجم و مدت در فرم گیگابایت/روز هستند؛ خالی یعنی نامحدود.
+    // Exact text (see TemplateFormFields): an untouched save must round-trip
+    // small limits and sub-day durations instead of rounding them away.
     var dataGb by editorMemory.retain("dataGb") {
-        mutableStateOf(initial.dataLimit?.let { formatGbTrim(it) } ?: "")
+        mutableStateOf(initial.dataLimit?.let { TemplateFormFields.formatDataGb(it) } ?: "")
     }
     var days by editorMemory.retain("days") {
-        mutableStateOf(initial.expireDuration?.takeIf { it > 0 }?.let { (it / SECONDS_PER_DAY).toString() } ?: "")
+        mutableStateOf(initial.expireDuration?.takeIf { it > 0 }?.let { TemplateFormFields.formatDays(it) } ?: "")
     }
     var hwid by editorMemory.retain("hwid") { mutableStateOf(initial.hwidLimit?.toString() ?: "") }
     var selectedGroups by editorMemory.retain("selectedGroups") { mutableStateOf(initial.groupIds.toSet()) }
@@ -512,7 +536,7 @@ internal fun UserTemplateEditorPage(
     var status by editorMemory.retain("status") { mutableStateOf(initial.status ?: TemplateOptions.STATUS_ACTIVE) }
     var resetStrategy by editorMemory.retain("resetStrategy") { mutableStateOf(initial.dataLimitResetStrategy) }
     var onHoldDays by editorMemory.retain("onHoldDays") {
-        mutableStateOf(initial.onHoldTimeout?.takeIf { it > 0 }?.let { (it / SECONDS_PER_DAY).toString() } ?: "")
+        mutableStateOf(initial.onHoldTimeout?.takeIf { it > 0 }?.let { TemplateFormFields.formatDays(it) } ?: "")
     }
     var resetUsages by editorMemory.retain("resetUsages") { mutableStateOf(initial.resetUsages ?: false) }
     var isDisabled by editorMemory.retain("isDisabled") { mutableStateOf(initial.isDisabled ?: false) }
@@ -523,22 +547,29 @@ internal fun UserTemplateEditorPage(
     var touched by editorMemory.retain("touched") { mutableStateOf(false) }
     var serverError by editorMemory.retain("serverError") { mutableStateOf<String?>(null) }
 
-    // تبدیلِ ورودی‌های فرم به واحدهای پنل — با نرمال‌سازی ارقام فارسی
-    // toDoubleOrNull به‌جای toLongOrNull تا مقدارِ اعشاری (۱٫۵ گیگ) هم پارس شود، نه فقط عددِ صحیح.
-    val dataBytes = com.mrm.pgmanager.utils.normalizePersianDigits(dataGb).trim().toDoubleOrNull()
-        ?.let { (it * BYTES_PER_GB).toLong() }
-    val expireSeconds = com.mrm.pgmanager.utils.normalizePersianDigits(days).trim().toLongOrNull()?.times(SECONDS_PER_DAY)
-    val onHoldSeconds = com.mrm.pgmanager.utils.normalizePersianDigits(onHoldDays).trim().toLongOrNull()?.times(SECONDS_PER_DAY)
+    // Validate-never-strip: raw text stays in the fields; malformed numbers
+    // ("1..2", ".", overflow) are errors, never silently unlimited. Persian
+    // digits and '٫' parse. Empty is the only spelling of unlimited.
+    val parsedData = TemplateFormFields.parseDataGb(dataGb)
+    val parsedExpire = TemplateFormFields.parseDays(days)
+    val parsedOnHold = TemplateFormFields.parseDays(onHoldDays, TemplateFormFields.ERR_ON_HOLD_RANGE)
+    val parsedHwid = TemplateFormFields.parseHwid(hwid)
+    val dataBytes = parsedData.value
+    val expireSeconds = parsedExpire.value
+    val onHoldSeconds = parsedOnHold.value
 
-    val errorKey = TemplateValidation.validateAll(
-        name = name,
-        groupIds = selectedGroups.toList(),
-        prefix = prefix,
-        suffix = suffix,
-        dataLimit = dataBytes,
-        expireSeconds = expireSeconds,
-        requireGroup = isCreate
-    )
+    val errorKey = parsedData.error ?: parsedExpire.error
+        ?: (if (status == TemplateOptions.STATUS_ON_HOLD) parsedOnHold.error else null)
+        ?: parsedHwid.error
+        ?: TemplateValidation.validateAll(
+            name = name,
+            groupIds = selectedGroups.toList(),
+            prefix = prefix,
+            suffix = suffix,
+            dataLimit = dataBytes,
+            expireSeconds = expireSeconds,
+            requireGroup = isCreate
+        )
 
     val errNameEmpty = stringResource(R.string.tpl_name_empty)
     val errNameLong = stringResource(R.string.tpl_name_long)
@@ -548,6 +579,9 @@ internal fun UserTemplateEditorPage(
     val errAffixConsecutive = stringResource(R.string.tpl_affix_consecutive)
     val errExpireRange = stringResource(R.string.tpl_expire_range)
     val errDataNegative = stringResource(R.string.tpl_data_negative)
+    val errInvalidNumber = stringResource(R.string.tpl_invalid_number)
+    val errDataRange = stringResource(R.string.tpl_data_range)
+    val errOnHoldRange = stringResource(R.string.tpl_on_hold_range)
 
     val errorText = when {
         serverError != null -> serverError
@@ -560,6 +594,9 @@ internal fun UserTemplateEditorPage(
         errorKey == TemplateValidation.ERR_AFFIX_CONSECUTIVE -> errAffixConsecutive
         errorKey == TemplateValidation.ERR_EXPIRE_RANGE -> errExpireRange
         errorKey == TemplateValidation.ERR_DATA_NEGATIVE -> errDataNegative
+        errorKey == TemplateFormFields.ERR_INVALID_NUMBER -> errInvalidNumber
+        errorKey == TemplateFormFields.ERR_DATA_RANGE -> errDataRange
+        errorKey == TemplateFormFields.ERR_ON_HOLD_RANGE -> errOnHoldRange
         else -> null
     }
     val canSave = errorKey == null && !saving
@@ -608,7 +645,7 @@ internal fun UserTemplateEditorPage(
                 val draft = UserTemplateItem(
                     id = initial.id, name = name.trim(), dataLimit = dataBytes,
                     expireDuration = expireSeconds,
-                    hwidLimit = com.mrm.pgmanager.utils.normalizePersianDigits(hwid).trim().toIntOrNull(),
+                    hwidLimit = parsedHwid.value?.toInt(),
                     usernamePrefix = prefix.trim().takeIf { it.isNotEmpty() },
                     usernameSuffix = suffix.trim().takeIf { it.isNotEmpty() },
                     groupIds = selectedGroups.toList(), status = status,
@@ -647,11 +684,7 @@ internal fun UserTemplateEditorPage(
                         InfraFieldLabel(stringResource(R.string.tpl_data_limit) + " (" + stringResource(R.string.tpl_gb) + ")")
                         CompactGlassField(
                             value = dataGb,
-                            onValueChange = { raw ->
-                                val n = com.mrm.pgmanager.utils.normalizePersianDigits(raw)
-                                // نقطه هم مجاز است تا حجمِ اعشاری (۱٫۵ گیگ) قابلِ واردکردن باشد.
-                                dataGb = n.filter { c -> c.isDigit() || c == '.' }; touched = true; serverError = null
-                            },
+                            onValueChange = { raw -> dataGb = raw; touched = true; serverError = null },
                             keyboardType = KeyboardType.Decimal,
                             placeholder = stringResource(R.string.tpl_unlimited)
                         )
@@ -660,10 +693,8 @@ internal fun UserTemplateEditorPage(
                         InfraFieldLabel(stringResource(R.string.tpl_expire_duration) + " (" + stringResource(R.string.tpl_days) + ")")
                         CompactGlassField(
                             value = days,
-                            onValueChange = { raw ->
-                                val n = com.mrm.pgmanager.utils.normalizePersianDigits(raw)
-                                days = n.filter { c -> c.isDigit() }; touched = true; serverError = null
-                            },
+                            onValueChange = { raw -> days = raw; touched = true; serverError = null },
+                            keyboardType = KeyboardType.Decimal,
                             placeholder = stringResource(R.string.tpl_unlimited)
                         )
                     }
@@ -678,7 +709,7 @@ internal fun UserTemplateEditorPage(
                     ) {
                         InfraFieldLabel(stringResource(R.string.tpl_groups))
                         if (selectedGroups.isNotEmpty()) {
-                            PGBadge(stringResource(R.string.selected_count, selectedGroups.size))
+                            PGBadge(stringResource(R.string.selected_count, com.mrm.pgmanager.utils.localizedCount(selectedGroups.size, com.mrm.pgmanager.utils.rememberIsFa())))
                         }
                     }
                     // Selected groups that are not in the loaded list (no
@@ -690,9 +721,15 @@ internal fun UserTemplateEditorPage(
                             groupsError ?: stringResource(R.string.tpl_no_groups_available),
                             fontSize = DsFont.Caption, color = theme.mutedColor
                         )
+                        if (groupsError != null && onRetryGroups != null) {
+                            PGSecondaryButton(stringResource(R.string.retry), onClick = onRetryGroups)
+                        }
                     } else {
                         if (groupsError != null) {
                             Text(groupsError, fontSize = DsFont.Caption, color = theme.mutedColor)
+                            if (onRetryGroups != null) {
+                                PGSecondaryButton(stringResource(R.string.retry), onClick = onRetryGroups)
+                            }
                         }
                         availableGroups.forEach { group ->
                             TemplateGroupChoice(group.name, group.id in selectedGroups, !saving && !writeBlocked) { checked ->
@@ -713,7 +750,7 @@ internal fun UserTemplateEditorPage(
                 Row(
                     Modifier.fillMaxWidth().clip(DsRadius.Md)
                         // Viewable while write-blocked: expanding is read-only.
-                        .clickable(enabled = !saving) { showAdvanced = !showAdvanced }
+                        .clickable(enabled = !saving, role = Role.Button) { showAdvanced = !showAdvanced }
                         .heightIn(min = 48.dp)
                         .padding(vertical = DsSpacing.Xs),
                     verticalAlignment = Alignment.CenterVertically,
@@ -751,10 +788,8 @@ internal fun UserTemplateEditorPage(
                             )
                             CompactGlassField(
                                 value = onHoldDays,
-                                onValueChange = { raw ->
-                                    val n = com.mrm.pgmanager.utils.normalizePersianDigits(raw)
-                                    onHoldDays = n.filter { c -> c.isDigit() }; touched = true
-                                },
+                                onValueChange = { raw -> onHoldDays = raw; touched = true; serverError = null },
+                                keyboardType = KeyboardType.Decimal,
                                 placeholder = stringResource(R.string.tpl_unlimited)
                             )
                         }
@@ -780,10 +815,8 @@ internal fun UserTemplateEditorPage(
                         )
                         CompactGlassField(
                             value = hwid,
-                            onValueChange = { raw ->
-                                val n = com.mrm.pgmanager.utils.normalizePersianDigits(raw)
-                                hwid = n.filter { c -> c.isDigit() }; touched = true
-                            },
+                            onValueChange = { raw -> hwid = raw; touched = true; serverError = null },
+                            keyboardType = KeyboardType.Number,
                             placeholder = stringResource(R.string.tpl_unlimited)
                         )
                     }

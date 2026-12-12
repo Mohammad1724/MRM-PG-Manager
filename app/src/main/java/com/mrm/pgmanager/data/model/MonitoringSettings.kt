@@ -78,3 +78,18 @@ data class MonitoringSettings(
         debtorCurrency = debtorCurrency
     )
 }
+
+/**
+ * Identity of the notification configuration a monitoring baseline was
+ * built under. When it changes (notifications/toggles/thresholds turned
+ * on or adjusted), the stored baseline is stale: the next run must
+ * re-baseline silently instead of alerting on transitions that happened
+ * while notifications were off (old alert) or missing ones whose
+ * threshold moved.
+ */
+fun MonitoringSettings.notificationBaselineSignature(): String = listOf(
+    notificationsEnabled, notifyLimited, notifyExpired, notifyNearLimit,
+    nearLimitPercent, notifyNearExpiry, nearExpiryDays, notifySystemHealth,
+    cpuThreshold, ramThreshold, diskThreshold, notifyPanelOffline,
+    notifyNodeOffline, notifyCapacity, capacityOnlineLimit
+).joinToString("|")

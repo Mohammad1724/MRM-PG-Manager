@@ -258,7 +258,7 @@ internal fun WireGuardSubnetCard(item: WireGuardSubnet, query: String = "") {
                     .padding(horizontal = DsSpacing.Card, vertical = DsSpacing.Sm)
             ) {
                 Text(stringResource(R.string.wg_no_free), fontSize = DsFont.Body,
-                    color = com.mrm.pgmanager.ui.designsystem.DsSemantic.Danger)
+                    color = theme.dangerTextColor)
             }
         } else {
             Column(

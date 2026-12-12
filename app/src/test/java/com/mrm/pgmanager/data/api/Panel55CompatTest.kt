@@ -106,13 +106,23 @@ class Panel55CompatTest {
         assertEquals("/api/users/expired?target=expired", path)
     }
 
-    @Test fun `delete inactive cleanup carries cutoff too`() = runBlocking {
-        server.enqueue(MockResponse().setResponseCode(200).setBody("""{"users":[],"count":0}"""))
-        PanelApi.deleteCleanupCandidates(session, PanelApi.CLEANUP_INACTIVE, "2026-09-01T00:00:00Z")
+    @Test fun `inactive cleanup preview freezes ids and delete uses only those`() = runBlocking {
+        server.enqueue(MockResponse().setBody("""["ali"]"""))
+        server.enqueue(MockResponse().setBody("""{"users":[{"id":7,"username":"ali"}],"total":1}"""))
+        val preview = PanelApi.cleanupPreview(session, PanelApi.CLEANUP_INACTIVE, "2026-09-01T00:00:00Z")
+        val previewReq = server.takeRequest()
+        assertTrue(previewReq.path!!.contains("target=inactive"))
+        assertTrue(previewReq.path!!.contains("expired_before="))
+        server.takeRequest() // users/simple id resolution
+        assertEquals(listOf(7L), preview.ids)
+
+        server.enqueue(MockResponse().setResponseCode(200).setBody("""{"users":["ali"],"count":1}"""))
+        val removed = PanelApi.deleteFrozenCleanup(session, preview)
         val req = server.takeRequest()
-        assertEquals("DELETE", req.method)
-        assertTrue(req.path!!.contains("target=inactive"))
-        assertTrue(req.path!!.contains("expired_before="))
+        assertEquals("POST", req.method)
+        assertEquals("/api/users/bulk/delete", req.path)
+        assertTrue(req.body.readUtf8().contains("\"ids\":[7]"))
+        assertEquals(1, removed)
     }
 
     @Test fun `unknown cleanup target is rejected locally`() {

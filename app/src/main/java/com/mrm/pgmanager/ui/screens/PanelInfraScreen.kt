@@ -64,15 +64,20 @@ fun PanelInfraScreen(
     val templateTarget by templateMemory.retain("editing") { mutableStateOf<com.mrm.pgmanager.data.model.ClientTemplate?>(null) }
     val accessState = com.mrm.pgmanager.data.AdminAccess.state
     val canReadCores = com.mrm.pgmanager.data.AdminAccess.can("cores", "read")
-    val canCreateCore = canReadCores && com.mrm.pgmanager.data.AdminAccess.can("cores", "create")
+    val canCreateCore = com.mrm.pgmanager.data.AdminAccess.can("cores", "create")
     val canUpdateCore = canReadCores && com.mrm.pgmanager.data.AdminAccess.can("cores", "update")
     var pendingCoreEditId by remember { mutableStateOf<Int?>(null) }
     var coreScanOpen by remember { mutableStateOf(false) }
+    // Create-only admins mount their section too (create needs no read).
     val readableSectionIds = buildList {
-        if (com.mrm.pgmanager.data.AdminAccess.can("nodes", "read")) add("nodes")
-        if (canReadCores) { add("cores"); add("wireguard") }
-        if (com.mrm.pgmanager.data.AdminAccess.can("hosts", "read")) add("hosts")
-        if (com.mrm.pgmanager.data.AdminAccess.can("client_templates", "read")) add("templates")
+        if (com.mrm.pgmanager.data.AdminAccess.can("nodes", "read") ||
+            com.mrm.pgmanager.data.AdminAccess.can("nodes", "create")) add("nodes")
+        if (canReadCores || canCreateCore) add("cores")
+        if (canReadCores) add("wireguard")
+        if (com.mrm.pgmanager.data.AdminAccess.can("hosts", "read") ||
+            com.mrm.pgmanager.data.AdminAccess.can("hosts", "create")) add("hosts")
+        if (com.mrm.pgmanager.data.AdminAccess.can("client_templates", "read") ||
+            com.mrm.pgmanager.data.AdminAccess.can("client_templates", "create")) add("templates")
     }
     // ویرایشگرِ درختیِ کور روی صفحه‌هاست: تا باز است، سوایپ نباید صفحهٔ زیرش
     // را جابه‌جا کند (نه پیجرِ تب‌ها، نه پیجرِ ورودی‌های شل).
@@ -89,8 +94,12 @@ fun PanelInfraScreen(
                 com.mrm.pgmanager.data.AdminAccess.can("nodes", "update")
         }
     } == true || hostSnapshot.active?.let {
-        it.session == session && com.mrm.pgmanager.data.AdminAccess.can("hosts", "read") &&
-            com.mrm.pgmanager.data.AdminAccess.can("hosts", if (it.initial.id == 0) "create" else "update")
+        it.session == session && if (it.initial.id == 0) {
+            com.mrm.pgmanager.data.AdminAccess.can("hosts", "create")
+        } else {
+            com.mrm.pgmanager.data.AdminAccess.can("hosts", "read") &&
+                com.mrm.pgmanager.data.AdminAccess.can("hosts", "update")
+        }
     } == true || templateTarget != null
     LaunchedEffect(editorOpen) { onModalOpenChange(editorOpen) }
     DisposableEffect(Unit) { onDispose { onModalOpenChange(false) } }
@@ -121,9 +130,7 @@ fun PanelInfraScreen(
         // Create-only node admins mount Nodes without read; an open editor
         // stays mounted on permission loss. Otherwise an unreadable
         // section shows the permission state instead of cached data.
-        val sectionMountable = initialTabId in readableSectionIds || editorOpen ||
-            (initialTabId == "nodes" &&
-                com.mrm.pgmanager.data.AdminAccess.can("nodes", "create"))
+        val sectionMountable = initialTabId in readableSectionIds || editorOpen
         if (accessUnknown || !sectionMountable) {
             // No readable section: never a blank page. While permissions are
             // unknown the access skeleton stands in; once resolved with no

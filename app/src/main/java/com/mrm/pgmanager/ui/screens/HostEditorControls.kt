@@ -186,11 +186,17 @@ internal fun HostEditorTextField(
     ) {
         HostEditorLabel(
             label, tag, help, variablesHelp, customVariables,
-            color = if (fieldError != null) DsSemantic.Danger else null
+            color = if (fieldError != null) LocalThemeState.current.dangerTextColor else null
         )
         PGFormInput(
             value = value,
-            onValueChange = onChange,
+            onValueChange = { next ->
+                onChange(
+                    if (keyboardType == KeyboardType.Number || keyboardType == KeyboardType.Decimal ||
+                        keyboardType == KeyboardType.NumberPassword || keyboardType == KeyboardType.Phone
+                    ) com.mrm.pgmanager.utils.normalizePersianDigits(next) else next
+                )
+            },
             label = label,
             placeholder = hint,
             enabled = enabled,
@@ -236,7 +242,7 @@ internal fun HostEditorPickerField(
     ) {
         HostEditorLabel(
             label, tag, help,
-            color = if (error != null) DsSemantic.Danger else labelColor
+            color = if (error != null) theme.dangerTextColor else labelColor
         )
         Row(
             Modifier.fillMaxWidth().heightIn(min = DsComponent.Field).pgFieldSurface(theme)
@@ -449,7 +455,7 @@ internal fun HostEditorSection(
                         .background(theme.accentPrimary.copy(alpha = 0.12f)),
                     contentAlignment = Alignment.Center
                 ) {
-                    RoundedAppIcon(icon, tint = theme.accentPrimary, size = 16.dp)
+                    RoundedAppIcon(icon, tint = theme.accentIconColor, size = 16.dp)
                 }
             }
             Text(

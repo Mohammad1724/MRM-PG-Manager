@@ -51,7 +51,7 @@
     <string name="ram_usage">RAM Usage</string>
     <string name="disk_usage">Disk Usage</string>
     <string name="total_traffic">Total Traffic</string>
-    <string name="cpu_cores_fmt">%1$d cores</string>
+    <string name="cpu_cores_fmt">%1$s cores</string>
     <string name="free_fmt">%1$s free</string>
     <string name="of_total_fmt">of %1$s</string>
     <string name="db_total_users">Total users</string>
@@ -160,6 +160,7 @@
     <string name="templates_title">Templates</string>
     <string name="save_changes">Save Changes</string>
     <string name="all_nodes">All nodes</string>
+    <string name="st_global_scope">Global</string>
     <string name="usage_in_range">Usage During Period</string>
     <string name="no_chart_data">No data for this period</string>
     <!-- فاز ۴ — اعتماد و ایمنی: بازگردانی، پیش‌نمایش، تأییدِ تایپی -->
@@ -171,10 +172,10 @@
     <string name="us_preview_affected">%1$d of %2$d selected users will change</string>
     <string name="us_preview_note_expire">Users without an expiry date are not affected by adding days.</string>
     <string name="us_preview_note_data">Users with unlimited data are not affected by adding volume.</string>
-    <string name="us_preview_unavailable">Could not check how many users are affected — the panel will apply the operation to every valid user.</string>
+    <string name="us_preview_unavailable">Could not check how many users are affected, so Apply stays disabled until the count is known. Close and reopen to retry.</string>
     <string name="us_confirm_delete_word">DELETE</string>
     <string name="us_confirm_type_hint">Type %1$s to enable the confirm button</string>
-    <string name="chart_a11y_summary">Usage chart, %1$d points, latest value %2$s</string>
+    <string name="chart_a11y_summary">Usage chart, %1$s points, latest value %2$s</string>
     <!-- Groups management -->
     <string name="groups_subtitle">Manage inbound groups</string>
     <string name="group_name">Group name</string>
@@ -204,7 +205,7 @@
     <string name="group_deleted">Group deleted</string>
     <string name="load_failed">Loading failed</string>
     <string name="retry">Retry</string>
-    <string name="selected_count">%1$d selected</string>
+    <string name="selected_count">%1$s selected</string>
     <string name="app_settings">Settings</string>
     <!-- Templates management -->
     <string name="templates_subtitle">Manage user templates</string>
@@ -253,6 +254,13 @@
     <string name="tpl_affix_consecutive">Two special characters cannot be adjacent</string>
     <string name="tpl_expire_range">Validity period is out of range</string>
     <string name="tpl_data_negative">Data limit cannot be negative</string>
+    <string name="tpl_invalid_number">Enter a valid number, or leave the field empty for unlimited</string>
+    <string name="tpl_data_range">Data limit is out of range</string>
+    <string name="tpl_on_hold_range">Activation deadline is out of range</string>
+    <string name="tpl_hours">hours</string>
+    <string name="tpl_minutes">minutes</string>
+    <string name="tpl_seconds">seconds</string>
+    <string name="groups_load_failed">Could not load groups</string>
     <string name="set_display_mode">Display mode</string>
     <string name="set_mode_light">Light</string>
     <string name="set_mode_dark">Dark</string>
@@ -436,6 +444,8 @@
     <string name="set_bk_enc_desc">AES-256 encryption; empty means a plain backup.</string>
     <string name="set_bk_password">Backup password (optional)</string>
     <string name="set_bk_password_save">Save password</string>
+    <string name="set_bk_password_confirm">Repeat backup password</string>
+    <string name="set_bk_password_mismatch">Passwords do not match</string>
     <string name="set_bk_enc_active">Encryption active</string>
     <string name="set_bk_enc_inactive">Encryption off</string>
     <string name="set_bk_password_unsaved">Unsaved changes</string>
@@ -466,10 +476,13 @@
     <string name="set_rs_accounts">Panel accounts (tokens)</string>
     <string name="set_rs_debtors">Debtors</string>
     <string name="set_rs_settings">Settings (theme, language, accessibility, monitoring, lock, view, backup schedule)</string>
-    <string name="set_rs_skipped_note">Backup folder and backup password are not restored — choose the folder and set the password again on this device.</string>
+    <string name="set_rs_skipped_note">Backup folder and backup password are not restored — choose the folder and set the password again on this device. The app lock only changes when the file was previewed and you authenticate; otherwise the current lock stays.</string>
     <string name="set_rs_cancel">Cancel</string>
     <string name="set_rs_restore">Restore</string>
     <string name="set_rs_pick_one">Select at least one section</string>
+    <string name="set_rs_confirm_title">Restore this backup?</string>
+    <string name="set_rs_confirm_msg">Selected sections replace the current data. This backup contains %1$s account(s) and %2$s debtor(s); an empty section clears the current accounts/debtors. This cannot be undone.</string>
+    <string name="set_rs_confirm_msg_unknown">Selected sections replace the current data, including accounts and debtors; an empty section in the file clears the current ones. This cannot be undone.</string>
     <string name="set_rs_done">%1$s\nPlease close and reopen the app once.</string>
     <string name="set_rs_ok_toast">Restore successful</string>
     <!-- دیالوگ جزئیات کاربر (بازطراحی) -->
@@ -552,6 +565,11 @@
     <string name="ue_discard_confirm">Discard</string>
     <string name="ue_create">Create user</string>
     <string name="ue_save">Save changes</string>
+    <string name="ue_create_from_template">Create from template</string>
+    <string name="ue_apply_template_save">Apply template and save changes</string>
+    <string name="ue_template_discard_title">Discard other changes?</string>
+    <string name="ue_template_discard_msg">Creating from the template will discard these changes: %1$s. They will not be applied.</string>
+    <string name="ue_template_only_confirm">Use template only</string>
     <!-- صفحهٔ کاربران — متن‌هایی که قبلاً در کد هاردکد بودند -->
     <string name="us_copy_sub_link">Copy subscription link</string>
     <string name="us_share_subscription">Share subscription for %1$s</string>
@@ -683,6 +701,17 @@
     <string name="bc_result_unconfirmed">The result could not be confirmed. Creation has stopped; refresh the users list before trying again.</string>
     <string name="bc_confirmed_created_n">%1$d users confirmed created; other results may be unknown</string>
     <string name="us_action_already_waiting">Another action is already waiting for a connection. Cancel it or wait for it to finish.</string>
+    <string name="us_action_busy">Another action is still running. Wait for it to finish before starting a new one.</string>
+    <string name="ud_details_stale">Could not refresh this user, so the details below may be out of date. Actions are paused until the refresh succeeds.</string>
+    <string name="ud_devices_load_failed">Could not load this user\'s devices.</string>
+    <string name="ud_online_ips_load_failed">Could not load the online IPs.</string>
+    <string name="ud_sub_updates_load_failed">Could not load the subscription fetch history.</string>
+    <string name="ud_device_forget_title">Forget this device?</string>
+    <string name="ud_device_forget_msg">This device will be removed from the user\'s registered devices and will need to connect again to register.</string>
+    <string name="bc_templates_load_failed">Could not load templates, so template creation is unavailable. Manual creation still works; reopen this dialog to retry.</string>
+    <string name="ue_expire_past_warning">This date is in the past — saving will make the user expired, not unlimited.</string>
+    <string name="ue_expire_today_warning">This date is today — the user will expire at the end of today, not become unlimited.</string>
+    <string name="ud_sub_empty">No subscription link is available for this user yet.</string>
     <string name="us_action_wait_expired">The offline action expired without being sent. Try again when connected.</string>
     <string name="us_debt_legacy_identity">This older debt is not linked to a verified user ID. Automatic disconnect/reconnect is disabled. Save again only after confirming that the debt belongs to this user.</string>
     <string name="bc_created_n">%1$d users created</string>
@@ -750,7 +779,7 @@
     <!-- پایان لوکالایزیشن: داشبورد، بکاپ، بیومتریک، ویجت و اجزای مشترک -->
     <string name="db_error_stats">Could not load the dashboard stats</string>
     <string name="db_debtor_count">Debtors</string>
-    <string name="db_debtor_people">%1$d people</string>
+    <string name="db_debtor_people">%1$s people</string>
     <string name="db_debt_total">Total debt</string>
     <string name="bk_corrupt">The backup file is damaged</string>
     <string name="bk_too_large">The backup exceeds the 8 MiB size limit. Use a smaller file.</string>
@@ -903,10 +932,10 @@
     <string name="dl_days">%1$d days</string>
     <string name="dl_on_hold_days">%1$d days after first connection</string>
     <string name="dl_days_short">%1$dd</string>
-    <string name="up_days_hours">%1$dd %2$dh</string>
-    <string name="up_hours_minutes">%1$dh %2$dm</string>
-    <string name="up_minutes">%1$d min</string>
-    <string name="up_seconds">%1$d s</string>
+    <string name="up_days_hours">%1$sd %2$sh</string>
+    <string name="up_hours_minutes">%1$sh %2$sm</string>
+    <string name="up_minutes">%1$s min</string>
+    <string name="up_seconds">%1$s s</string>
     <!-- متریک نمودار -->
     <string name="metric_online">Online users</string>
     <string name="metric_expired">Expired users</string>
@@ -920,7 +949,7 @@
     <string name="login_err_https">Only https is supported. Use an https address.</string>
     <string name="db_admins">Admins</string>
     <string name="db_admins_desc">Accounts that manage this panel</string>
-    <string name="db_admin_users">%1$d users</string>
+    <string name="db_admin_users">%1$s users</string>
     <string name="db_admin_owner">Owner</string>
     <string name="ud_group_names">Groups</string>
     <string name="ud_created_at">Created</string>
@@ -933,7 +962,7 @@
     <string name="on_hold">On Hold</string>
     <string name="us_group_filter">Group</string>
     <string name="us_group_all">All groups</string>
-    <string name="us_filter_expiring_soon">Expiring within %1$d days</string>
+    <string name="us_filter_expiring_soon">Expiring within %1$s days</string>
     <string name="us_filter_no_limit">No data limit</string>
     <string name="us_filter_no_expire">No expiry date</string>
     <string name="us_filter_no_group">No group</string>
@@ -1170,6 +1199,7 @@
     <string name="ar_admin_data_limit">Admin data limit</string>
     <string name="ar_admin_data_limit_hint">In GB. Leave empty for unlimited.</string>
     <string name="ar_admin_telegram_id">Telegram ID</string>
+    <string name="ar_telegram_clear_unavailable">The panel cannot clear a Telegram ID. Restore the previous value to save.</string>
     <string name="ar_admin_discord">Discord Webhook</string>
     <string name="ar_admin_profile_title">Profile Title</string>
     <string name="ar_admin_support_url">Support URL</string>
@@ -1207,7 +1237,7 @@
     <string name="ar_role_require_template_hint">Force admins with this role to create or modify users only from a template.</string>
     <string name="ar_role_allowed_templates">Allowed templates</string>
     <string name="ar_role_allowed_groups">Allowed groups</string>
-    <string name="ar_role_access_hint">Leave empty to allow all.</string>
+    <string name="ar_role_access_hint">Off: all allowed. On: only the checked ones — none checked means none allowed.</string>
     <string name="ar_role_hwid">HWID policy</string>
     <string name="ar_role_hwid_mode">HWID Mode</string>
     <string name="ar_hwid_use_global">Use Global Settings</string>
@@ -1325,6 +1355,9 @@
     <string name="nl_timestamps">Timestamps</string>
     <string name="nl_lines_count">%1$d lines</string>
     <string name="nl_idle">Not streaming</string>
+    <string name="nl_node_disconnected">Node disconnected — showing the log received so far</string>
+    <string name="nl_need_list_permission">Node list permission needed</string>
+    <string name="nl_need_list_permission_hint">Your role can stream logs (nodes.logs) but cannot list nodes. It also needs nodes.read or nodes.read_simple, or open the log from a specific node.</string>
     <string name="nl_connecting">Connecting to the node…</string>
     <string name="nl_streaming">Streaming</string>
     <string name="nl_ended">Log stream closed</string>
@@ -1516,6 +1549,8 @@
     <string name="ak_bulk_delete_confirm">Delete %1$d selected keys? Anything using them stops working.</string>
     <string name="ak_bulk_deleted">%1$d API keys deleted successfully.</string>
     <string name="ak_list_truncated_fmt">Showing %1$d of %2$d API keys. The rest are not loaded in the app.</string>
+    <string name="ak_load_more">Load more</string>
+    <string name="ak_loading_more">Loading…</string>
     <string name="ar_list_truncated_fmt">Showing %1$d of %2$d roles. The rest are not loaded in the app.</string>
     <string name="ar_admins_cap_fmt">Showing the first %1$d admins; more may exist on the panel.</string>
     <string name="ar_bulk_roles_partial_fmt">%1$d of %2$d roles were deleted. %3$s</string>
@@ -1628,6 +1663,8 @@
     <string name="core_type_conversion_hint">Changing the type does not convert the configuration. Use the web panel when changing backend.</string>
     <string name="core_wg_tags_hint">WireGuard cores do not support excluded or fallback tags. Remove any selected tags before saving.</string>
     <string name="err_core_wg_tags">Remove excluded and fallback tags before saving a WireGuard core.</string>
+    <string name="err_core_duplicate_tag">Duplicate tag: %1$s. Inbound, outbound and balancer tags must be unique.</string>
+    <string name="core_unsupported_type_hint">The panel only implements Xray and WireGuard cores. This %1$s core can only be renamed or edited as raw JSON here; saving may be rejected by the panel.</string>
     <string name="core_search_type">Search core types</string>
     <string name="core_search_tags">Search this core’s inbound tags</string>
     <string name="core_tags_loading">Loading inbound tags from this core…</string>
@@ -1657,6 +1694,8 @@
     <string name="ct_content_hint">Template body</string>
     <string name="ct_default">Set as default</string>
     <string name="ct_default_badge">Default</string>
+    <string name="ct_default_unset_hint">The default template cannot be unset directly. Set another template of this type as default instead.</string>
+    <string name="ct_last_of_type_hint">The last template of this type cannot be deleted.</string>
     <string name="ct_system_badge">System</string>
     <string name="ct_system_no_delete">System templates cannot be deleted</string>
     <string name="ct_created">Template created</string>
@@ -2681,6 +2720,9 @@
     <string name="ux_saving">Saving… Editing is temporarily paused.</string>
     <string name="node_bulk_update_confirm">This action will be applied to %1$d connected selected nodes. %2$d disconnected nodes will be skipped.</string>
     <string name="settings_err_hwid_limit">HWID limits must be whole numbers of up to 4 digits, or empty.</string>
+    <string name="settings_err_header_empty">Every response header needs a name; remove empty rows.</string>
+    <string name="settings_err_header_dup">Two response headers share the same name.</string>
+    <string name="stale_edit_conflict">This changed on the server while you were editing, so saving was stopped to avoid overwriting it. Close the editor, refresh and reopen it.</string>
     <string name="settings_err_chat_topic_id">Chat ID and topic ID must be whole numbers (a chat ID may start with -), or empty to clear.</string>
     <string name="settings_err_warning_percentages">Warning percentages must be whole numbers from 1 to 100, separated by commas.</string>
     <string name="settings_err_webhook_days">Days left must be whole numbers from 0 to 3650, separated by commas.</string>
@@ -2788,6 +2830,6 @@
     <string name="panel_hub_logs_sub">Live node logs</string>
     <string name="panel_hub_back">Back to Manage Panel</string>
     <string name="panel_hub_status_unknown">Panel status</string>
-    <string name="panel_hub_count_fmt">%1$d items</string>
+    <string name="panel_hub_count_fmt">%1$s items</string>
     <string name="tab_unsaved_changes">unsaved changes</string>
 </resources>

@@ -41,6 +41,8 @@ import com.mrm.pgmanager.ui.theme.*
 import com.mrm.pgmanager.utils.*
 import java.time.LocalDate
 import kotlinx.coroutines.launch
+import com.mrm.pgmanager.ui.screens.pickedExpireIsPast
+import com.mrm.pgmanager.ui.screens.pickedExpireIsToday
 
 /* ──────────────────────────────────────────────────────────────────────────
  *  ویرایش کاربر — نسخه فشرده داشبوردی v0.8.2
@@ -62,6 +64,7 @@ internal class UserEditorSheetExit {
 internal fun UserSheet(
     state: AppSheetState,
     onDismiss: () -> Unit,
+    paneTitle: String? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
     val theme = LocalThemeState.current
@@ -75,6 +78,7 @@ internal fun UserSheet(
                 Box(Modifier.width(36.dp).height(4.dp).clip(DsRadius.Full).background(theme.borderColor))
             }
         },
+        paneTitle = paneTitle,
         content = content
     )
 }
@@ -87,6 +91,9 @@ internal fun UserEditorDialog(
     onSave: (UserEditorValues, String) -> Unit,
     onSaveWithTemplate: ((username: String, templateId: Int, note: String) -> Unit)? = null,
     onApplyTemplateToUser: ((templateId: Int, note: String) -> Unit)? = null,
+    // ویرایش + قالبِ انتخاب‌شده: اول قالب اعمال می‌شود، بعد ویرایش‌های فرم
+    // رویش می‌نشینند تا هیچ‌کدام بی‌صدا دور ریخته نشود.
+    onSaveTemplateAndEdits: ((values: UserEditorValues, expire: String, templateId: Int) -> Unit)? = null,
     onRevoked: ((PanelUser) -> Unit)? = null,
     session: Session? = null,
     saving: Boolean = false,
@@ -142,7 +149,20 @@ internal fun UserEditorDialog(
     var resetStrategy by drafts.retain("resetStrategy") { mutableStateOf(initialResetStrategy) }
     var autoDeleteDays by drafts.retain("autoDeleteDays") { mutableStateOf(initial?.autoDeleteDays?.toString() ?: "") }
     var groups by drafts.retain("groups") { mutableStateOf<List<Group>>(emptyList()) }
+    // Distinct from "no groups": a failed/forbidden load keeps prior choices
+    // and existing groupIds, and offers retry where groups are picked.
+    var groupsLoading by drafts.retain("groupsLoading") { mutableStateOf(true) }
+    var groupsError by drafts.retain("groupsError") { mutableStateOf<String?>(null) }
     var templates by drafts.retain("templates") { mutableStateOf<List<UserTemplateItem>>(emptyList()) }
+    var templatesLoading by drafts.retain("templatesLoading") { mutableStateOf(true) }
+    var templatesFailed by drafts.retain("templatesFailed") { mutableStateOf(false) }
+    /**
+     * Explicit calendar-picked expiry date (ISO yyyy-MM-dd). Kept apart
+     * from the relative [days] field because 0/blank days means
+     * "unlimited" there: picking today or a past date must mean
+     * expires-today/expired, never silently unlimited.
+     */
+    var pickedExpireIso by drafts.retain("pickedExpireIso") { mutableStateOf<String?>(null) }
     // وضعیتِ انتخاب‌شده در ویرایشگر: active / on_hold / disabled (پنل فقط همین سه تا را می‌پذیرد).
     val initialEditorStatus = when (initial?.status) { "disabled" -> "disabled"; "on_hold" -> "on_hold"; else -> "active" }
     var editorStatus by drafts.retain("editorStatus") { mutableStateOf(initialEditorStatus) }
@@ -170,10 +190,35 @@ internal fun UserEditorDialog(
     val revokedMsg = stringResource(R.string.ud_revoked)
     val subFailedMsg = stringResource(R.string.ud_sub_failed)
 
+    suspend fun loadGroups() {
+        val current = session ?: run { groupsLoading = false; return }
+        groupsLoading = true
+        try {
+            groups = PanelApi.groups(current)
+            groupsError = null
+        } catch (error: kotlinx.coroutines.CancellationException) {
+            throw error
+        } catch (error: Exception) {
+            groupsError = com.mrm.pgmanager.utils.ApiErrorMapper.friendly(context, error)
+        } finally {
+            groupsLoading = false
+        }
+    }
+
     LaunchedEffect(session) {
+        if (session == null) { templatesLoading = false; groupsLoading = false }
         if (session != null) {
-            groups = runCatching { PanelApi.groups(session) }.getOrDefault(emptyList())
-            templates = runCatching { PanelApi.userTemplates(session) }.getOrDefault(emptyList())
+            loadGroups()
+            templatesLoading = true; templatesFailed = false
+            val templateResult = runCatching { PanelApi.userTemplates(session) }
+            templates = templateResult.getOrDefault(emptyList())
+            templatesFailed = templateResult.isFailure
+            templatesLoading = false
+            // A retained pick naming a deleted (or unverifiable) template
+            // is dropped, not applied.
+            if (selectedTemplate != null && templates.none { it.id == selectedTemplate }) {
+                selectedTemplate = null
+            }
         }
     }
 
@@ -213,6 +258,26 @@ internal fun UserEditorDialog(
         username != (initial?.username ?: "") || groupIds != initialGroupIds ||
         selectedTemplate != null || editorStatus != initialEditorStatus ||
         resetStrategy != initialResetStrategy || autoDeleteDays != (initial?.autoDeleteDays?.toString() ?: "")
+    // ویرایش‌هایی که ذخیرهٔ «فقط قالب» دور می‌ریخت؛ حجم/مدتِ آمده از خودِ
+    // قالب (templateLimitBytes/templateDurationSeconds) ویرایشِ کاربر نیستند
+    // و با دست‌کاریِ دستی خالی می‌شوند.
+    fun discardedEdits() = UserEditorFields.discardedTemplateEdits(
+        statusChanged = editorStatus != initialEditorStatus,
+        groupsChanged = if (isCreating) groupIds.isNotEmpty() else groupIds.toSet() != initialGroupIds.toSet(),
+        limitManuallyEdited = limitDirty && templateLimitBytes == null,
+        daysManuallyEdited = daysDirty && templateDurationSeconds == null,
+        hwidChanged = if (isCreating) hwid.isNotBlank() else hwidDirty,
+        nextPlanChanged = nextPlanDirty,
+        resetStrategyChanged = resetStrategy != initialResetStrategy,
+        autoDeleteSet = isCreating && autoDeleteDays.isNotBlank()
+    )
+    fun templateSaveMode() = UserEditorFields.templateSaveMode(
+        isCreating = isCreating,
+        templateSelected = activeTab == 1 && selectedTemplate != null,
+        hasDiscardedEdits = discardedEdits().isNotEmpty(),
+        canApplyBoth = onSaveTemplateAndEdits != null
+    )
+    var templateDiscardConfirm by drafts.retain("templateDiscardConfirm") { mutableStateOf(false) }
     fun finishDismiss(closeSheet: Boolean) {
         if (closeSheet && onCloseSheet != null) {
             memory.forget(draftKey)
@@ -273,9 +338,9 @@ internal fun UserEditorDialog(
                                 FieldLabel(stringResource(R.string.ue_username))
                                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)) {
                                     if (isCreating) {
-                                        UserFormTextField(value = username, onValueChange = { username = it.trim() }, placeholder = stringResource(R.string.ue_username_hint), modifier = Modifier.weight(1f).focusRequester(usernameFocus))
+                                        UserFormTextField(value = username, onValueChange = { username = it.trim() }, placeholder = stringResource(R.string.ue_username_hint), label = stringResource(R.string.ue_username), modifier = Modifier.weight(1f).focusRequester(usernameFocus))
                                         Box(
-                                            Modifier.size(48.dp).clip(DsRadius.Md).clickable(enabled = !saving) { username = store.readUsernamePattern().nextName() }.background(theme.searchBgColor)
+                                            Modifier.size(48.dp).clip(DsRadius.Md).clickable(enabled = !saving, role = Role.Button) { username = store.readUsernamePattern().nextName() }.background(theme.searchBgColor)
                                                 .border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Md)
                                                 .semantics { contentDescription = randomLabel }.pressScale(0.92f)
                                                 ,
@@ -292,7 +357,7 @@ internal fun UserEditorDialog(
                                         }
                                     }
                                 }
-                                if (isCreating) saveError?.let { Text(it, color = GlassRed, fontSize = DsFont.Caption) }
+                                if (isCreating) saveError?.let { Text(it, color = theme.dangerTextColor, fontSize = DsFont.Caption) }
                                 // بازخوردِ فوریِ قواعدِ پنل (۳..۱۲۸، حروف/رقم و - _ @ .، بدونِ کاراکترهای خاصِ پشتِ‌سرِ‌هم) — به‌جای ۴۲۲ بعد از ذخیره.
                                 if (isCreating && username.isNotEmpty()) usernameErrorKey?.let { key ->
                                     Text(
@@ -301,7 +366,7 @@ internal fun UserEditorDialog(
                                             UsernameValidation.ERR_CHARS -> stringResource(R.string.ue_username_err_chars)
                                             else -> stringResource(R.string.ue_username_err_consecutive)
                                         },
-                                        fontSize = DsFont.Caption, color = GlassRed, fontWeight = FontWeight.Medium
+                                        fontSize = DsFont.Caption, color = theme.dangerTextColor, fontWeight = FontWeight.Medium
                                     )
                                 }
                             }
@@ -309,6 +374,7 @@ internal fun UserEditorDialog(
                                 FieldLabel(stringResource(R.string.ue_status))
                                 val statusColor = when (editorStatus) { "active" -> GlassGreen; "on_hold" -> DsSemantic.Violet; else -> GlassRed }
                                 val statusLabel = when (editorStatus) { "active" -> R.string.active; "on_hold" -> R.string.on_hold; else -> R.string.disabled }
+                                val statusTextColor = Color(com.mrm.pgmanager.ui.designsystem.WcagContrast.forTextOn(statusColor.toArgb(), statusColor.copy(0.10f).compositeOver(theme.dialogBgColor).toArgb()))
                                 Box {
                                     Row(
                                         Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(DsRadius.Md)
@@ -319,21 +385,21 @@ internal fun UserEditorDialog(
                                         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)
                                     ) {
                                         Box(Modifier.size(5.dp).clip(DsRadius.Full).background(statusColor))
-                                        Text(stringResource(statusLabel), fontSize = DsFont.Caption, fontWeight = FontWeight.Bold, color = statusColor, modifier = Modifier.weight(1f), maxLines = 1)
-                                        RoundedAppIcon(AppIcon.ChevronDown, tint = statusColor, size = 11.dp)
+                                        Text(stringResource(statusLabel), fontSize = DsFont.Caption, fontWeight = FontWeight.Bold, color = statusTextColor, modifier = Modifier.weight(1f), maxLines = 1)
+                                        RoundedAppIcon(AppIcon.ChevronDown, tint = statusTextColor, size = 11.dp)
                                     }
                                 }
                             }
                         }
                         if (unsupportedHoldActivation) {
-                            Text(stringResource(R.string.ue_on_hold_activation_unavailable), fontSize = DsFont.Caption, color = GlassRed)
+                            Text(stringResource(R.string.ue_on_hold_activation_unavailable), fontSize = DsFont.Caption, color = theme.dangerTextColor)
                         }
                     }
 
                     // یادداشت — بیرون از «پیشرفته» تا موقعِ ساختِ کاربرِ تازه هم بدونِ
                     // بازکردنِ هیچ بخشی دمِ دست باشد (شکایتِ کاربر ۲۰۲۶-۱۲-۰۶).
                     EditorSection(stringResource(R.string.ue_note)) {
-                        UserFormTextField(value = note, onValueChange = { note = it.take(500); noteDirty = true }, placeholder = stringResource(R.string.ue_note_hint), singleLine = false, modifier = Modifier.heightIn(min = 52.dp))
+                        UserFormTextField(value = note, onValueChange = { note = it.take(500); noteDirty = true }, placeholder = stringResource(R.string.ue_note_hint), label = stringResource(R.string.ue_note), singleLine = false, modifier = Modifier.heightIn(min = 52.dp))
                     }
 
                     // پلن
@@ -344,12 +410,12 @@ internal fun UserEditorDialog(
                             UserFormTextField(
                                 value = limitGb,
                                 onValueChange = { raw -> limitGb = normalizePersianDigits(raw); limitDirty = true; templateLimitBytes = null },
-                                placeholder = stringResource(R.string.ue_data_limit_hint),
+                                placeholder = stringResource(R.string.ue_data_limit_hint), label = stringResource(R.string.ue_data_limit),
                                 keyboardType = KeyboardType.Decimal, leading = AppIcon.Storage
                             )
                             if ((isCreating || limitDirty) && templateLimitBytes == null &&
                                 UserEditorFields.parseDataLimit(normalizePersianDigits(limitGb)) == null) {
-                                Text(stringResource(R.string.ue_data_limit_invalid), fontSize = DsFont.Caption, color = GlassRed)
+                                Text(stringResource(R.string.ue_data_limit_invalid), fontSize = DsFont.Caption, color = theme.dangerTextColor)
                             }
                         }
                         }
@@ -358,12 +424,12 @@ internal fun UserEditorDialog(
                             FieldLabel(stringResource(if (isOnHold) R.string.ue_on_hold_duration else R.string.ue_expiry))
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)) {
                                 UserFormTextField(
-                                    value = days, onValueChange = { raw -> val normalized = normalizePersianDigits(raw); days = normalized; daysDirty = true; durationEdited = true; templateDurationSeconds = null },
-                                    placeholder = stringResource(R.string.ue_expiry_hint), keyboardType = KeyboardType.Number, leading = AppIcon.Timer, modifier = Modifier.weight(1f)
+                                    value = days, onValueChange = { raw -> val normalized = normalizePersianDigits(raw); days = normalized; daysDirty = true; durationEdited = true; templateDurationSeconds = null; pickedExpireIso = null },
+                                    placeholder = stringResource(R.string.ue_expiry_hint), label = stringResource(if (isOnHold) R.string.ue_on_hold_duration else R.string.ue_expiry), keyboardType = KeyboardType.Number, leading = AppIcon.Timer, modifier = Modifier.weight(1f)
                                 )
                                 // تقویم فقط برای تاریخِ انقضای مطلق معنا دارد؛ on_hold مدت نسبی است.
                                 if (!isOnHold) Box(
-                                    Modifier.size(48.dp).clip(DsRadius.Md).clickable(enabled = !saving) { showCalendar = true }.background(theme.searchBgColor)
+                                    Modifier.size(48.dp).clip(DsRadius.Md).clickable(enabled = !saving, role = Role.Button) { showCalendar = true }.background(theme.searchBgColor)
                                         .border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Md)
                                         .semantics { contentDescription = pickDateLabel }.pressScale(0.92f),
                                     contentAlignment = Alignment.Center
@@ -392,23 +458,28 @@ internal fun UserEditorDialog(
                                 enabled = !saving
                             ) { unlimited ->
                                 days = if (unlimited) "" else "30"
-                                daysDirty = true; durationEdited = true; templateDurationSeconds = null
+                                daysDirty = true; durationEdited = true; templateDurationSeconds = null; pickedExpireIso = null
                             }
-                            if ((isCreating || daysDirty) && !isOnHold && (days.isBlank() || normalizePersianDigits(days).toIntOrNull() == 0)) {
+                            if ((isCreating || daysDirty) && !isOnHold && pickedExpireIso == null && (days.isBlank() || normalizePersianDigits(days).toIntOrNull() == 0)) {
                                 Text(stringResource(R.string.ux_unlimited_days), fontSize = DsFont.Caption, color = theme.mutedColor)
+                            }
+                            if (!isOnHold && pickedExpireIsPast(pickedExpireIso)) {
+                                Text(stringResource(R.string.ue_expire_past_warning), fontSize = DsFont.Caption, color = theme.dangerTextColor, fontWeight = FontWeight.Medium)
+                            } else if (!isOnHold && pickedExpireIsToday(pickedExpireIso)) {
+                                Text(stringResource(R.string.ue_expire_today_warning), fontSize = DsFont.Caption, color = theme.warningTextColor, fontWeight = FontWeight.Medium)
                             }
                             if (isOnHold) {
                                 val validDuration = durationSeconds != null && durationSeconds in 1L..UserEditorFields.MaxDurationSeconds
                                 Text(
                                     stringResource(if (validDuration) R.string.ue_on_hold_hint else R.string.ue_on_hold_days_required),
-                                    fontSize = DsFont.Caption, color = if (validDuration) theme.mutedColor else GlassRed, fontWeight = FontWeight.Medium
+                                    fontSize = DsFont.Caption, color = if (validDuration) theme.mutedColor else theme.dangerTextColor, fontWeight = FontWeight.Medium
                                 )
                             }
                             // Preset actions wrap while retaining a full touch target.
                             PGWrapRow(modifier = Modifier.fillMaxWidth(), horizontalGap = DsSpacing.Xs, verticalGap = DsSpacing.Xs) {
                                 listOf(7, 30, 60, 90, 180, 365).forEach { value ->
                                     Box(
-                                        Modifier.heightIn(min = 48.dp).clip(DsRadius.Md).clickable(enabled = !saving) { val cur = normalizePersianDigits(days).toIntOrNull() ?: 0; days = (cur + value).toString(); daysDirty = true; durationEdited = true; templateDurationSeconds = null }.pressScale(0.93f).padding(vertical = DsSpacing.Sm)
+                                        Modifier.heightIn(min = 48.dp).clip(DsRadius.Md).clickable(enabled = !saving, role = Role.Button) { val cur = normalizePersianDigits(days).toIntOrNull() ?: 0; days = (cur + value).toString(); daysDirty = true; durationEdited = true; templateDurationSeconds = null; pickedExpireIso = null }.pressScale(0.93f).padding(vertical = DsSpacing.Sm)
                                             .background(theme.searchBgColor, DsRadius.Md).border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Md)
                                             
                                             .padding(horizontal = DsSpacing.Mid), contentAlignment = Alignment.Center
@@ -421,13 +492,13 @@ internal fun UserEditorDialog(
                             UserFormTextField(
                                 value = onHoldTimeoutDays,
                                 onValueChange = { raw -> onHoldTimeoutDays = normalizePersianDigits(raw); onHoldTimeoutDirty = true },
-                                placeholder = stringResource(R.string.ue_expiry_hint), keyboardType = KeyboardType.Number, leading = AppIcon.Calendar
+                                placeholder = stringResource(R.string.ue_expiry_hint), label = stringResource(R.string.ue_on_hold_timeout), keyboardType = KeyboardType.Number, leading = AppIcon.Calendar
                             )
                             Text(stringResource(R.string.ue_on_hold_timeout_hint), fontSize = DsFont.Caption, color = theme.mutedColor, fontWeight = FontWeight.Medium)
                             if (unsupportedTimeoutClear) {
-                                Text(stringResource(R.string.ue_on_hold_timeout_clear_unavailable), fontSize = DsFont.Caption, color = GlassRed)
+                                Text(stringResource(R.string.ue_on_hold_timeout_clear_unavailable), fontSize = DsFont.Caption, color = theme.dangerTextColor)
                             } else if (onHoldTimeoutDirty && timeoutSeconds == null) {
-                                Text(stringResource(R.string.ue_on_hold_timeout_invalid), fontSize = DsFont.Caption, color = GlassRed)
+                                Text(stringResource(R.string.ue_on_hold_timeout_invalid), fontSize = DsFont.Caption, color = theme.dangerTextColor)
                             }
                             // اقدامِ پنل پس از پایانِ مهلت (v5.5) — فقط وقتی خوانده شده باشد.
                             onHoldAction?.let { action ->
@@ -462,7 +533,7 @@ internal fun UserEditorDialog(
                                     val sel = activeTab == index
                                     Row(
                                         Modifier.weight(1f).fillMaxHeight().heightIn(min = 48.dp).clip(DsRadius.Full)
-                                            .clickable(enabled = !saving) { activeTab = index }.pressScale(0.96f)
+                                            .clickable(enabled = !saving, role = Role.Button) { activeTab = index }.pressScale(0.96f)
                                             .padding(vertical = DsSpacing.Xxs)
                                             .background(if (sel) theme.accentPrimary else Color.Transparent, DsRadius.Full),
                                         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center
@@ -484,21 +555,49 @@ internal fun UserEditorDialog(
                                 if (tab == 0) {
                                     Column(verticalArrangement = Arrangement.spacedBy(DsSpacing.Xxs)) {
                                         UserFormTextField(value = groupSearchQuery, onValueChange = { groupSearchQuery = it }, placeholder = stringResource(R.string.ue_search_groups), leading = AppIcon.Search, compact = true)
-                                        if (filteredGroups.isEmpty()) EmptyHint(stringResource(R.string.ue_no_groups))
-                                        else filteredGroups.forEach { g ->
-                                            val picked = groupIds.contains(g.id)
-                                            PickerRow(icon = AppIcon.Folder, label = g.name, selected = picked, onClick = { groupIds = if (picked) groupIds - g.id else groupIds + g.id }) {
-                                                CheckboxIcon(selected = picked, onToggle = { groupIds = if (picked) groupIds - g.id else groupIds + g.id })
+                                        if (groupsLoading && groups.isEmpty() && groupIds.isEmpty()) {
+                                            EmptyHint(stringResource(R.string.bt_loading))
+                                        } else {
+                                            if (groupsError != null) {
+                                                EmptyHint(groupsError ?: stringResource(R.string.groups_load_failed))
+                                                PGSecondaryButton(stringResource(R.string.retry),
+                                                    onClick = { scope.launch { loadGroups() } })
+                                            } else if (groupsLoading && groups.isEmpty()) {
+                                                EmptyHint(stringResource(R.string.bt_loading))
+                                            }
+                                            if (filteredGroups.isEmpty() &&
+                                                groupIds.all { id -> groups.any { it.id == id } } &&
+                                                groupsError == null && !groupsLoading
+                                            ) {
+                                                EmptyHint(stringResource(R.string.ue_no_groups))
+                                            }
+                                            filteredGroups.forEach { g ->
+                                                val picked = groupIds.contains(g.id)
+                                                PickerRow(icon = AppIcon.Folder, label = g.name, selected = picked, onClick = { groupIds = if (picked) groupIds - g.id else groupIds + g.id }) {
+                                                    CheckboxIcon(selected = picked, onToggle = { groupIds = if (picked) groupIds - g.id else groupIds + g.id }, itemName = g.name)
+                                                }
+                                            }
+                                            // Selected groups missing from the loaded list
+                                            // (load failed / no permission / deleted) stay
+                                            // visible and removable, never silently kept.
+                                            groupIds.filter { id -> groups.none { it.id == id } }.forEach { id ->
+                                                PickerRow(icon = AppIcon.Folder, label = "#$id", selected = true,
+                                                    onClick = { groupIds = groupIds - id }) {
+                                                    CheckboxIcon(selected = true, onToggle = { groupIds = groupIds - id })
+                                                }
                                             }
                                         }
                                     }
                                 } else {
                                     Column(verticalArrangement = Arrangement.spacedBy(DsSpacing.Xxs)) {
-                                        if (templates.isEmpty()) EmptyHint(stringResource(R.string.ue_no_templates))
+                                        if (templatesLoading) EmptyHint(stringResource(R.string.bt_loading))
+                                        else if (templatesFailed) EmptyHint(stringResource(R.string.bt_load_failed))
+                                        else if (templates.isEmpty()) EmptyHint(stringResource(R.string.ue_no_templates))
                                         else templates.forEach { t ->
                                             val picked = selectedTemplate == t.id
                                             val pickTemplate: () -> Unit = {
                                                 selectedTemplate = t.id
+                                                pickedExpireIso = null
                                                 t.dataLimit?.let { limitGb = UserEditorFields.formatDataLimit(it); templateLimitBytes = it; limitDirty = true }
                                                 t.expireDuration?.let {
                                                     days = if (it > 0L) ((it - 1L) / 86_400L + 1L).toString() else "0"
@@ -508,7 +607,7 @@ internal fun UserEditorDialog(
                                                 }
                                             }
                                             PickerRow(icon = AppIcon.Template, label = t.name, selected = picked, onClick = pickTemplate) {
-                                                CheckboxIcon(selected = picked, onToggle = pickTemplate)
+                                                CheckboxIcon(selected = picked, onToggle = pickTemplate, itemName = t.name)
                                             }
                                         }
                                     }
@@ -546,7 +645,7 @@ internal fun UserEditorDialog(
                                     }
                                 }
                                 if (nextPlanTemplate != null) {
-                                    Row(Modifier.fillMaxWidth().clip(DsRadius.Md).pressScale(0.99f).clickable(enabled = !saving) { nextPlanCarry = !nextPlanCarry; nextPlanDirty = true }.padding(vertical = 1.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)) {
+                                    Row(Modifier.fillMaxWidth().clip(DsRadius.Md).pressScale(0.99f).clickable(enabled = !saving, role = Role.Button) { nextPlanCarry = !nextPlanCarry; nextPlanDirty = true }.padding(vertical = 1.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)) {
                                         CheckboxIcon(selected = nextPlanCarry, onToggle = { nextPlanCarry = !nextPlanCarry; nextPlanDirty = true })
                                         Text(stringResource(R.string.ue_next_plan_carry), fontSize = DsFont.Caption, color = theme.inkColor, modifier = Modifier.weight(1f))
                                     }
@@ -562,7 +661,7 @@ internal fun UserEditorDialog(
                             verticalArrangement = Arrangement.spacedBy(DsSpacing.Xxs)
                         ) {
                             Row(
-                                Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(DsRadius.Md).clickable(enabled = !saving) { advancedOpen = !advancedOpen }.pressScale(0.985f).padding(horizontal = DsSpacing.Md),
+                                Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(DsRadius.Md).clickable(enabled = !saving, role = Role.Button) { advancedOpen = !advancedOpen }.pressScale(0.985f).padding(horizontal = DsSpacing.Md),
                                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md)
                             ) {
                                 RoundedAppIcon(AppIcon.Tune, tint = theme.mutedColor, size = 13.dp)
@@ -574,10 +673,10 @@ internal fun UserEditorDialog(
                                 Column(Modifier.fillMaxWidth().padding(start = DsSpacing.Xs, end = DsSpacing.Xs, bottom = DsSpacing.Xs), verticalArrangement = Arrangement.spacedBy(DsSpacing.Md)) {
                                     Column(verticalArrangement = Arrangement.spacedBy(DsSpacing.Xs)) {
                                         FieldLabel(stringResource(R.string.ue_hwid))
-                                        UserFormTextField(value = hwid, onValueChange = { raw -> hwid = normalizePersianDigits(raw); hwidDirty = true }, placeholder = stringResource(R.string.ue_hwid_hint), keyboardType = KeyboardType.Number, leading = AppIcon.Device)
+                                        UserFormTextField(value = hwid, onValueChange = { raw -> hwid = normalizePersianDigits(raw); hwidDirty = true }, placeholder = stringResource(R.string.ue_hwid_hint), label = stringResource(R.string.ue_hwid), keyboardType = KeyboardType.Number, leading = AppIcon.Device)
                                         Text(stringResource(R.string.ue_hwid_help), fontSize = DsFont.Caption, color = theme.mutedColor, modifier = Modifier.padding(start = DsSpacing.Xxs))
                                         if (!UserEditorFields.validHwidLimit(normalizePersianDigits(hwid))) {
-                                            Text(stringResource(R.string.ue_hwid_invalid), fontSize = DsFont.Caption, color = GlassRed)
+                                            Text(stringResource(R.string.ue_hwid_invalid), fontSize = DsFont.Caption, color = theme.dangerTextColor)
                                         }
                                     }
                                     Column(verticalArrangement = Arrangement.spacedBy(DsSpacing.Xs)) {
@@ -587,12 +686,12 @@ internal fun UserEditorDialog(
                                     Column(verticalArrangement = Arrangement.spacedBy(DsSpacing.Xs)) {
                                         FieldLabel(stringResource(R.string.ue_auto_delete))
                                         UserFormTextField(value = autoDeleteDays, onValueChange = { raw -> autoDeleteDays = normalizePersianDigits(raw) },
-                                            placeholder = stringResource(R.string.ue_auto_delete_default), keyboardType = KeyboardType.Number,
+                                            placeholder = stringResource(R.string.ue_auto_delete_default), label = stringResource(R.string.ue_auto_delete), keyboardType = KeyboardType.Number,
                                             leading = AppIcon.Delete, enabled = isCreating)
                                         Text(stringResource(if (isCreating) R.string.ue_auto_delete_hint else R.string.ue_auto_delete_edit_unavailable),
                                             fontSize = DsFont.Caption, color = theme.mutedColor, modifier = Modifier.padding(start = DsSpacing.Xxs))
                                         if (isCreating && autoDeleteDays.isNotBlank() && autoDeleteDays.toIntOrNull() == null) {
-                                            Text(stringResource(R.string.ue_auto_delete_invalid), fontSize = DsFont.Caption, color = GlassRed)
+                                            Text(stringResource(R.string.ue_auto_delete_invalid), fontSize = DsFont.Caption, color = theme.dangerTextColor)
                                         }
                                     }
                                 }
@@ -608,13 +707,13 @@ internal fun UserEditorDialog(
                             GlassRed.toArgb(), revokeFill.compositeOver(theme.dialogBgColor).toArgb()
                         ))
                         Row(
-                            Modifier.fillMaxWidth().clip(DsRadius.Md).clickable { revokeConfirm = true }.background(revokeFill).border(BorderStroke(DsBorder.Hairline, GlassRed.copy(0.15f)), DsRadius.Md)
+                            Modifier.fillMaxWidth().clip(DsRadius.Md).clickable(role = Role.Button) { revokeConfirm = true }.background(revokeFill).border(BorderStroke(DsBorder.Hairline, GlassRed.copy(0.15f)), DsRadius.Md)
                                 .pressScale(0.98f).padding(horizontal = DsSpacing.Mid, vertical = DsSpacing.Mid),
                             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md)
                         ) {
-                            RoundedAppIcon(AppIcon.Reset, tint = GlassRed, size = 14.dp)
+                            RoundedAppIcon(AppIcon.Reset, tint = theme.dangerTextColor, size = 14.dp)
                             Text(stringResource(R.string.ud_revoke), fontSize = DsFont.Caption, fontWeight = FontWeight.Bold, color = revokeText, modifier = Modifier.weight(1f))
-                            Text("›", fontSize = DsFont.Base, color = theme.mutedColor)
+                            RoundedAppIcon(AppIcon.Next, tint = theme.mutedColor, size = 16.dp)
                         }
                     }
                 }
@@ -625,9 +724,9 @@ internal fun UserEditorDialog(
                         .padding(horizontal = DsSpacing.Card, vertical = DsSpacing.Md),
                     verticalArrangement = Arrangement.spacedBy(DsSpacing.Xs)
                 ) {
-                    saveError?.let { FloatingEditorMessage(it, GlassRed) }
+                    saveError?.let { FloatingEditorMessage(it, theme.dangerTextColor) }
                     if ((isCreating || daysDirty) && !com.mrm.pgmanager.utils.FormDuration.isValidDays(days)) {
-                        FloatingEditorMessage(stringResource(R.string.ux_invalid_days), GlassRed)
+                        FloatingEditorMessage(stringResource(R.string.ux_invalid_days), theme.dangerTextColor)
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)) {
                     PGSecondaryButton(
@@ -638,10 +737,21 @@ internal fun UserEditorDialog(
                         enabled = !saving
                     )
                     PGPrimaryButton(
-                        text = stringResource(if (isCreating) R.string.ue_create else R.string.ue_save), modifier = Modifier.weight(0.65f),
+                        // برچسبِ جدا وقتی قالب انتخاب شده تا معلوم باشد ذخیره
+                        // دقیقاً چه می‌کند (ساخت از قالب / قالب + ویرایش‌ها).
+                        text = stringResource(
+                            when {
+                                activeTab == 1 && selectedTemplate != null && isCreating ->
+                                    R.string.ue_create_from_template
+                                activeTab == 1 && selectedTemplate != null ->
+                                    R.string.ue_apply_template_save
+                                isCreating -> R.string.ue_create
+                                else -> R.string.ue_save
+                            }
+                        ), modifier = Modifier.weight(0.65f),
                         icon = if (isCreating) AppIcon.UserAdd else AppIcon.Check, adorned = false,
                         loading = saving,
-                        enabled = !saving && !saveBlocked && ((!isCreating && !daysDirty) || com.mrm.pgmanager.utils.FormDuration.isValidDays(days)) && !(isCreating && usernameErrorKey != null) && !unsupportedHoldActivation &&
+                        enabled = !saving && !saveBlocked && ((!isCreating && !daysDirty) || pickedExpireIso != null || com.mrm.pgmanager.utils.FormDuration.isValidDays(days)) && !(isCreating && usernameErrorKey != null) && !unsupportedHoldActivation &&
                             (!isOnHold || (durationSeconds != null && durationSeconds in 1L..UserEditorFields.MaxDurationSeconds &&
                                 (!onHoldTimeoutDirty || timeoutSeconds != null) && !unsupportedTimeoutClear)) &&
                             ((!isCreating && !limitDirty) || templateLimitBytes != null ||
@@ -656,7 +766,13 @@ internal fun UserEditorDialog(
                             val daysValue = normalizedDays.toIntOrNull()?.takeIf { it >= 0 }
                             // کاربرِ on_hold (چه بماند چه غیرفعال شود) expire ندارد؛ فیلدِ روز برایش «مدت» است نه تاریخ.
                             val keepsOnHoldDuration = isOnHold || (initial?.status == "on_hold" && editorStatus == "disabled")
-                            val expire = if (keepsOnHoldDuration) "" else daysValue?.takeIf { it > 0 }?.let { LocalDate.now().plusDays(it.toLong()).toString() } ?: ""
+                            val expire = when {
+                                keepsOnHoldDuration -> ""
+                                // Explicit picked date wins, including past
+                                // dates (expired) and today (end of today).
+                                pickedExpireIso != null -> pickedExpireIso!!
+                                else -> daysValue?.takeIf { it > 0 }?.let { LocalDate.now().plusDays(it.toLong()).toString() } ?: ""
+                            }
                             // ویرایشِ بدونِ دست‌زدن به زمان → expire فرستاده نمی‌شود (کاربرِ منقضی دوباره زنده نمی‌شود).
                             val transitioningFromHold = initial?.status == "on_hold" && editorStatus == "active"
                             val keepExpire = !isCreating && (
@@ -680,20 +796,36 @@ internal fun UserEditorDialog(
                             val resetToSend = if (isCreating || resetStrategy != initialResetStrategy) resetStrategy else null
                             val autoDeleteToSend = if (isCreating) normalizedAutoDelete.toIntOrNull() else null
                             val planToSend = if (isCreating || nextPlanDirty) NextPlan(templateId = nextPlanTemplate, addRemainingTraffic = nextPlanCarry) else null
+                            val mode = templateSaveMode()
+                            val applyBoth = mode == UserEditorFields.TemplateSaveMode.APPLY_BOTH
                             val values = UserEditorValues(
                                 username, normalizedLimit.toDoubleOrNull() ?: 0.0, note, hwidValue, groupIds,
-                                resetStrategy = resetToSend, autoDeleteDays = autoDeleteToSend, keepExpire = keepExpire,
+                                resetStrategy = resetToSend, autoDeleteDays = autoDeleteToSend,
+                                // در اعمالِ هر دو، حجم/مدتِ خودِ قالب دوباره
+                                // فرستاده نمی‌شوند (قالب همان‌ها را نشانده)؛
+                                // فقط ویرایشِ دستیِ بعد از انتخاب قالب می‌رود.
+                                keepExpire = keepExpire || (applyBoth && templateDurationSeconds != null),
                                 nextPlan = planToSend, status = statusToSend, onHoldExpireSeconds = onHoldSeconds,
                                 onHoldTimeoutSeconds = editedTimeoutSeconds,
                                 dataLimitBytes = templateLimitBytes ?: UserEditorFields.parseDataLimit(normalizedLimit),
-                                keepDataLimit = !isCreating && !limitDirty,
+                                keepDataLimit = (!isCreating && !limitDirty) ||
+                                    (applyBoth && templateLimitBytes != null),
                                 clearHwidLimit = clearHwidLimit,
                                 keepNote = !isCreating && !noteDirty,
                                 keepGroupIds = !isCreating && groupIds.toSet() == initial?.groupIds?.toSet()
                             )
-                            if (activeTab == 1 && selectedTemplate != null && isCreating && onSaveWithTemplate != null) onSaveWithTemplate(username, selectedTemplate!!, note)
-                            else if (activeTab == 1 && selectedTemplate != null && !isCreating && onApplyTemplateToUser != null) onApplyTemplateToUser(selectedTemplate!!, note)
-                            else onSave(values, expire)
+                            when (mode) {
+                                UserEditorFields.TemplateSaveMode.APPLY_BOTH ->
+                                    onSaveTemplateAndEdits!!(values, expire, selectedTemplate!!)
+                                UserEditorFields.TemplateSaveMode.CONFIRM_DISCARD ->
+                                    templateDiscardConfirm = true
+                                UserEditorFields.TemplateSaveMode.NORMAL ->
+                                    if (activeTab == 1 && selectedTemplate != null && isCreating && onSaveWithTemplate != null) {
+                                        onSaveWithTemplate(username, selectedTemplate!!, note)
+                                    } else if (activeTab == 1 && selectedTemplate != null && !isCreating && onApplyTemplateToUser != null) {
+                                        onApplyTemplateToUser(selectedTemplate!!, note)
+                                    } else onSave(values, expire)
+                            }
                         }
                     )
                     }
@@ -715,7 +847,7 @@ internal fun UserEditorDialog(
                 else -> true
             }
         }
-        UserSheet(state = sheetState, onDismiss = dismissDraft) { form() }
+        UserSheet(state = sheetState, onDismiss = dismissDraft, paneTitle = stringResource(if (isCreating) R.string.ue_create_title else R.string.ue_edit_title)) { form() }
     }
 
     if (revokeConfirm && session != null && initial != null) ConfirmActionDialog(title = stringResource(R.string.ud_revoke_title), message = stringResource(R.string.ud_revoke_msg), onDismiss = { revokeConfirm = false }, onConfirm = { revokeConfirm = false; scope.launch { runCatching { PanelApi.revokeSubscription(session, initial) }.onSuccess { updated -> com.mrm.pgmanager.ui.feedback.AppFeedback.success(revokedMsg); onRevoked?.invoke(updated); dismissDraft() }.onFailure { com.mrm.pgmanager.ui.feedback.AppFeedback.error(subFailedMsg) } } })
@@ -727,6 +859,37 @@ internal fun UserEditorDialog(
             danger = true,
             onDismiss = { discardConfirm = false },
             onConfirm = { discardConfirm = false; finishDismiss(discardClosesSheet) }
+        )
+    }
+    if (templateDiscardConfirm && selectedTemplate != null) {
+        val discardedLabels = discardedEdits().map { key ->
+            stringResource(
+                when (key) {
+                    "status" -> R.string.ue_status
+                    "groups" -> R.string.ue_groups
+                    "dataLimit" -> R.string.ue_data_limit
+                    "expiry" -> R.string.ue_expiry
+                    "hwid" -> R.string.ue_hwid
+                    "nextPlan" -> R.string.ue_next_plan
+                    "resetStrategy" -> R.string.ue_reset_strategy
+                    else -> R.string.ue_auto_delete
+                }
+            )
+        }
+        ConfirmActionDialog(
+            title = stringResource(R.string.ue_template_discard_title),
+            message = stringResource(
+                R.string.ue_template_discard_msg,
+                discardedLabels.joinToString("، ")
+            ),
+            confirmLabel = stringResource(R.string.ue_template_only_confirm),
+            danger = true,
+            onDismiss = { templateDiscardConfirm = false },
+            onConfirm = {
+                templateDiscardConfirm = false
+                if (isCreating) onSaveWithTemplate?.invoke(username, selectedTemplate!!, note)
+                else onApplyTemplateToUser?.invoke(selectedTemplate!!, note)
+            }
         )
     }
     if (statusMenuExpanded) {
@@ -773,8 +936,26 @@ internal fun UserEditorDialog(
         )
     }
     if (showCalendar) {
-        ShamsiCalendarPickerDialog(initialDateShamsi = JalaliCalendar.todayJalali().toString(), onDismiss = { showCalendar = false }) { shamsi ->
-            days = runCatching { java.time.temporal.ChronoUnit.DAYS.between(LocalDate.now(), LocalDate.parse(JalaliCalendar.shamsiToIso(shamsi).take(10))).coerceAtLeast(0L).toString() }.getOrDefault("")
+        // Start from the date actually in effect (picked, else the user's
+        // current expiry, else today+days), not always today.
+        val calendarStartIso = pickedExpireIso
+            ?: initial?.expire?.takeIf { DateLogic.expiryDate(it) != null }?.let { DateLogic.expiryDate(it).toString() }
+            ?: normalizePersianDigits(days).toLongOrNull()?.takeIf { it > 0L }
+                ?.let { LocalDate.now().plusDays(it).toString() }
+        ShamsiCalendarPickerDialog(
+            initialDateShamsi = calendarStartIso?.let { JalaliCalendar.isoToShamsi(it) }
+                ?.takeIf { it.isNotBlank() } ?: JalaliCalendar.todayJalali().toString(),
+            onDismiss = { showCalendar = false }
+        ) { shamsi ->
+            val iso = JalaliCalendar.shamsiToIso(shamsi).take(10)
+            val parsed = runCatching { LocalDate.parse(iso) }.getOrNull()
+            if (parsed != null) {
+                pickedExpireIso = iso
+                // Signed on purpose: a past date shows negative days and
+                // the past-date warning, instead of collapsing to
+                // 0 = unlimited.
+                days = java.time.temporal.ChronoUnit.DAYS.between(LocalDate.now(), parsed).toString()
+            }
             daysDirty = true
             durationEdited = true
             templateDurationSeconds = null
@@ -822,9 +1003,9 @@ private fun PickerRow(icon: AppIcon, label: String, selected: Boolean, onClick: 
 }
 
 @Composable
-private fun UserFormTextField(value: String, onValueChange: (String) -> Unit, placeholder: String, modifier: Modifier = Modifier, keyboardType: KeyboardType = KeyboardType.Text, singleLine: Boolean = true, leading: AppIcon? = null, enabled: Boolean = true, compact: Boolean = false) {
+private fun UserFormTextField(value: String, onValueChange: (String) -> Unit, placeholder: String, modifier: Modifier = Modifier, keyboardType: KeyboardType = KeyboardType.Text, singleLine: Boolean = true, leading: AppIcon? = null, enabled: Boolean = true, compact: Boolean = false, label: String = placeholder) {
     PGFormInput(
-        value = value, onValueChange = onValueChange, label = placeholder, placeholder = placeholder,
+        value = value, onValueChange = onValueChange, label = label, placeholder = placeholder,
         modifier = modifier, enabled = enabled, singleLine = singleLine, keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
         leading = leading, compact = compact, textStyle = TextStyle(fontSize = DsFont.Body, lineHeight = 14.sp, fontWeight = FontWeight.Medium)
     )

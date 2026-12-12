@@ -75,7 +75,11 @@ object DsSemantic {
     /** کهرباییِ **متن** روی سطحِ روشن — 5.02 روی سفید ✓ AA. */
     val WarningText = Color(0xFFB45309)
     val WarningBg = Color(0xFFFEF3C7)
-    val Danger = Color(0xFFDC2626)
+    val Danger = Color(0xFFDC2626)        // قرمزِ آیکون/گرافیک؛ متن از dangerTextColor
+    /** قرمزِ **متن** روی سطحِ روشن — ۵٫۸۷ روی سطحِ فیلد ✓ AA. */
+    val DangerText = Color(0xFFB91C1C)
+    /** قرمزِ **متن** روی سطحِ تیره — ۴٫۷۸ روی روشن‌ترین سطحِ تیره ✓ AA. */
+    val DangerTextDark = Color(0xFFF87171)
     val DangerBg = Color(0xFFFEE2E2)
     val Info = Color(0xFF2563EB)
     val DangerSoft = Color(0xFF7A7886)

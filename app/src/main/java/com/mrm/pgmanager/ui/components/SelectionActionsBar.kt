@@ -18,6 +18,8 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -163,7 +165,7 @@ internal fun SelectionActionsBar(
                                             .border(BorderStroke(1.dp, action.tint.copy(alpha = 0.26f)), DsRadius.Sm),
                                         contentAlignment = Alignment.Center
                                     ) {
-                                        RoundedAppIcon(action.icon, tint = action.tint, size = 16.dp)
+                                        RoundedAppIcon(action.icon, tint = Color(com.mrm.pgmanager.ui.designsystem.WcagContrast.forBorderOn(action.tint.toArgb(), action.tint.copy(alpha = 0.12f).compositeOver(theme.cardSurfaceColor).toArgb())), size = 16.dp)
                                     }
                                 },
                                 enabled = !busy,
@@ -183,7 +185,7 @@ internal fun SelectionActionsBar(
             // localized by the resource formatter) wraps its content — no
             // fixed reserve, no ellipsis at large counts. The busy spinner
             // lives here too, so the row geometry never shifts while busy.
-            val countDescription = stringResource(R.string.selected_count, count)
+            val countDescription = stringResource(R.string.selected_count, com.mrm.pgmanager.utils.localizedCount(count, com.mrm.pgmanager.utils.rememberIsFa()))
             val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
             Row(
                 Modifier.align(if (rtl) Alignment.TopEnd else Alignment.TopStart)
@@ -243,7 +245,11 @@ private fun SelectionBarAction(
         .clickable(enabled = enabled, role = Role.Button, onClick = action)
         .semantics { contentDescription = label }.padding(vertical = DsSpacing.Xs, horizontal = DsSpacing.Xxs),
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
-        val color = if (enabled) tint else tint.copy(alpha = 0.5f)
+        // Caption is 10sp text: raw tints (red/green/amber) fall below AA
+        // on the capsule, so derive readable content like PGBadge does.
+        val theme = LocalThemeState.current
+        val readable = Color(com.mrm.pgmanager.ui.designsystem.WcagContrast.forTextOn(tint.toArgb(), theme.cardSurfaceColor.toArgb()))
+        val color = if (enabled) readable else readable.copy(alpha = 0.5f)
         RoundedAppIcon(icon, tint = color, size = 16.dp)
         if (caption.isNotEmpty()) Text(caption, fontSize = DsFont.Micro, lineHeight = 11.sp,
             fontWeight = FontWeight.Medium,

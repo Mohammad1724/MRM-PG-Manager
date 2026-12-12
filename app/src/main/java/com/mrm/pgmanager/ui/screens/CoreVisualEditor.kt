@@ -854,7 +854,7 @@ private fun JsonObjectField(
         Text(stringResource(hintRes), fontSize = DsFont.Caption, color = theme.mutedColor)
     }
     if (invalid) {
-        Text(stringResource(invalidRes), fontSize = DsFont.Caption, color = GlassRed)
+        Text(stringResource(invalidRes), fontSize = DsFont.Caption, color = theme.dangerTextColor)
     }
     PGSecondaryButton(
         stringResource(R.string.action_apply),
@@ -911,7 +911,7 @@ private fun VSectionCard(
     ) {
         Row(
             Modifier.then(
-                if (collapsible) Modifier.fillMaxWidth().clickable(enabled = enabled) { expanded = !expanded }
+                if (collapsible) Modifier.fillMaxWidth().clickable(enabled = enabled, role = Role.Button) { expanded = !expanded }
                 else Modifier
             ),
             verticalAlignment = Alignment.CenterVertically,
@@ -967,7 +967,7 @@ private fun VOutlinedButton(
     icon: AppIcon? = null
 ) {
     val theme = LocalThemeState.current
-    val contentColor = if (danger) DsSemantic.Danger else theme.inkColor
+    val contentColor = if (danger) theme.dangerTextColor else theme.inkColor
     Box(
         modifier.heightIn(min = 48.dp)
             .clip(DsRadius.Lg)
@@ -979,7 +979,7 @@ private fun VOutlinedButton(
                 ),
                 DsRadius.Lg
             )
-            .clickable(enabled = enabled) { onClick() }
+            .clickable(enabled = enabled, role = Role.Button) { onClick() }
             .padding(horizontal = DsSpacing.Lg, vertical = DsSpacing.Sm),
         contentAlignment = Alignment.Center
     ) {
@@ -1019,13 +1019,13 @@ private fun VFooterDeleteButton(
         modifier.heightIn(min = 48.dp)
             .clip(DsRadius.Full)
             .border(BorderStroke(DsBorder.Hairline, DsSemantic.Danger.copy(alpha = 0.45f)), DsRadius.Full)
-            .clickable(enabled = enabled) { onClick() }
+            .clickable(enabled = enabled, role = Role.Button) { onClick() }
             .padding(horizontal = DsSpacing.Lg, vertical = DsSpacing.Sm),
         contentAlignment = Alignment.Center
     ) {
         Text(
             text, fontSize = DsFont.Base, fontWeight = FontWeight.SemiBold,
-            color = if (enabled) DsSemantic.Danger else DsSemantic.Danger.copy(alpha = 0.5f),
+            color = if (enabled) theme.dangerTextColor else theme.dangerTextColor.copy(alpha = 0.5f),
             maxLines = 1, overflow = TextOverflow.Ellipsis
         )
     }
@@ -1762,7 +1762,7 @@ private fun FallbacksEditor(
                 commit(rows.mapIndexed { i, r -> if (i == index) r.copy(path = value) else r })
             }
             if (row.path.isNotBlank() && !row.path.trim().startsWith("/")) {
-                Text(stringResource(R.string.core_visual_fallback_path_invalid), fontSize = DsFont.Caption, color = GlassRed)
+                Text(stringResource(R.string.core_visual_fallback_path_invalid), fontSize = DsFont.Caption, color = theme.dangerTextColor)
             }
             VText(
                 R.string.core_visual_fallback_dest, row.dest, enabled, "${tagPrefix}_fb${index}_dest",
@@ -3225,7 +3225,7 @@ private fun FinalMaskField(
     VText(if (framed) null else R.string.host_editor_final_mask, text, enabled, "${tagPrefix}_finalmask", singleLine = false) { text = it }
     Text(stringResource(R.string.host_editor_final_mask_hint), fontSize = DsFont.Caption, color = theme.mutedColor)
     if (invalid) {
-        Text(stringResource(R.string.host_editor_final_mask_invalid), fontSize = DsFont.Caption, color = GlassRed)
+        Text(stringResource(R.string.host_editor_final_mask_invalid), fontSize = DsFont.Caption, color = theme.dangerTextColor)
     }
     // «اعمال JSON» است نه «اعمال»ِ فوتر — این دکمه JSONِ همین فیلد را روی
     // آیتم می‌نشاند و فوتر آیتم را می‌بندد؛ هر دو قبلاً «Apply» بودند و با
@@ -5264,7 +5264,24 @@ internal fun configDuplicateItem(configJson: String, section: Int, index: Int): 
     val item = arr.objAt(index) ?: return configJson
     val dup = JSONObject(item.toString())
     val tag = dup.str("tag")
-    if (tag.isNotBlank()) dup.put("tag", "$tag-copy")
+    if (tag.isNotBlank()) {
+        // Unique across inbounds/outbounds/balancers, not just "-copy"
+        // (duplicating twice used to recreate the same tag).
+        val existing = mutableSetOf<String>()
+        fun collect(array: JSONArray?) {
+            if (array == null) return
+            for (i in 0 until array.length()) {
+                array.objAt(i)?.str("tag")?.takeIf { it.isNotBlank() }?.let { existing += it }
+            }
+        }
+        collect(copy.arr("inbounds"))
+        collect(copy.arr("outbounds"))
+        collect(copy.obj("routing")?.arr("balancers"))
+        var candidate = "$tag-copy"
+        var suffix = 2
+        while (candidate in existing) candidate = "$tag-copy-${suffix++}"
+        dup.put("tag", candidate)
+    }
     arr.put(dup)
     return copy.toString(2)
 }
@@ -5332,10 +5349,11 @@ private fun CoreItemRow(
 ) {
     val theme = LocalThemeState.current
     var menuOpen by remember { mutableStateOf(false) }
+    var deleteConfirm by remember { mutableStateOf(false) }
     Row(
         Modifier.fillMaxWidth().clip(DsRadius.Lg).background(theme.cardSurfaceColor)
             .border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Lg)
-            .clickable(enabled = enabled) { onClick() }
+            .clickable(enabled = enabled, role = Role.Button) { onClick() }
             .heightIn(min = 48.dp)
             .padding(horizontal = DsSpacing.Card, vertical = DsSpacing.Sm),
         verticalAlignment = Alignment.CenterVertically,
@@ -5369,13 +5387,25 @@ private fun CoreItemRow(
                 }
                 if (onDelete != null) {
                     androidx.compose.material3.DropdownMenuItem(
-                        text = { Text(stringResource(R.string.core_visual_delete_item), fontSize = DsFont.Body, color = com.mrm.pgmanager.ui.designsystem.DsSemantic.Danger) },
-                        onClick = { menuOpen = false; onDelete() },
+                        text = { Text(stringResource(R.string.core_visual_delete_item), fontSize = DsFont.Body, color = theme.dangerTextColor) },
+                        // حذف از منوی ⋮ هم مثل فوتر صفحهٔ ویرایش تأیید می‌خواهد؛
+                        // قبلاً یک تپ اشتباه آیتم را بی‌صدا از پیش‌نویس می‌انداخت.
+                        onClick = { menuOpen = false; deleteConfirm = true },
                         modifier = Modifier.heightIn(min = 48.dp)
                     )
                 }
             }
         }
+    }
+    if (deleteConfirm && onDelete != null) {
+        ConfirmActionDialog(
+            title = stringResource(R.string.core_visual_delete_confirm_title),
+            message = stringResource(R.string.core_visual_delete_confirm_message),
+            confirmLabel = stringResource(R.string.core_visual_delete_item),
+            danger = true,
+            onDismiss = { deleteConfirm = false },
+            onConfirm = { deleteConfirm = false; onDelete() }
+        )
     }
 }
 

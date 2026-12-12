@@ -44,6 +44,36 @@ internal data class CoreEditorDraft(
 
     fun wireGuardHasTags(): Boolean = type == CoreType.WG && (exclude.isNotEmpty() || fallbacks.isNotEmpty())
 
+    /**
+     * The panel only implements Xray and WireGuard cores (`CORE_CLASSES`);
+     * mtproto/singbox exist in the type enum but creating/editing them as
+     * Xray is misleading and the panel rejects them on save.
+     */
+    fun isUnsupportedType(): Boolean = type == CoreType.MTPROTO || type == CoreType.SING_BOX
+
+    /**
+     * Duplicate inbound/outbound/balancer tags: Xray requires unique tags
+     * and the panel save fails with a generic error, so flag them inline.
+     */
+    fun duplicateTags(): List<String> {
+        if (type == CoreType.WG || isUnsupportedType()) return emptyList()
+        val root = runCatching { org.json.JSONObject(config) }.getOrNull() ?: return emptyList()
+        val seen = mutableSetOf<String>()
+        val duplicates = mutableListOf<String>()
+        fun scan(array: org.json.JSONArray?) {
+            if (array == null) return
+            for (i in 0 until array.length()) {
+                val tag = array.optJSONObject(i)?.opt("tag") as? String ?: continue
+                if (tag.isBlank()) continue
+                if (!seen.add(tag) && tag !in duplicates) duplicates += tag
+            }
+        }
+        scan(root.optJSONArray("inbounds"))
+        scan(root.optJSONArray("outbounds"))
+        scan(root.optJSONObject("routing")?.optJSONArray("balancers"))
+        return duplicates
+    }
+
     fun tagsTooLong(): Boolean = listOf(exclude, fallbacks).any { tags ->
         val value = tags.joinToString(",")
         value.codePointCount(0, value.length) > 2048

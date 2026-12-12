@@ -158,7 +158,7 @@ internal fun ConnectionSection(
         if (accounts.isEmpty()) {
             Text(stringResource(R.string.set_conn_no_accounts), fontSize = DsFont.Caption, color = theme.mutedColor)
         } else accounts.forEach { acc ->
-            val isActive = acc.baseUrl == session.baseUrl && acc.username == session.username
+            val isActive = acc.sameAccountAs(session)
             Row(
                 Modifier.fillMaxWidth().clip(DsRadius.Md)
                     .background(if (isActive) theme.accentPrimary.copy(.10f) else theme.searchBgColor)
@@ -175,6 +175,14 @@ internal fun ConnectionSection(
                         acc.username, fontSize = DsFont.Caption, fontWeight = FontWeight.Bold,
                         maxLines = 1, overflow = TextOverflow.Ellipsis, isTechnical = true
                     )
+                    // Same name saved with both credential kinds: label which
+                    // is which, or the two rows are indistinguishable.
+                    if (accounts.any { it.baseUrl == acc.baseUrl && it.username == acc.username && it.isApiKey != acc.isApiKey }) {
+                        Text(
+                            stringResource(if (acc.isApiKey) R.string.login_mode_api_key else R.string.login_mode_password),
+                            fontSize = DsFont.Caption, color = theme.mutedColor
+                        )
+                    }
                     // حسابِ فعال همان کارتِ بالای صفحه است؛ تکرارِ آدرسش این‌جا
                     // فقط شلوغی بود. حساب‌های دیگر آدرس می‌خواهند تا از هم
                     // شناخته شوند.
@@ -214,10 +222,10 @@ internal fun ConnectionSection(
                                 role = Role.Button
                                 contentDescription = deleteAccountLabel
                             }
-                            .clickable { pendingDeleteAccount = acc }
+                            .clickable(role = Role.Button) { pendingDeleteAccount = acc }
                             .background(GlassRed.copy(.12f)),
                         contentAlignment = Alignment.Center
-                    ) { RoundedAppIcon(AppIcon.Delete, tint = GlassRed, size = 18.dp) }
+                    ) { RoundedAppIcon(AppIcon.Delete, tint = theme.dangerTextColor, size = 18.dp) }
                 }
             }
         }
@@ -236,7 +244,7 @@ internal fun ConnectionSection(
                 onDismiss = { pendingDeleteAccount = null },
                 onConfirm = {
                     pendingDeleteAccount = null
-                    store.removeAccount(acc.baseUrl, acc.username)
+                    store.removeAccount(acc)
                     accounts = store.readAccounts()
                 }
             )
@@ -275,7 +283,7 @@ internal fun ConnectionSection(
             }
         )
         testResult?.let { (ok, message) ->
-            val color = if (ok) theme.successTextColor else GlassRed
+            val color = if (ok) theme.successTextColor else theme.dangerTextColor
             Row(
                 Modifier.fillMaxWidth().clip(DsRadius.Md)
                     .background(color.copy(.10f))
@@ -404,7 +412,7 @@ internal fun UsersSettingsSection(
         if (session == null || exportBusyFormat != null) return
         scope.launch {
             exportBusyFormat = format
-            val list = runCatching { PanelApi.users(session) }.getOrNull()
+            val list = runCatching { PanelApi.users(session, loadSub = format == "json") }.getOrNull()
             if (list == null) {
                 exportBusyFormat = null
                 toast(failedMsg, success = false); return@launch
@@ -488,8 +496,10 @@ internal fun UsersSettingsSection(
         }
         // نمایش تعداد بدهکاران فعلی این پنل — readDebtors هر بار JSON پارس می‌کند،
         // پس داخل remember می‌ماند تا با هر recomposition (تپ استپر/تایپ) تکرار نشود.
-        val debtorCount = remember(store, session?.baseUrl) {
-            store.readDebtors().values.count { it.baseUrl == session?.baseUrl }
+        val debtorCount = remember(store, session?.baseUrl, session?.username) {
+            val current = session
+            if (current == null) 0
+            else store.readDebtors().values.count { it.belongsToAdmin(current.baseUrl, current.username) }
         }
         if (debtorCount > 0) {
             Text(
@@ -509,7 +519,7 @@ internal fun UsersSettingsSection(
     }
 
     SettingsCard(stringResource(R.string.set_usr_export), AppIcon.Download, accent = theme.accentPrimary) {
-        Text(stringResource(R.string.set_usr_export_json_warning), fontSize = DsFont.Caption, color = GlassRed, fontWeight = FontWeight.Bold)
+        Text(stringResource(R.string.set_usr_export_json_warning), fontSize = DsFont.Caption, color = theme.dangerTextColor, fontWeight = FontWeight.Bold)
         SettingsActionRow(
             stringResource(if (exportBusyFormat == "csv") R.string.set_usr_preparing else R.string.set_usr_export_csv),
             stringResource(R.string.set_usr_export_csv_desc),
@@ -548,6 +558,7 @@ internal fun BackupSection(
     var backupKeep by remember { mutableStateOf(store.readBackupKeepCount()) }
     var savedBackupPassword by remember { mutableStateOf(store.readBackupPassword()) }
     var backupPassword by remember { mutableStateOf(savedBackupPassword) }
+    var backupPasswordConfirm by remember { mutableStateOf("") }
     var showBackupPassword by remember { mutableStateOf(false) }
     var showClearFolderConfirm by remember { mutableStateOf(false) }
     var backupFolderUri by remember { mutableStateOf(store.readBackupUri()) }
@@ -615,6 +626,11 @@ internal fun BackupSection(
             return
         }
         backupBusy = true
+        // Snapshot what this backup uses; settings changed while it runs are
+        // already persisted by their own handlers and must not be reverted
+        // by completion writing back values captured earlier.
+        val passwordSnapshot = savedBackupPassword
+        val keepSnapshot = backupKeep
         scope.launch(Dispatchers.IO) {
             // اگر نوشتن وسط کار شکست بخورد، سندِ خالی/ناقص در پوشه نماند.
             var createdDocUri: android.net.Uri? = null
@@ -635,16 +651,13 @@ internal fun BackupSection(
                 // ۰ بایتی باقی می‌ماند و کاربر خیال می‌کند پشتیبان گرفته شده است.
                 val os = cr.openOutputStream(docUri) ?: throw Exception(cantCreate)
                 os.use { out ->
-                    com.mrm.pgmanager.utils.BackupManager.createBackup(context, out, savedBackupPassword, appVersion)
+                    com.mrm.pgmanager.utils.BackupManager.createBackup(context, out, passwordSnapshot, appVersion)
                 }
-                com.mrm.pgmanager.utils.BackupManager.pruneBackups(context, dirUri, backupKeep)
-                store.saveBackupEnabled(backupEnabled)
-                store.saveBackupIntervalHours(backupInterval)
-                store.saveBackupKeepCount(backupKeep)
-                store.saveBackupPassword(savedBackupPassword)
-                com.mrm.pgmanager.work.BackupWorker.schedule(
-                    context, if (backupEnabled) backupInterval else 0
-                )
+                com.mrm.pgmanager.utils.BackupManager.pruneBackups(context, dirUri, keepSnapshot)
+                // No settings re-save / reschedule here: enabled/interval/
+                // keep/password persist at change time (password only via
+                // its explicit Save), so completion cannot revert a change
+                // made while the backup was running.
             }.onSuccess {
                 backupLastMsg = if (manual) manualOkMsg else autoOkMsg
                 store.saveLastBackupAt(System.currentTimeMillis())
@@ -708,7 +721,7 @@ internal fun BackupSection(
             ) {
                 Text(
                     stringResource(R.string.set_bk_clear_folder), fontSize = DsFont.Caption,
-                    fontWeight = FontWeight.Bold, color = GlassRed
+                    fontWeight = FontWeight.Bold, color = theme.dangerTextColor
                 )
             }
         }
@@ -813,6 +826,24 @@ internal fun BackupSection(
                 )
             )
         }
+        // Confirm field for a new/changed password: a typo here would make
+        // every future backup unrestorable, discovered only at restore time.
+        if (backupPassword != savedBackupPassword && backupPassword.isNotBlank()) {
+            CompactGlassField(
+                value = backupPasswordConfirm,
+                onValueChange = { backupPasswordConfirm = it },
+                placeholder = stringResource(R.string.set_bk_password_confirm),
+                leadingAppIcon = AppIcon.Lock,
+                keyboardType = if (showBackupPassword) KeyboardType.Text else KeyboardType.Password,
+                forceLtrText = true
+            )
+            if (backupPasswordConfirm.isNotEmpty() && backupPasswordConfirm != backupPassword) {
+                Text(
+                    stringResource(R.string.set_bk_password_mismatch),
+                    fontSize = DsFont.Caption, color = theme.dangerTextColor, fontWeight = FontWeight.Bold
+                )
+            }
+        }
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
                 stringResource(
@@ -824,23 +855,25 @@ internal fun BackupSection(
                 ),
                 fontSize = DsFont.Caption, fontWeight = FontWeight.Bold,
                 color = if (savedBackupPassword.isNotBlank() && backupPassword == savedBackupPassword)
-                    theme.successTextColor else GlassRed,
+                    theme.successTextColor else theme.dangerTextColor,
                 modifier = Modifier.weight(1f)
             )
             com.mrm.pgmanager.ui.components.PGTextButton(
                 text = stringResource(R.string.set_bk_password_save),
                 onClick = {
                     savedBackupPassword = backupPassword
+                    backupPasswordConfirm = ""
                     store.saveBackupPassword(backupPassword)
                 },
-                enabled = backupPassword != savedBackupPassword
+                enabled = backupPassword != savedBackupPassword &&
+                    (backupPassword.isBlank() || backupPasswordConfirm == backupPassword)
             )
         }
         // بکاپ بدون رمز شامل توکن‌های ورود به پنل‌هاست؛ هشدار صریح بده.
         if (savedBackupPassword.isBlank()) {
             Text(
                 stringResource(R.string.set_bk_warn_plain), fontSize = DsFont.Caption,
-                color = GlassRed, fontWeight = FontWeight.Bold
+                color = theme.dangerTextColor, fontWeight = FontWeight.Bold
             )
         }
     }

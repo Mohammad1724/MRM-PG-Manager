@@ -22,7 +22,7 @@ internal fun chartAxisTicks(points: List<TrafficPoint>, maxTicks: Int = 5): List
     return (0 until count).map { tick ->
         val index = if (count == 1) 0 else (tick.toDouble() * points.lastIndex / (count - 1)).roundToInt()
         val point = points[index]
-        ChartAxisTick(index, if (points.size == 1) 0f else index.toFloat() / points.lastIndex,
+        ChartAxisTick(index, if (points.size == 1) 0.5f else index.toFloat() / points.lastIndex,
             runCatching { formatter.format(Instant.parse(point.timestamp)) }.getOrDefault(point.timestamp.take(10)))
     }
 }

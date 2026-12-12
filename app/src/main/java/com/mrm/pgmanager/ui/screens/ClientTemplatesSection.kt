@@ -186,14 +186,17 @@ internal fun ClientTemplatesSection(session: Session) {
                     t.templateType.contains(q, ignoreCase = true))
         }
     }
-    val canCreate = canRead && com.mrm.pgmanager.data.AdminAccess.canFor(session, "client_templates", "create")
+    val canCreate = com.mrm.pgmanager.data.AdminAccess.canFor(session, "client_templates", "create")
     val canUpdate = canRead && com.mrm.pgmanager.data.AdminAccess.canFor(session, "client_templates", "update")
     val canDelete = canRead && com.mrm.pgmanager.data.AdminAccess.canFor(session, "client_templates", "delete")
 
     // Prune against the full list, not the search/type-filtered one.
+    // Panel refuses deleting the last template of a type (and system ones).
+    fun deletable(template: ClientTemplate): Boolean =
+        !template.isSystem && templates.count { it.templateType == template.templateType } > 1
     LaunchedEffect(templates, canDelete) {
         selectedIds = if (canDelete) {
-            selectedIds intersect templates.filter { !it.isSystem }.map { it.id }.toSet()
+            selectedIds intersect templates.filter { deletable(it) }.map { it.id }.toSet()
         } else emptySet()
     }
     // Templates have no status dot and no drag grip.
@@ -270,7 +273,7 @@ internal fun ClientTemplatesSection(session: Session) {
         },
         overlay = {
             SelectionBarOverlay(visible = canRead && selectedIds.isNotEmpty()) {
-                val selectable = filtered.filter { !it.isSystem }
+                val selectable = filtered.filter { deletable(it) }
                 InfraBulkBar(
                     count = selectedIds.size,
                     busy = bulkBusy,
@@ -349,7 +352,7 @@ internal fun ClientTemplatesSection(session: Session) {
                         template = template,
                         busy = busyId == template.id,
                         selected = template.id in selectedIds,
-                        onToggleSelect = if (canDelete && !template.isSystem) ({
+                        onToggleSelect = if (canDelete && deletable(template)) ({
                             selectedIds = if (template.id in selectedIds) selectedIds - template.id else selectedIds + template.id
                         }) else null,
                         selectionEnabled = !bulkBusy,
@@ -378,7 +381,7 @@ internal fun ClientTemplatesSection(session: Session) {
                                 busyId = null
                             }
                         }) else null,
-                        onDelete = if (canDelete && !template.isSystem && !bulkBusy && busyId == null) ({ deleting = template }) else null,
+                        onDelete = if (canDelete && deletable(template) && !bulkBusy && busyId == null) ({ deleting = template }) else null,
                         readable = readableRows,
                         slots = templateSlots
                     )
@@ -398,7 +401,7 @@ internal fun ClientTemplatesSection(session: Session) {
             onSave = { name, type, content, isDefault, onResult ->
                 scope.launch {
                     val creating = target.id == 0
-                    if (!com.mrm.pgmanager.data.AdminAccess.canFor(session, "client_templates", "read") ||
+                    if ((!creating && !com.mrm.pgmanager.data.AdminAccess.canFor(session, "client_templates", "read")) ||
                         !com.mrm.pgmanager.data.AdminAccess.canFor(
                             session, "client_templates", if (creating) "create" else "update"
                         )) {
@@ -407,7 +410,7 @@ internal fun ClientTemplatesSection(session: Session) {
                     }
                     runCatching {
                         if (creating) PanelApi.createClientTemplate(session, name, type, content, isDefault)
-                        else PanelApi.modifyClientTemplate(session, target.id, name, content, isDefault)
+                        else PanelApi.modifyClientTemplateSafely(session, target, name, content, isDefault)
                     }.onSuccess {
                         memory.forget("panel-client-template-editor:${target.id}")
                         editing = null
@@ -415,7 +418,10 @@ internal fun ClientTemplatesSection(session: Session) {
                         load()
                     }.onFailure { e ->
                         if (e is kotlinx.coroutines.CancellationException) throw e
-                        onResult(com.mrm.pgmanager.utils.ApiErrorMapper.friendly(context, e),
+                        onResult(
+                            if (e is com.mrm.pgmanager.data.api.StaleEditException)
+                                context.getString(R.string.stale_edit_conflict)
+                            else com.mrm.pgmanager.utils.ApiErrorMapper.friendly(context, e),
                             com.mrm.pgmanager.utils.ApiErrorMapper.kindOf(e) == com.mrm.pgmanager.utils.ApiErrorKind.WRITE_UNCONFIRMED)
                     }
                 }
@@ -674,7 +680,7 @@ private fun ClientTemplateEditorDialog(
                 Column(verticalArrangement = Arrangement.spacedBy(DsSpacing.Xs)) {
                     InfraFieldLabel(
                         stringResource(R.string.ct_name),
-                        color = if (nameError != null) DsSemantic.Danger else null
+                        color = if (nameError != null) theme.dangerTextColor else null
                     )
                     CompactGlassField(
                         value = name,
@@ -735,7 +741,7 @@ private fun ClientTemplateEditorDialog(
                     ) {
                         InfraFieldLabel(
                             stringResource(R.string.ct_content),
-                            color = if (contentError != null) DsSemantic.Danger else null
+                            color = if (contentError != null) theme.dangerTextColor else null
                         )
                         Text(charCount, fontSize = DsFont.Small, color = theme.mutedColor)
                     }
@@ -772,7 +778,9 @@ private fun ClientTemplateEditorDialog(
                 Row(
                     Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(DsRadius.Md)
                         .toggleable(
-                            value = isDefault, enabled = !saving && !writeBlocked,
+                            value = isDefault,
+                            // Panel: default cannot be unset directly.
+                            enabled = !saving && !writeBlocked && !initial.isDefault,
                             role = Role.Checkbox
                         ) { isDefault = it },
                     verticalAlignment = Alignment.CenterVertically,
@@ -783,11 +791,15 @@ private fun ClientTemplateEditorDialog(
                         stringResource(R.string.ct_default), fontSize = DsFont.Body, color = theme.inkColor
                     )
                 }
+                if (initial.isDefault) Text(
+                    stringResource(R.string.ct_default_unset_hint),
+                    fontSize = DsFont.Caption, color = theme.mutedColor
+                )
             }
             // خلاصهٔ فوتر می‌ماند (خطای سرور/اعتبارسنجی)؛ جزئیات کنار خودِ فیلد است.
             errorText?.let {
                 Text(
-                    it, fontSize = DsFont.Caption, color = DsSemantic.Danger,
+                    it, fontSize = DsFont.Caption, color = theme.dangerTextColor,
                     fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.fillMaxWidth()
                         .padding(horizontal = DsSpacing.Xl, vertical = DsSpacing.Xs)

@@ -111,7 +111,8 @@ internal fun RealityScanDialog(session: Session, onDismiss: () -> Unit) {
         sheetState = rememberAppSheetState(),
         containerColor = theme.dialogBgColor, contentColor = theme.inkColor,
         tonalElevation = 0.dp, shape = DsRadius.SheetTop,
-        dragHandle = { Box(Modifier.fillMaxWidth().padding(top = DsSpacing.Mid, bottom = DsSpacing.Sm), contentAlignment = Alignment.Center) { Box(Modifier.width(36.dp).height(4.dp).clip(DsRadius.Full).background(theme.borderColor)) } }
+        dragHandle = { Box(Modifier.fillMaxWidth().padding(top = DsSpacing.Mid, bottom = DsSpacing.Sm), contentAlignment = Alignment.Center) { Box(Modifier.width(36.dp).height(4.dp).clip(DsRadius.Full).background(theme.borderColor)) } },
+        paneTitle = stringResource(R.string.rs_title)
     ) {
         Column(
             Modifier.fillMaxWidth().sheetBottomClearance().verticalScroll(rememberScrollState())
@@ -137,10 +138,10 @@ internal fun RealityScanDialog(session: Session, onDismiss: () -> Unit) {
                 stringResource(R.string.rs_scan), onClick = { scan() },
                 enabled = targetsText.isNotBlank() && !scanning, loading = scanning, icon = null
             )
-            error?.let { Text(it, fontSize = DsFont.Body, color = DsSemantic.Danger) }
+            error?.let { Text(it, fontSize = DsFont.Body, color = theme.dangerTextColor) }
             if (scanning) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    MrmBusyIndicator(color = theme.accentPrimary, size = 16.dp, strokeWidth = 2.dp)
+                    MrmBusyIndicator(color = theme.accentIconColor, size = 16.dp, strokeWidth = 2.dp)
                     Text(stringResource(R.string.rs_scanning), fontSize = DsFont.Body, color = theme.mutedColor)
                 }
             }
@@ -156,7 +157,7 @@ internal fun RealityScanDialog(session: Session, onDismiss: () -> Unit) {
                 rows.forEach { row ->
                     when (row) {
                         is ScanRow.Failed -> RealityScanCardShell(target = row.target, feasible = false) {
-                            Text(stringResource(R.string.rs_failed), fontSize = DsFont.Body, color = DsSemantic.Danger)
+                            Text(stringResource(R.string.rs_failed), fontSize = DsFont.Body, color = theme.dangerTextColor)
                         }
                         is ScanRow.Done -> RealityScanResultCard(row.result)
                     }
@@ -233,7 +234,7 @@ private fun RealityCheckRow(label: String, ok: Boolean) {
         Text(label, fontSize = DsFont.Caption, color = theme.inkColor)
         Text(
             if (ok) "✓" else "✗", fontSize = DsFont.Caption,
-            color = if (ok) DsSemantic.Success else DsSemantic.Danger
+            color = if (ok) theme.successTextColor else theme.dangerTextColor
         )
     }
 }

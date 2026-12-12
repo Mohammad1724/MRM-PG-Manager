@@ -61,7 +61,7 @@ internal class NodeLogConnection(
             // `IllegalStateException("closed")` از source — و هیچ‌کدام خطای جریان
             // نیست اگر خودمان بسته باشیم؛ وگرنه هر خروجِ صفحه یک کرش بود.
             val line = try {
-                src.readUtf8Line() ?: return null
+                readBoundedLine(src) ?: return null
             } catch (e: Exception) {
                 if (closed) return null
                 throw e
@@ -85,6 +85,51 @@ internal class NodeLogConnection(
 }
 
 internal class NodeLogUnexpectedContentException : IllegalStateException("Node logs response is not an event stream")
+
+/** Max bytes kept from one SSE line; the rest is discarded up to the newline. */
+internal const val NodeLogMaxLineBytes = 256L * 1024
+
+/**
+ * `readUtf8Line()` buffers a whole line however long it is — one huge line
+ * from a broken/hostile node could OOM the app. This reads in chunks, keeps
+ * at most [NodeLogMaxLineBytes], discards the overflow to the next newline
+ * and marks the truncation, so the stream stays usable.
+ */
+@Throws(IOException::class)
+internal fun readBoundedLine(src: BufferedSource): String? {
+    val out = okio.Buffer()
+    var truncated = false
+    while (true) {
+        if (!src.request(1)) {
+            // EOF: a partial final line still counts, like readUtf8Line.
+            if (out.size == 0L && !truncated) return null
+            break
+        }
+        val newline = src.buffer.indexOf('\n'.code.toByte())
+        val available = if (newline >= 0) newline else src.buffer.size
+        val room = NodeLogMaxLineBytes - out.size
+        if (available > 0) {
+            if (room > 0) {
+                val take = minOf(available, room)
+                out.write(src.buffer, take)
+                if (take < available) {
+                    src.skip(available - take)
+                    truncated = true
+                }
+            } else {
+                src.skip(available)
+                truncated = true
+            }
+        }
+        if (newline >= 0) {
+            src.skip(1) // the newline itself
+            break
+        }
+    }
+    var line = out.readUtf8()
+    if (line.endsWith("\r")) line = line.dropLast(1)
+    return if (truncated) line + com.mrm.pgmanager.data.model.SseDecoder.TruncationMarker else line
+}
 
 /** Cancel an in-flight handshake and close a response that cannot be delivered to its caller. */
 @OptIn(ExperimentalCoroutinesApi::class)

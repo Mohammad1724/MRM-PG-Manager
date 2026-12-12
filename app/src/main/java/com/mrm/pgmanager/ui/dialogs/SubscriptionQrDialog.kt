@@ -59,7 +59,8 @@ fun SubscriptionQrDialog(user: PanelUser, onDismiss: () -> Unit) {
     val scope = rememberCoroutineScope()
     var busy by remember { mutableStateOf(false) }
 
-    val qrBitmap = remember(user.subUrl) { QrGenerator.encode(user.subUrl) }
+    val hasLink = user.subUrl.isNotBlank()
+    val qrBitmap = remember(user.subUrl) { if (user.subUrl.isBlank()) null else QrGenerator.encode(user.subUrl) }
 
     /** اشتراک‌گذاریِ یک فایل با نوعِ مشخص، به‌همراهِ لینکِ متنی به‌عنوان fallback. */
     fun shareFile(file: java.io.File, mime: String, title: String) {
@@ -78,6 +79,10 @@ fun SubscriptionQrDialog(user: PanelUser, onDismiss: () -> Unit) {
 
     // به اشتراک‌گذاری عکس QR + لینک متنی از طریق FileProvider.
     fun shareQr() {
+        if (!hasLink) {
+            com.mrm.pgmanager.ui.feedback.AppFeedback.error(context.getString(R.string.ud_sub_empty))
+            return
+        }
         val bitmap = qrBitmap ?: run {
             com.mrm.pgmanager.ui.feedback.AppFeedback.error(context.getString(R.string.qr_failed))
             // Fallback: فقط لینک
@@ -117,6 +122,10 @@ fun SubscriptionQrDialog(user: PanelUser, onDismiss: () -> Unit) {
      * رشتهٔ اصلی باعث پرشِ رابط می‌شود.
      */
     fun shareCard() {
+        if (!hasLink) {
+            com.mrm.pgmanager.ui.feedback.AppFeedback.error(context.getString(R.string.ud_sub_empty))
+            return
+        }
         if (busy) return
         busy = true
         scope.launch {
@@ -171,15 +180,19 @@ fun SubscriptionQrDialog(user: PanelUser, onDismiss: () -> Unit) {
                         )
                         Box(Modifier.size(220.dp).clip(DsRadius.Xxl).background(Color.White).padding(DsSpacing.Mid), contentAlignment = Alignment.Center) {
                             if (qrBitmap != null) Image(bitmap = qrBitmap.asImageBitmap(), contentDescription = "QR", modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
-                            else Text(stringResource(R.string.qr_error), fontSize = DsFont.Body)
+                            else Text(stringResource(if (hasLink) R.string.qr_error else R.string.ud_sub_empty), fontSize = DsFont.Body)
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(DsSpacing.Mid), modifier = Modifier.fillMaxWidth()) {
-                            PGSecondaryButton(stringResource(R.string.qr_copy), onClick = {
+                            PGSecondaryButton(stringResource(R.string.qr_copy), enabled = hasLink, onClick = {
+                                if (!hasLink) {
+                                    com.mrm.pgmanager.ui.feedback.AppFeedback.error(context.getString(R.string.ud_sub_empty))
+                                    return@PGSecondaryButton
+                                }
                                 val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
                                 clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Sub", user.subUrl))
                                 com.mrm.pgmanager.ui.feedback.AppFeedback.success(context.getString(R.string.qr_copied))
                             }, modifier = Modifier.weight(1f))
-                            PGSecondaryButton(stringResource(R.string.qr_only), onClick = ::shareQr, modifier = Modifier.weight(1f))
+                            PGSecondaryButton(stringResource(R.string.qr_only), enabled = hasLink, onClick = ::shareQr, modifier = Modifier.weight(1f))
                         }
                         // گزینهٔ اصلی: کارتِ کامل با نام، حجم، اعتبار و برند
                         PGPrimaryButton(
@@ -187,7 +200,7 @@ fun SubscriptionQrDialog(user: PanelUser, onDismiss: () -> Unit) {
                             icon = null,
                             onClick = ::shareCard,
                             modifier = Modifier.fillMaxWidth(),
-                            enabled = !busy,
+                            enabled = !busy && hasLink,
                             loading = busy
                         )
                         PGTextButton(text = stringResource(R.string.qr_close), onClick = onDismiss)

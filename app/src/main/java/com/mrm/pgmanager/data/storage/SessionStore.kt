@@ -106,7 +106,7 @@ class SessionStore(context: Context) {
 
     /** ورود جدید: حساب در لیست ذخیره/به‌روز می‌شود و به‌عنوان حساب فعال تنظیم می‌گردد. */
     fun save(value: Session) {
-        val others = readAccounts().filterNot { it.baseUrl == value.baseUrl && it.username == value.username }
+        val others = readAccounts().filterNot { it.sameAccountAs(value) }
         saveAccounts(others + value)
         setActive(value)
         // ورودِ موفق = نشانهٔ «نشست منقضی شده» دیگر معنایی ندارد.
@@ -126,6 +126,7 @@ class SessionStore(context: Context) {
         prefs.edit()
             .putString("expired_base", expected.baseUrl)
             .putString("expired_username", expected.username)
+            .putBoolean("expired_api_key", expected.isApiKey)
             .remove("base").remove("token").remove("username")
             .apply()
         true
@@ -135,10 +136,13 @@ class SessionStore(context: Context) {
     fun readExpiredAccount(): Session? {
         val base = prefs.getString("expired_base", null) ?: return null
         val username = prefs.getString("expired_username", "") ?: ""
-        return readAccounts().firstOrNull { it.baseUrl == base && it.username == username } ?: Session(base, "", username)
+        val apiKey = prefs.getBoolean("expired_api_key", false)
+        return readAccounts().firstOrNull {
+            it.baseUrl == base && it.username == username && it.isApiKey == apiKey
+        } ?: Session(base, if (apiKey) Session.API_KEY_PREFIX else "", username)
     }
 
-    fun clearExpiredMarker() = prefs.edit().remove("expired_base").remove("expired_username").apply()
+    fun clearExpiredMarker() = prefs.edit().remove("expired_base").remove("expired_username").remove("expired_api_key").apply()
 
     /** کلیدهای نشستِ فعال را بدون تغییر لیست حساب‌ها به حسابِ انتخاب‌شده سوئیچ می‌کند. */
     fun setActive(value: Session) = synchronized(sessionLock) {
@@ -152,7 +156,7 @@ class SessionStore(context: Context) {
     /** خروج کامل: نشستِ فعال و حسابِ متناظر از لیست حذف می‌شود (حساب‌های دیگر باقی می‌مانند). */
     fun clear() = synchronized(sessionLock) {
         val active = read()
-        if (active != null) saveAccounts(readAccounts().filterNot { it.baseUrl == active.baseUrl && it.username == active.username })
+        if (active != null) saveAccounts(readAccounts().filterNot { it.sameAccountAs(active) })
         prefs.edit().remove("base").remove("token").remove("username").apply()
         clearExpiredMarker()
     }
@@ -174,8 +178,14 @@ class SessionStore(context: Context) {
     }
 
     /** حذف یک حساب از لیست (اگر حسابِ فعال باشد حذف نمی‌شود؛ جلوی آن در UI گرفته شده). */
-    fun removeAccount(baseUrl: String, username: String) {
-        saveAccounts(readAccounts().filterNot { it.baseUrl == baseUrl && it.username == username })
+    fun removeAccount(account: Session) {
+        saveAccounts(readAccounts().filterNot { it.sameAccountAs(account) })
+    }
+
+    /** Drop only the active-session keys (restore replaced accounts with an empty list). */
+    fun clearActiveOnly() = synchronized(sessionLock) {
+        prefs.edit().remove("base").remove("token").remove("username").apply()
+        clearExpiredMarker()
     }
 
     // === تم ===
@@ -214,6 +224,18 @@ class SessionStore(context: Context) {
     fun readNotifPrompted(): Boolean = prefs.getBoolean("notif_prompt_shown", false)
 
     fun saveNotifPrompted(value: Boolean) = prefs.edit().putBoolean("notif_prompt_shown", value).apply()
+
+    /**
+     * Whether the system notification-permission dialog was ever requested.
+     * shouldShowRequestPermissionRationale is false both before the first
+     * request and after a permanent denial; without this flag the first
+     * request was mistaken for a permanent denial and the user was sent
+     * straight to Android settings.
+     */
+    fun readNotifPermRequested(): Boolean = prefs.getBoolean("notif_perm_requested", false)
+
+    fun saveNotifPermRequested(value: Boolean) =
+        prefs.edit().putBoolean("notif_perm_requested", value).apply()
 
     fun saveAppLockTimeoutSecs(value: Int) = prefs.edit().putInt("app_lock_timeout", value.coerceIn(0, 3600)).apply()
 
@@ -315,7 +337,7 @@ class SessionStore(context: Context) {
         val editor = prefs.edit()
         if (!sameOwner) {
             // Old global values have no reliable owner: retain them but do not reuse them.
-            listOf("monitor_users_v2", "monitor_nodes_v2", "monitor_flags_v2", "monitor_counts_v2").forEach(editor::remove)
+            listOf("monitor_users_v2", "monitor_nodes_v2", "monitor_flags_v2", "monitor_counts_v2", "monitor_sig_v2").forEach(editor::remove)
             editor.putString("monitor_owner_v2", owner)
         }
         update(editor, sameOwner)
@@ -342,6 +364,19 @@ class SessionStore(context: Context) {
         val counts = if (sameOwner) monitoringJson(session, "monitor_counts_v2") else org.json.JSONObject()
         editor.putString("monitor_counts_v2", counts.put(key, value).toString())
     }
+
+    /** Notification-config signature the stored baseline was built under (null = none/stale). */
+    fun readMonitoringSignature(session: Session): String? = synchronized(sessionLock) {
+        if (read() != session || prefs.getString("monitor_owner_v2", null) != offlineCacheOwner(session)) {
+            return@synchronized null
+        }
+        prefs.getString("monitor_sig_v2", null)
+    }
+
+    fun saveMonitoringSignature(session: Session, signature: String) =
+        updateMonitoringState(session) { editor, _ ->
+            editor.putString("monitor_sig_v2", signature)
+        }
 
     fun readNodeStates(session: Session): Map<Int, Boolean> = runCatching {
         val obj = monitoringJson(session, "monitor_nodes_v2")
@@ -539,7 +574,8 @@ class SessionStore(context: Context) {
                 notes = o.optString("notes", o.optString("note", "")),
                 autoDisabled = o.optBoolean("autoDisabled", o.optBoolean("auto_disabled", false)),
                 userId = o.optLong("userId", o.optLong("user_id", 0L)),
-                autoDisabledByApp = o.optBoolean("autoDisabledByApp", false)
+                autoDisabledByApp = o.optBoolean("autoDisabledByApp", false),
+                ownerAdmin = o.optString("ownerAdmin", "")
             )
             map[debtorKey(baseUrl, username)] = info
         }
@@ -559,6 +595,7 @@ class SessionStore(context: Context) {
                 put("autoDisabled", d.autoDisabled)
                 put("userId", d.userId)
                 put("autoDisabledByApp", d.autoDisabledByApp)
+                put("ownerAdmin", d.ownerAdmin)
             })
         }
         prefs.edit().putString("debtors", arr.toString()).apply()

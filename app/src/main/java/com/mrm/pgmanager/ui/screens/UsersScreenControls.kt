@@ -223,23 +223,29 @@ internal fun TopBarHeader(
 
 @Composable
 internal fun StatsCardsRow(
-    totalUsers: Int,
-    activeUsers: Int,
-    onlineUsers: Int,
+    // Null = unknown (panel stats unavailable and the local list is only a
+    // page): rendered as a dash, never as the downloaded page size.
+    totalUsers: Int?,
+    activeUsers: Int?,
+    onlineUsers: Int?,
     debtorCount: Int = 0
 ) {
     val theme = LocalThemeState.current
+    val isFa = com.mrm.pgmanager.utils.rememberIsFa()
+    val animatedOnline = animatedCount(onlineUsers ?: 0)
+    val animatedActive = animatedCount(activeUsers ?: 0)
+    val animatedTotal = animatedCount(totalUsers ?: 0)
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(DsSpacing.Md)) {
         // همان hierarchy پنل: شاخص‌های زنده در بالا و شمار کل در یک سطح جداگانه.
         Row(horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md), modifier = Modifier.fillMaxWidth()) {
-            StatGlassCard(icon = AppIcon.Wifi, label = stringResource(R.string.online_users), value = "${animatedCount(onlineUsers)}", accent = GlassGreen, modifier = Modifier.weight(1f))
-            StatGlassCard(icon = AppIcon.Check, label = stringResource(R.string.active_users), value = "${animatedCount(activeUsers)}", accent = theme.accentPrimary, modifier = Modifier.weight(1f))
+            StatGlassCard(icon = AppIcon.Wifi, label = stringResource(R.string.online_users), value = if (onlineUsers == null) "—" else com.mrm.pgmanager.utils.localizedCount(animatedOnline, isFa), accent = GlassGreen, modifier = Modifier.weight(1f))
+            StatGlassCard(icon = AppIcon.Check, label = stringResource(R.string.active_users), value = if (activeUsers == null) "—" else com.mrm.pgmanager.utils.localizedCount(animatedActive, isFa), accent = theme.accentPrimary, modifier = Modifier.weight(1f))
         }
         Row(horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md), modifier = Modifier.fillMaxWidth()) {
-            StatGlassCard(icon = AppIcon.Users, label = stringResource(R.string.users_section), value = "${animatedCount(totalUsers)}", accent = theme.accentPrimary, modifier = Modifier.weight(1f))
+            StatGlassCard(icon = AppIcon.Users, label = stringResource(R.string.users_section), value = if (totalUsers == null) "—" else com.mrm.pgmanager.utils.localizedCount(animatedTotal, isFa), accent = theme.accentPrimary, modifier = Modifier.weight(1f))
             // کارتِ بدهکار همیشه هست (در صفر با رنگِ خنثی) تا هندسهٔ شبکهٔ ۲×۲ با
             // صفر/ناصفر شدنِ شمارِ بدهکارها جابه‌جا نشود.
-            StatGlassCard(icon = AppIcon.Warning, label = stringResource(R.string.debtor), value = "${animatedCount(debtorCount)}", accent = if (debtorCount > 0) GlassRed else theme.mutedColor, modifier = Modifier.weight(1f))
+            StatGlassCard(icon = AppIcon.Warning, label = stringResource(R.string.debtor), value = com.mrm.pgmanager.utils.localizedCount(animatedCount(debtorCount), isFa), accent = if (debtorCount > 0) GlassRed else theme.mutedColor, modifier = Modifier.weight(1f))
         }
     }
 }
@@ -389,12 +395,12 @@ internal fun FilterAndControlBar(
                     stringResource(R.string.limited) to UserFilter.LIMITED,
                     stringResource(R.string.on_hold) to UserFilter.ON_HOLD,
                     stringResource(R.string.disabled) to UserFilter.DISABLED,
-                    stringResource(R.string.us_filter_expiring_soon, expiringWindowDays) to UserFilter.EXPIRING_SOON,
+                    stringResource(R.string.us_filter_expiring_soon, com.mrm.pgmanager.utils.localizedCount(expiringWindowDays, com.mrm.pgmanager.utils.rememberIsFa())) to UserFilter.EXPIRING_SOON,
                     stringResource(R.string.us_filter_no_limit) to UserFilter.NO_LIMIT,
                     stringResource(R.string.us_filter_no_expire) to UserFilter.NO_EXPIRE,
                     stringResource(R.string.us_filter_no_group) to UserFilter.NO_GROUP,
                     stringResource(R.string.near_limit) to UserFilter.NEAR_LIMIT,
-                    (if (debtorCount > 0) stringResource(R.string.debtor) + " ($debtorCount)" else stringResource(R.string.debtor)) to UserFilter.DEBTOR
+                    (if (debtorCount > 0) stringResource(R.string.debtor) + " (" + com.mrm.pgmanager.utils.localizedCount(debtorCount, com.mrm.pgmanager.utils.rememberIsFa()) + ")" else stringResource(R.string.debtor)) to UserFilter.DEBTOR
                 )
                 val filterRow: @Composable (Pair<String, UserFilter>, Modifier) -> Unit = { (label, filter), modifier ->
                     PickerOptionRow(label = label, selected = currentFilter == filter, modifier = modifier, compact = true) {
@@ -553,7 +559,7 @@ private fun filterLabel(f: UserFilter, expiringWindowDays: Int = com.mrm.pgmanag
     UserFilter.LIMITED -> stringResource(R.string.limited)
     UserFilter.ON_HOLD -> stringResource(R.string.on_hold)
     UserFilter.DISABLED -> stringResource(R.string.disabled)
-    UserFilter.EXPIRING_SOON -> stringResource(R.string.us_filter_expiring_soon, expiringWindowDays)
+    UserFilter.EXPIRING_SOON -> stringResource(R.string.us_filter_expiring_soon, com.mrm.pgmanager.utils.localizedCount(expiringWindowDays, com.mrm.pgmanager.utils.rememberIsFa()))
     UserFilter.NO_LIMIT -> stringResource(R.string.us_filter_no_limit)
     UserFilter.NO_EXPIRE -> stringResource(R.string.us_filter_no_expire)
     UserFilter.NO_GROUP -> stringResource(R.string.us_filter_no_group)

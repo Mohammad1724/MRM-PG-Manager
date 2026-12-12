@@ -1,5 +1,6 @@
 package com.mrm.pgmanager.ui.screens
 
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -111,7 +112,11 @@ private fun CleanupToolsCard(
 
     var target by remember(session) { mutableStateOf("expired") }
     var picker by remember(session) { mutableStateOf(false) }
-    var preview by remember(session) { mutableStateOf<List<String>?>(null) }
+    // پیش‌نمایشِ منجمد: حذف فقط شناسه‌های همین پیش‌نمایش را می‌زند.
+    var preview by remember(session) { mutableStateOf<com.mrm.pgmanager.data.model.CleanupPreview?>(null) }
+    // پنل برای هدفِ inactive مهلتِ expired_before را الزامی می‌خواهد؛
+    // تعداد روز را کاربر می‌گوید (پیش‌فرض ۳۰، مثل دیالوگِ صفحهٔ کاربران).
+    var inactiveDays by remember(session) { mutableStateOf("30") }
     var busy by remember(session) { mutableStateOf(false) }
     var notice by remember(session) { mutableStateOf<String?>(null) }
     var failure by remember(session) { mutableStateOf<String?>(null) }
@@ -173,31 +178,55 @@ private fun CleanupToolsCard(
                 expanded = picker,
                 onClick = { picker = true }
             )
+            if (target == PanelApi.CLEANUP_INACTIVE) {
+                HostEditorTextField(
+                    label = stringResource(R.string.us_cleanup_inactive_days),
+                    value = inactiveDays,
+                    onChange = {
+                        inactiveDays = com.mrm.pgmanager.utils.normalizePersianDigits(it)
+                            .filter(Char::isDigit)
+                        preview = null
+                    },
+                    enabled = !busy && !saving, keyboardType = KeyboardType.Number
+                )
+            }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md),
                 verticalAlignment = Alignment.CenterVertically) {
                 PGTextButton(
                     text = stringResource(R.string.ps_cleanup_preview),
-                    enabled = !busy && !saving,
+                    enabled = !busy && !saving &&
+                        (target != PanelApi.CLEANUP_INACTIVE ||
+                            (inactiveDays.toIntOrNull() ?: 0) > 0),
                     modifier = Modifier.weight(0.35f),
                     onClick = {
                         preview = null
                         run({ AdminAccess.canFor(session, "users", "delete") }) {
-                            val names = PanelApi.expiredUsernames(session, target)
-                            preview = names
-                            context.getString(R.string.ps_cleanup_preview_result, names.size)
+                            val cutoff = if (target == PanelApi.CLEANUP_INACTIVE) {
+                                java.time.Instant.now()
+                                    .minus(
+                                        (inactiveDays.toIntOrNull() ?: 30).toLong(),
+                                        java.time.temporal.ChronoUnit.DAYS
+                                    ).toString()
+                            } else null
+                            val frozen = PanelApi.cleanupPreview(session, target, cutoff)
+                            preview = frozen
+                            context.getString(R.string.ps_cleanup_preview_result, frozen.names.size)
                         }
                     }
                 )
                 OutlinedDangerPill(
                     text = stringResource(R.string.ps_cleanup_delete),
-                    enabled = !busy && !saving && !preview.isNullOrEmpty(),
+                    enabled = !busy && !saving && preview?.names?.isNotEmpty() == true,
                     modifier = Modifier.weight(0.65f),
                     onClick = { confirmDelete = true }
                 )
             }
-            preview?.takeIf { it.isNotEmpty() }?.let { names ->
+            preview?.names?.takeIf { it.isNotEmpty() }?.let { names ->
                 Text(
-                    names.take(5).joinToString(nameSeparator) + if (names.size > 5) " …" else "",
+                    names.take(12).joinToString(nameSeparator) +
+                        if (names.size > 12) {
+                            stringResource(R.string.us_bulk_preview_more, names.size - 12)
+                        } else "",
                     fontSize = DsFont.Caption, color = theme.mutedColor
                 )
             }
@@ -242,18 +271,29 @@ private fun CleanupToolsCard(
         }
     }
     if (confirmDelete) {
+        val frozen = preview
         ConfirmActionDialog(
             title = stringResource(R.string.ps_cleanup_delete),
-            message = stringResource(R.string.ps_cleanup_delete_confirm, preview?.size ?: 0, cleanupTargetLabel(target)),
+            message = stringResource(
+                R.string.ps_cleanup_delete_confirm,
+                frozen?.names?.size ?: 0, cleanupTargetLabel(target)
+            ) + (frozen?.names?.takeIf { it.isNotEmpty() }?.let { names ->
+                "\n\n" + names.take(12).joinToString(nameSeparator) +
+                    if (names.size > 12) {
+                        stringResource(R.string.us_bulk_preview_more, names.size - 12)
+                    } else ""
+            } ?: ""),
             confirmLabel = stringResource(R.string.ps_cleanup_delete),
             danger = true,
             onDismiss = { confirmDelete = false },
             onConfirm = {
                 confirmDelete = false
-                run({ AdminAccess.canFor(session, "users", "delete") }) {
-                    val removed = PanelApi.deleteExpiredUsers(session, target)
-                    preview = null
-                    context.getString(R.string.ps_cleanup_deleted_result, removed)
+                if (frozen != null) {
+                    run({ AdminAccess.canFor(session, "users", "delete") }) {
+                        val removed = PanelApi.deleteFrozenCleanup(session, frozen)
+                        preview = null
+                        context.getString(R.string.ps_cleanup_deleted_result, removed)
+                    }
                 }
             }
         )
@@ -481,7 +521,7 @@ private fun OutlinedDangerPill(
     Box(
         modifier.heightIn(min = DsComponent.ButtonCompact).clip(DsRadius.Full)
             .border(BorderStroke(DsBorder.Hairline, color.copy(alpha = 0.55f)), DsRadius.Full)
-            .clickable(enabled = enabled) { onClick() }
+            .clickable(enabled = enabled, role = Role.Button) { onClick() }
             .padding(horizontal = DsSpacing.Xl),
         contentAlignment = Alignment.Center
     ) {

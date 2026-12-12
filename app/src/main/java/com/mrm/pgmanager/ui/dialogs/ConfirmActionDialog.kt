@@ -67,7 +67,9 @@ fun ConfirmActionDialog(
      * وقتی مقدار داشته باشد، دکمهٔ تأیید تا تایپِ دقیقِ همان واژه غیرفعال است —
      * الگویی که جلوی «تأییدِ رفلکسی و پشیمانی» را می‌گیرد.
      */
-    confirmWord: String? = null
+    confirmWord: String? = null,
+    /** In-flight gate: while true the dialog cannot be dismissed or re-confirmed. */
+    busy: Boolean = false
 ) {
     val theme = LocalThemeState.current
     val context = LocalContext.current
@@ -76,13 +78,13 @@ fun ConfirmActionDialog(
     val submission = remember(title, message, confirmWord) { ConfirmationSubmission() }
     val wordSatisfied = confirmWord == null || typed.trim() == confirmWord
     val confirm: () -> Unit = {
-        if (submission.tryClaim(typed, confirmWord)) {
+        if (!busy && submission.tryClaim(typed, confirmWord)) {
             submitted = true
             if (danger) Haptics.warn(context) else Haptics.tick(context)
             onConfirm()
         }
     }
-    LocalChoiceWindow.current.Show(onDismiss = onDismiss) {
+    LocalChoiceWindow.current.Show(onDismiss = { if (!busy) onDismiss() }) {
         LiquidGlassTheme(themeState = theme, drawBackground = false) {
             Box(Modifier.fillMaxWidth().paneTitle(title).imePadding().verticalScroll(rememberScrollState()).clip(DsRadius.Xxl).background(theme.dialogBgColor).border(BorderStroke(1.dp, theme.borderColor), DsRadius.Xxl).padding(DsSpacing.Xxxl)) {
                 Column(verticalArrangement = Arrangement.spacedBy(DsSpacing.Xl)) {
@@ -115,13 +117,13 @@ fun ConfirmActionDialog(
                         }
                     }
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(DsSpacing.Lg)) {
-                        PGSecondaryButton(stringResource(R.string.cancel), onClick = onDismiss, modifier = Modifier.weight(1f))
+                        PGSecondaryButton(stringResource(R.string.cancel), onClick = onDismiss, enabled = !busy, modifier = Modifier.weight(1f))
                         // بی‌وزن تا متنِ دکمه بریده نشود؛ «لغو» باقیِ جا را می‌گیرد
                         // (برچسبِ تأیید اینجا پویاست: «حذفِ <نام>» و طولانی‌ترین‌ها را می‌سازد).
                         if (danger) {
-                            PGDangerButton(confirmLabel, onClick = confirm, enabled = wordSatisfied && !submitted)
+                            PGDangerButton(confirmLabel, onClick = confirm, enabled = wordSatisfied && !submitted, loading = busy)
                         } else {
-                            PGPrimaryButton(confirmLabel, onClick = confirm, enabled = wordSatisfied && !submitted)
+                            PGPrimaryButton(confirmLabel, onClick = confirm, enabled = wordSatisfied && !submitted, loading = busy)
                         }
                     }
                 }

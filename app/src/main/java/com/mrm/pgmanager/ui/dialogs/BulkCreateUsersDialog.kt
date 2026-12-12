@@ -1,5 +1,6 @@
 package com.mrm.pgmanager.ui.dialogs
 
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -40,6 +41,8 @@ import com.mrm.pgmanager.ui.theme.primarySurface
 import com.mrm.pgmanager.ui.designsystem.DsBorder
 import com.mrm.pgmanager.ui.designsystem.DsRadius
 import com.mrm.pgmanager.ui.designsystem.MrmBusyIndicator
+import com.mrm.pgmanager.ui.screens.reconciledTemplateSelection
+import com.mrm.pgmanager.ui.screens.templateSelectionUsable
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import java.time.LocalDate
@@ -65,6 +68,7 @@ fun BulkCreateUsersDialog(
     var useTemplate by drafts.retain("useTemplate") { mutableStateOf(true) }
     var templates by drafts.retain("templates") { mutableStateOf<List<UserTemplateItem>>(emptyList()) }
     var templatesLoading by drafts.retain("templatesLoading") { mutableStateOf(true) }
+    var templatesFailed by drafts.retain("templatesFailed") { mutableStateOf(false) }
     var selectedTemplate by drafts.retain("selectedTemplate") { mutableStateOf<Int?>(null) }
     var limitGb by drafts.retain("limitGb") { mutableStateOf("50") }
     var days by drafts.retain("days") { mutableStateOf("30") }
@@ -79,13 +83,21 @@ fun BulkCreateUsersDialog(
     LaunchedEffect(Unit) {
         if (running || done) return@LaunchedEffect
         templatesLoading = true
-        templates = runCatching { PanelApi.userTemplates(session) }.getOrDefault(emptyList())
+        templatesFailed = false
+        // A load error is not "no templates": keep them distinct so the
+        // admin knows template creation is unavailable, not empty.
+        val result = runCatching { PanelApi.userTemplates(session) }
+        templates = result.getOrDefault(emptyList())
+        templatesFailed = result.isFailure
         if (templates.isEmpty()) useTemplate = false
-        if (selectedTemplate == null) selectedTemplate = templates.firstOrNull()?.id
+        // Retained selection may name a deleted template; reconcile it
+        // against the fresh list instead of starting with a stale id.
+        selectedTemplate = reconciledTemplateSelection(selectedTemplate, templates)
         templatesLoading = false
     }
 
-    val canStart = !templatesLoading && (!useTemplate || selectedTemplate != null) &&
+    val canStart = !templatesLoading &&
+        (!useTemplate || templateSelectionUsable(selectedTemplate, templates, templatesLoading, templatesFailed)) &&
         (useTemplate || (com.mrm.pgmanager.data.model.UserEditorFields.parseDataLimit(com.mrm.pgmanager.utils.normalizePersianDigits(limitGb)) != null &&
             com.mrm.pgmanager.utils.FormDuration.isValidDays(days)))
 
@@ -199,11 +211,13 @@ fun BulkCreateUsersDialog(
                         ) { useTemplate = it == 0 }
                         if (templatesLoading) {
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md)) {
-                                MrmBusyIndicator(color = theme.accentPrimary, size = 13.dp, strokeWidth = 2.dp)
+                                MrmBusyIndicator(color = theme.accentIconColor, size = 13.dp, strokeWidth = 2.dp)
                                 Text(stringResource(R.string.bc_loading_templates), fontSize = DsFont.Caption, color = theme.mutedColor)
                             }
+                        } else if (templatesFailed) {
+                            Text(stringResource(R.string.bc_templates_load_failed), fontSize = DsFont.Caption, color = theme.dangerTextColor)
                         } else if (useTemplate && templates.isEmpty()) {
-                            Text(stringResource(R.string.bc_no_templates), fontSize = DsFont.Caption, color = GlassRed)
+                            Text(stringResource(R.string.bc_no_templates), fontSize = DsFont.Caption, color = theme.dangerTextColor)
                         }
                         if (useTemplate && templates.isNotEmpty()) {
                             // نامِ تمپلیت‌ها معمولاً فارسیِ کش‌دار است و تعدادشان هم
@@ -211,7 +225,7 @@ fun BulkCreateUsersDialog(
                             PGWrapRow(modifier = Modifier.fillMaxWidth(), horizontalGap = DsSpacing.Sm, verticalGap = 0.dp) {
                                 templates.forEach { t ->
                                     val picked = selectedTemplate == t.id
-                                    Box(Modifier.padding(vertical = 5.dp).heightIn(min = 48.dp).clip(DsRadius.Sm).clickable { selectedTemplate = t.id }.primarySurface(theme, picked, DsRadius.Sm, idle = theme.searchBgColor, idleBorder = theme.borderColor).padding(horizontal = DsSpacing.Mid), contentAlignment = Alignment.Center) {
+                                    Box(Modifier.padding(vertical = 5.dp).heightIn(min = 48.dp).clip(DsRadius.Sm).clickable(role = Role.Button) { selectedTemplate = t.id }.primarySurface(theme, picked, DsRadius.Sm, idle = theme.searchBgColor, idleBorder = theme.borderColor).padding(horizontal = DsSpacing.Mid), contentAlignment = Alignment.Center) {
                                         Text(t.name, fontSize = DsFont.Caption, fontWeight = FontWeight.Bold, color = if (picked) theme.onPrimary else theme.inkColor, maxLines = 1)
                                     }
                                 }
@@ -231,12 +245,12 @@ fun BulkCreateUsersDialog(
                             }
                         }
                     }
-                    if (!useTemplate && !com.mrm.pgmanager.utils.FormDuration.isValidDays(days)) Text(stringResource(R.string.ux_invalid_days), color = GlassRed)
+                    if (!useTemplate && !com.mrm.pgmanager.utils.FormDuration.isValidDays(days)) Text(stringResource(R.string.ux_invalid_days), color = theme.dangerTextColor)
                     if (!useTemplate && days.isBlank()) Text(stringResource(R.string.ux_unlimited_days), color = theme.mutedColor)
                     // تعداد + یادداشت
                     SettingsCard(stringResource(R.string.bc_count_and_note), AppIcon.Tune) {
                         SettingsStepper(stringResource(R.string.bc_count), count, stringResource(R.string.bc_number), 1..100) { count = it }
-                        CompactGlassField(note, { note = it.take(200) }, stringResource(R.string.bc_note_hint), leadingAppIcon = AppIcon.Note, keyboardType = KeyboardType.Text, fieldHeight = 38.dp)
+                        CompactGlassField(note, { note = it.take(200) }, stringResource(R.string.bc_note_hint), label = stringResource(R.string.ue_note), leadingAppIcon = AppIcon.Note, keyboardType = KeyboardType.Text, fieldHeight = 38.dp)
                     }
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md)) {
                         PGSecondaryButton(stringResource(R.string.bc_cancel), onClick = { finish() }, modifier = Modifier.weight(.38f))
@@ -246,7 +260,7 @@ fun BulkCreateUsersDialog(
                     // نمای پیشرفت / نتیجه
                     SettingsCard(if (done) stringResource(R.string.bc_result) else stringResource(R.string.bc_creating), AppIcon.Users, accent = if (done) GlassGreen else theme.accentPrimary) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md)) {
-                            if (!done) MrmBusyIndicator(color = theme.accentPrimary, size = 16.dp, strokeWidth = 2.dp)
+                            if (!done) MrmBusyIndicator(color = theme.accentIconColor, size = 16.dp, strokeWidth = 2.dp)
                             Text(stringResource(R.string.bc_progress, progress, count), fontSize = DsFont.Body, fontWeight = FontWeight.ExtraBold, color = theme.inkColor)
                         }
                         Box(Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(4.dp)).background(theme.searchBgColor)) {
@@ -254,11 +268,11 @@ fun BulkCreateUsersDialog(
                         }
                         if (done) {
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md)) {
-                                RoundedAppIcon(AppIcon.CheckCircle, tint = GlassGreen, size = 16.dp)
+                                RoundedAppIcon(AppIcon.CheckCircle, tint = theme.successTextColor, size = 16.dp)
                                 Text(stringResource(if (errors.isEmpty()) R.string.bc_created_n else R.string.bc_confirmed_created_n, successCount), fontSize = 11.5.sp, fontWeight = FontWeight.Bold, color = theme.successTextColor)
                             }
                             if (errors.isNotEmpty()) {
-                                Text(stringResource(R.string.bc_errors_n, errors.size), fontSize = DsFont.Caption, fontWeight = FontWeight.Bold, color = GlassRed)
+                                Text(stringResource(R.string.bc_errors_n, errors.size), fontSize = DsFont.Caption, fontWeight = FontWeight.Bold, color = theme.dangerTextColor)
                                 Column(Modifier.fillMaxWidth().heightIn(max = 150.dp).clip(DsRadius.Md).background(GlassRed.copy(.06f)).border(BorderStroke(DsBorder.Hairline, GlassRed.copy(.20f)), DsRadius.Md).padding(DsSpacing.Md).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(DsSpacing.Xs)) {
                                     errors.forEach { com.mrm.pgmanager.ui.components.MrmText(it, fontSize = DsFont.Caption, isTechnical = true) }
                                 }

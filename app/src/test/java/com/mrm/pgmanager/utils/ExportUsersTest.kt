@@ -54,6 +54,16 @@ class ExportUsersTest {
         assertFalse(usersToCsv(listOf(u)).contains("example.test"))
     }
 
+    @Test fun `formula-leading cells are neutralised`() {
+        for (evil in listOf("=2+2", "+2+2", "-2+2", "@SUM(A1)", "  =cmd", "\t=cmd")) {
+            val csv = usersToCsv(listOf(user(evil, username = evil)))
+            assertTrue(evil, csv.contains("\"'$evil\""))
+            assertFalse(evil, csv.contains("\"$evil\""))
+        }
+        // مقدار عادی دست نمی‌خورد.
+        assertTrue(usersToCsv(listOf(user("hello"))).contains("\"hello\""))
+    }
+
     @Test fun `json export keeps newline inside note intact`() {
         // JSON برخلاف CSV باید محتوای خام را نگه دارد (org.json خودش escape می‌کند).
         val json = usersToJson(listOf(user("line1\nline2")))

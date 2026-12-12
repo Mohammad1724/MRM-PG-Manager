@@ -129,6 +129,23 @@ object JalaliCalendar {
             normalized
         }
     }
+    /**
+     * تاریخ‌وساعتِ نمایشی از epoch: فارسی = شمسی با ارقام فارسی، انگلیسی =
+     * میلادی با ارقام لاتین. (پیش‌نمایش پشتیبان قبلاً همیشه میلادیِ لاتین بود.)
+     */
+    fun formatEpochDateTime(epochMillis: Long, isFa: Boolean): String {
+        val zoned = Instant.ofEpochMilli(epochMillis).atZone(ZoneId.systemDefault())
+        val time = "%02d:%02d".format(Locale.US, zoned.hour, zoned.minute)
+        return if (isFa) {
+            val jalali = gregorianToJalali(zoned.year, zoned.monthValue, zoned.dayOfMonth)
+            CardText.toPersianDigits("$jalali $time")
+        } else {
+            "%04d/%02d/%02d %s".format(
+                Locale.US, zoned.year, zoned.monthValue, zoned.dayOfMonth, time
+            )
+        }
+    }
+
     fun todayJalali(): Date {
         val today = LocalDate.now()
         return gregorianToJalali(today.year, today.monthValue, today.dayOfMonth)

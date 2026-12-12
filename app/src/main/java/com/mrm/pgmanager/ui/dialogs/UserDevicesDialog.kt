@@ -1,5 +1,6 @@
 package com.mrm.pgmanager.ui.dialogs
 
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -79,8 +80,8 @@ fun UserDevicesDialog(
     session: Session,
     user: PanelUser,
     onDismiss: () -> Unit,
-    /** پس از هر تغییر موفق (برای خالی‌کردنِ کشِ ردیف‌ها در صفحهٔ زیر). */
-    onChanged: () -> Unit = {}
+    /** پس از هر تغییر موفق، با تعدادِ باقی‌مانده (برای بجِ ردیف در صفحهٔ زیر). */
+    onChanged: (remainingCount: Int) -> Unit = {}
 ) {
     val theme = LocalThemeState.current
     val context = LocalContext.current
@@ -92,6 +93,7 @@ fun UserDevicesDialog(
     var busyHwid by remember(user.id) { mutableStateOf<String?>(null) }
     var resetting by remember(user.id) { mutableStateOf(false) }
     var resetConfirm by remember(user.id) { mutableStateOf(false) }
+    var pendingForget by remember(user.id) { mutableStateOf<UserDevice?>(null) }
     var banner by remember(user.id) { mutableStateOf<String?>(null) }
 
     val canDelete = AdminAccess.can("hwids", "delete")
@@ -117,7 +119,7 @@ fun UserDevicesDialog(
                     // همان لحظه می‌رود.
                     devices = devices.filterNot { it.hwid == device.hwid }
                     AppFeedback.success(context.getString(R.string.ud_device_removed))
-                    onChanged()
+                    onChanged(devices.size)
                 }
                 .onFailure { banner = ApiErrorMapper.friendly(context, it) }
             busyHwid = null
@@ -133,7 +135,7 @@ fun UserDevicesDialog(
                 .onSuccess {
                     devices = emptyList()
                     AppFeedback.success(context.getString(R.string.ud_devices_reset_done))
-                    onChanged()
+                    onChanged(0)
                 }
                 .onFailure { banner = ApiErrorMapper.friendly(context, it) }
             resetting = false
@@ -174,7 +176,7 @@ fun UserDevicesDialog(
                         .padding(horizontal = DsSpacing.Mid, vertical = DsSpacing.Md),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(it, fontSize = DsFont.Caption, color = DsSemantic.Danger, modifier = Modifier.weight(1f))
+                    Text(it, fontSize = DsFont.Caption, color = theme.dangerTextColor, modifier = Modifier.weight(1f))
                 }
             }
 
@@ -183,7 +185,7 @@ fun UserDevicesDialog(
                 loading -> Box(
                     Modifier.fillMaxWidth().heightIn(min = 120.dp),
                     contentAlignment = Alignment.Center
-                ) { MrmBusyIndicator(color = theme.accentPrimary, size = 40.dp, strokeWidth = 2.5.dp) }
+                ) { MrmBusyIndicator(color = theme.accentIconColor, size = 40.dp, strokeWidth = 2.5.dp) }
 
                 loadError != null -> Column(
                     Modifier.fillMaxWidth(),
@@ -215,7 +217,8 @@ fun UserDevicesDialog(
                             device = device,
                             busy = busyHwid == device.hwid,
                             canDelete = canDelete && !resetting && busyHwid == null,
-                            onForget = { forget(device) }
+                            // Single-device delete confirms first, like forget-all.
+                            onForget = { pendingForget = device }
                         )
                     }
                 }
@@ -238,6 +241,16 @@ fun UserDevicesDialog(
         }
     }
 
+    pendingForget?.let { device ->
+        ConfirmActionDialog(
+            title = stringResource(R.string.ud_device_forget_title),
+            message = stringResource(R.string.ud_device_forget_msg),
+            confirmLabel = stringResource(R.string.ud_device_forget),
+            danger = true,
+            onDismiss = { pendingForget = null },
+            onConfirm = { pendingForget = null; forget(device) }
+        )
+    }
     if (resetConfirm) {
         ConfirmActionDialog(
             title = stringResource(R.string.ud_devices_reset_title),
@@ -285,9 +298,9 @@ private fun DeviceRow(
                 )
             }
         }
-        if (busy) MrmBusyIndicator(color = theme.accentPrimary, size = 16.dp, strokeWidth = 2.dp)
+        if (busy) MrmBusyIndicator(color = theme.accentIconColor, size = 16.dp, strokeWidth = 2.dp)
         if (canDelete) Box(
-            Modifier.heightIn(min = 48.dp).clip(DsRadius.Sm).clickable { onForget() }
+            Modifier.heightIn(min = 48.dp).clip(DsRadius.Sm).clickable(role = Role.Button) { onForget() }
                 .background(theme.cardSurfaceColor)
                 .border(BorderStroke(DsBorder.Hairline, DsSemantic.Danger.copy(0.2f)), DsRadius.Sm)
                 .pressScale(0.9f)
@@ -296,7 +309,7 @@ private fun DeviceRow(
         ) {
             Text(
                 stringResource(R.string.ud_device_forget), fontSize = DsFont.Caption,
-                fontWeight = FontWeight.Bold, color = DsSemantic.Danger
+                fontWeight = FontWeight.Bold, color = theme.dangerTextColor
             )
         }
     }

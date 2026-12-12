@@ -58,7 +58,7 @@ internal fun ApiKeyQuotaDialog(
         if (!busy) { if (dirty) discardConfirm = true else onDismiss() }
     }
 
-    AppDialog(onDismissRequest = requestDismiss) {
+    AppDialog(onDismissRequest = requestDismiss, paneTitle = stringResource(R.string.ak_edit_quota)) {
         androidx.compose.runtime.CompositionLocalProvider(
             com.mrm.pgmanager.ui.components.LocalFormEnabled provides (!busy && !writeBlocked)
         ) {

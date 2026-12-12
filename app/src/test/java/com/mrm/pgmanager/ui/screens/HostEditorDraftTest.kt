@@ -52,6 +52,27 @@ class HostEditorDraftTest {
         assertFalse(baseline.copy(status = baseline.status.reversed()).isDirtyComparedTo(baseline))
     }
 
+    @Test fun `order-only edits are not dirty and produce no changes`() {
+        val baseline = HostDraft.from(original)
+        val reordered = baseline.copy(
+            addressesText = "b.example, a.example",
+            remark = " example ",
+            portText = "0443"
+        )
+        // host در raw نیست؛ اول مقدار پایه را با همان مجموعه بساز تا فقط ترتیب فرق کند.
+        val withHost = baseline.withField("host", "a.example, b.example")
+        val reorderedHost = withHost.copy(
+            addressesText = "b.example, a.example",
+            remark = " example ",
+            portText = "0443"
+        ).withField("host", "b.example, a.example")
+        assertFalse(reorderedHost.isDirtyComparedTo(withHost))
+        assertTrue(reordered.changes(original).isEmpty())
+        assertFalse(baseline.copy(templateTouched = true).isDirtyComparedTo(baseline))
+        // تغییر واقعی همچنان dirty است.
+        assertTrue(baseline.copy(addressesText = "a.example").isDirtyComparedTo(baseline))
+    }
+
     @Test fun `template is only changed after an explicit selection`() {
         val draft = HostDraft.from(original)
         assertTrue(draft.copy(templateTouched = true).changes(original).isEmpty())

@@ -2,6 +2,7 @@ package com.mrm.pgmanager.utils
 
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import java.time.LocalDate
@@ -86,5 +87,22 @@ class JalaliCalendarTest {
         val twoDaysAgo = java.time.Instant.now().minusSeconds(2 * 86400 + 5).toString()
         assertEquals("5m", lastSeenShort(fiveMinAgo, false))
         assertEquals("2d", lastSeenShort(twoDaysAgo, false))
+    }
+
+    @Test fun `backup date is jalali with persian digits in fa and gregorian in en`() {
+        val epoch = java.time.Instant.parse("2026-12-12T10:30:00Z").toEpochMilli()
+        val zoned = java.time.Instant.ofEpochMilli(epoch)
+            .atZone(java.time.ZoneId.systemDefault())
+        val jalali = JalaliCalendar.gregorianToJalali(
+            zoned.year, zoned.monthValue, zoned.dayOfMonth
+        ).toString()
+        val fa = JalaliCalendar.formatEpochDateTime(epoch, isFa = true)
+        assertTrue(fa, fa.none { it in '0'..'9' })
+        assertEquals(
+            CardText.toPersianDigits(jalali),
+            fa.substringBefore(' ')
+        )
+        val en = JalaliCalendar.formatEpochDateTime(epoch, isFa = false)
+        assertTrue(en, en.startsWith("%04d/".format(java.util.Locale.US, zoned.year)))
     }
 }

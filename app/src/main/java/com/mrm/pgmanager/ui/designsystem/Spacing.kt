@@ -27,6 +27,13 @@ object DsSpacing {
     val SectionGap = 12.dp      // gap between sections
     val Dialog = 18.dp           // ریشهٔ دیالوگ (۵ ریشهٔ ۱۸dp)
     val FieldHorizontal = 12.dp
-    val NavClearance = 70.dp    // اسپایرِ پایانِ ستون = ارتفاعِ نوارِ ناوبری
-    val FabClearance = 72.dp      // لنگرِ FAB بالای نوارِ ناوبری (۳ صفحه)
+    // کپسولِ ناوبری: چیپِ ۴۸ + پدینگِ داخلیِ ۶×۲ = ۶۰ ارتفاع، با حاشیهٔ
+    // عمودیِ ۱۰×۲ روی محتوا می‌نشیند ⇒ لبهٔ بالایی‌اش ۸۰dp بالای لبهٔ پایین
+    // است (بدونِ اینستِ نوارِ سیستم). فاصلهٔ محتوای پایانی باید از آن رد شود
+    // و یک گپِ خوانا هم بگذارد؛ مقدارِ قبلی (۷۰) کارتِ آخر را ۶–۱۴dp زیر
+    // کپسول می‌گذاشت و FAB کاربران (۷۲) داخلِ نوارِ کپسول می‌افتاد.
+    val NavCapsuleHeight = 60.dp
+    val NavCapsuleBottomMargin = 10.dp
+    val NavClearance = 92.dp     // ۸۰ (لبهٔ کپسول) + ۱۲ گپ
+    val FabClearance = 92.dp     // لنگرِ FAB بالای کپسول، با همان گپ
 }

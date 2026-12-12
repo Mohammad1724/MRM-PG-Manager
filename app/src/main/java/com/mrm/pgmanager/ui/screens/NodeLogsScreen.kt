@@ -115,7 +115,10 @@ enum class NodeLogStream {
     Ended,
 
     /** خطای شبکه/اجازه؛ متنش در بنر است. */
-    Failed
+    Failed,
+
+    /** Watched node disconnected; selection and received log are kept. */
+    Disconnected
 }
 
 /**
@@ -157,6 +160,9 @@ fun NodeLogsScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val canLogs = AdminAccess.can("nodes", "logs")
+    // The stream needs only nodes.logs, but listing nodes needs
+    // nodes.read (full) or nodes.read_simple (id/name/status).
+    val canListNodes = AdminAccess.can("nodes", "read") || AdminAccess.can("nodes", "read_simple")
     // صفحهٔ همسایهٔ پیجر نباید جریانِ SSE باز کند یا فهرستِ نود بگیرد؛
     // هر دو فقط وقتی این صفحه، صفحهٔ تثبیت‌شدهٔ جاری است شروع می‌شوند.
     val pageActive = com.mrm.pgmanager.ui.components.LocalPageActive.current
@@ -230,7 +236,8 @@ fun NodeLogsScreen(
         nodesLoading = nodes.isEmpty()
         var succeeded = false
         try {
-            val result = PanelApi.nodesStrict(session)
+            val result = if (AdminAccess.can("nodes", "read")) PanelApi.nodesStrict(session)
+                else PanelApi.nodesSimple(session)
             kotlinx.coroutines.currentCoroutineContext().ensureActive()
             if (request == nodesRequest) {
                 nodes = result
@@ -265,9 +272,13 @@ fun NodeLogsScreen(
         if (nodeRequest > 0 && nodeId != null) selected = nodeId
     }
 
-    LaunchedEffect(session, canLogs, pageActive) {
+    LaunchedEffect(session, canLogs, canListNodes, pageActive) {
         if (!pageActive) return@LaunchedEffect
-        if (canLogs) loadNodes() else {
+        if (canLogs && canListNodes) loadNodes() else if (canLogs) {
+            // Logs-only role: no list to load; a requested node streams by id.
+            nodesLoading = false
+            nodesReady = selected != null
+        } else {
             nodesRequest++
             nodes = emptyList()
             nodesLoading = false
@@ -281,12 +292,11 @@ fun NodeLogsScreen(
         }
     }
 
-    // Preserve a requested node until the initial list has actually been loaded.
+    // Auto-select only when nothing is watched yet. A watched node that
+    // disconnects keeps its selection and log (Disconnected state below)
+    // instead of jumping to another node and clearing the log.
     LaunchedEffect(connected, nodesReady) {
-        if (nodesReady) {
-            val id = selected
-            if (id == null || connected.none { it.id == id }) selected = connected.firstOrNull()?.id
-        }
+        if (nodesReady && selected == null) selected = connected.firstOrNull()?.id
     }
 
     // Rows from a previous node must never appear under an automatically selected fallback.
@@ -296,14 +306,22 @@ fun NodeLogsScreen(
         confirmExport = null
     }
 
-    val selectedConnected = connected.any { it.id == selected }
+    val selectedNodeInfo = nodes.firstOrNull { it.id == selected }
+    val selectedConnected = selectedNodeInfo?.isConnected == true
+    // Known-disconnected watched node: keep log, show Disconnected.
+    // Unknown (no list permission): stream by id, logs permission suffices.
+    val selectedDisconnected = nodesReady && selected != null && selectedNodeInfo != null && !selectedConnected
     LaunchedEffect(
         session, selected, restartToken, canLogs, nodesReady, selectedConnected,
-        pageActive, appForeground
+        selectedDisconnected, pageActive, appForeground
     ) {
         val node = selected
-        if (!pageActive || !appForeground || !nodesReady || !canLogs ||
-            node == null || !selectedConnected) {
+        if (!pageActive || !appForeground || !canLogs || node == null ||
+            (nodesReady && selectedNodeInfo != null && !selectedConnected)) {
+            stream = if (selectedDisconnected) NodeLogStream.Disconnected else NodeLogStream.Idle
+            return@LaunchedEffect
+        }
+        if (!nodesReady && canListNodes) {
             stream = NodeLogStream.Idle
             return@LaunchedEffect
         }
@@ -373,7 +391,12 @@ fun NodeLogsScreen(
     }
 
     NodeLogsContent(
-        nodes = connected,
+        nodes = (connected + listOfNotNull(selectedNodeInfo?.takeIf { !it.isConnected }) +
+            // Logs-only deep link: no list, but the watched id still shows.
+            listOfNotNull(selected?.takeIf { selectedNodeInfo == null }
+                ?.let { PanelNode(id = it, name = "#$it", status = "connected") }))
+            .distinctBy { it.id },
+        canListNodes = canListNodes,
         selectedNode = selected,
         stream = stream,
         streamError = streamError,
@@ -393,7 +416,7 @@ fun NodeLogsScreen(
         onRefresh = {
             scope.launch {
                 if (canLogs) {
-                    loadNodes()
+                    if (canListNodes) loadNodes()
                     restartToken += 1
                 }
             }
@@ -456,6 +479,7 @@ fun NodeLogsScreen(
 @Composable
 internal fun NodeLogsContent(
     nodes: List<PanelNode>,
+    canListNodes: Boolean = true,
     selectedNode: Int?,
     stream: NodeLogStream,
     streamError: String?,
@@ -543,9 +567,15 @@ internal fun NodeLogsContent(
             nodes.isEmpty() && nodesLoading -> Box(
                 Modifier.fillMaxWidth().heightIn(min = DsComponent.LoadingBoxMin),
                 contentAlignment = Alignment.Center
-            ) { MrmBusyIndicator(color = theme.accentPrimary, size = DsComponent.SpinnerLarge, strokeWidth = DsBorder.SpinnerStroke) }
+            ) { MrmBusyIndicator(color = theme.accentIconColor, size = DsComponent.SpinnerLarge, strokeWidth = DsBorder.SpinnerStroke) }
 
             nodes.isEmpty() && nodesError != null -> MrmErrorState(onRetry = onRefresh, message = nodesError)
+
+            nodes.isEmpty() && !canListNodes && selectedNode == null -> MrmEmptyState(
+                title = stringResource(R.string.nl_need_list_permission),
+                subtitle = stringResource(R.string.nl_need_list_permission_hint),
+                icon = AppIcon.Lock
+            )
 
             nodes.isEmpty() -> MrmEmptyState(
                 title = stringResource(R.string.nl_no_node),
@@ -593,6 +623,7 @@ internal fun NodeLogsContent(
                         NodeLogStream.Ended -> stringResource(R.string.nl_ended)
                         NodeLogStream.Failed -> streamError ?: stringResource(R.string.nl_failed)
                         NodeLogStream.Idle -> stringResource(R.string.nl_idle)
+                        NodeLogStream.Disconnected -> stringResource(R.string.nl_node_disconnected)
                     }
                     Row(
                         Modifier.fillMaxWidth().clip(DsRadius.Md).background(theme.searchBgColor)
@@ -602,7 +633,7 @@ internal fun NodeLogsContent(
                         horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)
                     ) {
                         if (stream == NodeLogStream.Connecting || stream == NodeLogStream.Retrying) {
-                            MrmBusyIndicator(color = theme.accentPrimary, size = DsComponent.IconXs, strokeWidth = DsBorder.SpinnerStroke)
+                            MrmBusyIndicator(color = theme.accentIconColor, size = DsComponent.IconXs, strokeWidth = DsBorder.SpinnerStroke)
                         } else {
                             Box(
                                 Modifier.size(DsComponent.DotStatus).clip(DsRadius.Full).background(
@@ -630,7 +661,8 @@ internal fun NodeLogsContent(
                             fontSize = DsFont.Caption, fontWeight = FontWeight.SemiBold,
                             color = theme.inkColor, maxLines = 1
                         )
-                        if (stream == NodeLogStream.Ended || stream == NodeLogStream.Failed || stream == NodeLogStream.Retrying) {
+                        if (stream == NodeLogStream.Ended || stream == NodeLogStream.Failed ||
+                            stream == NodeLogStream.Retrying || stream == NodeLogStream.Disconnected) {
                             val reconnectLabel = stringResource(R.string.nl_reconnect)
                             Text(
                                 reconnectLabel, fontSize = DsFont.Caption,
@@ -824,7 +856,7 @@ internal fun NodeLogsContent(
                                                 BorderStroke(DsBorder.Hairline, theme.borderColor),
                                                 DsRadius.Full
                                             )
-                                            .clickable { follow = true }
+                                            .clickable(role = Role.Button) { follow = true }
                                             .heightIn(min = DsComponent.MinTouchTarget)
                                             .padding(horizontal = DsSpacing.Lg, vertical = DsSpacing.Md),
                                         contentAlignment = Alignment.Center

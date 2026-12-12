@@ -27,6 +27,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.draw.clip
@@ -102,7 +103,7 @@ fun AppLogo(modifier: Modifier = Modifier, height: Dp = 24.dp) {
                 .padding(horizontal = DsSpacing.Mid),
             contentAlignment = Alignment.Center
         ) {
-            Text("MRM", color = Color.White, fontWeight = FontWeight.ExtraBold, fontSize = (height.value * 0.45f).sp)
+            Text("MRM", color = theme.onAccent, fontWeight = FontWeight.ExtraBold, fontSize = (height.value * 0.45f).sp)
         }
     }
 }
@@ -114,8 +115,8 @@ fun PasswordEyeIcon(visible: Boolean) {
     Canvas(modifier = Modifier.size(20.dp).semantics { contentDescription = eyeLabel }) {
         val w = size.width; val h = size.height
         drawOval(color = theme.inkColor, topLeft = Offset(1f, h * 0.22f), size = Size(w - 2f, h * 0.56f), style = Stroke(width = 2.2f))
-        drawCircle(color = if (visible) theme.accentPrimary else theme.inkColor, radius = if (visible) w * 0.20f else w * 0.14f, center = Offset(w * 0.5f, h * 0.5f))
-        if (!visible) drawLine(color = theme.accentPrimary, start = Offset(w * 0.10f, h * 0.90f), end = Offset(w * 0.90f, h * 0.10f), strokeWidth = 2.8f)
+        drawCircle(color = if (visible) theme.accentIconColor else theme.inkColor, radius = if (visible) w * 0.20f else w * 0.14f, center = Offset(w * 0.5f, h * 0.5f))
+        if (!visible) drawLine(color = theme.accentIconColor, start = Offset(w * 0.10f, h * 0.90f), end = Offset(w * 0.90f, h * 0.10f), strokeWidth = 2.8f)
     }
 }
 
@@ -200,7 +201,7 @@ fun MrmFab(
     if (compact) {
         Box(
             animatedModifier.semantics { this.contentDescription = contentDescription }
-                .clickable(enabled = visible, interactionSource = interaction, indication = null, onClick = onClick),
+                .clickable(enabled = visible, interactionSource = interaction, indication = null, role = Role.Button, onClick = onClick),
             contentAlignment = Alignment.Center
         ) {
             Box(
@@ -220,7 +221,7 @@ fun MrmFab(
                 .clip(CircleShape).background(theme.primaryFill)
                 .border(BorderStroke(1.dp, theme.primaryEdge), CircleShape)
                 .semantics { this.contentDescription = contentDescription }
-                .clickable(enabled = visible, interactionSource = interaction, indication = null, onClick = onClick),
+                .clickable(enabled = visible, interactionSource = interaction, indication = null, role = Role.Button, onClick = onClick),
             contentAlignment = Alignment.Center
         ) {
             RoundedAppIcon(icon, tint = theme.onPrimary, size = 24.dp)
@@ -461,6 +462,10 @@ fun BulkActionsBar(
     canToggle: Boolean = true,
     canResetUsage: Boolean = true,
     canRevokeSubs: Boolean = true,
+    /** Panel: bulk apply-template is `users.update`; hiding avoids a guaranteed 403. */
+    canApplyTemplate: Boolean = true,
+    /** Panel: bulk group add/remove is `groups.update`. */
+    canBulkGroups: Boolean = true,
     busy: Boolean = false
 ) {
     val theme = LocalThemeState.current
@@ -476,12 +481,14 @@ fun BulkActionsBar(
         },
         // گروه‌های منوی «بیشتر» با جداکننده: اعمال/تمدید، بازنشانی اشتراک، گروه، خروجی.
         menuActions = buildList {
-            add(SelectionAction(stringResource(R.string.cc_apply_template), AppIcon.Template, theme.accentPrimary, group = 0, onClick = onApplyTemplate))
+            if (canApplyTemplate) add(SelectionAction(stringResource(R.string.cc_apply_template), AppIcon.Template, theme.accentPrimary, group = 0, onClick = onApplyTemplate))
             if (showAddDays) add(SelectionAction(stringResource(R.string.us_bulk_days), AppIcon.Calendar, theme.accentPrimary, group = 0, onClick = onAddDays))
             if (showAddData) add(SelectionAction(stringResource(R.string.us_bulk_data), AppIcon.Storage, theme.accentPrimary, group = 0, onClick = onAddData))
             if (canRevokeSubs) add(SelectionAction(stringResource(R.string.us_bulk_revoke), AppIcon.Reset, GlassAmber, group = 1, onClick = onRevokeSubs))
-            add(SelectionAction(stringResource(R.string.us_bulk_group_add), AppIcon.Folder, theme.accentPrimary, group = 2, onClick = onGroupAdd))
-            add(SelectionAction(stringResource(R.string.us_bulk_group_remove), AppIcon.Folder, theme.mutedColor, group = 2, onClick = onGroupRemove))
+            if (canBulkGroups) {
+                add(SelectionAction(stringResource(R.string.us_bulk_group_add), AppIcon.Folder, theme.accentPrimary, group = 2, onClick = onGroupAdd))
+                add(SelectionAction(stringResource(R.string.us_bulk_group_remove), AppIcon.Folder, theme.mutedColor, group = 2, onClick = onGroupRemove))
+            }
             add(SelectionAction(stringResource(R.string.cc_export), AppIcon.Download, GlassGreen, group = 3, onClick = onExport))
         }
     )

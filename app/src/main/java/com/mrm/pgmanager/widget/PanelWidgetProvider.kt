@@ -71,7 +71,7 @@ class PanelWidgetProvider : AppWidgetProvider() {
                 val session = store.read()
                 val cache = session?.let { current -> runCatching { store.readStatsCache(current) }.getOrNull() }
                 val debtorsCount = runCatching {
-                    store.readDebtors().values.count { it.baseUrl == session?.baseUrl }
+                    session?.let { current -> store.readDebtors().values.count { it.belongsToAdmin(current.baseUrl, current.username) } } ?: 0
                 }.getOrDefault(0)
 
                 ids.forEach { widgetId ->
@@ -419,7 +419,7 @@ class PanelWidgetProvider : AppWidgetProvider() {
         val session = store.read()
         val cache = session?.let { current -> runCatching { store.readStatsCache(current) }.getOrNull() }
         val debtorsCount = runCatching {
-            store.readDebtors().values.count { it.baseUrl == session?.baseUrl }
+            session?.let { current -> store.readDebtors().values.count { it.belongsToAdmin(current.baseUrl, current.username) } } ?: 0
         }.getOrDefault(0)
 
         appWidgetIds.forEach { widgetId ->
@@ -440,7 +440,7 @@ class PanelWidgetProvider : AppWidgetProvider() {
         val session = store.read()
         val cache = session?.let { current -> runCatching { store.readStatsCache(current) }.getOrNull() }
         val debtorsCount = runCatching {
-            store.readDebtors().values.count { it.baseUrl == session?.baseUrl }
+            session?.let { current -> store.readDebtors().values.count { it.belongsToAdmin(current.baseUrl, current.username) } } ?: 0
         }.getOrDefault(0)
         val views = buildViewsForId(context, appWidgetId, newOptions, session, cache, debtorsCount)
         appWidgetManager.updateAppWidget(appWidgetId, views)

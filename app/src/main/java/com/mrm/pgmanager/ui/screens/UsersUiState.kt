@@ -95,7 +95,7 @@ internal class UsersUiState(
     fun changeScope() {
         requests.next(); listJob?.cancel(); moreJob?.cancel()
         loading = true; loadingMore = false; pageError = null
-        users = emptyList(); activeQuery = null
+        users = emptyList(); activeQuery = null; localCountsComplete = false
     }
 
     fun cancelWaitingAction() { pendingOfflineAction.cancellationCallback().invoke() }
@@ -150,6 +150,13 @@ internal class UsersUiState(
     var lastUserStates by mutableStateOf<Map<Long, String>>(emptyMap())
     // شمارنده‌های سربرگ از خودِ پنل می‌آیند (فقط یک صفحه دانلود می‌شود).
     var counts by mutableStateOf<com.mrm.pgmanager.data.model.SystemStats?>(null)
+    /**
+     * True only when [users] is known to be the complete, unfiltered list
+     * (loadAll, or a default-view page that covered the panel total).
+     * Header counts may fall back to local numbers only then; a downloaded
+     * page must never pose as the total when the stats request failed.
+     */
+    var localCountsComplete by mutableStateOf(false)
 
     // ── فیلتر/مرتب‌سازی/نمایش ────────────────────────────────────────────
     var currentFilter by mutableStateOf(UserFilter.ALL)
@@ -159,6 +166,9 @@ internal class UsersUiState(
     var ownerFilter by mutableStateOf<String?>(null)
     var adminOptions by mutableStateOf<List<com.mrm.pgmanager.data.model.PanelAdmin>>(emptyList())
     var groupOptions by mutableStateOf<List<com.mrm.pgmanager.data.model.Group>>(emptyList())
+    /** Distinct from "no groups": load failure / no permission, with retry. */
+    var groupOptionsError by mutableStateOf<String?>(null)
+    var groupOptionsLoading by mutableStateOf(false)
     var currentSort by mutableStateOf(UserSort.CREATED)
     var viewMode by mutableStateOf(store.readViewMode())
 
@@ -250,17 +260,15 @@ internal class UsersUiState(
     var bulkRevokeConfirm by mutableStateOf(false)
     var showBulkTemplateDialog by mutableStateOf(false)
     var pendingBulk by mutableStateOf<PendingBulk?>(null)
-    // پاک‌سازیِ منقضی‌ها
-    var cleanupNames by mutableStateOf<List<String>?>(null)
+    // پاک‌سازیِ منقضی‌ها — پیش‌نمایشِ منجمد (نام + شناسهٔ دقیقِ همان‌ها)؛
+    // حذف فقط همان شناسه‌ها را می‌زند، نه ارزیابیِ دوبارهٔ هدف در پنل.
+    var cleanupPreview by mutableStateOf<com.mrm.pgmanager.data.model.CleanupPreview?>(null)
     /**
      * هدفِ پاک‌سازیِ در جریان: `expired` (پیش‌فرض) یا `inactive` — دومی از
      * **PasarGuard v5.5** اضافه شده و بر اساسِ «آخرین فعالیت» فیلتر می‌کند.
-     * هنگامِ تأییدِ حذف همان هدف/مهلتی که فهرست با آن گرفته شده به پنل می‌رود،
-     * وگرنه ممکن بود فهرستی که کاربر دید با چیزی که حذف می‌شود یکی نباشد.
+     * فقط برای متنِ تأیید نگه داشته می‌شود؛ مجموعهٔ حذف در پیش‌نمایش منجمد است.
      */
     var cleanupTarget by mutableStateOf("expired")
-    /** مهلتِ `expired_before` (ISO-8601) برای هدفِ `inactive` — پنل آن را الزامی می‌خواهد. */
-    var cleanupExpiredBefore by mutableStateOf<String?>(null)
     /** تعداد روزهای بی‌فعالیتی که فهرستِ فعلی با آن گرفته شده (برای متنِ تأیید). */
     var cleanupInactiveDays by mutableStateOf(0)
     /** دیالوگِ گرفتنِ تعداد روز برای پاک‌سازیِ کاربرانِ بی‌فعال. */
@@ -270,14 +278,33 @@ internal class UsersUiState(
     var debtors by mutableStateOf(store.readDebtors())
 
     val debtorsForCurrentPanel: List<DebtorInfo>
-        get() = debtors.values.filter { it.baseUrl == session.baseUrl }
+        get() = debtors.values.filter { it.belongsToAdmin(session.baseUrl, session.username) }
     val debtorByUsername: Map<String, DebtorInfo>
         get() = debtorsForCurrentPanel.associateBy { it.username }
     fun debtorFor(user: PanelUser): DebtorInfo? = debtorByUsername[user.username]?.takeIf {
         it.canDisplayFor(session.baseUrl, user.id, user.username)
     }
     val debtorCount: Int
-        get() = debtorsForCurrentPanel.size
+        get() {
+            val mine = debtorsForCurrentPanel
+            // فهرست کامل کاربران معلوم است: بدهکارِ کاربر حذف‌شده (در فهرست
+            // نیست) شمرده نمی‌شود. فهرست ناقص/فیلتردار چنین حکمی نمی‌دهد.
+            if (!localCountsComplete) return mine.size
+            return mine.count { debt ->
+                users.any { debt.canDisplayFor(session.baseUrl, it.id, it.username) }
+            }
+        }
+
+    /** پس از حذف موفق کاربر، رکورد بدهکاری‌اش هم می‌رود تا شمارش نماند. */
+    fun removeDebtorsFor(deleted: Collection<PanelUser>) {
+        if (deleted.isEmpty()) return
+        var changed = false
+        deleted.forEach { user ->
+            val debt = debtorFor(user) ?: return@forEach
+            if (store.removeDebtorIfUnchanged(debt)) changed = true
+        }
+        if (changed) reloadDebtors()
+    }
 
     /** آیا فیلترِ فعلی را پنل می‌تواند اعمال کند؟ (بدهکار و نزدیک‌به‌سقف محلی‌اند) */
     val serverMode: Boolean
@@ -298,7 +325,7 @@ internal class UsersUiState(
                     com.mrm.pgmanager.data.api.DebtorActions.enableAfterClear(session, expected, store)
                 }.onSuccess { enabled ->
                     if (enabled) {
-                        patchRows(setOf(user.id)) { it.copy(status = "active") }
+                        patchRows(setOf(user.id)) { it.copy(status = optimisticEnabledStatus(it)) }
                         load(resetHeader = false, silent = true)
                         com.mrm.pgmanager.ui.feedback.AppFeedback.success(context.getString(R.string.us_user_enabled))
                     }
@@ -322,12 +349,22 @@ internal class UsersUiState(
 
     fun copySubWithFetch(user: PanelUser) {
         if (user.subUrl.isNotBlank()) copySubscription(context, user)
-        else fetchSub(user) { copySubscription(context, it) }
+        else fetchSub(user) { fetched ->
+            // A fetched user can still have no link; never report a copy
+            // of an empty string as success.
+            if (fetched.subUrl.isBlank()) {
+                com.mrm.pgmanager.ui.feedback.AppFeedback.error(context.getString(R.string.ud_sub_empty))
+            } else copySubscription(context, fetched)
+        }
     }
 
     fun qrWithFetch(user: PanelUser) {
         if (user.subUrl.isNotBlank()) qrUser = user
-        else fetchSub(user) { qrUser = it }
+        else fetchSub(user) { fetched ->
+            if (fetched.subUrl.isBlank()) {
+                com.mrm.pgmanager.ui.feedback.AppFeedback.error(context.getString(R.string.ud_sub_empty))
+            } else qrUser = fetched
+        }
     }
 
     /** نمای پیش‌فرض (بدونِ جست‌وجو/فیلتر/مرتب‌سازیِ خاص) — تنها نمایی که کش می‌شود. */
@@ -390,6 +427,19 @@ internal class UsersUiState(
     }
 
     /**
+     * A device was forgotten/reset in the devices dialog: the row badge
+     * (and its memory, which would otherwise resurrect the old count on
+     * the next refresh) moves to the exact remaining count immediately.
+     */
+    fun setKnownHwidCount(userId: Long, count: Int) {
+        val exact = count.coerceAtLeast(0)
+        hwidCountMemory[userId] = exact
+        patchRows(setOf(userId)) { it.copy(hwidCount = exact) }
+        if (selectedUser?.id == userId) selectedUser = selectedUser?.copy(hwidCount = exact)
+        selectedRows[userId]?.let { selectedRows = selectedRows + (userId to it.copy(hwidCount = exact)) }
+    }
+
+    /**
      * بارگذاریِ صفحه‌ایِ سمتِ سرور — حالتِ عادی.
      * فقط همان چند ده کاربری که دیده می‌شوند از شبکه می‌آیند.
      */
@@ -405,14 +455,33 @@ internal class UsersUiState(
             endReached = false
             // رفرشِ بی‌صدا (خودکار/پس از عملیات) همان تعداد سطری را می‌گیرد که الان روی
             // صفحه است؛ وگرنه کاربری که سه صفحه پایین رفته بود با هر رفرش به ۶۰ سطرِ اول
-            // پرت می‌شد.
-            val limit = if (silent && users.size > PAGE_SIZE) users.size.coerceAtMost(PAGE_SIZE * 10) else PAGE_SIZE
+            // پرت می‌شد. سقفِ تک‌درخواستیِ ۶۰۰ سطر هم دمِ فهرستِ بلندتر را بی‌صدا
+            // می‌انداخت؛ حالا در تکه‌های ۶۰۰تایی تا پوششِ همهٔ سطرهای بارگذاری‌شده می‌رویم.
+            val refreshTarget = if (silent) maxOf(PAGE_SIZE, users.size) else PAGE_SIZE
             val defaultView = isDefaultView()
             // فاز ۶.۲ — رفرشِ بی‌صدا لیست را «جایگزین» نمی‌کند، «هم‌تراز» می‌کند:
             // ردیف‌های تازه از پنل می‌آیند، ولی ترتیبِ فعلی و ردیف‌هایی که هنوز
             // در پاسخ نیستند دست‌نخورده می‌مانند تا لیست نلرزد.
             val previousOrder = if (silent) users.map { it.id } else emptyList()
-            runCatching { PanelApi.usersPage(session, querySnapshot.copy(limit = limit)) }.onSuccess { page ->
+            runCatching {
+                val collected = mutableListOf<PanelUser>()
+                var total = 0
+                for (offset in usersRefreshOffsets(refreshTarget)) {
+                    if (collected.size >= refreshTarget) break
+                    if (total > 0 && collected.size >= total) break
+                    val chunk = PanelApi.usersPage(
+                        session,
+                        querySnapshot.copy(
+                            offset = offset,
+                            limit = minOf(PAGE_SIZE * 10, refreshTarget - offset)
+                        )
+                    )
+                    total = chunk.total
+                    if (chunk.users.isEmpty()) break
+                    collected += chunk.users
+                }
+                com.mrm.pgmanager.data.model.UsersPage(collected, total)
+            }.onSuccess { page ->
                 currentCoroutineContext().ensureActive()
                 if (!requests.accepts(ticket) || querySnapshot != buildQuery(0)) return@launch
                 val fresh = if (previousOrder.isEmpty()) page.users else {
@@ -422,6 +491,7 @@ internal class UsersUiState(
                 }
                 users = preserveHwidCounts(fresh)
                 totalMatches = page.total
+                localCountsComplete = defaultView && page.users.size >= page.total
                 endReached = page.users.isEmpty() || page.users.size >= page.total
                 offlineAt = null
                 if (resetHeader) scrollOffset.value = 0f
@@ -534,6 +604,8 @@ internal class UsersUiState(
                 if (!requests.accepts(ticket) || querySnapshot != buildQuery(0)) return@launch
                 val mergedList = preserveHwidCounts(list)
                 users = mergedList; onlineCount = list.count { it.isOnline }
+                totalMatches = list.size
+                localCountsComplete = true
                 PanelCache.put(usersKey, mergedList)
                 kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
                     val age = store.usersCacheAgeMs(session)
@@ -657,6 +729,28 @@ internal class UsersUiState(
         }
     }
 
+    /**
+     * Group choices for the filter and bulk picker. Failure keeps any prior
+     * list and records the error — it must never look like "no groups".
+     * Panel: read_simple or read (neither implies the other); PanelApi picks.
+     */
+    fun loadGroupOptions() {
+        if (groupOptionsLoading) return
+        groupOptionsLoading = true
+        scope.launch {
+            try {
+                groupOptions = PanelApi.groups(session)
+                groupOptionsError = null
+            } catch (error: CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                groupOptionsError = com.mrm.pgmanager.utils.ApiErrorMapper.friendly(context, error)
+            } finally {
+                groupOptionsLoading = false
+            }
+        }
+    }
+
     /** مسیرِ درست را خودش انتخاب می‌کند. */
     fun load(resetHeader: Boolean = true, silent: Boolean = false) {
         if (serverMode) loadPage(silent = silent, resetHeader = resetHeader)
@@ -762,6 +856,20 @@ internal class UsersUiState(
         bulk: Boolean = false,
         action: suspend () -> Unit
     ) {
+        // Single-flight gate: while any user action (single or bulk,
+        // including one waiting for a connection) is running, a second
+        // mutating action is refused instead of racing it — enable then
+        // delete, disable then enable, and similar contradictions used to
+        // both reach the panel. The optimistic preview of the refused
+        // action is rolled back so the row never shows a change that
+        // was not sent. Browsing/selection stay available.
+        if (actionsInFlight > 0) {
+            rollback?.invoke()
+            com.mrm.pgmanager.ui.feedback.AppFeedback.info(
+                context.getString(R.string.us_action_busy)
+            )
+            return
+        }
         actionsInFlight++
         if (bulk) bulkActionsInFlight++ else singleActionsInFlight++
         val job = scope.launch {

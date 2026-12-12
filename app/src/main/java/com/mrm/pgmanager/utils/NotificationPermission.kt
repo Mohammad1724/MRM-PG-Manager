@@ -37,13 +37,25 @@ object NotificationPermission {
     }
 
     /** اگر false باشد، درخواستِ دوباره دیالوگی نشان نمی‌دهد و باید به تنظیمات بفرستیم. */
-    fun canAskAgain(activity: Activity?): Boolean = when {
-        Build.VERSION.SDK_INT < 33 -> false          // روی ۱۳- مجوزی برای گرفتن نیست
-        activity == null -> false
-        else -> ActivityCompat.shouldShowRequestPermissionRationale(
-            activity, Manifest.permission.POST_NOTIFICATIONS
-        )
-    }
+    fun canAskAgain(activity: Activity?, requestedBefore: Boolean): Boolean = canAskAgain(
+        sdkInt = Build.VERSION.SDK_INT,
+        requestedBefore = requestedBefore,
+        rationale = activity?.let {
+            ActivityCompat.shouldShowRequestPermissionRationale(
+                it, Manifest.permission.POST_NOTIFICATIONS
+            )
+        } ?: false
+    )
+
+    /**
+     * Pure decision. shouldShowRequestPermissionRationale is false BOTH
+     * before the first-ever request and after a permanent denial; treating
+     * false as "permanent" sent first-time users straight to Android
+     * settings without ever showing the system dialog. Only a request that
+     * was actually made before + no rationale means permanent denial.
+     */
+    internal fun canAskAgain(sdkInt: Int, requestedBefore: Boolean, rationale: Boolean): Boolean =
+        sdkInt >= 33 && (!requestedBefore || rationale)
 
     /**
      * باز کردنِ تنظیماتِ اعلانِ همین اپ در اندروید.

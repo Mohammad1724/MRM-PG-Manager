@@ -88,6 +88,57 @@ data class AdminCustomVariableRow(
 
 object AdminEditorFields {
 
+    /**
+     * وضعیتِ ارسالیِ ادمین — `null` یعنی کلید اصلاً فرستاده نشود.
+     *
+     * پنل (`AdminStatusModify`) فقط `active`/`disabled` می‌پذیرد و در
+     * `crud.update_admin` مقدارِ `None` یعنی «دست نزن». ادمینِ `limited`
+     * (سقفِ مصرف پر شده) با کلیدِ روشنِ فرم نشان داده می‌شود؛ اگر مثل قبل
+     * همیشه `active` فرستاده شود، محدودیت بی‌صدا برداشته می‌شود (مخصوصاً
+     * وقتی `data_limit` خالی است و پنل بازمحاسبه‌ای نمی‌کند). پس وضعیت فقط
+     * وقتی فرستاده می‌شود که کاربر واقعاً نسبت به وضعیتِ اولیه جابه‌جا کرده
+     * باشد؛ تغییرِ سقفِ مصرف را خودِ پنل به `limited`/`active` بازمحاسبه
+     * می‌کند.
+     */
+    fun statusPayload(isCreate: Boolean, initialStatus: String?, active: Boolean): String? = when {
+        isCreate -> if (active) "active" else "disabled"
+        initialStatus == "disabled" && active -> "active"
+        initialStatus != "disabled" && !active -> "disabled"
+        else -> null
+    }
+
+    /**
+     * `data_limit` ارسالی — `null` یعنی کلید فرستاده نشود، `0` یعنی پاک‌کردن.
+     *
+     * پنل در ویرایش `null` را نادیده می‌گیرد (سقفِ قبلی می‌ماند) ولی `0` را
+     * به `None` تبدیل و وضعیت را بازمحاسبه می‌کند (`crud.update_admin`)؛
+     * داشبورد هم دقیقاً همین را می‌فرستد (`normalizeDataLimit`). سقفِ
+     * دست‌نخورده اصلاً فرستاده نمی‌شود تا بازمحاسبهٔ بی‌دلیل و گردکردنِ
+     * نمایشِ گیگابایتی، سقفِ واقعی را جابه‌جا نکند.
+     */
+    fun dataLimitPayload(isCreate: Boolean, changed: Boolean, parsedBytes: Long?): Long? = when {
+        isCreate -> parsedBytes?.takeIf { it > 0L }
+        !changed -> null
+        else -> parsedBytes ?: 0L
+    }
+
+    /**
+     * پاک‌کردنِ شناسهٔ تلگرام در پنل ممکن نیست: `null` نادیده گرفته می‌شود و
+     * `0` عیناً ذخیره می‌شود (نه پاک‌شدن). پس خالی‌کردنِ فیلدِ پر باید در
+     * فرم رد شود، نه اینکه ذخیرهٔ موفقِ دروغین نشان داده شود.
+     */
+    fun telegramClearBlocked(initialTelegramId: Long?, text: String): Boolean =
+        initialTelegramId != null && text.isBlank()
+
+    /**
+     * شناسه‌های مجازِ نقش — `null` یعنی «همه مجاز» و `[]` یعنی «هیچ‌کدام»
+     * (`operation/permissions.py`: فقط `None` یعنی بدونِ محدودیت). این دو
+     * نباید در فرم یکی شوند: ذخیرهٔ `null` برای نقشی که `[]` بوده دسترسی را
+     * بی‌صدا باز می‌کند.
+     */
+    fun accessIdsJson(ids: Set<Int>?): Any =
+        if (ids == null) JSONObject.NULL else JSONArray(ids.sorted())
+
     /** تأیید رمز فقط وقتی معنا دارد که رمز تازه‌ای در کار است (ساخت یا تغییر). */
     fun passwordConfirmRequired(isCreate: Boolean, password: String): Boolean =
         isCreate || password.isNotBlank()

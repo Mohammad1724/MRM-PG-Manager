@@ -1,6 +1,9 @@
 package com.mrm.pgmanager.data.api
 
 import com.mrm.pgmanager.utils.DateLogic
+import com.mrm.pgmanager.utils.PanelAddressError
+import com.mrm.pgmanager.utils.PanelAddressResult
+import com.mrm.pgmanager.utils.parsePanelAddress
 import com.mrm.pgmanager.data.model.AdminSelf
 import com.mrm.pgmanager.data.model.PermissionScope
 import com.mrm.pgmanager.data.model.BulkCreateResult
@@ -36,6 +39,7 @@ import com.mrm.pgmanager.data.model.OnlineIp
 import com.mrm.pgmanager.data.model.SubUpdate
 import com.mrm.pgmanager.data.model.SubUpdateList
 import com.mrm.pgmanager.data.model.UserRef
+import com.mrm.pgmanager.data.model.CleanupPreview
 import com.mrm.pgmanager.data.model.PanelGeneralSettings
 import com.mrm.pgmanager.data.model.OnHoldAction
 import com.mrm.pgmanager.data.model.ClientTemplate
@@ -69,7 +73,6 @@ import okhttp3.RequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
 import okio.BufferedSink
 import org.json.JSONObject
-import java.net.URI
 import java.net.URLEncoder
 import java.util.concurrent.TimeUnit
 import kotlin.coroutines.resume
@@ -140,6 +143,12 @@ object PanelApi {
             val authenticated = request.header("Authorization") != null || request.header("X-Api-Key") != null
             if (response.code == 401 && authenticated) {
                 response.close()
+                // Central expiry: whichever screen/worker issued this
+                // request, the app shell hears about it and expires the
+                // session (it ignores sessions no longer active).
+                request.tag(Session::class.java)?.let {
+                    com.mrm.pgmanager.data.SessionExpiry.publish(it)
+                }
                 throw SessionExpiredException()
             }
             response
@@ -273,30 +282,20 @@ object PanelApi {
     internal var allowCleartextLoopbackForTests = false
 
     private fun baseUrl(input: String): String {
-        val trimmed = input.trim()
-        require(trimmed.isNotBlank()) { "Panel address is required" }
-        val prepared = if (trimmed.startsWith("http://") || trimmed.startsWith("https://")) trimmed else "https://$trimmed"
-        val uri = runCatching { URI(prepared) }.getOrNull()
-            ?: error("Invalid URL")
-        require(!uri.scheme.isNullOrBlank() && !uri.host.isNullOrBlank()) { "Invalid URL" }
+        // یک قاعدهٔ مشترک با فرم ورود (PanelAddress): طرحِ بزرگ‌حروف، IPv6
+        // بدون کروشه و زیرمسیر پنل همان‌جا حل می‌شوند؛ اینجا فقط http رد می‌شود.
+        val address = when (val parsed = parsePanelAddress(input)) {
+            is PanelAddressResult.Ok -> parsed.address
+            is PanelAddressResult.Err -> when (parsed.error) {
+                PanelAddressError.EMPTY -> error("Panel address is required")
+                PanelAddressError.INVALID -> error("Invalid URL")
+            }
+        }
         // اپ با usesCleartextTraffic=false ساخته شده؛ http بدونِ پیامِ واضح در لایهٔ شبکه fail می‌شد.
-        val loopback = uri.host == "localhost" || uri.host == "127.0.0.1"
-        require(!uri.scheme.equals("http", ignoreCase = true) || (allowCleartextLoopbackForTests && loopback)) {
+        require(!address.isHttp || (allowCleartextLoopbackForTests && address.isLoopback)) {
             "Cleartext http is not supported, use https"
         }
-        // مسیر رو به‌طور پیش‌فرض حذف می‌کنیم (کاربر معمولاً آدرسِ داشبورد/کامل وارد می‌کند و این از 405 جلوگیری می‌کند).
-        // فقط اگر آدرسِ کاملِ API (دارای /api) داده شده باشد، پیشوندِ قبل از /api را نگه می‌داریم (پشتیبانی از subpath).
-        val rawPath = uri.rawPath.orEmpty()
-        val basePath = when {
-            rawPath.contains("/api/") -> rawPath.substring(0, rawPath.indexOf("/api/")).trimEnd('/')
-            rawPath.endsWith("/api") -> rawPath.substring(0, rawPath.length - 4).trimEnd('/')
-            else -> ""
-        }
-        return buildString {
-            append(uri.scheme); append("://"); append(uri.host)
-            if (uri.port != -1) append(":${uri.port}")
-            if (basePath.isNotEmpty()) append(basePath)
-        }
+        return address.baseUrl
     }
 
     /**
@@ -313,7 +312,7 @@ object PanelApi {
 
     /** هدرِ احراز هویت: کلید API با `X-Api-Key` (روشِ توصیه‌شدهٔ پنل)، JWT با `Bearer`. */
     private fun requestBuilder(session: Session, url: String): Request.Builder {
-        val builder = Request.Builder().url(url)
+        val builder = Request.Builder().url(url).tag(Session::class.java, session)
         return if (session.isApiKey) builder.header("X-Api-Key", session.token)
         else builder.header("Authorization", "Bearer ${session.token}")
     }
@@ -509,7 +508,11 @@ object PanelApi {
         client.newCall(request).execute().use { response ->
             if (!response.isSuccessful) error("User usage failed: ${response.code}")
             val root = JSONObject(response.body?.string() ?: "{}")
-            val stats = root.optJSONObject("stats") ?: return@use emptyList()
+            // عددِ رسمیِ پنل برای برچسبِ «Count During Period»؛ قلهٔ سری نیست.
+            val countDuringPeriod = if (root.has("count_during_period") && !root.isNull("count_during_period"))
+                root.optLong("count_during_period") else null
+            val stats = root.optJSONObject("stats")
+                ?: return@use com.mrm.pgmanager.data.model.UserCountMetricResult(emptyList(), countDuringPeriod)
             val totals = linkedMapOf<String, Long>()
             stats.keys().forEach { key ->
                 val arr = stats.optJSONArray(key) ?: return@forEach
@@ -519,7 +522,10 @@ object PanelApi {
                     totals[time] = (totals[time] ?: 0L) + p.optLong("total_traffic")
                 }
             }
-            totals.entries.sortedBy { it.key }.map { TrafficPoint(it.key, it.value) }
+            com.mrm.pgmanager.data.model.UserCountMetricResult(
+                totals.entries.sortedBy { it.key }.map { TrafficPoint(it.key, it.value) },
+                countDuringPeriod
+            )
         }
     }
 
@@ -612,7 +618,7 @@ object PanelApi {
         session: Session,
         metric: CountMetric = CountMetric.ONLINE,
         range: StatsRange = StatsRange.LAST_24H
-    ): List<TrafficPoint> = withContext(Dispatchers.IO) {
+    ): com.mrm.pgmanager.data.model.UserCountMetricResult = withContext(Dispatchers.IO) {
         val url = buildString {
             append(session.baseUrl); append("/api/users/counts/"); append(metric.apiName)
             append("?period="); append(range.period)
@@ -655,6 +661,28 @@ object PanelApi {
 
     /** Management and logs must distinguish forbidden or malformed responses from an empty list. */
     internal suspend fun nodesStrict(session: Session): List<PanelNode> = fetchNodes(session, strict = true)
+
+    /**
+     * Lightweight node list — `GET /api/nodes/simple` (`nodes.read_simple`):
+     * id/name/status only, enough for the log picker without `nodes.read`.
+     */
+    internal suspend fun nodesSimple(session: Session): List<PanelNode> = withContext(Dispatchers.IO) {
+        val request = requestBuilder(session, "${session.baseUrl}/api/nodes/simple?all=true").get().build()
+        val body = executeJsonForBody(request)
+        val arr = body.optJSONArray("nodes") ?: throw IllegalArgumentException("Invalid nodes response")
+        List(arr.length()) { i ->
+            val n = arr.getJSONObject(i)
+            require(n.optInt("id") > 0 && n.opt("name") is String && n.opt("status") is String) {
+                "Invalid nodes response"
+            }
+            PanelNode(
+                id = n.optInt("id"),
+                name = n.optString("name"),
+                status = n.optString("status"),
+                coreConfigId = if (n.isNull("core_config_id")) null else n.optInt("core_config_id").takeIf { it > 0 }
+            )
+        }
+    }
 
     private suspend fun fetchNodes(session: Session, strict: Boolean): List<PanelNode> = withContext(Dispatchers.IO) {
         val req = requestBuilder(session, "${session.baseUrl}/api/nodes").get().build()
@@ -894,28 +922,6 @@ object PanelApi {
         }
     }
 
-    /** Cleanup preview: usernames a delete-by-target would remove. GET /api/users/expired. */
-    suspend fun expiredUsernames(session: Session, target: String): List<String> = withContext(Dispatchers.IO) {
-        require(target in CLEANUP_TARGETS) { "Unknown cleanup target" }
-        val body = executeCoreForBody(
-            requestBuilder(session, "${session.baseUrl}/api/users/expired?target=$target").get().build(),
-            infrastructureReadClient
-        )
-        val array = runCatching { org.json.JSONArray(body.raw) }.getOrNull() ?: return@withContext emptyList()
-        (0 until array.length()).mapNotNull { index -> array.optString(index).takeIf { it.isNotBlank() } }
-    }
-
-    /** Delete users by cleanup target: DELETE /api/users/expired. Returns how many were removed. */
-    suspend fun deleteExpiredUsers(session: Session, target: String): Int = withContext(Dispatchers.IO) {
-        require(target in CLEANUP_TARGETS) { "Unknown cleanup target" }
-        val body = executeCoreForBody(
-            requestBuilder(session, "${session.baseUrl}/api/users/expired?target=$target")
-                .tag(CoreWriteMarker::class.java, CoreWriteMarker).delete().build(),
-            infrastructureWriteClient, unconfirmedOnServerError = true
-        )
-        body.json.optInt("count", body.json.optJSONArray("users")?.length() ?: 0)
-    }
-
     /** Reset every user's data usage (the panel also restarts all nodes): POST /api/users/reset. */
     suspend fun resetAllUsersUsage(session: Session) = withContext(Dispatchers.IO) {
         executeCoreForBody(
@@ -1087,14 +1093,15 @@ object PanelApi {
         )
     }
 
-    suspend fun users(session: Session): List<PanelUser> = withContext(Dispatchers.IO) {
+    suspend fun users(session: Session, loadSub: Boolean = false): List<PanelUser> = withContext(Dispatchers.IO) {
         // صفحه‌بندی: تا زمانی که یک صفحه کامل (limitتایی) برنگردد ادامه می‌دهیم.
         // بدون load_sub (سنگین: پنل برای هر کاربر subscription URL می‌سازد)؛ لینک اشتراک فقط در صورت نیاز lazy واکشی می‌شود.
+        // خروجی JSON استثناست: هشدارش می‌گوید لینک اشتراک دارد، پس واقعاً باید داشته باشد.
         val all = mutableListOf<PanelUser>()
         var offset = 0
         val limit = 1000
         while (true) {
-            val request = requestBuilder(session, "${session.baseUrl}/api/users?offset=$offset&limit=$limit").get().build()
+            val request = requestBuilder(session, "${session.baseUrl}/api/users?offset=$offset&limit=$limit" + if (loadSub) "&load_sub=true" else "").get().build()
             val chunk = client.newCall(request).execute().use { response ->
                 if (!response.isSuccessful) error("Request failed: ${response.code} ${errorDetail(response.body?.string())}".trim())
                 val obj = JSONObject(response.body?.string() ?: error("Empty users response"))
@@ -1552,6 +1559,30 @@ object PanelApi {
     }
 
     /**
+     * Edit with a stale-snapshot guard: refetch the admin list first (the
+     * panel has no single-admin GET) and merge only dirty fields onto the
+     * fresh copy; a field changed on both sides blocks the save.
+     */
+    suspend fun modifyAdminSafely(session: Session, initial: PanelAdmin, body: JSONObject): PanelAdmin {
+        val latest = admins(session).firstOrNull { it.username == initial.username }
+            ?: throw StaleEditException(listOf("username"))
+        fun snapshot(admin: PanelAdmin): JSONObject {
+            val raw = runCatching { JSONObject(admin.rawJson ?: "{}") }.getOrDefault(JSONObject())
+            val out = JSONObject()
+            for (key in body.keys()) {
+                when (key) {
+                    "password" -> Unit // new secret, never in a snapshot
+                    "role_id" -> raw.optJSONObject("role")?.opt("id")?.let { out.put(key, it) }
+                    else -> if (raw.has(key)) out.put(key, raw.opt(key))
+                }
+            }
+            return out
+        }
+        val merged = StaleEditGuard.merge(snapshot(initial), snapshot(latest), body)
+        return modifyAdmin(session, initial.username, merged)
+    }
+
+    /**
      * عملیاتِ گروهیِ ادمین‌ها — `POST /api/admins/bulk/{delete|reset|disable|enable}`
      * با بدنهٔ `{"ids":[…]}` (مجوزها per-action در پنل: delete→`admins.delete`،
      * reset→`admins.reset_usage`، disable/enable→`admins.update`). پاسخ
@@ -1677,11 +1708,41 @@ object PanelApi {
         parseAdminRole(executeJsonForBody(request))
     }
 
-    /** ویرایشِ نقش — `PUT /api/admin-roles/{id}` (مجوزِ `admin_roles:update`). */
+    /** ویرایشِ نقش — `PUT /api/admin-roles/{id}` (فقط مالک؛ `require_owner` پنل). */
     suspend fun modifyAdminRole(session: Session, roleId: Int, body: JSONObject): PanelAdminRole = withContext(Dispatchers.IO) {
         val request = requestBuilder(session, "${session.baseUrl}/api/admin-roles/$roleId")
             .put(body.toString().toRequestBody(jsonType)).build()
         parseAdminRole(executeJsonForBody(request))
+    }
+
+    /** Lightweight roles for pickers — `GET /api/admin-roles/simple` (`admin_roles.read_simple`). */
+    suspend fun adminRolesSimple(session: Session): List<PanelAdminRole> = withContext(Dispatchers.IO) {
+        val request = requestBuilder(session, "${session.baseUrl}/api/admin-roles/simple").get().build()
+        val body = executeJsonForBody(request)
+        val arr = body.optJSONArray("roles") ?: org.json.JSONArray()
+        List(arr.length()) { i ->
+            val r = arr.getJSONObject(i)
+            PanelAdminRole(id = r.optInt("id"), name = r.optString("name"), isOwner = r.optBoolean("is_owner", false))
+        }
+    }
+
+    /** Role edit with stale guard: refetch `GET /api/admin-roles/{id}`, merge dirty fields only. */
+    suspend fun modifyAdminRoleSafely(session: Session, initial: PanelAdminRole, body: JSONObject): PanelAdminRole {
+        val latestRaw = executeJsonForBody(
+            requestBuilder(session, "${session.baseUrl}/api/admin-roles/${initial.id}").get().build()
+        )
+        val editable = listOf(
+            "name", "permissions", "limits", "features", "access", "hwid",
+            "disabled_when_limited", "disconnect_users_when_limited", "disconnect_users_when_disabled"
+        )
+        fun subset(source: JSONObject): JSONObject {
+            val out = JSONObject()
+            editable.forEach { key -> if (source.has(key)) out.put(key, source.opt(key)) }
+            return out
+        }
+        val initialRaw = runCatching { JSONObject(initial.rawJson ?: "{}") }.getOrDefault(JSONObject())
+        val merged = StaleEditGuard.merge(subset(initialRaw), subset(latestRaw), subset(body))
+        return modifyAdminRole(session, initial.id, merged)
     }
 
     /** حذفِ نقش — `DELETE /api/admin-roles/{id}` (۲۰۴؛ مجوزِ `admin_roles:delete`). */
@@ -1762,59 +1823,69 @@ object PanelApi {
         }
     }
 
+    /**
+     * Lightweight group list (id + name) for pickers/filters.
+     *
+     * Panel semantics (routers/group.py + operation/permissions.py): the
+     * simple list needs exactly `groups.read_simple` and the full list
+     * exactly `groups.read` — neither implies the other, and the default
+     * reseller role has read_simple but NOT read. So the endpoint is chosen
+     * from the verified permissions; only while permissions are still
+     * unknown do we probe simple first and fall back to full on 403.
+     *
+     * Errors propagate: HTTP failures, malformed bodies and a failed later
+     * page all throw instead of returning an empty/partial list that callers
+     * rendered as a false "no groups".
+     */
     suspend fun groups(session: Session): List<Group> = withContext(Dispatchers.IO) {
-        // صفحه‌بندی: پنل‌های بزرگ ممکن است بیش از ۲۰۰ گروه داشته باشند
+        val access = com.mrm.pgmanager.data.AdminAccess
+        when {
+            access.canFor(session, "groups", "read_simple") ->
+                fetchAllGroups(session, "/api/groups/simple")
+            access.canFor(session, "groups", "read") ->
+                fetchAllGroups(session, "/api/groups")
+            access.isVerifiedFor(session) ->
+                error("Load groups failed: 403 Permission denied: groups.read_simple")
+            else -> try {
+                fetchAllGroups(session, "/api/groups/simple")
+            } catch (error: IllegalStateException) {
+                // Unknown permissions: a 403 here may just mean this role has
+                // groups.read instead. Any other failure is real — surface it.
+                if (error.message?.contains(": 403") == true) fetchAllGroups(session, "/api/groups")
+                else throw error
+            }
+        }
+    }
+
+    /** Paginated group fetch; a partial result is an error, never a list. */
+    private fun fetchAllGroups(session: Session, path: String): List<Group> {
         val all = mutableListOf<Group>()
-        var offset = 0
         val limit = 200
+        var offset = 0
         while (true) {
-            val chunk: List<Group>? = runCatching {
-                val req = requestBuilder(session, "${session.baseUrl}/api/groups/simple?limit=$limit&offset=$offset").get().build()
-                client.newCall(req).execute().use { res ->
-                    if (!res.isSuccessful) return@runCatching null
-                    val obj = JSONObject(res.body?.string() ?: "{}")
-                    val arr = obj.optJSONArray("groups") ?: obj.optJSONArray("items") ?: return@runCatching null
-                    List(arr.length()) { i ->
-                        val g = arr.getJSONObject(i)
-                        Group(id = g.optInt("id"), name = g.optString("name"))
-                    }
+            val req = requestBuilder(session, "${session.baseUrl}$path?limit=$limit&offset=$offset").get().build()
+            val (chunk, total) = client.newCall(req).execute().use { res ->
+                val raw = res.body?.string().orEmpty()
+                if (!res.isSuccessful) error("Load groups failed: ${res.code} ${errorDetail(raw)}".trim())
+                val obj = JSONObject(raw)
+                val arr = obj.optJSONArray("groups") ?: obj.optJSONArray("items")
+                    ?: error("Load groups failed: malformed response")
+                val page = List(arr.length()) { i ->
+                    val g = arr.getJSONObject(i)
+                    Group(id = g.getInt("id"), name = g.getString("name"))
                 }
-            }.getOrElse { error ->
-                if (error is kotlinx.coroutines.CancellationException || error is SessionExpiredException) throw error
-                null
-            }
-            if (chunk == null) break
-            all.addAll(chunk)
-            if (chunk.size < limit) break
-            offset += limit
-            if (offset > 10_000) break
-        }
-        if (all.isNotEmpty()) return@withContext all
-        // fallback: endpoint کامل با صفحه‌بندی
-        all.clear()
-        offset = 0
-        while (true) {
-            val chunk = runCatching {
-                val req = requestBuilder(session, "${session.baseUrl}/api/groups?limit=$limit&offset=$offset").get().build()
-                client.newCall(req).execute().use { res ->
-                    if (!res.isSuccessful) return@runCatching emptyList<Group>()
-                    val obj = JSONObject(res.body?.string() ?: "{}")
-                    val arr = obj.optJSONArray("groups") ?: obj.optJSONArray("items") ?: return@runCatching emptyList<Group>()
-                    List(arr.length()) { i ->
-                        val g = arr.getJSONObject(i)
-                        Group(id = g.optInt("id"), name = g.optString("name"))
-                    }
-                }
-            }.getOrElse { error ->
-                if (error is kotlinx.coroutines.CancellationException || error is SessionExpiredException) throw error
-                emptyList()
+                page to if (obj.has("total") && !obj.isNull("total")) obj.getInt("total") else null
             }
             all.addAll(chunk)
-            if (chunk.size < limit) break
+            if (total != null && all.size >= total) break
+            if (chunk.size < limit) {
+                if (total != null && all.size < total) error("Load groups failed: incomplete response")
+                break
+            }
             offset += limit
-            if (offset > 10_000) break
+            if (offset > 10_000) error("Load groups failed: incomplete response")
         }
-        all
+        return all
     }
 
     // ─────────────────────────────────────────────────────────────
@@ -1837,16 +1908,23 @@ object PanelApi {
         val limit = 200
         while (true) {
             val req = requestBuilder(session, "${session.baseUrl}/api/groups?limit=$limit&offset=$offset").get().build()
-            val chunk = client.newCall(req).execute().use { res ->
-                if (!res.isSuccessful) error("Load groups failed: ${res.code}")
-                val obj = JSONObject(res.body?.string() ?: "{}")
-                val arr = obj.optJSONArray("groups") ?: obj.optJSONArray("items") ?: org.json.JSONArray()
-                List(arr.length()) { i -> parseGroupDetail(arr.getJSONObject(i)) }
+            val (chunk, total) = client.newCall(req).execute().use { res ->
+                val raw = res.body?.string().orEmpty()
+                if (!res.isSuccessful) error("Load groups failed: ${res.code} ${errorDetail(raw)}".trim())
+                val obj = JSONObject(raw)
+                val arr = obj.optJSONArray("groups") ?: obj.optJSONArray("items")
+                    ?: error("Load groups failed: malformed response")
+                List(arr.length()) { i -> parseGroupDetail(arr.getJSONObject(i)) } to
+                    if (obj.has("total") && !obj.isNull("total")) obj.getInt("total") else null
             }
             all.addAll(chunk)
-            if (chunk.size < limit) break
+            if (total != null && all.size >= total) break
+            if (chunk.size < limit) {
+                if (total != null && all.size < total) error("Load groups failed: incomplete response")
+                break
+            }
             offset += limit
-            if (offset > 10_000) break
+            if (offset > 10_000) error("Load groups failed: incomplete response")
         }
         all
     }
@@ -1898,6 +1976,29 @@ object PanelApi {
             .put("inbound_tags", org.json.JSONArray(inboundTags))
             .put("is_disabled", isDisabled)
         executeJson(requestBuilder(session, "${session.baseUrl}/api/group/$groupId").put(body.toString().toRequestBody(jsonType)).build())
+        invalidateGroupNames(session)
+    }
+
+    private fun groupBody(name: String, inboundTags: List<String>, isDisabled: Boolean): JSONObject =
+        JSONObject()
+            .put("name", name.trim())
+            .put("inbound_tags", org.json.JSONArray(inboundTags))
+            .put("is_disabled", isDisabled)
+
+    /** Group edit with stale guard: refetch `GET /api/group/{id}`, merge dirty fields only. */
+    suspend fun modifyGroupSafely(
+        session: Session, initial: GroupDetail, name: String, inboundTags: List<String>, isDisabled: Boolean
+    ) = withContext(Dispatchers.IO) {
+        val latest = parseGroupDetail(
+            executeJsonForBody(requestBuilder(session, "${session.baseUrl}/api/group/${initial.id}").get().build())
+        )
+        val merged = StaleEditGuard.merge(
+            groupBody(initial.name, initial.inboundTags, initial.isDisabled),
+            groupBody(latest.name, latest.inboundTags, latest.isDisabled),
+            groupBody(name, inboundTags, isDisabled)
+        )
+        executeJson(requestBuilder(session, "${session.baseUrl}/api/group/${initial.id}")
+            .put(merged.toString().toRequestBody(jsonType)).build())
         invalidateGroupNames(session)
     }
 
@@ -2025,6 +2126,21 @@ object PanelApi {
                 .post(body.toString().toRequestBody(jsonType)).build()
         )
     }
+
+    /** Template edit with stale guard: refetch `GET /api/user_template/{id}`, merge dirty fields only. */
+    suspend fun modifyUserTemplateSafely(session: Session, initial: UserTemplateItem, template: UserTemplateItem) =
+        withContext(Dispatchers.IO) {
+            val latest = parseUserTemplate(
+                executeJsonForBody(
+                    requestBuilder(session, "${session.baseUrl}/api/user_template/${initial.id}").get().build()
+                )
+            )
+            val merged = StaleEditGuard.merge(templateBody(initial), templateBody(latest), templateBody(template))
+            executeJson(
+                requestBuilder(session, "${session.baseUrl}/api/user_template/${initial.id}")
+                    .put(merged.toString().toRequestBody(jsonType)).build()
+            )
+        }
 
     /** ویرایش تمپلت (PUT روی مسیرِ مفرد + شناسه). */
     suspend fun modifyUserTemplate(session: Session, templateId: Int, template: UserTemplateItem) = withContext(Dispatchers.IO) {
@@ -2238,14 +2354,63 @@ object PanelApi {
         }
     }
 
-    /** حذفِ همان فهرست — `DELETE /api/users/expired?target=…` (همان قاعدهٔ `inactive`). */
-    suspend fun deleteCleanupCandidates(
+    /**
+     * پیش‌نمایشِ منجمدِ پاک‌سازی: نام‌ها از پنل گرفته و شناسهٔ دقیقِ همان‌ها
+     * همان لحظه حل می‌شود تا حذفِ بعدی فقط همان مجموعه را بزند.
+     *
+     * `DELETE /api/users/expired` عمداً استفاده نمی‌شود: پنل هدف را هنگامِ
+     * حذف دوباره ارزیابی می‌کند و کاربری که بعد از پیش‌نمایش منقضی شده
+     * بی‌آنکه دیده شود حذف می‌شد. اگر شناسهٔ نامی پیدا نشود (مثلاً دامنهٔ
+     * مجوز) خطا داده می‌شود و هیچ حذفی با مجموعهٔ ناقص انجام نمی‌شود.
+     */
+    suspend fun cleanupPreview(
         session: Session,
         target: String = "expired",
         expiredBefore: String? = null
-    ) = withContext(Dispatchers.IO) {
-        executeJson(requestBuilder(session, cleanupUrl(session, target, expiredBefore)).delete().build())
+    ): CleanupPreview {
+        val names = cleanupCandidates(session, target, expiredBefore).distinct()
+        if (names.isEmpty()) return CleanupPreview(emptyList(), emptyList())
+        val wanted = names.toSet()
+        val found = mutableMapOf<String, Long>()
+        var offset = 0
+        while (found.size < wanted.size) {
+            val chunk = usersSimple(session, offset = offset, limit = 1000)
+            if (chunk.isEmpty()) break
+            chunk.forEach { ref -> if (ref.username in wanted) found[ref.username] = ref.id }
+            if (chunk.size < 1000) break
+            offset += chunk.size
+        }
+        val ids = freezeCleanupIds(names, found)
+            ?: error("Cleanup preview could not be frozen: some users were not found")
+        return CleanupPreview(names, ids)
     }
+
+    /** شناسه‌ها به ترتیبِ نام‌ها؛ `null` اگر حتی یک نام حل نشده باشد. */
+    internal fun freezeCleanupIds(names: List<String>, idByUsername: Map<String, Long>): List<Long>? {
+        val ids = names.map { idByUsername[it] ?: return null }
+        return ids.distinct().takeIf { it.size == ids.size }
+    }
+
+    /**
+     * حذفِ دقیقاً همان شناسه‌های منجمدشده در پیش‌نمایش —
+     * `POST /api/users/bulk/delete` در دسته‌های ۵۰۰تایی. شمارِ واقعیِ
+     * حذف‌شده‌ها از پاسخِ پنل برمی‌گردد.
+     */
+    suspend fun deleteFrozenCleanup(session: Session, preview: CleanupPreview): Int =
+        withContext(Dispatchers.IO) {
+            require(preview.ids.isNotEmpty()) { "No cleanup targets" }
+            var removed = 0
+            preview.ids.chunked(500).forEach { chunk ->
+                val body = JSONObject().put("ids", org.json.JSONArray(chunk))
+                val response = executeJsonForBody(
+                    requestBuilder(session, "${session.baseUrl}/api/users/bulk/delete")
+                        .post(body.toString().toRequestBody(jsonType)).build()
+                )
+                removed += if (response.isNull("count")) chunk.size
+                    else response.optInt("count", chunk.size)
+            }
+            removed
+        }
 
     /** ساختِ URLِ پاک‌سازی با همان اعتبارسنجیِ پنل (`inactive` بدونِ مهلت = ۴۲۲). */
     private fun cleanupUrl(session: Session, target: String, expiredBefore: String?): String {
@@ -2601,7 +2766,7 @@ object PanelApi {
             if (response.isNull("count")) ids.size else response.optInt("count", ids.size)
         }
 
-    /** حذفِ گروهیِ هاست‌ها — `POST /api/hosts/bulk/delete` (مجوزِ `hosts.delete`). */
+    /** حذفِ گروهیِ هاست‌ها — `POST /api/hosts/bulk/delete` (مجوزِ `hosts.update`؛ پنل `hosts.delete` ندارد). */
     suspend fun bulkDeleteHosts(session: Session, ids: Set<Int>): Int =
         withContext(Dispatchers.IO) {
             require(ids.isNotEmpty()) { "No hosts selected" }
@@ -2614,19 +2779,38 @@ object PanelApi {
         }
 
     /**
-     * ذخیرهٔ ترتیبِ هاست‌ها — `PUT /api/hosts` با کلِ فهرست و `priority` صفرمبنا
-     * برای هر هاست، دقیقاً همان کاری که کشیدنِ ردیف در پنل می‌کند. بدنهٔ هر هاست
-     * از `raw` خودش ساخته می‌شود تا هیچ تنظیمی گم نشود.
+     * بدنه‌های `PUT /api/hosts` برای ترتیبِ تازه — از بدنهٔ **تازهٔ** هر هاست
+     * ساخته می‌شوند و فقط `priority` رویشان عوض می‌شود؛ هاستی که اولویتش
+     * عوض نشده اصلاً فرستاده نمی‌شود. هاستِ گمشده (حذف‌شده در همین فاصله)
+     * خطاست: فرستادنش با شناسهٔ ناشناخته در پنل هاستِ تازه می‌سازد.
      */
-    suspend fun reorderHosts(session: Session, ordered: List<PanelHost>) = withContext(Dispatchers.IO) {
-        require(ordered.size >= 2) { "Reordering needs at least two hosts" }
+    internal fun hostReorderBodies(orderedIds: List<Int>, fresh: List<PanelHost>): org.json.JSONArray {
+        require(orderedIds.size == orderedIds.distinct().size) { "Host ids must be unique" }
+        val freshById = fresh.associateBy { it.id }
         val array = org.json.JSONArray()
-        ordered.forEachIndexed { index, host ->
+        orderedIds.forEachIndexed { index, id ->
+            val host = freshById[id]
+                ?: error("Host $id no longer exists; reorder aborted")
+            if (host.priority == index) return@forEachIndexed
             val body = runCatching { JSONObject(host.raw) }.getOrElse { JSONObject() }
             body.put("id", host.id)
             body.put("priority", index)
             array.put(body)
         }
+        return array
+    }
+
+    /**
+     * ذخیرهٔ ترتیبِ هاست‌ها. پنل اندپوینتِ ترتیبِ جدا برای هاست ندارد
+     * (`app/routers/host.py` فقط `PUT /api/hosts` با بدنهٔ کامل دارد)، پس
+     * درست پیش از ارسال فهرست تازه خوانده می‌شود و فقط `priority` روی
+     * بدنه‌های تازه عوض می‌شود تا ویرایشِ هم‌زمانِ پنلِ وب برگردانده نشود.
+     */
+    suspend fun reorderHosts(session: Session, ordered: List<PanelHost>) = withContext(Dispatchers.IO) {
+        require(ordered.size >= 2) { "Reordering needs at least two hosts" }
+        val fresh = hosts(session)
+        val array = hostReorderBodies(ordered.map { it.id }, fresh)
+        if (array.length() == 0) return@withContext
         val request = requestBuilder(session, "${session.baseUrl}/api/hosts")
             .put(array.toString().toRequestBody(jsonType)).build()
         client.newCall(request).execute().use { response ->
@@ -2955,6 +3139,47 @@ object PanelApi {
         )
     }
 
+    /**
+     * Client-template edit with stale guard. Only dirty fields are sent, so
+     * unchanged content is never rewritten; a field changed on the server
+     * since the editor opened blocks the save instead of being reverted.
+     */
+    suspend fun modifyClientTemplateSafely(
+        session: Session,
+        initial: ClientTemplate,
+        name: String,
+        content: String,
+        isDefault: Boolean
+    ): ClientTemplate {
+        val latest = parseClientTemplate(
+            executeJsonForBody(
+                requestBuilder(session, "${session.baseUrl}/api/client_template/${initial.id}").get().build()
+            )
+        )
+        fun bodyOf(n: String, c: String, d: Boolean) = JSONObject()
+            .put("name", n.trim()).put("content", c).put("is_default", d)
+        val merged = StaleEditGuard.merge(
+            bodyOf(initial.name, initial.content, initial.isDefault),
+            bodyOf(latest.name, latest.content, latest.isDefault),
+            bodyOf(name, content, isDefault)
+        )
+        // Drop fields that ended up equal to the fresh server copy: sending
+        // them is harmless but omitting unchanged content keeps it untouched.
+        val fresh = bodyOf(latest.name, latest.content, latest.isDefault)
+        for (key in listOf("name", "content", "is_default")) {
+            if (merged.has(key) && StaleEditGuard.equivalent(merged.opt(key), fresh.opt(key))) {
+                merged.remove(key)
+            }
+        }
+        if (merged.length() == 0) return latest
+        return parseClientTemplate(
+            executeJsonForBody(
+                requestBuilder(session, "${session.baseUrl}/api/client_template/${initial.id}")
+                    .put(merged.toString().toRequestBody(jsonType)).build()
+            )
+        )
+    }
+
     /** حذفِ قالبِ کلاینت — `DELETE /api/client_template/{id}` (پاسخ ۲۰۰/۲۰۴). */
     suspend fun deleteClientTemplate(session: Session, templateId: Int) = withContext(Dispatchers.IO) {
         executeJson(
@@ -2988,9 +3213,9 @@ object PanelApi {
     suspend fun apiKeys(session: Session, limit: Int = 200): List<PanelApiKey> =
         apiKeysPage(session, limit).keys
 
-    /** Same list with the panel total, so the 200 cap is visible, not silent. */
-    suspend fun apiKeysPage(session: Session, limit: Int = 200): ApiKeyList = withContext(Dispatchers.IO) {
-        val request = requestBuilder(session, "${session.baseUrl}/api/api_keys?offset=0&limit=$limit")
+    /** One page (panel limit max 200) with the total, for load-more pagination. */
+    suspend fun apiKeysPage(session: Session, limit: Int = 200, offset: Int = 0): ApiKeyList = withContext(Dispatchers.IO) {
+        val request = requestBuilder(session, "${session.baseUrl}/api/api_keys?offset=$offset&limit=$limit")
             .get().build()
         val body = executeInfrastructureJsonForBody(request)
         val arr = body.optJSONArray("api_keys") ?: return@withContext ApiKeyList(emptyList(), 0)

@@ -8,11 +8,19 @@ fun usersToCsv(users: List<PanelUser>): String = buildString {
     appendLine("username,status,used_bytes,limit_bytes,used_gb,limit_gb,expire,created_at,note")
     // BUG_AUDIT #9: خط جدید داخل فیلد (مثلاً note) در CSV داخل کوتیشن از نظر RFC
     // مجاز است، اما اکسل/شیتس ردیف را می‌شکنند؛ با فاصله جایگزین می‌شود.
-    fun esc(s: String) = "\"" + s.replace("\"", "\"\"")
-        .replace("\r\n", " ").replace("\n", " ").replace("\r", " ") + "\""
+    fun esc(s: String): String {
+        val flat = s.replace("\"", "\"\"")
+            .replace("\r\n", " ").replace("\n", " ").replace("\r", " ")
+        // تزریق فرمول: سلولی که (پس از فاصله‌های اول) با = + - @ شروع شود در
+        // اکسل/شیتس فرمول اجرا می‌شود، حتی داخل کوتیشن. آپاستروفِ اول آن را
+        // متنِ ساده می‌کند (قرارداد OWASP)؛ بقیهٔ مقدار دست‌نخورده می‌ماند.
+        val lead = flat.trimStart(' ', '\t')
+        val safe = if (lead.firstOrNull() in listOf('=', '+', '-', '@')) "'$flat" else flat
+        return "\"$safe\""
+    }
     users.forEach { u ->
         append(esc(u.username)); append(',')
-        append(u.status); append(',')
+        append(esc(u.status)); append(',')
         append(u.usedTraffic); append(',')
         append(u.dataLimit); append(',')
         append(String.format(java.util.Locale.US, "%.2f", u.usedTraffic / 1073741824.0)); append(',')

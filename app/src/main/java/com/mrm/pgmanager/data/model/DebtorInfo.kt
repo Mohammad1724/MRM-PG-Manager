@@ -10,8 +10,18 @@ data class DebtorInfo(
     val autoDisabled: Boolean = false,
     val userId: Long = 0L,
     /** فقط پس از موفقیتِ قطعِ همین شناسه در نسخهٔ جدید ثبت می‌شود؛ فلگ قدیمی کافی نیست. */
-    val autoDisabledByApp: Boolean = false
+    val autoDisabledByApp: Boolean = false,
+    /**
+     * مدیری که این بدهکار را ثبت کرده (نام کاربری نشست). شمارش بدهکاران فقط
+     * برای همان مدیر است؛ روی یک پنل با چند حساب، بدهکاران مدیر دیگر نباید
+     * در شمارش این مدیر بیایند. رکورد قدیمیِ بدون مالک (خالی) برای مدیر
+     * فعلی شمرده می‌شود تا دادهٔ موجود گم نشود و با اولین ویرایش مالک می‌گیرد.
+     */
+    val ownerAdmin: String = ""
 ) {
+    fun belongsToAdmin(panelBaseUrl: String, adminUsername: String): Boolean =
+        baseUrl == panelBaseUrl && (ownerAdmin.isBlank() || ownerAdmin == adminUsername)
+
     fun matchesUser(panelBaseUrl: String, id: Long, name: String): Boolean =
         baseUrl == panelBaseUrl && userId > 0L && id == userId && username == name
 

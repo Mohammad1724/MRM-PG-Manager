@@ -127,7 +127,8 @@ internal fun NodeOnlineStatsDialog(session: Session, node: PanelNode, onDismiss:
         sheetState = rememberAppSheetState(),
         containerColor = theme.dialogBgColor, contentColor = theme.inkColor,
         tonalElevation = 0.dp, shape = DsRadius.SheetTop,
-        dragHandle = { Box(Modifier.fillMaxWidth().padding(top = DsSpacing.Mid, bottom = DsSpacing.Sm), contentAlignment = Alignment.Center) { Box(Modifier.width(36.dp).height(4.dp).clip(DsRadius.Full).background(theme.borderColor)) } }
+        dragHandle = { Box(Modifier.fillMaxWidth().padding(top = DsSpacing.Mid, bottom = DsSpacing.Sm), contentAlignment = Alignment.Center) { Box(Modifier.width(36.dp).height(4.dp).clip(DsRadius.Full).background(theme.borderColor)) } },
+        paneTitle = stringResource(R.string.node_stats_title)
     ) {
         Column(
             Modifier.fillMaxWidth().sheetBottomClearance().verticalScroll(rememberScrollState())
@@ -152,9 +153,9 @@ internal fun NodeOnlineStatsDialog(session: Session, node: PanelNode, onDismiss:
             }
             when {
                 busy -> Box(Modifier.fillMaxWidth().heightIn(min = 72.dp), contentAlignment = Alignment.Center) {
-                    MrmBusyIndicator(color = theme.accentPrimary, size = 28.dp, strokeWidth = 2.dp)
+                    MrmBusyIndicator(color = theme.accentIconColor, size = 28.dp, strokeWidth = 2.dp)
                 }
-                error != null -> Text(error!!, fontSize = DsFont.Body, color = DsSemantic.Danger)
+                error != null -> Text(error!!, fontSize = DsFont.Body, color = theme.dangerTextColor)
                 notFound != null -> Text(stringResource(R.string.node_stats_not_found, notFound!!), fontSize = DsFont.Body, color = theme.mutedColor)
                 ips != null -> {
                     Text(stringResource(R.string.node_stats_ip_title, foundUser?.second ?: ""), fontSize = DsFont.BodyLg, fontWeight = FontWeight.SemiBold, color = theme.inkColor)
@@ -185,7 +186,7 @@ internal fun NodeOnlineStatsDialog(session: Session, node: PanelNode, onDismiss:
                                 Text(count.toString(), fontSize = DsFont.Body, color = theme.mutedColor)
                             }
                         }
-                        ipsError?.let { Text(it, fontSize = DsFont.Body, color = DsSemantic.Danger) }
+                        ipsError?.let { Text(it, fontSize = DsFont.Body, color = theme.dangerTextColor) }
                         PGSecondaryButton(
                             stringResource(R.string.node_stats_view_ips),
                             onClick = { loadIps() }, enabled = !ipsBusy, loading = ipsBusy

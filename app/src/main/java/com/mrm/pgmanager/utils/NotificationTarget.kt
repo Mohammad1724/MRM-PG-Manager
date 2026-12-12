@@ -7,7 +7,7 @@ import java.security.MessageDigest
 /** Non-secret account identity: credential rotation does not change notification ownership. */
 internal fun notificationAccountKey(session: Session): String {
     val digest = MessageDigest.getInstance("SHA-256")
-    for (value in listOf(session.baseUrl.trimEnd('/'), session.username)) {
+    for (value in listOf(session.baseUrl.trimEnd('/'), session.username, if (session.isApiKey) "api_key" else "password")) {
         val bytes = value.toByteArray(Charsets.UTF_8)
         digest.update(ByteBuffer.allocate(4).putInt(bytes.size).array()); digest.update(bytes)
     }

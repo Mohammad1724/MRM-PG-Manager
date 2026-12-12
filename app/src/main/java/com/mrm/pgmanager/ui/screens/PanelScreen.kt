@@ -210,23 +210,28 @@ fun PanelScreen(
                     subtitle = stringResource(R.string.common_forbidden_hint),
                     icon = AppIcon.Lock
                 ) else Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    MrmBusyIndicator(color = theme.accentPrimary, size = DsComponent.SpinnerLarge)
+                    MrmBusyIndicator(color = theme.accentIconColor, size = DsComponent.SpinnerLarge)
                 }
             }
             return@Column
         }
 
         val activeSession = session ?: return@Column
+        val isRtl = androidx.compose.ui.platform.LocalLayoutDirection.current ==
+            androidx.compose.ui.unit.LayoutDirection.Rtl
         AnimatedContent(
             targetState = selectedSection,
             transitionSpec = {
                 if (MotionPrefs.reduceMotion) fadeIn() togetherWith fadeOut()
                 else if (targetState != null) {
-                    (slideInHorizontally { it / 4 } + fadeIn()) togetherWith
-                        (slideOutHorizontally { -it / 4 } + fadeOut())
+                    // ورود به بخش: از سمت «بعدی» می‌آید؛ در RTL آن سمت چپ است.
+                    val sign = panelHubSlideSign(isRtl, enteringSection = true)
+                    (slideInHorizontally { sign * it / 4 } + fadeIn()) togetherWith
+                        (slideOutHorizontally { -sign * it / 4 } + fadeOut())
                 } else {
-                    (slideInHorizontally { -it / 4 } + fadeIn()) togetherWith
-                        (slideOutHorizontally { it / 4 } + fadeOut())
+                    val sign = panelHubSlideSign(isRtl, enteringSection = false)
+                    (slideInHorizontally { sign * it / 4 } + fadeIn()) togetherWith
+                        (slideOutHorizontally { -sign * it / 4 } + fadeOut())
                 }
             },
             modifier = Modifier.fillMaxWidth().weight(1f)
@@ -304,15 +309,20 @@ internal fun panelSectionTitleRes(section: String?): Int = when (section) {
     else -> R.string.acct_open_panel
 }
 
-/** Permission-filtered hub sections in display order. */
+/**
+ * Permission-filtered hub sections in display order. Create-only admins
+ * (panel create endpoints need only the create permission) can enter their
+ * section and create, even without read.
+ */
 internal fun panelHubSectionIds(can: (String, String) -> Boolean): List<String> = buildList {
-    if (can("nodes", "read")) add("nodes")
-    if (can("cores", "read")) { add("cores"); add("wireguard") }
-    if (can("hosts", "read")) add("hosts")
+    if (can("nodes", "read") || can("nodes", "create")) add("nodes")
+    if (can("cores", "read") || can("cores", "create")) add("cores")
+    if (can("cores", "read")) add("wireguard")
+    if (can("hosts", "read") || can("hosts", "create")) add("hosts")
     if (can("settings", "read")) add("settings")
-    if (can("client_templates", "read")) add("templates")
-    if (can("api_keys", "read")) add("api_keys")
-    if (can("admins", "read") || can("admin_roles", "read")) add("admins")
+    if (can("client_templates", "read") || can("client_templates", "create")) add("templates")
+    if (can("api_keys", "read") || can("api_keys", "create")) add("api_keys")
+    if (can("admins", "read") || can("admins", "create") || can("admin_roles", "read")) add("admins")
     if (can("nodes", "logs")) add("logs")
 }
 
@@ -361,6 +371,13 @@ internal enum class PanelHubStatus { Online, Unknown }
 internal fun panelHubStatus(hasStats: Boolean, statsFresh: Boolean): PanelHubStatus =
     if (hasStats && statsFresh) PanelHubStatus.Online else PanelHubStatus.Unknown
 
+/**
+ * علامت اسلاید بخش‌ها: ورود به بخش در LTR از راست (+۱) و در RTL از چپ
+ * (−۱)؛ بازگشت به هاب برعکس آن. بدون این، در فارسی جهت حرکت وارونه بود.
+ */
+internal fun panelHubSlideSign(isRtl: Boolean, enteringSection: Boolean): Int =
+    if (enteringSection != isRtl) 1 else -1
+
 /** Legacy entry ids (deep links) map onto hub sections. */
 internal fun panelHubRouteForEntry(entry: String): String? = when (entry) {
     "infra" -> "nodes"
@@ -377,6 +394,7 @@ private data class HubCard(
 @Composable
 private fun PanelHub(session: Session, sectionIds: List<String>, onOpen: (String) -> Unit) {
     val theme = LocalThemeState.current
+    val isFa = com.mrm.pgmanager.utils.rememberIsFa()
     // Counts/status from already-cached data only; no new calls or polling.
     val stats = remember(session, sectionIds) {
         PanelCache.get<SystemStats>(PanelCache.statsKey(session))
@@ -461,7 +479,8 @@ private fun PanelHub(session: Session, sectionIds: List<String>, onOpen: (String
                 }
                 if (freshStats != null) Column(horizontalAlignment = Alignment.End) {
                     Text(
-                        "${freshStats.onlineUsers}", fontSize = DsFont.Title,
+                        com.mrm.pgmanager.utils.localizedCount(freshStats.onlineUsers, isFa),
+                        fontSize = DsFont.Title,
                         fontWeight = FontWeight.Bold, color = theme.inkColor
                     )
                     Text(
@@ -475,14 +494,19 @@ private fun PanelHub(session: Session, sectionIds: List<String>, onOpen: (String
                 Row(horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md)) {
                     val nodesCount = cards.firstOrNull { it.id == "nodes" }?.count
                     if (nodesCount != null) HubMiniStat(
-                        "${stringResource(R.string.nodes)} $nodesCount", Modifier.weight(1f)
-                    )
-                    HubMiniStat(
-                        "${stringResource(R.string.users)} ${freshStats.totalUsers}",
+                        "${stringResource(R.string.nodes)} " +
+                            com.mrm.pgmanager.utils.localizedCount(nodesCount, isFa),
                         Modifier.weight(1f)
                     )
                     HubMiniStat(
-                        formatBytes(freshStats.incomingBandwidth + freshStats.outgoingBandwidth),
+                        "${stringResource(R.string.users)} " +
+                            com.mrm.pgmanager.utils.localizedCount(freshStats.totalUsers, isFa),
+                        Modifier.weight(1f)
+                    )
+                    HubMiniStat(
+                        com.mrm.pgmanager.utils.formatBytesIsolated(
+                            freshStats.incomingBandwidth + freshStats.outgoingBandwidth
+                        ),
                         Modifier.weight(1f)
                     )
                 }
@@ -527,9 +551,12 @@ private fun HubGroupTitle(titleRes: Int) {
 @Composable
 private fun HubSectionCard(card: HubCard, onClick: () -> Unit) {
     val theme = LocalThemeState.current
+    val isFa = com.mrm.pgmanager.utils.rememberIsFa()
     val title = stringResource(card.titleRes)
     val subtitle = stringResource(card.subtitleRes)
-    val countText = card.count?.let { stringResource(R.string.panel_hub_count_fmt, it) }
+    val countText = card.count?.let {
+        stringResource(R.string.panel_hub_count_fmt, com.mrm.pgmanager.utils.localizedCount(it, isFa))
+    }
     val description = listOfNotNull(title, subtitle, countText).joinToString(", ")
     Row(
         Modifier.fillMaxWidth().clip(DsRadius.Xl).background(theme.cardSurfaceColor)
@@ -562,7 +589,10 @@ private fun HubSectionCard(card: HubCard, onClick: () -> Unit) {
             Modifier.clip(DsRadius.Full).background(theme.backgroundColor)
                 .padding(horizontal = DsSpacing.Mid, vertical = DsSpacing.Xxs)
         ) {
-            Text("${card.count}", fontSize = DsFont.Caption, color = theme.mutedColor)
+            Text(
+                com.mrm.pgmanager.utils.localizedCount(card.count, isFa),
+                fontSize = DsFont.Caption, color = theme.mutedColor
+            )
         }
         // AutoMirrored Next chevron; decorative (card label carries meaning).
         RoundedAppIcon(AppIcon.Next, contentDescription = null,

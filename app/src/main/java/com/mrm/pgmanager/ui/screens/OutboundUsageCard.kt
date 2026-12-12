@@ -52,14 +52,14 @@ internal fun OutboundUsageCard(state: OutboundLoadState, range: StatsRange, scop
     ) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm),
             verticalAlignment = Alignment.CenterVertically) {
-            RoundedAppIcon(AppIcon.Gauge, tint = theme.accentPrimary, size = 14.dp)
+            RoundedAppIcon(AppIcon.Gauge, tint = theme.accentIconColor, size = 14.dp)
             Text(stringResource(R.string.st_outbound_traffic), fontSize = DsFont.Body, fontWeight = FontWeight.SemiBold,
                 color = theme.inkColor, modifier = Modifier.weight(1f))
             Text("${stringResource(range.labelRes)} · $scopeLabel", fontSize = DsFont.Caption, color = theme.accentTextColor, maxLines = 1)
         }
         Text(stringResource(R.string.st_outbound_desc), fontSize = DsFont.Caption, color = theme.mutedColor)
         when (state) {
-            OutboundLoadState.Loading -> MrmBusyIndicator(color = theme.accentPrimary, size = 20.dp, strokeWidth = 2.dp)
+            OutboundLoadState.Loading -> MrmBusyIndicator(color = theme.accentIconColor, size = 20.dp, strokeWidth = 2.dp)
             OutboundLoadState.Unsupported -> Text(stringResource(R.string.st_outbound_unsupported), fontSize = DsFont.Caption, color = theme.mutedColor)
             is OutboundLoadState.Failed -> {
                 InfraBanner(text = state.message, success = false)

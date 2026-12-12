@@ -86,12 +86,14 @@ class FloatingNavVisibilityTest {
     }
 
     @Test
-    fun `pill content is white except on very light accents`() {
-        // Saturated accents (blue, purple) keep white content, the
-        // theme onPrimary rule (white at >= 3:1).
+    fun `pill content clears AA for the small label`() {
+        // One rule app-wide (contentOnAccent, AA >= 4.5 for the 11-12sp
+        // label): navy ink first, then white. These two saturated accents
+        // fail navy and pass white, so white stays; emerald/magenta/sky
+        // now take navy instead of the old white-at-3:1.
         assertEquals(Color.White, navPillContentColor(Color(0xFF2F6FED)))
         assertEquals(Color.White, navPillContentColor(Color(0xFF7C3AED)))
-        // Gold is too light for white: warm dark content instead,
+        // Gold is too light for white: navy ink content instead,
         // clearly darker than the pill.
         val goldContent = navPillContentColor(Color(0xFFFACC15))
         assertTrue(goldContent != Color.White)

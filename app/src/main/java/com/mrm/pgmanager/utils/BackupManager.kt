@@ -32,8 +32,26 @@ object BackupManager {
         val appVersion: String,
         val accountsCount: Int,
         val debtorsCount: Int,
-        val encrypted: Boolean
+        val encrypted: Boolean,
+        /** App-lock state inside the backup, so the UI can require auth before changing it. */
+        val appLockEnabled: Boolean = false,
+        val appLockTimeoutSecs: Int = 0
     )
+
+    /**
+     * Authenticators the lock prompt can actually use on [sdkInt]. On
+     * API 28-29 BIOMETRIC_STRONG|DEVICE_CREDENTIAL is unsupported (the
+     * prompt throws / falls back to biometric-only), so a PIN-only device
+     * must not get a restored lock it can never open.
+     */
+    internal fun appLockAuthenticators(sdkInt: Int): Int =
+        if (sdkInt in 28..29) androidx.biometric.BiometricManager.Authenticators.BIOMETRIC_STRONG
+        else androidx.biometric.BiometricManager.Authenticators.BIOMETRIC_STRONG or
+            androidx.biometric.BiometricManager.Authenticators.DEVICE_CREDENTIAL
+
+    /** Restored lock may only turn on if this device can actually unlock it. */
+    internal fun restoredAppLockEnabled(requested: Boolean, canAuthenticate: Boolean): Boolean =
+        requested && canAuthenticate
 
     // ============ Build payload ============
 
@@ -55,6 +73,7 @@ object BackupManager {
         if (active != null) {
             json.put("active_base", active.baseUrl)
             json.put("active_username", active.username)
+            json.put("active_api_key", active.isApiKey)
         }
 
         // === تم ===
@@ -146,7 +165,8 @@ object BackupManager {
                     .put("markedAt", d.markedAt)
                     .put("notes", d.notes)
                     .put("autoDisabled", d.autoDisabled)
-                    .put("userId", d.userId))
+                    .put("userId", d.userId)
+                    .put("ownerAdmin", d.ownerAdmin))
             }
         })
 
@@ -210,7 +230,9 @@ object BackupManager {
             appVersion = meta.optString("app", ""),
             accountsCount = payload.optJSONArray("accounts")?.length() ?: 0,
             debtorsCount = payload.optJSONArray("debtors")?.length() ?: 0,
-            encrypted = password.isNotBlank()
+            encrypted = password.isNotBlank(),
+            appLockEnabled = payload.optJSONObject("app_lock")?.optBoolean("enabled", false) ?: false,
+            appLockTimeoutSecs = payload.optJSONObject("app_lock")?.optInt("timeout", 0) ?: 0
         )
     }
 
@@ -251,7 +273,9 @@ object BackupManager {
             appVersion = meta.optString("app", ""),
             accountsCount = data.optJSONArray("accounts")?.length() ?: 0,
             debtorsCount = data.optJSONArray("debtors")?.length() ?: 0,
-            encrypted = encrypted
+            encrypted = encrypted,
+            appLockEnabled = data.optJSONObject("app_lock")?.optBoolean("enabled", false) ?: false,
+            appLockTimeoutSecs = data.optJSONObject("app_lock")?.optInt("timeout", 0) ?: 0
         )
     }
 
@@ -261,7 +285,14 @@ object BackupManager {
         password: String = "",
         restoreAccounts: Boolean = true,
         restoreDebtors: Boolean = true,
-        restoreSettings: Boolean = true
+        restoreSettings: Boolean = true,
+        /**
+         * True only after the user authenticated for a lock change (or the
+         * lock state is unchanged). Without it the current lock/timeout are
+         * kept: restoring a file must never silently weaken or enable the
+         * app lock.
+         */
+        allowLockChange: Boolean = false
     ): Pair<Int, String> {
         val decoded = readContainer(input, password)
         val container = decoded.container
@@ -304,14 +335,15 @@ object BackupManager {
             // قفل برنامه — فقط اگر دستگاه بیومتریک/پین فعال دارد، قفل بازیابی شود
             // (در غیر این صورت کاربر بدون امکان بازکردن قفل گیر نمی‌افتد).
             data.optJSONObject("app_lock")?.let { a ->
-                val canAuthenticate = androidx.biometric.BiometricManager.from(context)
-                    .canAuthenticate(
-                        androidx.biometric.BiometricManager.Authenticators.BIOMETRIC_STRONG or
-                            androidx.biometric.BiometricManager.Authenticators.DEVICE_CREDENTIAL
-                    ) == androidx.biometric.BiometricManager.BIOMETRIC_SUCCESS
-                store.saveAppLock(a.optBoolean("enabled", false) && canAuthenticate)
-                store.saveAppLockTimeoutSecs(a.optInt("timeout", 0))
-                restored++
+                if (allowLockChange) {
+                    val canAuthenticate = androidx.biometric.BiometricManager.from(context)
+                        .canAuthenticate(appLockAuthenticators(android.os.Build.VERSION.SDK_INT)) ==
+                        androidx.biometric.BiometricManager.BIOMETRIC_SUCCESS
+                    store.saveAppLock(restoredAppLockEnabled(a.optBoolean("enabled", false), canAuthenticate))
+                    store.saveAppLockTimeoutSecs(a.optInt("timeout", 0))
+                    restored++
+                }
+                // else: keep current lock + timeout untouched.
             }
             // حالت نمایش
             data.optString("view_mode", "").takeIf { it.isNotBlank() }?.let { vm ->
@@ -399,14 +431,23 @@ object BackupManager {
                     if (base.isBlank() || tok.isBlank()) continue
                     accs.add(com.mrm.pgmanager.data.model.Session(base, tok, o.optString("username")))
                 }
+                // Replace semantics, same as debtors: a present-but-empty
+                // accounts section clears saved accounts (the restore
+                // confirm shows the counts first). Previously empty wiped
+                // debtors but silently kept accounts.
+                store.saveAccounts(accs)
                 if (accs.isNotEmpty()) {
-                    store.saveAccounts(accs)
-                    // فعال کردن حساب اول (در صورت نبود حساب فعال فعلی)
                     val activeBase = data.optString("active_base", "")
                     val activeUser = data.optString("active_username", "")
-                    val toActivate = accs.firstOrNull { it.baseUrl == activeBase && it.username == activeUser } ?: accs.first()
+                    val activeApiKey = if (data.has("active_api_key")) data.optBoolean("active_api_key") else null
+                    val toActivate = accs.firstOrNull {
+                        it.baseUrl == activeBase && it.username == activeUser &&
+                            (activeApiKey == null || it.isApiKey == activeApiKey)
+                    } ?: accs.first()
                     store.setActive(toActivate)
                     restored += accs.size
+                } else {
+                    store.clearActiveOnly()
                 }
             }
         }
@@ -447,7 +488,8 @@ object BackupManager {
                         autoDisabled = o.optBoolean("autoDisabled", false),
                         // بک‌آپ شاهدِ وضعیتِ فعلیِ سرور نیست؛ مالکیتِ قطع عمداً بازیابی نمی‌شود.
                         userId = o.optLong("userId", 0L),
-                        autoDisabledByApp = false
+                        autoDisabledByApp = false,
+                        ownerAdmin = o.optString("ownerAdmin", "")
                     )
                     map[store.debtorKey(base, username)] = d
                 }

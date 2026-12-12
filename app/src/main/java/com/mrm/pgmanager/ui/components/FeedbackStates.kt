@@ -33,6 +33,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -183,7 +184,7 @@ private fun AppSnackbarSurface(
             Box(
                 Modifier
                     .heightIn(min = 48.dp)
-                    .clickable { onDismiss(); action() },
+                    .clickable(role = Role.Button) { onDismiss(); action() },
                 contentAlignment = Alignment.Center
             ) {
                 Box(
@@ -204,7 +205,7 @@ private fun AppSnackbarSurface(
         }
         Box(
             Modifier.size(48.dp)
-                .clickable { onDismiss() }
+                .clickable(role = Role.Button) { onDismiss() }
                 .semantics { contentDescription = dismissDesc },
             contentAlignment = Alignment.Center
         ) {
@@ -272,7 +273,7 @@ fun MrmErrorState(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(DsSpacing.Mid)
     ) {
-        RoundedAppIcon(AppIcon.Warning, tint = DsSemantic.Danger, size = 26.dp)
+        RoundedAppIcon(AppIcon.Warning, tint = LocalThemeState.current.dangerTextColor, size = 26.dp)
         Text(
             stringResource(R.string.load_failed),
             fontSize = DsFont.BodyLg,

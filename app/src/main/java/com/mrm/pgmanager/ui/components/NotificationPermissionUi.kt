@@ -68,17 +68,23 @@ fun rememberNotificationPermissionState(): NotificationPermissionState {
     val activity = context as? Activity
     val lifecycleOwner = context as? LifecycleOwner
 
+    val store = remember { com.mrm.pgmanager.data.storage.SessionStore(context) }
     var granted by remember { mutableStateOf(NotificationPermission.granted(context)) }
-    var canAsk by remember { mutableStateOf(NotificationPermission.canAskAgain(activity)) }
+    var canAsk by remember {
+        mutableStateOf(NotificationPermission.canAskAgain(activity, store.readNotifPermRequested()))
+    }
 
     fun refresh() {
         granted = NotificationPermission.granted(context)
-        canAsk = NotificationPermission.canAskAgain(activity)
+        canAsk = NotificationPermission.canAskAgain(activity, store.readNotifPermRequested())
     }
 
     val launcher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
-    ) { refresh() }
+    ) {
+        store.saveNotifPermRequested(true)
+        refresh()
+    }
 
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->

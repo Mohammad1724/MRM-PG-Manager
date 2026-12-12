@@ -107,7 +107,7 @@ fun PGSwitch(checked: Boolean, enabled: Boolean = true) {
         Box(
             Modifier.align(Alignment.CenterStart).padding(start = thumbStart)
                 .size(20.dp).clip(androidx.compose.foundation.shape.CircleShape)
-                .background(if (checked) Color.White else theme.mutedColor)
+                .background(if (checked) theme.onAccent else theme.mutedColor)
         )
     }
 }
@@ -153,6 +153,28 @@ fun SettingsSwitchRow(
  * (برای بازه‌های بزرگ مثل ۱..۹۹۹۰۰۰)؛ عدد وسط هم مستقیم قابل تایپ است.
  * مقدار با liveRegion برای TalkBack اعلام می‌شود.
  */
+/**
+ * Long-press repeat multiplier for [SettingsStepper]. Starts at x1 (the
+ * first repeat must be one normal step — starting at x10 turned font
+ * 100% into 180% in a single repeat), ramps gradually, and is capped so
+ * one repeat never moves more than a tenth of the whole range.
+ */
+internal fun stepperRepeatMultiplier(repeatIndex: Int, rangeSpan: Int, step: Int): Int {
+    val ramp = when {
+        repeatIndex < 2 -> 1
+        repeatIndex < 4 -> 2
+        repeatIndex < 6 -> 5
+        repeatIndex < 9 -> 10
+        repeatIndex < 12 -> 25
+        repeatIndex < 16 -> 50
+        repeatIndex < 20 -> 100
+        else -> 250
+    }
+    val safeStep = step.coerceAtLeast(1)
+    val maxDelta = maxOf(safeStep, rangeSpan / 10)
+    return minOf(ramp, maxOf(1, maxDelta / safeStep))
+}
+
 @Composable
 fun SettingsStepper(
     label: String,
@@ -192,13 +214,14 @@ fun SettingsStepper(
         if (holdDirection == 0 || !active) return@LaunchedEffect
         delay(450)
         suppressClick = true
-        var multiplier = 10
+        var repeatIndex = 0
         while (true) {
+            val multiplier = stepperRepeatMultiplier(repeatIndex, range.last - range.first, step)
             val next = (latestValue.value + holdDirection * step * multiplier).coerceIn(range)
             if (next == latestValue.value) break
             latestOnChange.value(next)
+            repeatIndex++
             delay(120)
-            if (multiplier < 1000) multiplier *= 2
         }
     }
     Row(
@@ -500,13 +523,26 @@ fun CompactGlassField(
     focusRequester: FocusRequester? = null,
     // پیشوندِ نام و رمز مقدارِ لاتین‌اند؛ در چیدمانِ راست‌به‌چپ هم متنِ
     // ورودی چپ‌به‌راست و چپ‌چین می‌ماند تا ترتیبِ نویسه‌ها نپرد.
-    forceLtrText: Boolean = false
+    forceLtrText: Boolean = false,
+    // Field name for TalkBack when the placeholder is only a hint.
+    // Last parameter: positional callers pass modifier/keyboardType.
+    label: String = placeholder
 ) {
     Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)) {
         if (leading.isNotEmpty()) Text(leading, color = LocalThemeState.current.mutedColor, fontSize = DsFont.Body)
         com.mrm.pgmanager.ui.components.PGFormInput(
-            value = value, onValueChange = onValueChange, label = placeholder, placeholder = placeholder,
+            value = value,
+            // Persian/Arabic digits typed on a numeric keyboard are accepted
+            // and normalised, never parsed as "not a number" downstream.
+            onValueChange = { next ->
+                onValueChange(
+                    if (keyboardType == KeyboardType.Number || keyboardType == KeyboardType.Decimal ||
+                        keyboardType == KeyboardType.NumberPassword || keyboardType == KeyboardType.Phone
+                    ) com.mrm.pgmanager.utils.normalizePersianDigits(next) else next
+                )
+            },
+            label = label, placeholder = placeholder,
             modifier = Modifier.weight(1f).heightIn(min = fieldHeight.coerceAtLeast(48.dp))
                 .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier),
             enabled = enabled, leading = leadingAppIcon,
@@ -705,7 +741,7 @@ private fun ChipSelectorItem(
                 when {
                     !enabled -> Modifier
                     isOption -> Modifier.selectable(selected = active, enabled = com.mrm.pgmanager.ui.components.LocalFormEnabled.current, role = Role.RadioButton, onClick = onClick)
-                    else -> Modifier.clickable(enabled = com.mrm.pgmanager.ui.components.LocalFormEnabled.current, onClick = onClick)
+                    else -> Modifier.clickable(enabled = com.mrm.pgmanager.ui.components.LocalFormEnabled.current, role = Role.Button, onClick = onClick)
                 }
             )
             .then(if (compact) Modifier.padding(vertical = DsSpacing.Sm) else Modifier)

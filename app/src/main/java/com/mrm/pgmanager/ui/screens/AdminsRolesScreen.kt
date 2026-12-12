@@ -146,6 +146,8 @@ fun AdminsRolesScreen(
     var adminsError by sectionMemory.retain("adminsError") { mutableStateOf<String?>(null) }
     var rolesError by sectionMemory.retain("rolesError") { mutableStateOf<String?>(null) }
     var rolesTotal by sectionMemory.retain("rolesTotal") { mutableStateOf(0) }
+    // Picker roles via read_simple when full read is missing (admin create).
+    var simpleRoles by sectionMemory.retain("simpleRoles") { mutableStateOf(emptyList<PanelAdminRole>()) }
     var refreshing by sectionMemory.retain("refreshing") { mutableStateOf(false) }
     // Section state and editor ids survive recreation in session-bound RAM only.
     // They are discarded on account change, never serialized into saved state.
@@ -164,13 +166,17 @@ fun AdminsRolesScreen(
     var bulkAdminConfirm by sectionMemory.retain("bulkAdminConfirm") { mutableStateOf<String?>(null) }
     var bulkRoleConfirm by sectionMemory.retain("bulkRoleConfirm") { mutableStateOf(false) }
 
-    val canCreateAdmins = canReadAdmins && AdminAccess.canFor(session, "admins", "create")
+    val canCreateAdmins = AdminAccess.canFor(session, "admins", "create")
     val canUpdateAdmins = canReadAdmins && AdminAccess.canFor(session, "admins", "update")
     val canDeleteAdmins = canReadAdmins && AdminAccess.canFor(session, "admins", "delete")
     val canResetAdmins = canReadAdmins && AdminAccess.canFor(session, "admins", "reset_usage")
-    val canCreateRoles = canReadRoles && AdminAccess.canFor(session, "admin_roles", "create")
-    val canUpdateRoles = canReadRoles && AdminAccess.canFor(session, "admin_roles", "update")
-    val canDeleteRoles = canReadRoles && AdminAccess.canFor(session, "admin_roles", "delete")
+    // Role writes are owner-only in the panel (require_owner), whatever
+    // admin_roles.create/update/delete a role grants.
+    val isOwner = AdminAccess.isOwnerFor(session)
+    val canCreateRoles = isOwner && canReadRoles
+    val canUpdateRoles = isOwner && canReadRoles
+    val canDeleteRoles = isOwner && canReadRoles
+    val canReadRolesSimple = AdminAccess.canFor(session, "admin_roles", "read_simple")
     val adminBulkAvailable = canDeleteAdmins || canUpdateAdmins || canResetAdmins
 
     // مالک و حسابِ خودِ کاربر انتخاب‌پذیر نیستند: حذفِ مالک و غیرفعال‌کردنِ
@@ -235,6 +241,14 @@ fun AdminsRolesScreen(
                 val rolesJob = async {
                     if (!AdminAccess.canFor(session, "admin_roles", "read")) {
                         roles = emptyList(); PanelCache.invalidate(rolesCacheKey)
+                        if (AdminAccess.canFor(session, "admin_roles", "read_simple")) {
+                            runCatching { PanelApi.adminRolesSimple(session) }
+                                .onSuccess { if (request == loadRequest) simpleRoles = it }
+                                .onFailure {
+                                    if (it is kotlinx.coroutines.CancellationException) throw it
+                                    if (request == loadRequest) rolesError = ApiErrorMapper.friendly(context, it)
+                                }
+                        }
                         return@async
                     }
                     runCatching { PanelApi.adminRoles(session) }
@@ -262,7 +276,7 @@ fun AdminsRolesScreen(
         }
     }
 
-    LaunchedEffect(session, canReadAdmins, canReadRoles) {
+    LaunchedEffect(session, canReadAdmins, canReadRoles, canReadRolesSimple) {
         if (!canReadAdmins) {
             admins = emptyList(); selectedAdminIds = emptySet(); detailAdminId = null
             adminsError = null; adminsLoading = false; PanelCache.invalidate(adminsCacheKey)
@@ -272,7 +286,8 @@ fun AdminsRolesScreen(
             rolesError = null; rolesLoading = false; PanelCache.invalidate(rolesCacheKey)
         }
         if ((canReadAdmins && !PanelCache.isFresh(adminsCacheKey)) ||
-            (canReadRoles && !PanelCache.isFresh(rolesCacheKey))) load()
+            (canReadRoles && !PanelCache.isFresh(rolesCacheKey)) ||
+            (!canReadRoles && canReadRolesSimple && simpleRoles.isEmpty())) load()
     }
 
     val editingAdmin = admins.firstOrNull { it.id == editingAdminId }
@@ -354,7 +369,7 @@ fun AdminsRolesScreen(
         bulkBusy = true
         scope.launch {
             if (!AdminAccess.canFor(session, "admin_roles", "read") ||
-                !AdminAccess.canFor(session, "admin_roles", "delete")) {
+                !AdminAccess.isOwnerFor(session)) {
                 rolesError = context.getString(R.string.err_forbidden_panel)
                 bulkBusy = false
                 return@launch
@@ -408,10 +423,10 @@ fun AdminsRolesScreen(
         AdminEditorPage(
             session = session,
             initial = editorAdmin,
-            roles = roles,
+            roles = if (canReadRoles) roles else simpleRoles,
             rolesLoading = rolesLoading,
             rolesError = rolesError,
-            canReadRoles = canReadRoles,
+            canReadRoles = canReadRoles || canReadRolesSimple,
             onBack = { creatingAdmin = false; editingAdminId = null; editingAdminSnapshot = null },
             onSaved = { msg ->
                 creatingAdmin = false; editingAdminId = null; editingAdminSnapshot = null; notice = msg
@@ -466,10 +481,11 @@ fun AdminsRolesScreen(
                                     stringResource(R.string.ar_admins_cap_fmt, admins.size),
                                     success = false
                                 )
-                                if (canReadAdmins && admins.isNotEmpty()) {
+                                if ((canReadAdmins && admins.isNotEmpty()) || canCreateAdmins) {
                                     InfraSearchRow(
                                         query = adminQuery, onQueryChange = { adminQuery = it },
                                         placeholder = stringResource(R.string.search_cd),
+                                        showSearch = canReadAdmins && admins.isNotEmpty(),
                                         onAdd = if (canCreateAdmins) ({ creatingAdmin = true }) else null,
                                         addLabel = stringResource(R.string.ar_add_admin)
                                     )
@@ -483,7 +499,10 @@ fun AdminsRolesScreen(
                                 item("access_loading") { InfraSkeletonRows() }
                             !canReadAdmins -> item("permission") {
                                 MrmEmptyState(title = stringResource(R.string.err_forbidden_panel),
-                                    subtitle = stringResource(R.string.common_forbidden_hint), icon = AppIcon.Lock)
+                                    subtitle = stringResource(R.string.common_forbidden_hint), icon = AppIcon.Lock) {
+                                    if (canCreateAdmins) PGPrimaryButton(stringResource(R.string.ar_add_admin),
+                                        onClick = { creatingAdmin = true }, icon = AppIcon.Add)
+                                }
                             }
                             adminsLoading && admins.isEmpty() -> item("loading") { InfraSkeletonRows() }
                             adminsError != null && admins.isEmpty() -> item("error") {
@@ -751,7 +770,7 @@ private fun AdminRow(
         verticalArrangement = Arrangement.spacedBy(DsSpacing.Sm)
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)) {
-            if (selected != null) CheckboxIcon(selected = selected, onToggle = onToggleSelected, enabled = selectionEnabled)
+            if (selected != null) CheckboxIcon(selected = selected, onToggle = onToggleSelected, enabled = selectionEnabled, itemName = admin.username)
             Box(
                 Modifier.size(DsComponent.TileMd).clip(DsRadius.Md)
                     .background(theme.accentPrimary.copy(0.14f)),
@@ -759,7 +778,7 @@ private fun AdminRow(
             ) {
                 RoundedAppIcon(
                     icon = AppIcon.User,
-                    tint = if (admin.isOwner) theme.accentPrimary else theme.mutedColor,
+                    tint = if (admin.isOwner) theme.accentIconColor else theme.mutedColor,
                     size = DsComponent.IconSm
                 )
             }
@@ -784,7 +803,9 @@ private fun AdminRow(
             horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md)
         ) {
             AdminStat(
-                value = admin.totalUsers.toString(),
+                value = com.mrm.pgmanager.utils.localizedCount(
+                    admin.totalUsers, com.mrm.pgmanager.utils.rememberIsFa()
+                ),
                 label = stringResource(R.string.ar_total_users),
                 modifier = Modifier.weight(1f)
             )
@@ -831,7 +852,7 @@ private fun AdminDetailsDialog(admin: PanelAdmin, onDismiss: () -> Unit) {
         admin.isLimited -> stringResource(R.string.ar_status_limited)
         else -> stringResource(R.string.ar_status_active)
     }
-    AppDialog(onDismissRequest = onDismiss) {
+    AppDialog(onDismissRequest = onDismiss, paneTitle = admin.username) {
         Column(
             Modifier.fillMaxWidth().heightIn(max = 520.dp).clip(DsRadius.Xxl)
                 .background(theme.dialogBgColor)
@@ -904,11 +925,11 @@ private fun RoleRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)
     ) {
-        if (selected != null) CheckboxIcon(selected = selected, onToggle = onToggleSelected, enabled = selectionEnabled)
+        if (selected != null) CheckboxIcon(selected = selected, onToggle = onToggleSelected, enabled = selectionEnabled, itemName = role.name)
         Box(
             Modifier.size(DsComponent.TileMd).clip(DsRadius.Md).background(theme.accentPrimary.copy(0.14f)),
             contentAlignment = Alignment.Center
-        ) { RoundedAppIcon(AppIcon.Lock, tint = theme.accentPrimary, size = DsComponent.IconSm) }
+        ) { RoundedAppIcon(AppIcon.Lock, tint = theme.accentIconColor, size = DsComponent.IconSm) }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(DsSpacing.Xxs)) {
             Text(
                 role.name, fontSize = DsFont.Base, fontWeight = FontWeight.Bold,
@@ -946,7 +967,7 @@ private fun RoleDetailsDialog(
     val context = LocalContext.current
     val resources = remember(role) { role.permissions.keys.sortedBy { resourceLabelOrder(it) } }
 
-    AppDialog(onDismissRequest = onDismiss) {
+    AppDialog(onDismissRequest = onDismiss, paneTitle = role.name) {
         Column(
             Modifier.fillMaxWidth().heightIn(max = 520.dp).clip(DsRadius.Xxl)
                 .background(theme.dialogBgColor)

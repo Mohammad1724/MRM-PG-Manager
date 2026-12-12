@@ -45,6 +45,15 @@ class DebtorInfoSafetyTest {
         assertFalse(debt.copy(autoDisabledByApp = true).canAutoEnable(base, 10L, "alice"))
     }
 
+    @Test fun `debtor counts only for the admin who marked it`() {
+        val mine = debt.copy(ownerAdmin = "admin-a")
+        assertTrue(mine.belongsToAdmin(base, "admin-a"))
+        assertFalse(mine.belongsToAdmin(base, "admin-b"))
+        assertFalse(mine.belongsToAdmin("https://other.example", "admin-a"))
+        // رکورد قدیمی بدون مالک برای مدیر فعلی شمرده می‌شود تا گم نشود.
+        assertTrue(debt.belongsToAdmin(base, "admin-b"))
+    }
+
     @Test fun `invalid ids are never treated as a verified or legacy binding`() {
         assertFalse(debt.copy(userId = -1L).matchesUser(base, -1L, "alice"))
         assertFalse(debt.copy(userId = -1L).canDisplayFor(base, 10L, "alice"))

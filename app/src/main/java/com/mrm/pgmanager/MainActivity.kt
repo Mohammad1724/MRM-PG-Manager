@@ -13,6 +13,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -224,6 +225,11 @@ fun MRMApp() {
     // کلیدِ افکت شاملِ `activity` است تا با بازیابیِ اپ هم دوباره اعمال شود.
     val secureScreenNow = uiPrefs.secureScreen ||
         com.mrm.pgmanager.ui.designsystem.ScreenSecurity.holds > 0
+    // Dialog/sheet windows read this to apply FLAG_SECURE to their own
+    // window; the activity flag alone does not cover them.
+    SideEffect {
+        com.mrm.pgmanager.ui.designsystem.ScreenSecurity.globalSecure = uiPrefs.secureScreen
+    }
     DisposableEffect(activity, secureScreenNow) {
         val window = activity?.window
         if (window != null && secureScreenNow) {
@@ -244,8 +250,12 @@ fun MRMApp() {
     // (درخواستِ بی‌زمینهٔ onCreate حذف شد.)
     val notifPermission = rememberNotificationPermissionState()
     var notifPromptOpen by rememberSaveable { mutableStateOf(false) }
-    LaunchedEffect(session?.baseUrl, isUnlocked, notifPermission.granted) {
-        if (session != null && !store.readNotifPrompted() && !notifPermission.granted) {
+    LaunchedEffect(session?.baseUrl, isUnlocked, isAppLockEnabled, notifPermission.granted) {
+        // Nothing actionable/sensitive before unlock: the permission prompt
+        // waits until the lock screen is passed.
+        if (session != null && (!isAppLockEnabled || isUnlocked) &&
+            !store.readNotifPrompted() && !notifPermission.granted
+        ) {
             notifPromptOpen = true
         }
     }
@@ -353,9 +363,13 @@ fun MRMApp() {
     // کلیدِ effect شامل «بودن نشست» است تا اگر اعلان قبل از ورود رسیده باشد، بعد از ورود پردازش شود.
     val mainActivity = context as? MainActivity
     val pending = mainActivity?.pendingDeepLink
-    LaunchedEffect(pending, session != null, editorPageOpen, panelNavigationLocked, userModalOpen) {
+    LaunchedEffect(pending, session != null, editorPageOpen, panelNavigationLocked, userModalOpen, isUnlocked, isAppLockEnabled) {
         // pending غیرنال بودن یعنی mainActivity هم غیرنال است (کامپایلر smart-cast می‌کند).
-        if (pending != null && session != null && !editorPageOpen && !panelNavigationLocked && !userModalOpen) {
+        // While locked the link is neither consumed nor shown: the account
+        // switch confirm would leak the account name/address pre-unlock.
+        if (pending != null && session != null && (!isAppLockEnabled || isUnlocked) &&
+            !editorPageOpen && !panelNavigationLocked && !userModalOpen
+        ) {
             mainActivity.pendingDeepLink = null
             if (pending.destination == NotificationHelper.DEST_USERS && !pending.belongsTo(session!!)) {
                 if (pending.accountKey == null || pending.userId == null) {
@@ -417,7 +431,7 @@ fun MRMApp() {
         }
         notificationAccountRequest?.let { target ->
             val account = store.readAccounts().firstOrNull { target.belongsTo(it) }
-            if (account != null) com.mrm.pgmanager.ui.dialogs.ConfirmActionDialog(
+            if (account != null && (!isAppLockEnabled || isUnlocked)) com.mrm.pgmanager.ui.dialogs.ConfirmActionDialog(
                 title = stringResource(R.string.ux_notification_switch_title),
                 message = stringResource(R.string.ux_notification_switch_message, account.username, account.baseUrl),
                 onDismiss = { notificationAccountRequest = null },
@@ -445,6 +459,17 @@ fun MRMApp() {
                 }
             }
         }
+        // Central 401 handling: any screen's rejected request expires the
+        // session here, not only Dashboard/Statistics/Users.
+        val currentOnSessionExpired by rememberUpdatedState(onSessionExpired)
+        LaunchedEffect(Unit) {
+            com.mrm.pgmanager.data.SessionExpiry.pending.collect { expired ->
+                if (expired != null) {
+                    currentOnSessionExpired(expired)
+                    com.mrm.pgmanager.data.SessionExpiry.consume(expired)
+                }
+            }
+        }
         if (session == null || addingAccount) {
             val expiredAccount = if (addingAccount) null else store.readExpiredAccount()
             LoginScreen(
@@ -464,7 +489,7 @@ fun MRMApp() {
                     session == null -> {
                         // «بازگشت» به یکی از حساب‌های دیگر (نه همانی که همین الان منقضی شد).
                         val other = store.readAccounts().firstOrNull { acc ->
-                            expiredAccount == null || acc.baseUrl != expiredAccount.baseUrl || acc.username != expiredAccount.username
+                            expiredAccount == null || !acc.sameAccountAs(expiredAccount)
                         }
                         val switchToOther: (() -> Unit)? = if (other != null) ({
                             com.mrm.pgmanager.data.AdminAccess.reset()
@@ -726,6 +751,7 @@ fun MRMApp() {
                             TAB_DASHBOARD -> DashboardScreen(pageSession, monitoringSettings, onSessionExpired = { onSessionExpired(pageSession) }, onOpenSettings = { openSettings() }, onOpenStatistics = { selectedTab = TAB_STATISTICS })
                             TAB_STATISTICS -> StatisticsScreen(
                                 pageSession,
+                                onSessionExpired = { onSessionExpired(pageSession) },
                                 onOpenSettings = { openSettings() },
                                 // «لاگ» روی کارتِ هر نود؛ همان نود از پیش انتخاب می‌شود.
                                 onOpenNodeLogs = { id ->
@@ -767,9 +793,22 @@ fun MRMApp() {
                     }
                 }
                 // کپسولِ شناور: روی محتوا و چسبیده به پایینِ صفحه، در ناحیهٔ شست.
+                // TalkBack: پنهان‌شدن با اسکرول، تب‌ها را از درختِ سمنتیک حذف
+                // می‌کرد و کاربرِ صفحه‌خوان راهی برای جابه‌جایی نداشت؛ با
+                // touch exploration کپسول همیشه می‌ماند. کیبوردِ جستجو: کپسول
+                // روی نتایج می‌نشست؛ تا کیبورد باز است کنار می‌رود (مگر برای
+                // کاربرِ صفحه‌خوان که به تب‌ها نیاز دارد).
+                val navContext = androidx.compose.ui.platform.LocalContext.current
+                val touchExploration = remember(navContext) {
+                    val am = navContext.getSystemService(
+                        android.content.Context.ACCESSIBILITY_SERVICE
+                    ) as? android.view.accessibility.AccessibilityManager
+                    am?.isTouchExplorationEnabled == true
+                }
+                val imeBottom = WindowInsets.ime.getBottom(androidx.compose.ui.platform.LocalDensity.current)
                 MrmFloatingNav(
                     selectedTab = selectedTab,
-                    visible = navVisible,
+                    visible = touchExploration || (navVisible && imeBottom == 0),
                     onSelect = {
                         // قفلِ شلِ مدیریتِ پنل: از تبِ پنل با ویرایشگرِ باز
                         // یا پیش‌نویسِ کثیف نمی‌شود با نوارِ پایین رفت.
@@ -877,7 +916,7 @@ fun MRMApp() {
             } // session key
         }
         // توضیحِ «چرا اعلان؟» پیش از دیالوگِ سیستم — فقط یک‌بار در عمرِ نصب.
-        if (notifPromptOpen) {
+        if (notifPromptOpen && session != null && !addingAccount && (!isAppLockEnabled || isUnlocked)) {
             NotificationPermissionDialog(
                 state = notifPermission,
                 onAllow = {
@@ -913,7 +952,9 @@ fun MRMApp() {
             }.background(Color.Black)
         )
         // میزبانِ بازخوردِ سراسری — بالایِ کپسولِ ناوبری، رویِ همه شاخه‌ها.
-        AppFeedbackHost(
+        // روی صفحهٔ قفل چیزی نشان داده نمی‌شود: پیام‌ها می‌توانند نامِ کاربر/
+        // حساب داشته باشند و پیش از بازکردن قفل نباید دیده شوند.
+        if (session == null || addingAccount || !isAppLockEnabled || isUnlocked) AppFeedbackHost(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
@@ -946,8 +987,21 @@ fun AppLockScreen(
                 Text(stringResource(R.string.lock_subtitle), fontSize = 12.sp, color = themeState.mutedColor, textAlign = TextAlign.Center)
             }
             PGPrimaryButton(stringResource(R.string.unlock_with_biometric), onClick = onUnlockClick, modifier = Modifier.fillMaxWidth(), icon = null, compact = false)
-            androidx.compose.material3.TextButton(onClick = onLogout) {
-                Text(stringResource(R.string.logout), color = GlassRed, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+            // Logout here deletes the saved account + token; it must confirm
+            // first (a stray tap on the lock screen must not destroy it).
+            var logoutConfirm by remember { mutableStateOf(false) }
+            androidx.compose.material3.TextButton(onClick = { logoutConfirm = true }) {
+                Text(stringResource(R.string.logout), color = themeState.dangerTextColor, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+            }
+            if (logoutConfirm) {
+                com.mrm.pgmanager.ui.dialogs.ConfirmActionDialog(
+                    title = stringResource(R.string.set_logout_confirm_title),
+                    message = stringResource(R.string.set_logout_confirm_msg),
+                    confirmLabel = stringResource(R.string.logout),
+                    danger = true,
+                    onDismiss = { logoutConfirm = false },
+                    onConfirm = { logoutConfirm = false; onLogout() }
+                )
             }
         }
     }

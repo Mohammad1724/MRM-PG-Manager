@@ -27,6 +27,8 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.Role
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -590,11 +592,15 @@ internal fun HwidSettingsTab(
     val unlimited = stringResource(R.string.ps_hwid_unlimited)
     val hint = stringResource(R.string.ps_hwid_hint)
 
+    // Persian/Arabic digits parse as numbers; invalid input stays INVALID
+    // so saving errors instead of silently clearing the limit to unlimited.
     fun draftNow(): PanelHwidSection = draft.copy(
-        fallbackLimit = fallback.toIntOrNull()?.coerceAtLeast(0),
-        minLimit = minLimit.toIntOrNull()?.coerceAtLeast(0),
-        maxLimit = maxLimit.toIntOrNull()?.coerceAtLeast(0)
+        fallbackLimit = PanelHwidSection.parseLimit(fallback),
+        minLimit = PanelHwidSection.parseLimit(minLimit),
+        maxLimit = PanelHwidSection.parseLimit(maxLimit)
     )
+    fun limitInvalid(text: String): Boolean =
+        PanelHwidSection.parseLimit(text) == PanelHwidSection.INVALID
 
     LaunchedEffect(draft, fallback, minLimit, maxLimit) { error = null }
     TabScaffold {
@@ -627,8 +633,7 @@ internal fun HwidSettingsTab(
                 placeholder = unlimited,
                 enabled = canEdit && draft.enabled,
                 keyboardType = KeyboardType.Number,
-                error = if (error == "settings_err_hwid_limit" && fallback.isNotBlank() &&
-                    (fallback.length > 4 || !fallback.all(Char::isDigit)))
+                error = if (error == "settings_err_hwid_limit" && limitInvalid(fallback))
                     stringResource(R.string.settings_err_hwid_limit) else null,
                 onChange = { fallback = it.trim() }
             )
@@ -638,8 +643,7 @@ internal fun HwidSettingsTab(
                 placeholder = unlimited,
                 enabled = canEdit && draft.enabled,
                 keyboardType = KeyboardType.Number,
-                error = if (error == "settings_err_hwid_limit" && minLimit.isNotBlank() &&
-                    (minLimit.length > 4 || !minLimit.all(Char::isDigit)))
+                error = if (error == "settings_err_hwid_limit" && limitInvalid(minLimit))
                     stringResource(R.string.settings_err_hwid_limit) else null,
                 onChange = { minLimit = it.trim() }
             )
@@ -649,8 +653,7 @@ internal fun HwidSettingsTab(
                 placeholder = unlimited,
                 enabled = canEdit && draft.enabled,
                 keyboardType = KeyboardType.Number,
-                error = if (error == "settings_err_hwid_limit" && maxLimit.isNotBlank() &&
-                    (maxLimit.length > 4 || !maxLimit.all(Char::isDigit)))
+                error = if (error == "settings_err_hwid_limit" && limitInvalid(maxLimit))
                     stringResource(R.string.settings_err_hwid_limit) else null,
                 onChange = { maxLimit = it.trim() }
             )
@@ -670,9 +673,8 @@ internal fun HwidSettingsTab(
                 val candidate = draftNow()
                 // Non-numeric / over-4-digit input must error, never be
                 // filtered or truncated into a different limit.
-                val problem = if (listOf(fallback, minLimit, maxLimit).any {
-                        it.isNotBlank() && (it.length > 4 || !it.all(Char::isDigit))
-                    }) "settings_err_hwid_limit" else candidate.validate()
+                val problem = if (listOf(fallback, minLimit, maxLimit).any { limitInvalid(it) })
+                    "settings_err_hwid_limit" else candidate.validate()
                 error = problem
                 if (problem == null) onSave(candidate)
             },
@@ -756,7 +758,7 @@ internal fun NotificationsSettingsTab(
                 Text(
                     stringResource(R.string.ps_tg_token_removed_hint),
                     fontSize = DsFont.Small,
-                    color = theme.accentPrimary
+                    color = theme.accentTextColor
                 )
             } else {
                 Text(tokenHint, fontSize = DsFont.Small, color = theme.mutedColor)
@@ -926,7 +928,7 @@ internal fun TelegramBotSettingsTab(
                 onChange = { draft = draft.copy(token = it, tokenCleared = false) }
             )
             if (draft.tokenCleared) {
-                Text(stringResource(R.string.ps_tg_token_removed_hint), fontSize = DsFont.Small, color = theme.accentPrimary)
+                Text(stringResource(R.string.ps_tg_token_removed_hint), fontSize = DsFont.Small, color = theme.accentTextColor)
             } else if (canEdit && draft.tokenStored && draft.token.isEmpty()) {
                 SettingsRemoveButton(stringResource(R.string.ps_tg_token_remove)) {
                     draft = draft.copy(tokenCleared = true)
@@ -962,7 +964,7 @@ internal fun TelegramBotSettingsTab(
                     onChange = { draft = draft.copy(webhookSecret = it, secretCleared = false) }
                 )
                 if (draft.secretCleared) {
-                    Text(stringResource(R.string.ps_tg_token_removed_hint), fontSize = DsFont.Small, color = theme.accentPrimary)
+                    Text(stringResource(R.string.ps_tg_token_removed_hint), fontSize = DsFont.Small, color = theme.accentTextColor)
                 } else if (canEdit && draft.secretStored && draft.webhookSecret.isEmpty()) {
                     SettingsRemoveButton(stringResource(R.string.ps_secret_remove)) {
                         draft = draft.copy(secretCleared = true)
@@ -1278,7 +1280,7 @@ private fun LabeledField(
     }
     var revealed by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(DsSpacing.Xs)) {
-        InfraFieldLabel(label, color = if (error != null) DsSemantic.Danger else null)
+        InfraFieldLabel(label, color = if (error != null) theme.dangerTextColor else null)
         CompactGlassField(
             value = value,
             onValueChange = onChange,
@@ -1349,7 +1351,7 @@ private fun VariableRow(
         InfraIconButton(
             icon = AppIcon.Delete,
             description = deleteLabel,
-            tint = DsSemantic.Danger,
+            tint = theme.dangerTextColor,
             onClick = onDelete
         )
     }
@@ -1369,7 +1371,7 @@ private fun FormatToggleRow(
         Modifier.fillMaxWidth().heightIn(min = DsComponent.MinTouchTarget)
             .alpha(if (enabled) 1f else DsGlass.DisabledAlpha)
             .clip(DsRadius.Sm)
-            .clickable(enabled = enabled) { onChange(!checked) }
+            .toggleable(value = checked, enabled = enabled, role = Role.Switch) { onChange(it) }
             .background(if (checked) theme.accentPrimary.copy(DsGlass.CoinFillAlpha) else theme.searchBgColor)
             .border(
                 BorderStroke(
@@ -1388,11 +1390,11 @@ private fun FormatToggleRow(
             Modifier.weight(1f),
             fontSize = DsFont.Caption,
             fontWeight = if (checked) FontWeight.SemiBold else FontWeight.Normal,
-            color = if (checked) theme.accentPrimary else theme.mutedColor
+            color = if (checked) theme.accentTextColor else theme.mutedColor
         )
         if (checked) RoundedAppIcon(
             AppIcon.Check,
-            tint = theme.accentPrimary,
+            tint = theme.accentIconColor,
             size = DsComponent.IconXs
         )
     }
@@ -1440,7 +1442,7 @@ private fun KeyValueEditor(
             if (canEdit) InfraIconButton(
                 icon = AppIcon.Delete,
                 description = stringResource(R.string.ps_kv_remove),
-                tint = DsSemantic.Danger,
+                tint = theme.dangerTextColor,
                 onClick = { onChange(entries.filterIndexed { i, _ -> i != index }) }
             )
         }
@@ -1533,6 +1535,8 @@ private fun settingsErrorText(code: String): String = when (code) {
     PanelSettingsErrors.WEBHOOK_NEEDS_URL -> stringResource(R.string.settings_err_webhook_url_required)
     PanelSettingsErrors.WEBHOOK_TIMING -> stringResource(R.string.settings_err_webhook_timing)
     PanelSettingsErrors.SUB_RULE_PATTERN -> stringResource(R.string.settings_err_sub_rule_pattern)
+    PanelSettingsErrors.HEADER_EMPTY -> stringResource(R.string.settings_err_header_empty)
+    PanelSettingsErrors.HEADER_DUP -> stringResource(R.string.settings_err_header_dup)
     PanelSettingsErrors.SUB_APP_NAME -> stringResource(R.string.settings_err_sub_app_name)
     PanelSettingsErrors.SUB_APP_IMPORT_URL -> stringResource(R.string.settings_err_sub_app_import_url)
     "settings_err_integer" -> stringResource(R.string.settings_err_integer)

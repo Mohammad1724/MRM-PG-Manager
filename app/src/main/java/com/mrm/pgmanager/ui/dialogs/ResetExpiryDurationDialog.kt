@@ -62,7 +62,7 @@ fun ResetExpiryDurationDialog(onDismiss: () -> Unit, onConfirm: (Int) -> Unit) {
                     modifier = Modifier.fillMaxWidth().semantics { contentDescription = daysLabel })
                 if (days.isEmpty()) Text(daysLabel, color = theme.mutedColor)
             }
-            error?.let { Text(it, fontSize = DsFont.Caption, color = GlassRed, fontWeight = FontWeight.Medium) }
+            error?.let { Text(it, fontSize = DsFont.Caption, color = theme.dangerTextColor, fontWeight = FontWeight.Medium) }
             ExpiryPresetSelector(days = days, onSelect = { days = it.toString(); error = null })
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(DsSpacing.Mid)) {
                 PGSecondaryButton(stringResource(R.string.re_cancel), onClick = onDismiss, modifier = Modifier.weight(1f))

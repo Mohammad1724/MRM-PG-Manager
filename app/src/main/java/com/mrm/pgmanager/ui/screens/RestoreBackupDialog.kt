@@ -1,5 +1,7 @@
 package com.mrm.pgmanager.ui.screens
 
+import androidx.compose.ui.semantics.Role
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.BorderStroke
@@ -72,6 +74,8 @@ internal fun RestoreBackupDialog(
     var restoreDebtors by remember { mutableStateOf(true) }
     var restoreSettings by remember { mutableStateOf(true) }
     var restoring by remember { mutableStateOf(false) }
+    var restoredDone by remember { mutableStateOf(false) }
+    var confirmOpen by remember { mutableStateOf(false) }
     var inspecting by remember(uri) { mutableStateOf(true) }
     var inspectionFailed by remember(uri) { mutableStateOf(false) }
     var resultIsError by remember { mutableStateOf(false) }
@@ -85,6 +89,8 @@ internal fun RestoreBackupDialog(
 
     // خواندن و رمزگشایی روی IO؛ هر خطا به‌معنیِ «نیاز به رمز» نیست.
     LaunchedEffect(uri) {
+        restoredDone = false
+        confirmOpen = false
         preview = null
         result = null
         needsPassword = false
@@ -112,6 +118,82 @@ internal fun RestoreBackupDialog(
         }
     }
 
+    val lockChangeFailedMsg = stringResource(R.string.bio_lock_change_failed)
+    val bioLockTitle = stringResource(R.string.bio_lock_title)
+    val bioLockSubtitle = stringResource(R.string.bio_lock_subtitle)
+
+    fun doRestore(allowLockChange: Boolean) {
+        restoring = true
+        scope.launch(Dispatchers.IO) {
+            runCatching {
+                context.contentResolver.openInputStream(uri)?.use { ins ->
+                    BackupManager.restoreBackup(
+                        context, ins, passwordInput,
+                        restoreAccounts = restoreAccounts,
+                        restoreDebtors = restoreDebtors,
+                        restoreSettings = restoreSettings,
+                        allowLockChange = allowLockChange
+                    )
+                } ?: throw Exception(cantOpen)
+            }.onSuccess { (_, msg) ->
+                withContext(Dispatchers.Main) {
+                    resultIsError = false
+                    result = String.format(doneTemplate, msg)
+                    preview = null
+                    restoring = false
+                    // Disarm: a second tap must not restore again over
+                    // whatever changed since the first restore.
+                    restoredDone = true
+                    com.mrm.pgmanager.ui.feedback.AppFeedback.success(okToast)
+                    onRestored()
+                }
+            }.onFailure { e ->
+                if (e is CancellationException) throw e
+                withContext(Dispatchers.Main) {
+                    resultIsError = true
+                    result = String.format(errorTemplate, com.mrm.pgmanager.utils.ApiErrorMapper.friendly(context, e, com.mrm.pgmanager.utils.ErrorOrigin.LOCAL))
+                    restoring = false
+                }
+            }
+        }
+    }
+
+    fun startRestore() {
+        if (restoring || restoredDone) return
+        val info = preview
+        val store = com.mrm.pgmanager.data.storage.SessionStore(context)
+        val lockChanges = restoreSettings && info != null &&
+            (info.appLockEnabled != store.readAppLock() ||
+                (info.appLockEnabled && info.appLockTimeoutSecs != store.readAppLockTimeoutSecs()))
+        if (!lockChanges) {
+            // Unknown lock state (encrypted, not previewed): keep current
+            // lock. Known-and-unchanged: applying it is a no-op.
+            doRestore(allowLockChange = restoreSettings && info != null)
+            return
+        }
+        // The backup would change the app lock: require authentication,
+        // same as toggling it in Settings. Safe fallback: if the backup
+        // enables a lock this device cannot open, restore proceeds and
+        // BackupManager keeps the lock off instead of trapping the user.
+        val canAuthenticate = androidx.biometric.BiometricManager.from(context)
+            .canAuthenticate(BackupManager.appLockAuthenticators(android.os.Build.VERSION.SDK_INT)) ==
+            androidx.biometric.BiometricManager.BIOMETRIC_SUCCESS
+        val activity = context as? androidx.fragment.app.FragmentActivity
+        when {
+            info!!.appLockEnabled && !canAuthenticate -> doRestore(allowLockChange = true)
+            activity != null -> com.mrm.pgmanager.authenticateBiometric(
+                activity = activity,
+                title = bioLockTitle,
+                subtitle = bioLockSubtitle,
+                onSuccess = { doRestore(allowLockChange = true) },
+                onError = {
+                    com.mrm.pgmanager.ui.feedback.AppFeedback.error(lockChangeFailedMsg)
+                }
+            )
+            else -> com.mrm.pgmanager.ui.feedback.AppFeedback.error(lockChangeFailedMsg)
+        }
+    }
+
     val sheetState = rememberAppSheetState()
     AppModalBottomSheet(
         onDismissRequest = { if (!restoring) onDismiss() }, sheetState = sheetState,
@@ -135,7 +217,7 @@ internal fun RestoreBackupDialog(
 
                 val info = preview
                 if (info != null) {
-                    val sdf = java.text.SimpleDateFormat("yyyy/MM/dd HH:mm", java.util.Locale.US)
+                    val isFa = com.mrm.pgmanager.utils.rememberIsFa()
                     Column(
                         Modifier.fillMaxWidth().clip(DsRadius.Lg).background(theme.searchBgColor)
                             .border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Lg)
@@ -147,7 +229,10 @@ internal fun RestoreBackupDialog(
                             fontWeight = FontWeight.Bold, color = theme.mutedColor
                         )
                         Text(
-                            stringResource(R.string.set_rs_created, sdf.format(java.util.Date(info.createdAt))),
+                            stringResource(
+                                R.string.set_rs_created,
+                                com.mrm.pgmanager.utils.JalaliCalendar.formatEpochDateTime(info.createdAt, isFa)
+                            ),
                             fontSize = DsFont.Caption, color = theme.inkColor
                         )
                         Text(
@@ -155,11 +240,11 @@ internal fun RestoreBackupDialog(
                             fontSize = DsFont.Caption, color = theme.inkColor
                         )
                         Text(
-                            stringResource(R.string.set_rs_accounts_n, info.accountsCount.toString()),
+                            stringResource(R.string.set_rs_accounts_n, com.mrm.pgmanager.utils.localizedCount(info.accountsCount, isFa)),
                             fontSize = DsFont.Caption, color = theme.inkColor
                         )
                         Text(
-                            stringResource(R.string.set_rs_debtors_n, info.debtorsCount.toString()),
+                            stringResource(R.string.set_rs_debtors_n, com.mrm.pgmanager.utils.localizedCount(info.debtorsCount, isFa)),
                             fontSize = DsFont.Caption, color = theme.inkColor
                         )
                         if (info.encrypted) {
@@ -192,13 +277,13 @@ internal fun RestoreBackupDialog(
                     color = theme.mutedColor
                 )
                 Column(verticalArrangement = Arrangement.spacedBy(DsSpacing.Sm)) {
-                    RestoreCheckRow(stringResource(R.string.set_rs_accounts), restoreAccounts) { restoreAccounts = it }
-                    RestoreCheckRow(stringResource(R.string.set_rs_debtors), restoreDebtors) { restoreDebtors = it }
-                    RestoreCheckRow(stringResource(R.string.set_rs_settings), restoreSettings) { restoreSettings = it }
+                    RestoreCheckRow(stringResource(R.string.set_rs_accounts), restoreAccounts, enabled = !restoredDone) { restoreAccounts = it }
+                    RestoreCheckRow(stringResource(R.string.set_rs_debtors), restoreDebtors, enabled = !restoredDone) { restoreDebtors = it }
+                    RestoreCheckRow(stringResource(R.string.set_rs_settings), restoreSettings, enabled = !restoredDone) { restoreSettings = it }
                 }
 
                 result?.let {
-                    Text(it, fontSize = DsFont.Caption, color = if (resultIsError) com.mrm.pgmanager.ui.designsystem.DsSemantic.Danger else theme.successTextColor, fontWeight = FontWeight.Bold)
+                    Text(it, fontSize = DsFont.Caption, color = if (resultIsError) theme.dangerTextColor else theme.successTextColor, fontWeight = FontWeight.Bold)
                 }
 
                 Row(horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md), modifier = Modifier.fillMaxWidth()) {
@@ -226,7 +311,7 @@ internal fun RestoreBackupDialog(
                     Box(modifier = Modifier.weight(1f)) {
                         PGPrimaryButton(
                             text = stringResource(R.string.set_rs_restore),
-                            enabled = !restoring && !inspecting && !inspectionFailed,
+                            enabled = !restoring && !restoredDone && !inspecting && !inspectionFailed,
                             loading = restoring,
                             icon = AppIcon.Restore,
                             onClick = {
@@ -234,39 +319,29 @@ internal fun RestoreBackupDialog(
                                     com.mrm.pgmanager.ui.feedback.AppFeedback.info(pickOneMsg)
                                     return@PGPrimaryButton
                                 }
-                                restoring = true
-                                scope.launch(Dispatchers.IO) {
-                                    runCatching {
-                                        context.contentResolver.openInputStream(uri)?.use { ins ->
-                                            BackupManager.restoreBackup(
-                                                context, ins, passwordInput,
-                                                restoreAccounts = restoreAccounts,
-                                                restoreDebtors = restoreDebtors,
-                                                restoreSettings = restoreSettings
-                                            )
-                                        } ?: throw Exception(cantOpen)
-                                    }.onSuccess { (_, msg) ->
-                                        withContext(Dispatchers.Main) {
-                                            resultIsError = false
-                                            result = String.format(doneTemplate, msg)
-                                            preview = null
-                                            restoring = false
-                                            com.mrm.pgmanager.ui.feedback.AppFeedback.success(okToast)
-                                            onRestored()
-                                        }
-                                    }.onFailure { e ->
-                                        if (e is CancellationException) throw e
-                                        withContext(Dispatchers.Main) {
-                                            resultIsError = true
-                                            result = String.format(errorTemplate, com.mrm.pgmanager.utils.ApiErrorMapper.friendly(context, e, com.mrm.pgmanager.utils.ErrorOrigin.LOCAL))
-                                            restoring = false
-                                        }
-                                    }
-                                }
+                                confirmOpen = true
                             },
                             modifier = Modifier.fillMaxWidth()
                         )
                     }
+                }
+                if (confirmOpen) {
+                    val info = preview
+                    com.mrm.pgmanager.ui.dialogs.ConfirmActionDialog(
+                        title = stringResource(R.string.set_rs_confirm_title),
+                        message = if (info != null) stringResource(
+                            R.string.set_rs_confirm_msg,
+                            com.mrm.pgmanager.utils.localizedCount(info.accountsCount, com.mrm.pgmanager.utils.rememberIsFa()),
+                            com.mrm.pgmanager.utils.localizedCount(info.debtorsCount, com.mrm.pgmanager.utils.rememberIsFa())
+                        ) else stringResource(R.string.set_rs_confirm_msg_unknown),
+                        confirmLabel = stringResource(R.string.set_rs_restore),
+                        danger = true,
+                        onDismiss = { confirmOpen = false },
+                        onConfirm = {
+                            confirmOpen = false
+                            startRestore()
+                        }
+                    )
                 }
             }
         }
@@ -275,17 +350,17 @@ internal fun RestoreBackupDialog(
 
 /** ردیفِ تیک‌دار برای انتخابِ بخش‌های بازیابی. */
 @Composable
-private fun RestoreCheckRow(label: String, checked: Boolean, onCheckedChange: (Boolean) -> Unit) {
+private fun RestoreCheckRow(label: String, checked: Boolean, enabled: Boolean = true, onCheckedChange: (Boolean) -> Unit) {
     val theme = LocalThemeState.current
     Row(
         Modifier.fillMaxWidth().clip(DsRadius.Md).background(theme.searchBgColor)
             .border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Md)
-            .clickable { onCheckedChange(!checked) }
+            .toggleable(value = checked, enabled = enabled, role = Role.Checkbox) { onCheckedChange(it) }
             .padding(horizontal = DsSpacing.Mid),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md)
     ) {
-        CheckboxIcon(selected = checked, onToggle = { onCheckedChange(!checked) })
+        CheckboxIcon(selected = checked, onToggle = { if (enabled) onCheckedChange(!checked) }, itemName = label)
         Text(label, fontSize = DsFont.Caption, color = theme.inkColor, fontWeight = FontWeight.Bold)
     }
 }

@@ -32,6 +32,16 @@ object ScreenSecurity {
     var holds by mutableStateOf(0)
         private set
 
+    /**
+     * The user's global screenshot-block switch, mirrored by MainActivity.
+     * Dialog/sheet windows read it (via [SyncWindowSecurity]) because
+     * FLAG_SECURE on the activity window does not cover their windows.
+     */
+    var globalSecure by mutableStateOf(false)
+
+    /** Whether any window should currently be FLAG_SECURE. */
+    val active: Boolean get() = globalSecure || holds > 0
+
     internal fun acquire() {
         holds += 1
     }
@@ -58,10 +68,13 @@ fun SecureContent(content: @Composable () -> Unit) {
         val dialogWindow = findDialogWindow(view)
         dialogWindow?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         onDispose {
+            ScreenSecurity.release()
             // فقط پنجرهٔ دیالوگ را آزاد می‌کنیم؛ پنجرهٔ Activity در اختیارِ MainActivity
             // است و اگر آن را اینجا پاک کنیم، سوییچِ روشنِ کاربر بی‌اثر می‌شود.
-            dialogWindow?.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
-            ScreenSecurity.release()
+            // اگر سوییچِ سراسری روشن است یا سطحِ حساسِ دیگری هنوز هست، پرچم می‌ماند.
+            if (!ScreenSecurity.active) {
+                dialogWindow?.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+            }
         }
     }
     content()
@@ -82,4 +95,21 @@ internal fun findDialogWindow(view: android.view.View): android.view.Window? {
         depth++
     }
     return null
+}
+
+/**
+ * Applies the current screenshot-block state to the dialog/sheet window
+ * this content lives in. Call inside every AppDialog/AppModalBottomSheet:
+ * those are separate windows, so the activity's FLAG_SECURE never covered
+ * them and the global switch leaked through every dialog and sheet.
+ */
+@Composable
+fun SyncWindowSecurity() {
+    val view = LocalView.current
+    val secure = ScreenSecurity.active
+    androidx.compose.runtime.SideEffect {
+        val window = findDialogWindow(view) ?: return@SideEffect
+        if (secure) window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        else window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+    }
 }

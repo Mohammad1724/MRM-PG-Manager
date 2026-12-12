@@ -127,6 +127,7 @@ internal fun daysLeftText(expire: String?): String = com.mrm.pgmanager.utils.day
 /** نشانگر کوچک بدهکار (سکه قرمز) کنار نام کاربری */
 @Composable
 internal fun DebtorBadge(compact: Boolean = false) {
+    val theme = LocalThemeState.current
     val size = if (compact) 16.dp else 18.dp
     Box(
         Modifier.size(size).clip(DsRadius.Full)
@@ -134,7 +135,7 @@ internal fun DebtorBadge(compact: Boolean = false) {
             .border(BorderStroke(0.8.dp, GlassRed.copy(0.32f)), DsRadius.Full),
         contentAlignment = Alignment.Center
     ) {
-        RoundedAppIcon(AppIcon.Money, tint = GlassRed, size = if (compact) 10.dp else 11.dp)
+        RoundedAppIcon(AppIcon.Money, tint = metaIconOn(GlassRed, GlassRed.copy(0.14f).compositeOver(theme.cardSurfaceColor)), size = if (compact) 10.dp else 11.dp)
     }
 }
 
@@ -149,6 +150,11 @@ internal fun DebtorBadge(compact: Boolean = false) {
  */
 internal fun metaTextOn(color: Color, surface: Color): Color = Color(
     com.mrm.pgmanager.ui.designsystem.WcagContrast.forTextOn(color.toArgb(), surface.toArgb())
+)
+
+/** Icon variant: non-text AA (>= 3:1) on the icon's own tinted chip. */
+internal fun metaIconOn(color: Color, surface: Color): Color = Color(
+    com.mrm.pgmanager.ui.designsystem.WcagContrast.forBorderOn(color.toArgb(), surface.toArgb())
 )
 
 @Composable
@@ -274,11 +280,11 @@ internal fun LuxuryGridCard(
             .clip(shape)
             .background(cardFill)
             .border(BorderStroke(DsBorder.Hairline, if (selected) theme.accentPrimary.copy(alpha = 0.24f) else theme.borderColor), shape)
-            .combinedClickable(enabled = rowActionsEnabled, onClick = onClick, onLongClick = { onLongClick(user) })
+            .combinedClickable(enabled = rowActionsEnabled, role = Role.Button, onClick = onClick, onLongClick = { onLongClick(user) })
     ) {
         Column(Modifier.padding(DsSpacing.Mid), verticalArrangement = Arrangement.spacedBy(DsSpacing.Md)) {
             Row(verticalAlignment = Alignment.Top, horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md), modifier = Modifier.fillMaxWidth()) {
-                CheckboxIcon(selected = selected, onToggle = onSelectToggle, enabled = selectionEnabled)
+                CheckboxIcon(selected = selected, onToggle = onSelectToggle, enabled = selectionEnabled, itemName = user.username)
                 Column(modifier = Modifier.weight(1f)) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DsSpacing.Xs)) {
                         MrmText(
@@ -293,7 +299,7 @@ internal fun LuxuryGridCard(
                         if (debtorInfo != null) DebtorBadge(compact = true)
                     }
                 }
-                if (user.note?.isNotBlank() == true) Box(Modifier.size(16.dp).clip(RoundedCornerShape(5.dp)).background(DsSemantic.Info.copy(0.16f)), contentAlignment = Alignment.Center) { RoundedAppIcon(AppIcon.Note, tint = DsSemantic.Info, size = 11.dp) }
+                if (user.note?.isNotBlank() == true) Box(Modifier.size(16.dp).clip(RoundedCornerShape(5.dp)).background(DsSemantic.Info.copy(0.16f)), contentAlignment = Alignment.Center) { RoundedAppIcon(AppIcon.Note, tint = metaIconOn(DsSemantic.Info, DsSemantic.Info.copy(0.16f).compositeOver(cardSurface)), size = 11.dp) }
                 UserStatusBadge(user)
             }
             MrmText(
@@ -310,7 +316,7 @@ internal fun LuxuryGridCard(
                     text = if (user.dataLimit == 0L) "∞" else "${progress.roundedPercent}%",
                     fontSize = DsFont.Caption, 
                     fontWeight = FontWeight.Bold, 
-                    color = progressColor,
+                    color = metaTextOn(progressColor, cardSurface),
                     isTechnical = true
                 )
             }
@@ -320,7 +326,9 @@ internal fun LuxuryGridCard(
             // با ellipsis. قبلاً همه در یک ردیفِ اسکرول‌خورِ باریک بودند و چیپِ
             // گروه وسطِ کلمه در لبهٔ کارت بریده می‌شد.
             Column(verticalArrangement = Arrangement.spacedBy(DsSpacing.Xxs)) {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm), verticalAlignment = Alignment.CenterVertically) {
+                // 8dp gap: each 40dp action's touch target expands to 48 (+4 a side);
+// the old 6dp gap made the expansions overlap and steal edge taps.
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md), verticalAlignment = Alignment.CenterVertically) {
                     IconGridAction(AppIcon.More, enabled = rowActionsEnabled, contentDesc = stringResource(R.string.us_more_actions)) { onMore(user) }
                     IconGridAction(AppIcon.Share, enabled = rowActionsEnabled, contentDesc = stringResource(R.string.us_share_subscription, user.username)) { onShareSubscription(user) }
                     Spacer(Modifier.weight(1f))
@@ -366,7 +374,7 @@ internal fun OnlineOrLastSeen(
         RoundedAppIcon(
             AppIcon.Wifi,
             contentDescription = stringResource(R.string.online),
-            tint = GlassGreen,
+            tint = metaIconOn(GlassGreen, theme.cardSurfaceColor),
             size = iconSize
         )
     } else {
@@ -417,11 +425,15 @@ internal fun UserStatusBadge(user: PanelUser, modifier: Modifier = Modifier, com
             .border(BorderStroke(DsBorder.Hairline, color.copy(alpha = 0.28f)), shape),
         contentAlignment = Alignment.Center
     ) {
-        RoundedAppIcon(icon, contentDescription = label, tint = color, size = if (compact) 13.dp else 15.dp)
+        RoundedAppIcon(icon, contentDescription = label, tint = metaIconOn(color, color.copy(alpha = 0.13f).compositeOver(theme.cardSurfaceColor)), size = if (compact) 13.dp else 15.dp)
     }
 }
 
 internal fun copySubscription(context: Context, user: PanelUser) {
+    if (user.subUrl.isBlank()) {
+        com.mrm.pgmanager.ui.feedback.AppFeedback.error(context.getString(R.string.ud_sub_empty))
+        return
+    }
     val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
     clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Sub", user.subUrl))
     com.mrm.pgmanager.ui.feedback.AppFeedback.success(context.getString(R.string.us_sub_copied))
@@ -502,12 +514,12 @@ internal fun LuxuryCompactRow(
             .clip(shape)
             .background(cardFill)
             .border(BorderStroke(DsBorder.Hairline, if (selected) theme.accentPrimary.copy(alpha = 0.24f) else theme.borderColor), shape)
-            .combinedClickable(enabled = rowActionsEnabled, onClick = onClick, onLongClick = { onLongClick(user) })
+            .combinedClickable(enabled = rowActionsEnabled, role = Role.Button, onClick = onClick, onLongClick = { onLongClick(user) })
             .padding(horizontal = DsSpacing.Card, vertical = DsSpacing.Mid)
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(DsSpacing.Mid)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md)) {
-                CheckboxIcon(selected = selected, onToggle = onSelectToggle, enabled = selectionEnabled)
+                CheckboxIcon(selected = selected, onToggle = onSelectToggle, enabled = selectionEnabled, itemName = user.username)
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(DsSpacing.Xxs)) {
                     MrmText(
                         user.username,
@@ -542,7 +554,7 @@ internal fun LuxuryCompactRow(
 
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md)) {
                 PGProgressBar(progress = progress.fraction, modifier = Modifier.weight(1f), fill = progressColor, track = if (theme.isDark) Color.White.copy(0.12f) else DsNeutral.BackgroundAlt)
-                Text(if (user.dataLimit == 0L) "∞" else "${progress.roundedPercent}%", fontSize = DsFont.Caption, fontWeight = FontWeight.Bold, color = progressColor)
+                Text(if (user.dataLimit == 0L) "∞" else "${progress.roundedPercent}%", fontSize = DsFont.Caption, fontWeight = FontWeight.Bold, color = metaTextOn(progressColor, cardSurface))
             }
         }
     }
@@ -585,11 +597,11 @@ internal fun LuxuryMicroRow(
             .clip(shape)
             .background(cardFill)
             .border(BorderStroke(DsBorder.Hairline, if (selected) theme.accentPrimary.copy(alpha = 0.24f) else theme.borderColor), shape)
-            .combinedClickable(enabled = rowActionsEnabled, onClick = onClick, onLongClick = { onLongClick(user) })
+            .combinedClickable(enabled = rowActionsEnabled, role = Role.Button, onClick = onClick, onLongClick = { onLongClick(user) })
             .padding(horizontal = DsSpacing.Card, vertical = DsSpacing.Card)
     ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)) {
-            CheckboxIcon(selected = selected, onToggle = onSelectToggle, enabled = selectionEnabled)
+            CheckboxIcon(selected = selected, onToggle = onSelectToggle, enabled = selectionEnabled, itemName = user.username)
             // عرضِ نام انعطاف‌پذیر است (قبلاً ۹۶dp ثابت = فضای خالیِ بی‌دلیل)؛ ستونِ مصرف عرضِ ثابتِ MICRO_USAGE_WIDTH دارد.
             Column(Modifier.weight(1f).testTag("micro_name"), verticalArrangement = Arrangement.spacedBy(DsSpacing.Xxs)) {
                 MrmText(user.username, fontSize = DsFont.Body, fontWeight = FontWeight.Normal, maxLines = 1, overflow = TextOverflow.Ellipsis, isTechnical = true)

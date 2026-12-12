@@ -10,6 +10,7 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.material3.MaterialTheme
@@ -129,20 +130,21 @@ data class ThemeState(
     val accentSpotLow: Color get() = customColor?.copy(alpha = 0.08f) ?: lamp.spotLow
 
     /**
-     * رنگِ محتوا روی اکسنت.
-     *
-     * **قانونِ بصری (مرحلهٔ ۱ پولیش):** روی اکسنتِ اشباع متن **سفید** است —
-     * آستانهٔ ۳:۱ (متنِ درشت/بولدِ دکمه و تب) کافی است تا سفید انتخاب شود.
-     * قانونِ قبلی (اول تیره، بعد سفید با آستانهٔ ۴٫۵) برای سبزِ زمردی به مشکی
-     * می‌رسید و «متنِ تیره روی سبز» کدر دیده می‌شد. فقط اکسنت‌های خیلی روشن
-     * (طلایی و رنگ‌های سفارشیِ روشن) متنِ تیرهٔ گرم می‌گیرند.
+     * رنگِ محتوا روی اکسنت — **یک قانون برای همه‌جا** (ناوبری، چیپ، دکمه،
+     * سگمنت): متنِ کوچکِ ۱۱–۱۲sp روی اکسنت باید AA متن (≥۴٫۵) باشد، نه
+     * آستانهٔ ۳:۱ متنِ درشت. قانونِ قبلیِ «سفید از ۳:۱» روی چهار چراغ از
+     * شش‌تا زیر AA می‌افتاد (زمردی ۳٫۲۲، سرخابی ۳٫۹۶، آبی ۳٫۶۸، بنفش
+     * ۴٫۲۳) در حالی که سگمنت‌ها با قانونِ ۴٫۵ سرمه‌ای می‌گرفتند — ناسازگار.
+     * حالا همان [WcagContrast.contentOnAccent] همه‌جا: اول جوهرِ سرمه‌ایِ
+     * خنثی، بعد سفید، و فقط وقتی هیچ‌کدام AA نیستند (بنفش: سرمه‌ای ۴٫۳۰،
+     * سفید ۴٫۲۳) مشکی.
      */
     val onAccent: Color
-        get() {
-            val bg = accentPrimary.toArgb()
-            return if (WcagContrast.ratio(0xFFFFFFFF.toInt(), bg) >= 3.0) Color.White
-            else Color(WcagContrast.contentOnAccent(bg, DsAccent.OnAccentInk.toArgb()))
-        }
+        get() = Color(
+            WcagContrast.contentOnAccent(
+                accentPrimary.toArgb(), DsAccent.OnAccentInk.toArgb()
+            )
+        )
 
     /**
      * ابتدا/انتهای گرادیانِ سطوحِ اصلی (دکمهٔ اصلی، FAB، تبِ فعال، چیپ‌های انتخاب‌شده).
@@ -181,9 +183,26 @@ data class ThemeState(
     val disabledTextColor: Color get() = DsNeutral.MutedLight
     /** مرزِ کنترلِ فرم (AA ≥۳:۱ روی سطحِ مجاور). */
     val controlBorderColor: Color get() = if (isDark) DsNeutral.ControlBorderDark else DsNeutral.ControlBorder
-    /** متنِ موفقیت/هشدار روی سطحِ روشن تیره‌تر می‌شود؛ روی سطحِ تیره همان تنِ روشن AA است. */
-    val successTextColor: Color get() = if (isDark) DsSemantic.Success else DsSemantic.SuccessText
-    val warningTextColor: Color get() = if (isDark) DsSemantic.Warning else DsSemantic.WarningText
+    /**
+     * بدترین سطحِ متنیِ تم: روشن‌ترینِ تیره‌ها (پس‌زمینهٔ جستجو/فیلد) و
+     * تیره‌ترینِ روشن‌ها. رنگِ متنی که روی این سطح AA باشد روی کارت و
+     * پس‌زمینهٔ صفحه هم AA است؛ گاردِ قبلی روی پس‌زمینهٔ صفحه بود و روی
+     * کارتِ تیره می‌افتاد (سرخابی ۴٫۲۰، بنفش ۳٫۹۳).
+     */
+    private val worstTextSurface: Color
+        get() = if (isDark) DsNeutral.SurfaceMutedDark else DsNeutral.SurfaceMutedLight
+
+    /** متنِ موفقیت/هشدار/خطر — گاردشده روی بدترین سطح، نه رنگِ خامِ آیکون. */
+    val successTextColor: Color
+        get() = Color(WcagContrast.forTextOn(DsSemantic.Success.toArgb(), worstTextSurface.toArgb()))
+    val warningTextColor: Color
+        get() = Color(WcagContrast.forTextOn(DsSemantic.Warning.toArgb(), worstTextSurface.toArgb()))
+    /**
+     * متنِ خطر. قرمزِ خام (`#DC2626`) روی کارتِ تیره فقط ۳٫۴۴ می‌داد و
+     * هیچ توکنِ متنی‌ای نداشت؛ این نسخه روی هر سطحی ≥۴٫۵ است.
+     */
+    val dangerTextColor: Color
+        get() = Color(WcagContrast.forTextOn(DsSemantic.Danger.toArgb(), worstTextSurface.toArgb()))
     /**
      * رنگِ **متنیِ** اکسنت کارِ جاری.
      *
@@ -194,10 +213,15 @@ data class ThemeState(
      */
     val accentTextColor: Color
         get() = Color(
-            WcagContrast.forTextOn(
-                accentPrimary.toArgb(),
-                (if (isDark) DsNeutral.BackgroundDark else DsNeutral.BackgroundLight).toArgb()
-            )
+            WcagContrast.forTextOn(accentPrimary.toArgb(), worstTextSurface.toArgb())
+        )
+    /**
+     * آیکونِ اکسنت روی کاشی/کارت — آستانهٔ غیرمتنی (≥۳:۱). رنگِ خام روی
+     * کاشیِ روشن می‌افتاد (طلایی ۱٫۴۴، فیروزه‌ای ۲٫۵۴ روی سفید).
+     */
+    val accentIconColor: Color
+        get() = Color(
+            WcagContrast.forBorderOn(accentPrimary.toArgb(), worstTextSurface.toArgb())
         )
     val cardBgColor: Color get() = when {
         isDark && amoledDark -> Color(0xFF121214)
@@ -276,35 +300,104 @@ val GlassViolet = DsSemantic.Violet
 val GlassShape = DsRadius.Lg
 val PremiumCardShape = DsRadius.Lg
 
+/**
+ * همهٔ نقش‌های Material3 از توکن‌های خودِ تم پر می‌شوند. قبلاً فقط هشت نقش
+ * داده می‌شد و بقیه (secondaryContainer، surfaceVariant، errorContainer،
+ * outline و…) پیش‌فرضِ بنفشِ Material می‌ماندند و از کامپوننت‌های آماده
+ * (چیپ، منو، اسنک‌بار، دیالوگ) نشت می‌کردند.
+ */
+private fun ThemeState.materialColorScheme(): ColorScheme {
+    val container = if (isDark) searchBgColor else accentLight
+    val onContainer = if (isDark) inkColor else accentTextColor
+    val errorContainer = if (isDark) Color(0xFF3B1113) else DsSemantic.DangerBg
+    return if (isDark) {
+        darkColorScheme(
+            primary = accentPrimary,
+            onPrimary = onPrimary,
+            primaryContainer = container,
+            onPrimaryContainer = onContainer,
+            inversePrimary = accentTextColor,
+            secondary = accentLight,
+            onSecondary = onAccent,
+            secondaryContainer = container,
+            onSecondaryContainer = onContainer,
+            tertiary = mutedColor,
+            onTertiary = cardSurfaceColor,
+            tertiaryContainer = searchBgColor,
+            onTertiaryContainer = inkColor,
+            background = backgroundColor,
+            onBackground = inkColor,
+            surface = dialogBgColor,
+            onSurface = inkColor,
+            surfaceVariant = searchBgColor,
+            onSurfaceVariant = mutedColor,
+            surfaceTint = accentPrimary,
+            inverseSurface = inkColor,
+            inverseOnSurface = backgroundColor,
+            error = dangerTextColor,
+            onError = Color(0xFF1A0505),
+            errorContainer = errorContainer,
+            onErrorContainer = dangerTextColor,
+            outline = controlBorderColor,
+            outlineVariant = borderColor,
+            scrim = DsNeutral.Black,
+            surfaceBright = cardBgColor,
+            surfaceDim = backgroundColor,
+            surfaceContainer = cardSurfaceColor,
+            surfaceContainerHigh = cardBgColor,
+            surfaceContainerHighest = searchBgColor,
+            surfaceContainerLow = dialogBgColor,
+            surfaceContainerLowest = backgroundColor
+        )
+    } else {
+        lightColorScheme(
+            primary = accentPrimary,
+            onPrimary = onPrimary,
+            primaryContainer = container,
+            onPrimaryContainer = onContainer,
+            inversePrimary = accentLight,
+            secondary = accentTextColor,
+            onSecondary = DsNeutral.SurfaceLight,
+            secondaryContainer = container,
+            onSecondaryContainer = onContainer,
+            tertiary = mutedColor,
+            onTertiary = DsNeutral.SurfaceLight,
+            tertiaryContainer = searchBgColor,
+            onTertiaryContainer = inkColor,
+            background = backgroundColor,
+            onBackground = inkColor,
+            surface = cardSurfaceColor,
+            onSurface = inkColor,
+            surfaceVariant = searchBgColor,
+            onSurfaceVariant = mutedColor,
+            surfaceTint = accentPrimary,
+            inverseSurface = inkColor,
+            inverseOnSurface = backgroundColor,
+            error = dangerTextColor,
+            onError = DsNeutral.SurfaceLight,
+            errorContainer = errorContainer,
+            onErrorContainer = dangerTextColor,
+            outline = controlBorderColor,
+            outlineVariant = borderColor,
+            scrim = DsNeutral.Black,
+            surfaceBright = cardSurfaceColor,
+            surfaceDim = backgroundColor,
+            surfaceContainer = cardSurfaceColor,
+            surfaceContainerHigh = searchBgColor,
+            surfaceContainerHighest = searchBgColor,
+            surfaceContainerLow = backgroundColor,
+            surfaceContainerLowest = cardSurfaceColor
+        )
+    }
+}
+
 @Composable
 fun LiquidGlassTheme(
     themeState: ThemeState,
     drawBackground: Boolean = true,
     content: @Composable () -> Unit
 ) {
-    val colors = if (themeState.isDark) {
-        darkColorScheme(
-            primary = themeState.accentPrimary,
-            onPrimary = themeState.onPrimary,
-            secondary = themeState.accentLight,
-            background = if (themeState.amoledDark) Color(0xFF000000) else Color(0xFF0A0F1E),
-            surface = if (themeState.amoledDark) Color(0xFF080808) else Color(0xFF141E33),
-            onSurface = themeState.inkColor,
-            onBackground = themeState.inkColor,
-            error = GlassRed
-        )
-    } else {
-        lightColorScheme(
-            primary = themeState.accentPrimary,
-            onPrimary = themeState.onPrimary,
-            secondary = themeState.accentLight,
-            background = DsNeutral.BackgroundLight,
-            surface = DsNeutral.SurfaceLight,
-            onSurface = themeState.inkColor,
-            onBackground = themeState.inkColor,
-            error = GlassRed
-        )
-    }
+    val colors = themeState.materialColorScheme()
 
     val view = LocalView.current
     if (!view.isInEditMode) {

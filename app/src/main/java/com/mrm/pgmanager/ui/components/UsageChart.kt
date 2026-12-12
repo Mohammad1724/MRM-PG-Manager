@@ -67,6 +67,7 @@ fun UsageChart(
     onEmptyAction: (() -> Unit)? = null
 ) {
     val theme = LocalThemeState.current
+    val isFa = com.mrm.pgmanager.utils.rememberIsFa()
     val grid = if (themeIsDark) DsNeutral.ChartGridDark else DsNeutral.HairlineLight
 
     if (points.isEmpty()) {
@@ -93,20 +94,26 @@ fun UsageChart(
         return
     }
 
-    val maxValue = remember(points) { points.maxOf { it.totalTraffic }.coerceAtLeast(1L) }
+    val maxValue = remember(points) { chartCeiling(points) }
 
     // خلاصهٔ متنی برای صفحه‌خوان: Canvas برای TalkBack یک عنصرِ بی‌نام است، پس
     // مقدارها باید صریح اعلام شوند («یک الگو، یک کامپوننت» — همان‌جا که رسم می‌شود).
     val a11ySummary = stringResource(
         R.string.chart_a11y_summary,
-        points.size,
+        com.mrm.pgmanager.utils.localizedCount(points.size, isFa),
         valueFormatter(points.last().totalTraffic)
     )
 
     if (showScaleLabels) {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(valueFormatter(maxValue), fontSize = DsFont.Caption, color = theme.mutedColor)
-            Text(valueFormatter(0L), fontSize = DsFont.Caption, color = theme.mutedColor)
+        // سقف بالای نمودار، صفر زیرِ خطِ پایه؛ قبلاً هر دو در یک ردیفِ بالا
+        // بودند و صفر کنارِ سقف می‌نشست. جهت فیزیکی است تا با Canvas (شروع از
+        // چپ) در فارسی هم جور بماند.
+        androidx.compose.runtime.CompositionLocalProvider(
+            androidx.compose.ui.platform.LocalLayoutDirection provides androidx.compose.ui.unit.LayoutDirection.Ltr
+        ) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Start) {
+                Text(valueFormatter(maxValue), fontSize = DsFont.Caption, color = theme.mutedColor)
+            }
         }
     }
     Canvas(
@@ -118,17 +125,27 @@ fun UsageChart(
             val path = Path()
             points.forEachIndexed { idx, pt ->
                 val x = w * idx / (points.size - 1)
-                val y = h - (pt.totalTraffic.toFloat() / maxValue * h * 0.78f) - h * 0.08f
+                val y = h - (chartFraction(pt.totalTraffic, maxValue) * h * 0.78f) - h * 0.08f
                 if (idx == 0) path.moveTo(x, y) else path.lineTo(x, y)
             }
             val fill = Path().apply { addPath(path); lineTo(w, h); lineTo(0f, h); close() }
             drawPath(fill, accent.copy(0.14f))
             drawPath(path, accent, style = Stroke(width = 1.8f, cap = StrokeCap.Round))
         } else {
-            // تک‌نقطه: یک خطِ افقی در ارتفاعِ همان مقدار
+            // تک‌نقطه: یک نقطه در مرکز، نه خطِ تمام‌عرض که تداومِ داده را
+            // القا کند.
             val only = points.first()
-            val y = h - (only.totalTraffic.toFloat() / maxValue * h * 0.78f) - h * 0.08f
-            drawLine(accent, Offset(0f, y), Offset(w, y), 1.8f)
+            val y = h - (chartFraction(only.totalTraffic, maxValue) * h * 0.78f) - h * 0.08f
+            drawCircle(accent, radius = 4f, center = Offset(w / 2f, y))
+        }
+    }
+    if (showScaleLabels) {
+        androidx.compose.runtime.CompositionLocalProvider(
+            androidx.compose.ui.platform.LocalLayoutDirection provides androidx.compose.ui.unit.LayoutDirection.Ltr
+        ) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Start) {
+                Text(valueFormatter(0L), fontSize = DsFont.Caption, color = theme.mutedColor)
+            }
         }
     }
     if (showAxisLabels) {
@@ -137,7 +154,12 @@ fun UsageChart(
             val maxTicks = (maxWidth.value / (64f * fontScale)).toInt().coerceIn(2, 5)
             val ticks = remember(points, maxTicks) { chartAxisTicks(points, maxTicks) }
             Layout(content = {
-                ticks.forEach { Text(it.label, fontSize = DsFont.Caption, color = theme.mutedColor, maxLines = 1) }
+                ticks.forEach {
+                    Text(
+                        com.mrm.pgmanager.utils.localizedDigits(it.label, isFa),
+                        fontSize = DsFont.Caption, color = theme.mutedColor, maxLines = 1
+                    )
+                }
             }, modifier = Modifier.fillMaxWidth()) { measurables, constraints ->
                 val labels = measurables.map { it.measure(constraints.copy(minWidth = 0, minHeight = 0)) }
                 val width = constraints.maxWidth

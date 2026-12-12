@@ -30,6 +30,7 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
@@ -90,13 +91,24 @@ import com.mrm.pgmanager.ui.theme.LocalThemeState
 internal fun AppDialog(
     onDismissRequest: () -> Unit,
     properties: DialogProperties = DialogProperties(),
+    // TalkBack pane name announced when the dialog opens; without it the
+    // sheet is just "dialog" and the user must explore to learn where
+    // they are. Callers that already set paneTitle on their root may omit.
+    paneTitle: String? = null,
     content: @Composable () -> Unit
 ) {
     val parentDensity = LocalDensity.current
     Dialog(onDismissRequest = onDismissRequest, properties = properties) {
         CompositionLocalProvider(LocalDensity provides parentDensity) {
             SyncDialogStatusBarAppearance()
-            com.mrm.pgmanager.ui.components.WindowFeedbackSurface(content = content)
+            SyncWindowSecurity()
+            if (paneTitle.isNullOrBlank()) {
+                com.mrm.pgmanager.ui.components.WindowFeedbackSurface(content = content)
+            } else {
+                Box(Modifier.semantics { this.paneTitle = paneTitle }) {
+                    com.mrm.pgmanager.ui.components.WindowFeedbackSurface(content = content)
+                }
+            }
         }
     }
 }
@@ -326,6 +338,45 @@ internal fun appSheetShouldExpandOnIme(
 /** Detent toggle target for a handle tap: nearest-detent flip. */
 internal fun appSheetToggleTarget(expansion: Float): Float =
     if (expansion >= 0.5f) 0f else 1f
+
+/**
+ * Top-frame drag height in dp: handle strip (~20dp) + header row (~68dp)
+ * at fontScale 1. The header grows with the font (title wraps, labels
+ * scale), so a fixed 88dp frame lagged behind it at large fonts and the
+ * lower part of the header stopped dragging. Scale the header part with
+ * fontScale, capped so the frame never eats the form at extreme scales.
+ */
+internal fun appSheetTopFrameHeightDp(fontScale: Float): Float =
+    20f + 68f * fontScale.coerceIn(1f, 1.75f)
+
+/** Handle tap-to-toggle strip height in dp, scaled like the frame. */
+internal fun appSheetHandleTapHeightDp(fontScale: Float): Float =
+    36f * fontScale.coerceIn(1f, 1.5f)
+
+/**
+ * Flick-to-dismiss velocity floor (dp/s). The old 250dp/s fired on an
+ * ordinary scroll-release over the header — a slow drag ending with any
+ * downward drift dismissed the sheet. 550dp/s is a deliberate throw;
+ * combined with the minimum travel below, a release that merely drifts
+ * springs back, while the 25%-of-height drag gate is unchanged.
+ */
+internal const val AppSheetFlickVelocityDpPerSec = 550f
+
+/** Minimum downward travel (dp) before a flick may dismiss. */
+internal const val AppSheetFlickMinTravelDp = 24f
+
+/**
+ * Release decision for the top-frame drag: dismiss on the 25% drag gate
+ * ([dragGatePassed], from SheetDismissPolicy) or on a deliberate flick —
+ * fast enough AND travelled far enough that it cannot be scroll drift.
+ */
+internal fun appSheetShouldDismissOnRelease(
+    travelDp: Float,
+    velocityDpPerSec: Float,
+    dragGatePassed: Boolean
+): Boolean = travelDp > 0f && (dragGatePassed ||
+    (velocityDpPerSec > AppSheetFlickVelocityDpPerSec &&
+        travelDp >= AppSheetFlickMinTravelDp))
 
 /** TalkBack custom actions offered on the sheet handle. */
 internal enum class AppSheetAccessibilityAction { Expand, Collapse, Dismiss }
@@ -785,6 +836,8 @@ internal fun AppModalBottomSheet(
     tonalElevation: Dp,
     shape: Shape,
     dragHandle: @Composable (() -> Unit)?,
+    // TalkBack pane name for the sheet (see AppDialog.paneTitle).
+    paneTitle: String? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
     val parentDensity = LocalDensity.current
@@ -1028,13 +1081,16 @@ internal fun AppModalBottomSheet(
             val velocityY = frameVelocityTracker.calculateVelocity().y
             // If this drag grew the sheet, settle it.
             bodyScroll.settle(velocityY)
-            // Flick threshold in px/s (250dp/s), real tracker measurement.
-            val flingPxPerSec = with(parentDensity) { 250.dp.toPx() }
             // قانونِ بستن: دست‌کم ۲۵٪ از ارتفاعِ شیت کشیده شود یا فِلیکِ
-            // سریعِ رو‌به‌پایین — همان گیتِ قبلی.
+            // عمدیِ رو‌به‌پایین (سرعت + حداقل سفر؛ آستانهٔ قبلیِ ۲۵۰dp/s با
+            // هر رهاکردنِ اسکرولی شیت را می‌بست).
             sheetState.dismissPolicy.updateLayout(sheetTravelPx, sheetTravelPx)
-            val shouldHide = frameTotalY > 0f &&
-                (sheetState.dismissPolicy.allowsHide(frameTotalY) || velocityY > flingPxPerSec)
+            val densityPxPerDp = parentDensity.density
+            val shouldHide = appSheetShouldDismissOnRelease(
+                travelDp = frameTotalY / densityPxPerDp,
+                velocityDpPerSec = velocityY / densityPxPerDp,
+                dragGatePassed = sheetState.dismissPolicy.allowsHide(frameTotalY)
+            )
             if (shouldHide && sheetState.confirmDismiss()) {
                 hiding = true
                 handleDragging = false
@@ -1057,6 +1113,7 @@ internal fun AppModalBottomSheet(
             )
         ) {
             SyncDialogStatusBarAppearance()
+            SyncWindowSecurity()
             PinSheetWindowToDisplay()
             androidx.activity.compose.PredictiveBackHandler(enabled = !hiding) { events ->
                 try {
@@ -1173,7 +1230,11 @@ internal fun AppModalBottomSheet(
                             if (dim > 0f) drawRect(Color.Black.copy(alpha = dim))
                         }
                         .onFocusEvent { focusInsideSheet = it.hasFocus }
-                        .onSizeChanged { sheetTravelPx = it.height },
+                        .onSizeChanged { sheetTravelPx = it.height }
+                        .then(
+                            if (paneTitle.isNullOrBlank()) Modifier
+                            else Modifier.semantics { this.paneTitle = paneTitle }
+                        ),
                     shape = shape,
                     color = sheetColor,
                     contentColor = contentTint,
@@ -1182,7 +1243,8 @@ internal fun AppModalBottomSheet(
                 ) {
                     CompositionLocalProvider(LocalDensity provides parentDensity) {
                         // Top-frame drag (handle strip ~20dp + header row ~68dp
-                        // = top 88dp), attached to the sheet Column itself as
+                        // at fontScale 1, scaled with the font — see
+                        // appSheetTopFrameHeightDp), attached to the sheet Column itself as
                         // part of layout — NOT an overlay sibling above the
                         // content. The overlay design broke the discard dialog
                         // in sheet-editor tests (dialog never opened), so it
@@ -1198,7 +1260,7 @@ internal fun AppModalBottomSheet(
                         val topFrameDrag = if (dragHandle == null) Modifier else
                             Modifier.pointerInput(hiding) {
                                 if (hiding) return@pointerInput
-                                val frameHeightPx = 88.dp.toPx()
+                                val frameHeightPx = appSheetTopFrameHeightDp(fontScale).dp.toPx()
                                 awaitPointerEventScope {
                                     while (true) {
                                         val down = awaitPointerEvent(
@@ -1218,7 +1280,7 @@ internal fun AppModalBottomSheet(
                                         // sit in the corners and robustTap does
                                         // not consume its tap, so a whole-frame
                                         // tap would toggle under their taps too.
-                                        val inHandleTapZone = startPos.y <= 36.dp.toPx() &&
+                                        val inHandleTapZone = startPos.y <= appSheetHandleTapHeightDp(fontScale).dp.toPx() &&
                                             startPos.x >= size.width * 0.3f &&
                                             startPos.x <= size.width * 0.7f
                                         var lastY = down.position.y

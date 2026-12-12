@@ -69,9 +69,15 @@ import kotlinx.coroutines.launch
 @Composable
 fun StatisticsScreen(
     session: Session,
+    onSessionExpired: () -> Unit = {},
     onOpenSettings: () -> Unit = {},
     onOpenNodeLogs: (Int) -> Unit = {}
 ) {
+    val isFa = androidx.compose.ui.platform.LocalConfiguration.current.locales[0].language == "fa"
+    var sessionExpiredNotified by remember(session) { mutableStateOf(false) }
+    fun notifySessionExpired() {
+        if (!sessionExpiredNotified) { sessionExpiredNotified = true; onSessionExpired() }
+    }
     val context = androidx.compose.ui.platform.LocalContext.current
     val settingsLabel = stringResource(R.string.app_settings)
     val refreshLabel = stringResource(R.string.refresh)
@@ -93,8 +99,8 @@ fun StatisticsScreen(
     var trafficPoints by remember(session, trafficKey) {
         mutableStateOf(PanelCache.get<List<TrafficPoint>>(trafficKey) ?: emptyList())
     }
-    var countPoints by remember(session, countKey) {
-        mutableStateOf(PanelCache.get<List<TrafficPoint>>(countKey) ?: emptyList())
+    var countResult by remember(session, countKey) {
+        mutableStateOf(PanelCache.get<com.mrm.pgmanager.data.model.UserCountMetricResult>(countKey))
     }
     var nodes by remember(session) {
         mutableStateOf(PanelCache.get<List<PanelNode>>(nodesKey) ?: emptyList())
@@ -117,6 +123,14 @@ fun StatisticsScreen(
     // خطای بارگذاریِ اولیه — قبلاً کاملاً بلعیده می‌شد و صفحهٔ خالی بی‌توضیح می‌ماند.
     var loadError by remember(session) { mutableStateOf<String?>(null) }
     var refreshing by remember { mutableStateOf(false) }
+    // وضعیتِ هر بخش جدا: تغییر فیلتر نباید صفر/خالیِ گمراه‌کننده نشان دهد و
+    // خطای یک بخش نباید بقیه را پنهان کند.
+    var trafficLoading by remember(session) { mutableStateOf(false) }
+    var trafficError by remember(session, trafficKey) { mutableStateOf<String?>(null) }
+    var countLoading by remember(session) { mutableStateOf(false) }
+    var countError by remember(session, countKey) { mutableStateOf<String?>(null) }
+    var nodeUsageLoading by remember(session) { mutableStateOf(false) }
+    var nodeUsageError by remember(session, nodeUsageKey) { mutableStateOf<String?>(null) }
 
     var outboundState by remember(session, trafficRange, selectedNode?.id, canNodeStats) {
         mutableStateOf<OutboundLoadState>(OutboundLoadState.Loading)
@@ -140,6 +154,7 @@ fun StatisticsScreen(
             .onFailure {
                 if (it is kotlinx.coroutines.CancellationException) throw it
                 currentCoroutineContext().ensureActive()
+                if (PanelApi.isUnauthorized(it)) { notifySessionExpired(); return@onFailure }
                 if (request == outboundRequest && AdminAccess.canFor(session, "nodes", "stats")) {
                     outboundState = if (ApiErrorMapper.httpCodeOf(it) == 404) OutboundLoadState.Unsupported
                     else OutboundLoadState.Failed(ApiErrorMapper.friendly(context, it))
@@ -165,50 +180,81 @@ fun StatisticsScreen(
         val requestedUsageKey = nodeUsageKey
         fun isCurrent() = request == loadRequest && requestedTraffic == trafficRange &&
             requestedNode == selectedNode?.id && requestedCount == countRange && requestedMetric == countMetric
-        suspend fun <T> receive(call: suspend () -> T, accept: (T) -> Unit) {
+        var expired = false
+        suspend fun <T> receive(
+            call: suspend () -> T,
+            onError: (String) -> Unit = { resourceError = it },
+            accept: (T) -> Unit
+        ) {
+            if (expired) return
             try {
                 val result = call()
                 currentCoroutineContext().ensureActive()
                 if (isCurrent()) accept(result)
             } catch (e: kotlinx.coroutines.CancellationException) { throw e }
             catch (e: Exception) {
-                if (isCurrent()) resourceError = ApiErrorMapper.friendly(context, e)
+                // نشستِ مرده: کاربر روی صفحهٔ بی‌جان نماند؛ مثل داشبورد به
+                // ورود دوباره برگردد و بقیهٔ درخواست‌ها هم قطع شوند.
+                if (PanelApi.isUnauthorized(e)) { expired = true; notifySessionExpired(); return }
+                if (isCurrent()) onError(ApiErrorMapper.friendly(context, e))
             }
         }
         if (!silent) loading = true
         resourceError = null
+        trafficLoading = true; trafficError = null
+        countLoading = true; countError = null
+        if (canNodeStats) { nodeUsageLoading = true; nodeUsageError = null }
         try {
-            receive({ PanelApi.systemStats(session) }) {
+            receive({ PanelApi.systemStats(session) }, onError = { loadError = it }) {
                 stats = it; loadError = null; PanelCache.put(statsKey, it)
                 com.mrm.pgmanager.data.PanelSupport.updateFrom(it)
             }
-            if (isCurrent() && stats == null) loadError = resourceError
-            receive({ PanelApi.trafficUsage(session, requestedTraffic, requestedNode) }) {
+            // خطای /api/system فقط کارتِ سیستم را می‌بندد؛ بخش‌های سالمِ
+            // دیگر (ترافیک/تعداد/نودها) همچنان بارگذاری و نمایش داده می‌شوند.
+            receive({ PanelApi.trafficUsage(session, requestedTraffic, requestedNode) },
+                onError = { trafficError = it }) {
                 trafficPoints = it; PanelCache.put(requestedTrafficKey, it)
             }
-            receive({ PanelApi.userCountMetric(session, requestedMetric, requestedCount) }) {
-                countPoints = it; PanelCache.put(requestedCountKey, it)
+            receive({ PanelApi.userCountMetric(session, requestedMetric, requestedCount) },
+                onError = { countError = it }) {
+                countResult = it; PanelCache.put(requestedCountKey, it)
             }
             try {
+                if (expired) return
                 val fresh = PanelApi.nodesStrict(session)
                 currentCoroutineContext().ensureActive()
                 if (isCurrent()) { nodes = fresh; nodesError = null; PanelCache.put(nodesKey, fresh) }
             } catch (e: kotlinx.coroutines.CancellationException) { throw e }
-            catch (e: Exception) { if (isCurrent()) nodesError = ApiErrorMapper.friendly(context, e) }
+            catch (e: Exception) {
+                if (PanelApi.isUnauthorized(e)) { expired = true; notifySessionExpired() }
+                else if (isCurrent()) nodesError = ApiErrorMapper.friendly(context, e)
+            }
             if (canNodeStats) {
                 receive({ PanelApi.nodeRealtimeStats(session) }) { nodeStats = it }
                 if (isCurrent()) nodeStatsLoaded = true
-                receive({ PanelApi.nodeUsage(session, requestedTraffic, requestedNode) }) {
+                receive({ PanelApi.nodeUsage(session, requestedTraffic, requestedNode) },
+                    onError = { nodeUsageError = it }) {
                     nodeUsage = it; PanelCache.put(requestedUsageKey, it)
                 }
             }
-        } finally { if (request == loadRequest) loading = false }
+        } finally {
+            if (request == loadRequest) {
+                loading = false; trafficLoading = false; countLoading = false; nodeUsageLoading = false
+            }
+        }
     }
     // تازه‌بودنِ آمارِ داشبورد جایِ وجود و تازگیِ منابعِ مستقلِ این صفحه را نمی‌گیرد.
     LaunchedEffect(session, trafficKey, countKey, canNodeStats) {
         val keys = listOf(statsKey, trafficKey, countKey, nodesKey) +
             if (canNodeStats) listOf(nodeUsageKey) else emptyList()
         if (keys.any { !PanelCache.isFresh(it) } || (canNodeStats && !nodeStatsLoaded)) load(silent = stats != null)
+        else { trafficLoading = false; countLoading = false; nodeUsageLoading = false }
+    }
+    // نودِ حذف‌شده انتخاب را به «همه» برمی‌گرداند و نامِ تازه جای برچسبِ
+    // قدیمی می‌نشیند.
+    LaunchedEffect(nodes) {
+        val repaired = repairSelectedNode(selectedNode, nodes)
+        if (repaired != selectedNode) selectedNode = repaired
     }
     fun refresh() {
         if (refreshing) return
@@ -235,6 +281,7 @@ fun StatisticsScreen(
             )
 
             resourceError?.let { InfraBanner(it, success = false) { resourceError = null } }
+            if (stats != null) loadError?.let { InfraBanner(it, success = false) { loadError = null } }
 
             // ── Nodes selector
             Column(Modifier.fillMaxWidth().clip(DsRadius.Lg).background(theme.cardSurfaceColor).border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Lg).padding(horizontal = DsSpacing.Card, vertical = DsSpacing.Xs), verticalArrangement = Arrangement.spacedBy(DsSpacing.Sm)) {
@@ -268,12 +315,6 @@ fun StatisticsScreen(
                 MrmErrorState(onRetry = { scope.launch { load() } }, message = loadError)
             }
 
-            if (canNodeStats && stats == null) {
-                OutboundUsageCard(outboundState, trafficRange,
-                    selectedNode?.name ?: stringResource(R.string.all_nodes),
-                    onRefresh = { scope.launch { loadOutbound() } })
-            }
-
             stats?.let { s ->
                 // نسبت‌های سیستم — یک‌بار حساب می‌شوند و به حلقه‌ها می‌روند.
                 val memFraction = if (s.memTotal > 0) (s.memUsed.toFloat() / s.memTotal) else 0f
@@ -287,17 +328,18 @@ fun StatisticsScreen(
                 // ── System
                 Column(Modifier.fillMaxWidth().clip(DsRadius.Lg).background(theme.cardSurfaceColor).border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Lg).padding(DsSpacing.Card), verticalArrangement = Arrangement.spacedBy(DsSpacing.Md)) {
                     Row(horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm), verticalAlignment = Alignment.CenterVertically) {
-                        RoundedAppIcon(AppIcon.Gauge, tint = theme.accentPrimary, size = 14.dp); Text(stringResource(R.string.system), fontSize = DsFont.Body, fontWeight = FontWeight.SemiBold, color = theme.inkColor)
+                        RoundedAppIcon(AppIcon.Gauge, tint = theme.accentIconColor, size = 14.dp); Text(stringResource(R.string.system), fontSize = DsFont.Body, fontWeight = FontWeight.SemiBold, color = theme.inkColor, modifier = Modifier.weight(1f))
+                        Text(stringResource(R.string.st_global_scope), fontSize = DsFont.Caption, color = theme.mutedColor)
                     }
                     PGRingStatRow(spacing = DsSpacing.Md) {
                         PGRingStatCard(
                             label = stringResource(R.string.cpu_usage),
-                            value = if (s.cpuUsage.isFinite()) "${formatPercent(s.cpuUsage)}%" else "—",
+                            value = if (s.cpuUsage.isFinite()) com.mrm.pgmanager.utils.localizedPercent(formatPercent(s.cpuUsage), isFa) else "—",
                             icon = AppIcon.Gauge,
                             modifier = Modifier.weight(1f).fillMaxHeight(),
                             fraction = cpuFraction,
                             percent = cpuFraction.times(100).toInt(),
-                            sub = stringResource(R.string.cpu_cores_fmt, s.cpuCores)
+                            sub = stringResource(R.string.cpu_cores_fmt, com.mrm.pgmanager.utils.localizedCount(s.cpuCores, isFa))
                         )
                         PGRingStatCard(
                             label = stringResource(R.string.ram_usage),
@@ -361,11 +403,15 @@ fun StatisticsScreen(
                         )
                     }
                     Row(Modifier.fillMaxWidth().clip(DsRadius.Md).background(theme.searchBgColor).border(BorderStroke(DsBorder.Hairline, theme.borderSubtle), DsRadius.Md).padding(DsSpacing.Mid), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md)) {
-                        Box(Modifier.size(22.dp).clip(DsRadius.Sm).background(theme.accentPrimary.copy(alpha = 0.12f)).border(BorderStroke(DsBorder.Hairline, theme.accentPrimary.copy(alpha = 0.24f)), DsRadius.Sm), contentAlignment = Alignment.Center) { RoundedAppIcon(AppIcon.Timer, tint = theme.accentPrimary, size = 12.dp) }
+                        Box(Modifier.size(22.dp).clip(DsRadius.Sm).background(theme.accentPrimary.copy(alpha = 0.12f)).border(BorderStroke(DsBorder.Hairline, theme.accentPrimary.copy(alpha = 0.24f)), DsRadius.Sm), contentAlignment = Alignment.Center) { RoundedAppIcon(AppIcon.Timer, tint = theme.accentIconColor, size = 12.dp) }
                         Column { Text(stringResource(R.string.uptime), fontSize = DsFont.Caption, color = theme.mutedColor); MrmText(com.mrm.pgmanager.utils.uptimeText(s.uptimeSeconds), fontSize = DsFont.Body, fontWeight = FontWeight.Bold) }
                     }
                 }
 
+            }
+            // بخش‌های زیر به /api/system وابسته نیستند؛ خطای آن نباید آمارِ
+            // سالمِ ترافیک/تعداد/نودها را پنهان کند.
+            if (stats != null || !loading) {
                 // ── سلامتِ نودها
                 //
                 // انتخابگرِ نود از قبل بود ولی هیچ‌جا معلوم نمی‌شد نودی که انتخاب
@@ -382,12 +428,13 @@ fun StatisticsScreen(
                         horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        RoundedAppIcon(AppIcon.Storage, tint = theme.accentPrimary, size = 14.dp)
+                        RoundedAppIcon(AppIcon.Storage, tint = theme.accentIconColor, size = 14.dp)
                         Text(
                             stringResource(R.string.st_nodes_health), fontSize = DsFont.Body,
                             fontWeight = FontWeight.SemiBold, color = theme.inkColor,
                             modifier = Modifier.weight(1f)
                         )
+                        Text(stringResource(R.string.all_nodes), fontSize = DsFont.Caption, color = theme.mutedColor)
                         // ترتیبِ نودها: قابلیتِ PasarGuard v5.5 و نیازمندِ مجوزِ nodes.update.
                         if (nodes.size >= 2 && AdminAccess.can("nodes", "update") &&
                             com.mrm.pgmanager.data.PanelSupport.supportsNodeOrder
@@ -408,6 +455,7 @@ fun StatisticsScreen(
                                             load(true)
                                         }
                                         .onFailure {
+                                            if (PanelApi.isUnauthorized(it)) { notifySessionExpired(); return@onFailure }
                                             com.mrm.pgmanager.ui.feedback.AppFeedback.error(
                                                 com.mrm.pgmanager.utils.ApiErrorMapper.friendly(context, it),
                                                 detail = com.mrm.pgmanager.utils.ApiErrorMapper.technical(it)
@@ -422,7 +470,7 @@ fun StatisticsScreen(
                         Text(
                             nodesError ?: stringResource(R.string.st_node_none),
                             fontSize = DsFont.Caption,
-                            color = if (nodesError != null) DsSemantic.Danger else theme.mutedColor
+                            color = if (nodesError != null) theme.dangerTextColor else theme.mutedColor
                         )
                     }
                     val nodeActionSurface = theme.cardSurfaceColor
@@ -453,12 +501,17 @@ fun StatisticsScreen(
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md)) {
                                 Box(Modifier.size(7.dp).clip(DsRadius.Full).background(statusColor))
                                 MrmText(n.name, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, maxLines = 1, modifier = Modifier.weight(1f))
-                                Text(statusText, fontSize = DsFont.Caption, fontWeight = FontWeight.SemiBold, color = statusColor, maxLines = 1)
+                                Text(statusText, fontSize = DsFont.Caption, fontWeight = FontWeight.SemiBold, color = Color(WcagContrast.forTextOn(statusColor.toArgb(), theme.searchBgColor.toArgb())), maxLines = 1)
                                 // N1: پنل برای reconnect مجوز nodes.reconnect می‌خواهد؛ دکمه فقط برای نقشِ مجاز.
                                 val canReconnect = AdminAccess.can("nodes", "reconnect")
                                 if ((n.status == "error" || n.status == "connecting") && canReconnect) {
                                     Box(
-                                        Modifier.heightIn(min = 48.dp).clip(DsRadius.Sm).clickable {
+                                        // گیت busy: تا وقتی یک reconnect در جریان است،
+                                        // هیچ دکمهٔ reconnect دیگری (همین گره یا گرهٔ
+                                        // دیگر) دوباره شلیک نمی‌شود.
+                                        Modifier.heightIn(min = 48.dp).clip(DsRadius.Sm)
+                                            .clickable(enabled = reconnecting == null, role = Role.Button) {
+                                                if (reconnecting != null) return@clickable
                                                 reconnecting = n.id
                                                 scope.launch {
                                                     // خطا خاموش نمی‌ماند: پیام انسانی + reload فقط در موفقیت.
@@ -466,6 +519,7 @@ fun StatisticsScreen(
                                                         .onSuccess { load(true) }
                                                         .onFailure {
                                                             if (it is kotlinx.coroutines.CancellationException) throw it
+                                                            if (PanelApi.isUnauthorized(it)) { notifySessionExpired(); return@onFailure }
                                                             if (it is NodeWriteUnconfirmedException) PanelCache.invalidate(nodesKey)
                                                             com.mrm.pgmanager.ui.feedback.AppFeedback.error(
                                                                 if (it is NodeWriteUnconfirmedException) context.getString(R.string.node_action_unconfirmed)
@@ -491,7 +545,7 @@ fun StatisticsScreen(
                                 if (n.isConnected && AdminAccess.can("nodes", "logs")) {
                                     Box(
                                         Modifier.heightIn(min = 48.dp).clip(DsRadius.Sm)
-                                            .clickable { onOpenNodeLogs(n.id) }
+                                            .clickable(role = Role.Button) { onOpenNodeLogs(n.id) }
                                             .pressScale(0.94f),
                                         contentAlignment = Alignment.Center
                                     ) {
@@ -506,11 +560,11 @@ fun StatisticsScreen(
                             if (live != null) {
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(DsSpacing.Mid)) {
                                     Text(
-                                        "CPU ${formatPercent(live.cpuUsage)}%", fontSize = DsFont.Caption,
+                                        "CPU ${com.mrm.pgmanager.utils.localizedPercent(formatPercent(live.cpuUsage), isFa)}", fontSize = DsFont.Caption,
                                         color = theme.mutedColor, maxLines = 1
                                     )
                                     Text(
-                                        "RAM ${formatBytes(live.memUsed)}/${formatBytes(live.memTotal)}",
+                                        com.mrm.pgmanager.utils.isolateLtr("RAM ${formatBytes(live.memUsed)}/${formatBytes(live.memTotal)}"),
                                         fontSize = DsFont.Caption, color = theme.mutedColor, maxLines = 1
                                     )
                                 }
@@ -548,11 +602,23 @@ fun StatisticsScreen(
                     }
                     Text(stringResource(R.string.usage_in_range), fontSize = DsFont.Caption, color = theme.mutedColor)
                     val periodTotal = remember(trafficPoints) { trafficPoints.sumOf { it.totalTraffic } }
+                    val trafficPending = trafficLoading && trafficPoints.isEmpty()
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
                         RoundedAppIcon(AppIcon.Gauge, tint = theme.mutedColor, size = 12.dp); Spacer(Modifier.width(DsSpacing.Sm))
-                        MrmText(formatBytes(periodTotal), isTechnical = true, fontSize = DsFont.Body, fontWeight = FontWeight.SemiBold)
+                        // هنگام بارگذاریِ فیلتر تازه، «۰» دروغ است: — + نشانگر.
+                        if (trafficPending) MrmBusyIndicator(color = theme.accentIconColor, size = 16.dp, strokeWidth = 2.dp)
+                        else MrmText(if (trafficError != null && trafficPoints.isEmpty()) "—" else formatBytes(periodTotal), isTechnical = true, fontSize = DsFont.Body, fontWeight = FontWeight.SemiBold)
                     }
-                    UsageChart(points = trafficPoints, accent = theme.accentPrimary, themeIsDark = theme.isDark, emptyActionLabel = stringResource(R.string.chart_empty_refresh), onEmptyAction = { scope.launch { load(silent = true) } }, valueFormatter = ::formatBytes)
+                    if (trafficPending) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
+                            MrmBusyIndicator(color = theme.accentIconColor, size = 20.dp, strokeWidth = 2.dp)
+                        }
+                    } else if (trafficError != null && trafficPoints.isEmpty()) {
+                        SectionErrorRow(trafficError!!) { scope.launch { load(silent = true) } }
+                    } else {
+                        UsageChart(points = trafficPoints, accent = theme.accentPrimary, themeIsDark = theme.isDark, emptyActionLabel = stringResource(R.string.chart_empty_refresh), onEmptyAction = { scope.launch { load(silent = true) } }, valueFormatter = ::formatBytes)
+                        trafficError?.let { SectionErrorRow(it) { scope.launch { load(silent = true) } } }
+                    }
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
                         Box(Modifier.clip(DsRadius.Xs).background(theme.accentPrimary.copy(alpha = 0.12f)).border(BorderStroke(DsBorder.Hairline, theme.accentPrimary.copy(alpha = 0.24f)), DsRadius.Xs).padding(horizontal = DsSpacing.Md, vertical = DsSpacing.Xs)) {
                             Text(selectedNode?.name ?: stringResource(R.string.all_nodes), fontSize = DsFont.Caption, color = theme.accentTextColor, fontWeight = FontWeight.Medium)
@@ -570,6 +636,13 @@ fun StatisticsScreen(
                         scopeLabel = selectedNode?.name ?: stringResource(R.string.all_nodes),
                         onRefresh = { scope.launch { load(silent = true) } }
                     )
+                    nodeUsageError?.let { SectionErrorRow(it) { scope.launch { load(silent = true) } } }
+                } else if (canNodeStats && (nodeUsageLoading || nodeUsageError != null)) {
+                    Column(Modifier.fillMaxWidth().clip(DsRadius.Lg).background(theme.cardSurfaceColor).border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Lg).padding(DsSpacing.Card), verticalArrangement = Arrangement.spacedBy(DsSpacing.Md)) {
+                        Text(stringResource(R.string.st_node_traffic), fontSize = DsFont.Body, fontWeight = FontWeight.SemiBold, color = theme.inkColor)
+                        if (nodeUsageLoading) MrmBusyIndicator(color = theme.accentIconColor, size = 18.dp, strokeWidth = 2.dp)
+                        else SectionErrorRow(nodeUsageError!!) { scope.launch { load(silent = true) } }
+                    }
                 }
 
                 if (canNodeStats) {
@@ -599,15 +672,36 @@ fun StatisticsScreen(
                         // قبلی بود؛ PGWrapRow خودش افستِ خط‌ها را می‌شمارد، پس اینجا
                         // فقط جایِ یک چیپِ خالی را می‌گرفت.
                     }
-                    Text(stringResource(R.string.count_during_period), fontSize = DsFont.Caption, color = theme.mutedColor)
-                    val peakCount = remember(countPoints) { countPoints.maxOfOrNull { it.totalTraffic } ?: 0L }
+                    // این کارت فیلتر نود ندارد (API شمارش سراسری است)؛ دامنه‌اش
+                    // صریح برچسب می‌خورد تا با بخش‌های نودمحور اشتباه نشود.
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Text(stringResource(R.string.count_during_period), fontSize = DsFont.Caption, color = theme.mutedColor)
+                        Text(stringResource(R.string.all_nodes), fontSize = DsFont.Caption, color = theme.mutedColor)
+                    }
+                    val countPoints = countResult?.points ?: emptyList()
+                    val countPending = countLoading && countResult == null
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
                         Row(horizontalArrangement = Arrangement.spacedBy(DsSpacing.Xs), verticalAlignment = Alignment.CenterVertically) {
                             RoundedAppIcon(AppIcon.Wifi, tint = theme.mutedColor, size = 12.dp)
-                            MrmText("$peakCount", isTechnical = true, fontSize = DsFont.Body, fontWeight = FontWeight.SemiBold)
+                            // عدد رسمی count_during_period پنل، نه قلهٔ سری؛ اگر
+                            // پنل نفرستاده یا هنوز در راه است «—»، نه صفر/قله.
+                            if (countPending) MrmBusyIndicator(color = theme.accentIconColor, size = 16.dp, strokeWidth = 2.dp)
+                            else Text(
+                                countResult?.countDuringPeriod?.let { com.mrm.pgmanager.utils.localizedCount(it, isFa) } ?: "—",
+                                fontSize = DsFont.Body, fontWeight = FontWeight.SemiBold, color = theme.inkColor
+                            )
                         }
                     }
-                    UsageChart(points = countPoints, accent = DsSemantic.Warning, themeIsDark = theme.isDark, emptyActionLabel = stringResource(R.string.chart_empty_refresh), onEmptyAction = { scope.launch { load(silent = true) } }, valueFormatter = { it.toString() })
+                    if (countPending) {
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
+                            MrmBusyIndicator(color = theme.accentIconColor, size = 20.dp, strokeWidth = 2.dp)
+                        }
+                    } else if (countError != null && countResult == null) {
+                        SectionErrorRow(countError!!) { scope.launch { load(silent = true) } }
+                    } else {
+                        UsageChart(points = countPoints, accent = DsSemantic.Warning, themeIsDark = theme.isDark, emptyActionLabel = stringResource(R.string.chart_empty_refresh), onEmptyAction = { scope.launch { load(silent = true) } }, valueFormatter = { com.mrm.pgmanager.utils.localizedCount(it, isFa) })
+                        countError?.let { SectionErrorRow(it) { scope.launch { load(silent = true) } } }
+                    }
                     Spacer(Modifier.height(DsSpacing.NavClearance))
                 }
             }
@@ -629,6 +723,7 @@ private fun NodeTrafficCard(
     onRefresh: (() -> Unit)? = null
 ) {
     val theme = LocalThemeState.current
+    val isFa = androidx.compose.ui.platform.LocalConfiguration.current.locales[0].language == "fa"
     val merged = remember(usage) { NodeUsage.merge(usage) }
     val totalUp = remember(usage) { usage.sumOf { it.uplink } }
     val totalDown = remember(usage) { usage.sumOf { it.downlink } }
@@ -639,7 +734,7 @@ private fun NodeTrafficCard(
         verticalArrangement = Arrangement.spacedBy(DsSpacing.Md)
     ) {
         Row(horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm), verticalAlignment = Alignment.CenterVertically) {
-            RoundedAppIcon(AppIcon.Gauge, tint = theme.accentPrimary, size = 14.dp)
+            RoundedAppIcon(AppIcon.Gauge, tint = theme.accentIconColor, size = 14.dp)
             Text(stringResource(R.string.st_node_traffic), fontSize = DsFont.Body, fontWeight = FontWeight.SemiBold, color = theme.inkColor, modifier = Modifier.weight(1f))
             Text("${stringResource(range.labelRes)} · $scopeLabel", fontSize = DsFont.Caption, color = theme.accentTextColor, fontWeight = FontWeight.Medium, maxLines = 1)
         }
@@ -661,7 +756,7 @@ private fun NodeTrafficCard(
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         MrmText(name, fontSize = DsFont.Caption, fontWeight = FontWeight.SemiBold, maxLines = 1, modifier = Modifier.weight(1f))
                         MrmText(
-                            "↓ ${formatBytes(n.downlink)}  ↑ ${formatBytes(n.uplink)}  ·  ${formatPercent(share * 100f)}%",
+                            "↓ ${formatBytes(n.downlink)}  ↑ ${formatBytes(n.uplink)}  ·  ${com.mrm.pgmanager.utils.localizedPercent(formatPercent(share * 100f), isFa)}",
                             isTechnical = true, fontSize = DsFont.Caption, color = theme.mutedColor, maxLines = 1
                         )
                     }
@@ -725,7 +820,24 @@ private fun StatsRangeChip(label: String, selected: Boolean, onClick: () -> Unit
         ) {
             Text(value, modifier = Modifier.weight(1f, fill = false), fontSize = DsFont.Caption,
                 color = theme.inkColor, fontWeight = FontWeight.Medium)
-            Text("▾", fontSize = DsFont.Caption, color = theme.mutedColor)
+            RoundedAppIcon(AppIcon.ChevronDown, tint = theme.mutedColor, size = 14.dp)
         }
+    }
+}
+
+/** خطای یک بخش + تلاش مجدد همان بخش؛ بقیهٔ صفحه سر جایش می‌ماند. */
+@Composable
+private fun SectionErrorRow(message: String, onRetry: () -> Unit) {
+    val theme = LocalThemeState.current
+    Column(verticalArrangement = Arrangement.spacedBy(DsSpacing.Xs)) {
+        Text(message, fontSize = DsFont.Caption, color = theme.dangerTextColor)
+        Text(
+            stringResource(R.string.retry),
+            fontSize = DsFont.Caption, fontWeight = FontWeight.Bold,
+            color = theme.accentTextColor,
+            modifier = Modifier.clip(DsRadius.Sm)
+                .clickable(onClick = onRetry)
+                .padding(horizontal = DsSpacing.Md, vertical = DsSpacing.Xs)
+        )
     }
 }

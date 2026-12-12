@@ -1,5 +1,6 @@
 package com.mrm.pgmanager.ui.dialogs
 
+import androidx.compose.ui.semantics.Role
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
@@ -32,6 +33,8 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.res.stringResource
 import com.mrm.pgmanager.R
 import com.mrm.pgmanager.ui.dialogs.paneTitle
+import com.mrm.pgmanager.ui.screens.reconciledTemplateSelection
+import com.mrm.pgmanager.ui.screens.templateSelectionUsable
 import com.mrm.pgmanager.data.api.PanelApi
 import com.mrm.pgmanager.data.model.*
 import com.mrm.pgmanager.data.storage.SessionStore
@@ -74,6 +77,16 @@ fun BulkApplyTemplateDialog(
     else remember { mutableStateOf("") }
     var selectedTemplateId by templateState
     var note by noteState
+    // The selection is created before templates load (empty list) and may be
+    // retained across opens after the template was deleted. Reconcile it
+    // against every fresh list so Apply never targets a stale/empty pick.
+    LaunchedEffect(templates, isLoading, loadFailed) {
+        if (!isLoading && !loadFailed) {
+            selectedTemplateId = reconciledTemplateSelection(selectedTemplateId, templates)
+        }
+    }
+    val applyEnabled = templateSelectionUsable(selectedTemplateId, templates, isLoading, loadFailed) &&
+        !saving && !saveBlocked
     val dismiss: () -> Unit = { if (!saving) { draftKey?.let { memory.forget(it) }; onDismiss() } }
     var formError by remember { mutableStateOf<String?>(null) }
 
@@ -88,45 +101,47 @@ fun BulkApplyTemplateDialog(
 
                 if (isLoading) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md)) {
-                        MrmBusyIndicator(color = theme.accentPrimary, size = 13.dp, strokeWidth = 2.dp)
+                        MrmBusyIndicator(color = theme.accentIconColor, size = 13.dp, strokeWidth = 2.dp)
                         Text(stringResource(R.string.bt_loading), fontSize = DsFont.Caption, color = theme.mutedColor)
                     }
                 } else if (loadFailed) {
-                    Text(stringResource(R.string.bt_load_failed), fontSize = DsFont.Caption, color = GlassRed)
+                    Text(stringResource(R.string.bt_load_failed), fontSize = DsFont.Caption, color = theme.dangerTextColor)
                 } else if (templates.isNotEmpty()) {
                     Column(verticalArrangement = Arrangement.spacedBy(DsSpacing.Sm), modifier = Modifier.fillMaxWidth().heightIn(max = 200.dp).verticalScroll(rememberScrollState())) {
                         templates.forEach { t ->
                             val sel = selectedTemplateId == t.id
                             // ردیف انتخاب تمپلت: انتخاب‌شده = پرکنندهٔ اصلیِ تم + متنِ روی آن، بقیه = کاشی خاکستری.
                             Box(
-                                Modifier.padding(vertical = 2.dp).fillMaxWidth().heightIn(min = 48.dp).clip(DsRadius.Md).clickable { if (!saving) selectedTemplateId = t.id }
+                                Modifier.padding(vertical = 2.dp).fillMaxWidth().heightIn(min = 48.dp).clip(DsRadius.Md).clickable(role = Role.Button) { if (!saving) selectedTemplateId = t.id }
                                     .primarySurface(theme, sel, DsRadius.Md, idle = theme.searchBgColor, idleBorder = theme.borderColor, idleBorderWidth = 1.dp)
                                     .padding(horizontal = DsSpacing.Lg),
                                 contentAlignment = Alignment.CenterStart
                             ) {
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                                     Text(t.name, fontSize = DsFont.Body, fontWeight = if (sel) FontWeight.ExtraBold else FontWeight.Bold, color = if (sel) theme.onPrimary else theme.inkColor)
-                                    if (sel) Text(stringResource(R.string.bt_selected), fontSize = DsFont.Caption, color = theme.onPrimary.copy(alpha = 0.85f), fontWeight = FontWeight.Bold)
+                                    if (sel) Text(stringResource(R.string.bt_selected), fontSize = DsFont.Caption, color = theme.onPrimary, fontWeight = FontWeight.Bold)
                                 }
                             }
                         }
                     }
                 } else {
-                    Text(stringResource(R.string.bt_none), fontSize = DsFont.Caption, color = GlassRed)
+                    Text(stringResource(R.string.bt_none), fontSize = DsFont.Caption, color = theme.dangerTextColor)
                 }
 
-                CompactGlassField(value = note, onValueChange = { if (!saving) note = it }, placeholder = stringResource(R.string.bt_note_hint), leading = "", keyboardType = androidx.compose.ui.text.input.KeyboardType.Text)
+                CompactGlassField(value = note, onValueChange = { if (!saving) note = it }, placeholder = stringResource(R.string.bt_note_hint), label = stringResource(R.string.ue_note), leading = "", keyboardType = androidx.compose.ui.text.input.KeyboardType.Text)
 
-                saveError?.let { Text(it, color = GlassRed, fontSize = DsFont.Caption) }
-                formError?.let { Text(it, color = GlassRed, fontSize = DsFont.Caption) }
+                saveError?.let { Text(it, color = theme.dangerTextColor, fontSize = DsFont.Caption) }
+                formError?.let { Text(it, color = theme.dangerTextColor, fontSize = DsFont.Caption) }
 
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(DsSpacing.Mid)) {
                     PGSecondaryButton(stringResource(R.string.bt_cancel), onClick = dismiss, enabled = !saving, modifier = Modifier.weight(1f))
                     val pickFirstMsg = stringResource(R.string.bt_pick_first)
                     // بی‌وزن تا متنِ دکمه بریده نشود؛ «لغو» باقیِ جا را می‌گیرد.
-                    PGPrimaryButton(stringResource(R.string.bt_apply), enabled = !saving && !saveBlocked, loading = saving, onClick = {
-                        if (selectedTemplateId == null) formError = pickFirstMsg
-                        else onApply(selectedTemplateId!!, note)
+                    PGPrimaryButton(stringResource(R.string.bt_apply), enabled = applyEnabled, loading = saving, onClick = {
+                        val picked = selectedTemplateId
+                        if (!templateSelectionUsable(picked, templates, isLoading, loadFailed) || picked == null) {
+                            formError = pickFirstMsg
+                        } else onApply(picked, note)
                     })
                 }
             }

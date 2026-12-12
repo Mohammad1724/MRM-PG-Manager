@@ -85,6 +85,15 @@ object AdminAccess {
         return access?.session == session && access.admin.can(resource, action)
     }
 
+    /** Role create/update/delete are owner-only in the panel (`require_owner`). */
+    fun isOwnerFor(session: Session): Boolean {
+        val access = verified
+        return access?.session == session && access.admin.isOwner
+    }
+
+    /** True once permissions for exactly this session are verified (vs. not loaded yet). */
+    fun isVerifiedFor(session: Session): Boolean = verified?.session == session
+
     fun scopeAll(resource: String, action: String): Boolean =
         (current?.scope(resource, action) ?: PermissionScope.NONE) >= PermissionScope.ALL
 }

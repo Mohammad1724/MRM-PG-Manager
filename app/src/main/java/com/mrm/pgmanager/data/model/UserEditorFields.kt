@@ -42,6 +42,62 @@ internal object UserEditorFields {
         return value * 86_400L
     }
 
+    /** How a save with a selected template must proceed. */
+    enum class TemplateSaveMode {
+        /** No template selected: ordinary save. */
+        NORMAL,
+
+        /** Apply the template, then the form's own edits on top. */
+        APPLY_BOTH,
+
+        /** Template only; other edits would be discarded, so confirm first. */
+        CONFIRM_DISCARD
+    }
+
+    /**
+     * ویرایشِ کاربرِ موجود می‌تواند هر دو را اعمال کند: اول قالب، بعد
+     * ویرایش‌های فرم با بدنهٔ کمینهٔ `modifyUser` (فقط فیلدهای دست‌خورده).
+     * ساخت نمی‌تواند: قالب ممکن است نام کاربری را با پیشوند/پسوند عوض کند و
+     * `auto_delete_in_days` بعد از ساخت قابل اعمال نیست؛ پس اگر ویرایشِ
+     * دیگری هست، دورریختنش باید صریح تأیید شود.
+     */
+    fun templateSaveMode(
+        isCreating: Boolean,
+        templateSelected: Boolean,
+        hasDiscardedEdits: Boolean,
+        canApplyBoth: Boolean
+    ): TemplateSaveMode = when {
+        !templateSelected -> TemplateSaveMode.NORMAL
+        !isCreating && canApplyBoth -> TemplateSaveMode.APPLY_BOTH
+        hasDiscardedEdits -> TemplateSaveMode.CONFIRM_DISCARD
+        else -> TemplateSaveMode.NORMAL
+    }
+
+    /**
+     * کلیدِ ویرایش‌هایی که ذخیرهٔ «فقط قالب» دور می‌ریزد — برای نام‌بردنشان
+     * در تأیید. یادداشت دور ریخته نمی‌شود (همراه قالب فرستاده می‌شود) و
+     * حجم/مدتی که از خودِ قالب آمده‌اند ویرایشِ کاربر نیستند.
+     */
+    fun discardedTemplateEdits(
+        statusChanged: Boolean,
+        groupsChanged: Boolean,
+        limitManuallyEdited: Boolean,
+        daysManuallyEdited: Boolean,
+        hwidChanged: Boolean,
+        nextPlanChanged: Boolean,
+        resetStrategyChanged: Boolean,
+        autoDeleteSet: Boolean
+    ): List<String> = buildList {
+        if (statusChanged) add("status")
+        if (groupsChanged) add("groups")
+        if (limitManuallyEdited) add("dataLimit")
+        if (daysManuallyEdited) add("expiry")
+        if (hwidChanged) add("hwid")
+        if (nextPlanChanged) add("nextPlan")
+        if (resetStrategyChanged) add("resetStrategy")
+        if (autoDeleteSet) add("autoDelete")
+    }
+
     /** Keep the exact server duration unless the displayed duration was deliberately edited. */
     fun onHoldSeconds(originalSeconds: Long?, durationEdited: Boolean, days: Int?): Long? {
         if (!durationEdited && originalSeconds != null && originalSeconds in 1L..MaxDurationSeconds) return originalSeconds

@@ -120,18 +120,17 @@ internal val FloatingNavShowDistance = 24.dp
 /**
  * Pill indicator in the app's own default colour: the solid accent the
  * user chose, same in both themes, tracking the pager fraction 1:1.
- * Content is white, except on very light accents (gold, custom light
- * colours) where the theme's warm dark content keeps it readable —
- * exactly the [com.mrm.pgmanager.ui.theme.ThemeState.onPrimary] rule.
+ * Content follows the one app-wide rule
+ * ([com.mrm.pgmanager.ui.theme.ThemeState.onPrimary]): the 11-12sp label
+ * is small text, so it needs AA >= 4.5 — navy ink first, then white,
+ * black only when neither passes. The old white-at-3:1 rule left the
+ * label below AA on four of six lamps (emerald 3.22).
  */
 internal fun navPillColor(accent: Color): Color = accent
 
 /** Icon/label colour on the accent pill. */
-internal fun navPillContentColor(accent: Color): Color {
-    val bg = accent.toArgb()
-    return if (WcagContrast.ratio(0xFFFFFFFF.toInt(), bg) >= 3.0) Color.White
-    else Color(WcagContrast.contentOnAccent(bg, DsAccent.OnAccentInk.toArgb()))
-}
+internal fun navPillContentColor(accent: Color): Color =
+    Color(WcagContrast.contentOnAccent(accent.toArgb(), DsAccent.OnAccentInk.toArgb()))
 
 /** How active a chip is for a fractional page position: 1 on its tab, 0 a page away. */
 internal fun navChipActivation(pageFraction: Float, tab: Int): Float =

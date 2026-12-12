@@ -275,6 +275,13 @@ class SseDecoder {
 
     private val data = StringBuilder()
     private var hasData = false
+    private var truncated = false
+
+    companion object {
+        /** Hard cap on one event; a hostile/broken stream must not OOM the app. */
+        const val MaxEventChars = 256 * 1024
+        const val TruncationMarker = "…[truncated]"
+    }
 
     /**
      * یک خطِ متن می‌گیرد و اگر رویدادی کامل شده باشد متنِ آن را برمی‌گرداند.
@@ -287,14 +294,32 @@ class SseDecoder {
             val event = data.toString()
             data.setLength(0)
             hasData = false
+            truncated = false
             return event
         }
         if (text.startsWith(":")) return null
         val field = text.substringBefore(':', "")
         if (field != "data") return null
+        if (truncated) return null // keep discarding until the event ends
         val value = text.substringAfter(':', "").removePrefix(" ")
-        if (hasData) data.append('\n')
-        data.append(value)
+        val separator = if (hasData) 1 else 0
+        val room = MaxEventChars - data.length - separator
+        when {
+            room <= 0 -> {
+                data.append(TruncationMarker)
+                truncated = true
+            }
+            value.length > room -> {
+                if (hasData) data.append('\n')
+                data.append(value.substring(0, room))
+                data.append(TruncationMarker)
+                truncated = true
+            }
+            else -> {
+                if (hasData) data.append('\n')
+                data.append(value)
+            }
+        }
         hasData = true
         return null
     }
@@ -303,5 +328,6 @@ class SseDecoder {
     fun reset() {
         data.setLength(0)
         hasData = false
+        truncated = false
     }
 }

@@ -70,12 +70,19 @@ fun Context.daysLeftText(expire: String?): String = when (val d = DateLogic.days
 // ── مدتِ روشن‌بودن ─────────────────────────────────────────────────────────
 
 @Composable
-fun uptimeText(seconds: Long): String = when (val u = uptimeOf(seconds)) {
-    Uptime.None -> "—"
-    is Uptime.DaysHours -> stringResource(R.string.up_days_hours, u.days, u.hours)
-    is Uptime.HoursMinutes -> stringResource(R.string.up_hours_minutes, u.hours, u.minutes)
-    is Uptime.Minutes -> stringResource(R.string.up_minutes, u.minutes)
-    is Uptime.Seconds -> stringResource(R.string.up_seconds, u.seconds)
+fun uptimeText(seconds: Long): String {
+    val isFa = rememberIsFa()
+    return when (val u = uptimeOf(seconds)) {
+        Uptime.None -> "—"
+        is Uptime.DaysHours -> stringResource(
+            R.string.up_days_hours, localizedCount(u.days, isFa), localizedCount(u.hours, isFa)
+        )
+        is Uptime.HoursMinutes -> stringResource(
+            R.string.up_hours_minutes, localizedCount(u.hours, isFa), localizedCount(u.minutes, isFa)
+        )
+        is Uptime.Minutes -> stringResource(R.string.up_minutes, localizedCount(u.minutes, isFa))
+        is Uptime.Seconds -> stringResource(R.string.up_seconds, localizedCount(u.seconds, isFa))
+    }
 }
 
 // ── نامِ ماهِ شمسی ──────────────────────────────────────────────────────────

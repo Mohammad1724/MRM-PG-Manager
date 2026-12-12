@@ -88,7 +88,6 @@ import com.mrm.pgmanager.ui.theme.LocalThemeState
 import com.mrm.pgmanager.utils.ApiErrorKind
 import com.mrm.pgmanager.utils.ApiErrorMapper
 import kotlinx.coroutines.launch
-import org.json.JSONArray
 import org.json.JSONObject
 
 /**
@@ -144,7 +143,7 @@ internal fun EditorPageScaffold(
                     InfraEditorError(message, modifier = Modifier.weight(1f))
                     Box(
                         Modifier.size(DsComponent.MinTouchTarget)
-                            .clickable { onDismissError() }
+                            .clickable(role = Role.Button) { onDismissError() }
                             .semantics { contentDescription = closeLabel },
                         contentAlignment = Alignment.Center
                     ) {
@@ -216,6 +215,7 @@ internal fun EditorPageScaffold(
             contentColor = theme.inkColor,
             tonalElevation = 0.dp,
             shape = DsRadius.SheetTop,
+            paneTitle = title,
             dragHandle = {
                 Box(Modifier.fillMaxWidth().padding(top = DsSpacing.Mid, bottom = DsSpacing.Sm),
                     contentAlignment = Alignment.Center) {
@@ -434,6 +434,11 @@ fun AdminEditorPage(
             if (tg.isNotEmpty() && (tg.toLongOrNull() == null || (tg.toLongOrNull() ?: 0L) < 0L)) {
                 add("telegram")
             }
+            // پنل راهی برای پاک‌کردنِ شناسهٔ تلگرام ندارد (null نادیده گرفته
+            // می‌شود)؛ خالی‌کردنش باید همین‌جا با پیامِ روشن رد شود.
+            if (AdminEditorFields.telegramClearBlocked(initial?.telegramId, tg)) {
+                add("telegramClear")
+            }
         }
         fieldErrors = errors
         if (errors.isNotEmpty()) return
@@ -445,22 +450,23 @@ fun AdminEditorPage(
             body.put("password", password)
         }
         body.put("role_id", roleId)
-        body.put("status", if (active) "active" else "disabled")
+        // وضعیت فقط هنگامِ جابه‌جاییِ واقعی فرستاده می‌شود تا ادمینِ limited
+        // با هر ذخیره‌ای بی‌صدا active نشود (AdminEditorFields.statusPayload).
+        AdminEditorFields.statusPayload(isCreate, initial?.status, active)
+            ?.let { body.put("status", it) }
         val dlText = dataLimitText.trim()
-        if (dlText.isEmpty()) {
-            body.put("data_limit", JSONObject.NULL)
-        } else {
-            val bytes = UserEditorFields.parseDataLimit(dlText)
-            if (bytes == null) {
-                fieldErrors = setOf("dataLimit")
-                return
-            }
-            body.put("data_limit", if (bytes == 0L) JSONObject.NULL else bytes)
+        val initialDlText = initial?.dataLimit?.let { UserEditorFields.formatDataLimit(it) }.orEmpty()
+        val dlBytes = if (dlText.isEmpty()) 0L else UserEditorFields.parseDataLimit(dlText)
+        if (dlBytes == null) {
+            fieldErrors = setOf("dataLimit")
+            return
         }
+        // خالی‌کردنِ سقف با 0 پاک می‌شود (null را پنل نادیده می‌گیرد) و
+        // سقفِ دست‌نخورده اصلاً فرستاده نمی‌شود.
+        AdminEditorFields.dataLimitPayload(isCreate, dlText != initialDlText, dlBytes)
+            ?.let { body.put("data_limit", it) }
         val tgText = telegramText.trim()
-        if (tgText.isEmpty()) {
-            body.put("telegram_id", JSONObject.NULL)
-        } else {
+        if (tgText.isNotEmpty()) {
             val tg = tgText.toLongOrNull()
             if (tg == null || tg < 0L) {
                 fieldErrors = setOf("telegram")
@@ -468,10 +474,10 @@ fun AdminEditorPage(
             }
             body.put("telegram_id", tg)
         }
+        // رشتهٔ خالی یعنی پاک‌کردن؛ null را پنل در ویرایش نادیده می‌گیرد و
+        // مقدارِ قبلی می‌ماند (همان قراردادِ sub_template).
         fun putStr(key: String, value: String) {
-            if (value.isBlank()) {
-                if (!isCreate) body.put(key, JSONObject.NULL)
-            } else body.put(key, value.trim())
+            body.put(key, value.trim())
         }
         putStr("discord_webhook", discord)
         putStr("profile_title", profileTitle)
@@ -493,7 +499,7 @@ fun AdminEditorPage(
         scope.launch {
             runCatching {
                 if (isCreate) PanelApi.createAdmin(session, body)
-                else PanelApi.modifyAdmin(session, initial!!.username, body)
+                else PanelApi.modifyAdminSafely(session, initial!!, body)
             }.onSuccess {
                 reportSaved(
                     context.getString(
@@ -505,7 +511,9 @@ fun AdminEditorPage(
                 if (it is kotlinx.coroutines.CancellationException) throw it
                 writeBlocked = ApiErrorMapper.kindOf(it) == com.mrm.pgmanager.utils.ApiErrorKind.WRITE_UNCONFIRMED
                 saving = false
-                error = ApiErrorMapper.friendly(context, it)
+                error = if (it is com.mrm.pgmanager.data.api.StaleEditException)
+                    context.getString(R.string.stale_edit_conflict)
+                else ApiErrorMapper.friendly(context, it)
             }
         }
     }
@@ -611,7 +619,15 @@ fun AdminEditorPage(
             }
             SettingsSwitchRow(
                 title = stringResource(R.string.ar_admin_status),
-                subtitle = stringResource(if (active) R.string.ar_status_active else R.string.ar_status_disabled),
+                // ادمینِ limited کلیدِ روشن دارد ولی وضعیتش «محدود» است؛ تا
+                // وقتی کلید جابه‌جا نشده ذخیره هم همان را نگه می‌دارد.
+                subtitle = stringResource(
+                    when {
+                        !active -> R.string.ar_status_disabled
+                        initial?.isLimited == true -> R.string.ar_status_limited
+                        else -> R.string.ar_status_active
+                    }
+                ),
                 checked = active, enabled = !busy && !isSelf, onChange = { active = it }
             )
             if (isSelf) {
@@ -630,18 +646,22 @@ fun AdminEditorPage(
             )
         }
         // بخشِ بلندِ پروفایل بسته شروع می‌شود؛ خطای عددیِ داخلش آن را باز می‌کند.
-        key("telegram" in fieldErrors) {
+        key(fieldErrors.any { it.startsWith("telegram") }) {
         SettingsCard(
             title = stringResource(R.string.ar_section_profile), icon = AppIcon.Link,
-            collapsible = true, initiallyExpanded = "telegram" in fieldErrors,
+            collapsible = true, initiallyExpanded = fieldErrors.any { it.startsWith("telegram") },
             collapsedSummary = telegramText.ifBlank { null }
         ) {
             HostEditorTextField(
                 label = stringResource(R.string.ar_admin_telegram_id),
                 value = telegramText,
-                onChange = { telegramText = it; fieldErrors = fieldErrors - "telegram" },
+                onChange = { telegramText = it; fieldErrors = fieldErrors - "telegram" - "telegramClear" },
                 enabled = !busy, keyboardType = KeyboardType.Number,
-                error = if ("telegram" in fieldErrors) stringResource(R.string.ar_invalid_number) else null
+                error = when {
+                    "telegramClear" in fieldErrors -> stringResource(R.string.ar_telegram_clear_unavailable)
+                    "telegram" in fieldErrors -> stringResource(R.string.ar_invalid_number)
+                    else -> null
+                }
             )
             HostEditorTextField(
                 label = stringResource(R.string.ar_admin_discord),
@@ -956,7 +976,9 @@ fun AdminEditorPage(
                             if (it is kotlinx.coroutines.CancellationException) throw it
                             writeBlocked = ApiErrorMapper.kindOf(it) == com.mrm.pgmanager.utils.ApiErrorKind.WRITE_UNCONFIRMED
                             deleting = false
-                            error = ApiErrorMapper.friendly(context, it)
+                            error = if (it is com.mrm.pgmanager.data.api.StaleEditException)
+                    context.getString(R.string.stale_edit_conflict)
+                else ApiErrorMapper.friendly(context, it)
                         }
                 }
             }
@@ -1161,8 +1183,10 @@ fun RoleEditorPage(
     var featReset by editorMemory.retain("featReset") { mutableStateOf(initial?.features?.canUseResetStrategy ?: true) }
     var featNext by editorMemory.retain("featNext") { mutableStateOf(initial?.features?.canUseNextPlan ?: true) }
     var requireTemplate by editorMemory.retain("requireTemplate") { mutableStateOf(initial?.access?.requireTemplate ?: false) }
-    var templateIds by editorMemory.retain("templateIds") { mutableStateOf(initial?.access?.allowedTemplateIds?.toSet() ?: emptySet()) }
-    var groupIds by editorMemory.retain("groupIds") { mutableStateOf(initial?.access?.allowedGroupIds?.toSet() ?: emptySet()) }
+    // null = همه مجاز، مجموعهٔ خالی = هیچ‌کدام مجاز نیست؛ این دو در پنل یکی
+    // نیستند و نباید در فرم یکی شوند (AdminEditorFields.accessIdsJson).
+    var templateIds by editorMemory.retain("templateIds") { mutableStateOf(initial?.access?.allowedTemplateIds?.toSet()) }
+    var groupIds by editorMemory.retain("groupIds") { mutableStateOf(initial?.access?.allowedGroupIds?.toSet()) }
     var hwidMode by editorMemory.retain("hwidMode") { mutableStateOf(initial?.hwid?.mode ?: "use_global") }
     var hwidEnabled by editorMemory.retain("hwidEnabled") { mutableStateOf(initial?.hwid?.enabled ?: true) }
     var hwidForced by editorMemory.retain("hwidForced") { mutableStateOf(initial?.hwid?.forced ?: false) }
@@ -1241,7 +1265,7 @@ fun RoleEditorPage(
     // (AdminRole.is_builtin) and the dashboard (BUILT_IN_ROLE_IDS), and
     // deleting one is a panel 403 — so no Delete button for them.
     val isBuiltIn = initial != null && initial.id in 1..3
-    val canDelete = !isCreate && !isBuiltIn && AdminAccess.canFor(session, "admin_roles", "delete")
+    val canDelete = !isCreate && !isBuiltIn && AdminAccess.isOwnerFor(session)
 
     fun setPerm(resource: String, action: String, value: Int) {
         perms = perms.toMutableMap().apply {
@@ -1253,7 +1277,7 @@ fun RoleEditorPage(
 
     fun save() {
         if (busy || writeBlocked) return
-        if (!AdminAccess.canFor(session, "admin_roles", if (isCreate) "create" else "update")) {
+        if (!AdminAccess.isOwnerFor(session)) {
             error = context.getString(R.string.err_forbidden_panel)
             return
         }
@@ -1331,14 +1355,8 @@ fun RoleEditorPage(
         )
         val access = JSONObject()
             .put("require_template", requireTemplate)
-            .put(
-                "allowed_template_ids",
-                if (templateIds.isEmpty()) JSONObject.NULL else JSONArray(templateIds.sorted())
-            )
-            .put(
-                "allowed_group_ids",
-                if (groupIds.isEmpty()) JSONObject.NULL else JSONArray(groupIds.sorted())
-            )
+            .put("allowed_template_ids", AdminEditorFields.accessIdsJson(templateIds))
+            .put("allowed_group_ids", AdminEditorFields.accessIdsJson(groupIds))
         root.put("access", access)
 
         // Start from the role's existing hwid object so keys this form does
@@ -1378,7 +1396,7 @@ fun RoleEditorPage(
         scope.launch {
             runCatching {
                 if (isCreate) PanelApi.createAdminRole(session, root)
-                else PanelApi.modifyAdminRole(session, initial!!.id, root)
+                else PanelApi.modifyAdminRoleSafely(session, initial!!, root)
             }.onSuccess {
                 reportSaved(
                     context.getString(
@@ -1390,7 +1408,9 @@ fun RoleEditorPage(
                 if (it is kotlinx.coroutines.CancellationException) throw it
                 writeBlocked = ApiErrorMapper.kindOf(it) == com.mrm.pgmanager.utils.ApiErrorKind.WRITE_UNCONFIRMED
                 saving = false
-                error = ApiErrorMapper.friendly(context, it)
+                error = if (it is com.mrm.pgmanager.data.api.StaleEditException)
+                    context.getString(R.string.stale_edit_conflict)
+                else ApiErrorMapper.friendly(context, it)
             }
         }
     }
@@ -1573,69 +1593,81 @@ fun RoleEditorPage(
                 subtitle = stringResource(R.string.ar_role_require_template_hint),
                 checked = requireTemplate, enabled = !busy, onChange = { requireTemplate = it }
             )
-            MrmText(
-                stringResource(R.string.ar_role_allowed_templates),
-                fontSize = DsFont.Body, color = LocalThemeState.current.mutedColor
+            // کلیدِ «محدودکردن» همان تمایزِ پنل است: خاموش = همه مجاز
+            // (null)، روشن = فقط تیک‌خورده‌ها (خالی یعنی هیچ‌کدام).
+            SettingsSwitchRow(
+                title = stringResource(R.string.ar_role_allowed_templates),
+                subtitle = stringResource(R.string.ar_role_access_hint),
+                checked = templateIds != null, enabled = !busy,
+                onChange = { restrict -> templateIds = if (restrict) templateIds ?: emptySet() else null }
             )
-            MrmText(
-                stringResource(R.string.ar_role_access_hint),
-                fontSize = DsFont.Caption, color = LocalThemeState.current.mutedColor
-            )
-            AccessListNotice(
-                loading = templatesLoading,
-                noPermissionText = if (templatesNoPermission) stringResource(R.string.ar_templates_no_permission) else null,
-                error = templatesError,
-                emptyText = if (!templatesLoading && templatesError == null && templates.isEmpty())
-                    stringResource(R.string.ue_no_templates) else null,
-                retryEnabled = !busy,
-                onRetry = { scope.launch { loadTemplates() } }
-            )
-            templates.forEach { t ->
-                CheckRow(
-                    label = t.name,
-                    checked = t.id in templateIds,
-                    enabled = !busy,
-                    onToggle = { templateIds = if (t.id in templateIds) templateIds - t.id else templateIds + t.id }
+            if (templateIds != null) {
+                AccessListNotice(
+                    loading = templatesLoading,
+                    noPermissionText = if (templatesNoPermission) stringResource(R.string.ar_templates_no_permission) else null,
+                    error = templatesError,
+                    emptyText = if (!templatesLoading && templatesError == null && templates.isEmpty())
+                        stringResource(R.string.ue_no_templates) else null,
+                    retryEnabled = !busy,
+                    onRetry = { scope.launch { loadTemplates() } }
                 )
+                templates.forEach { t ->
+                    CheckRow(
+                        label = t.name,
+                        checked = t.id in templateIds.orEmpty(),
+                        enabled = !busy,
+                        onToggle = {
+                            val current = templateIds.orEmpty()
+                            templateIds = if (t.id in current) current - t.id else current + t.id
+                        }
+                    )
+                }
+                // Selections whose rows are not loaded (load failed, or the
+                // template was deleted) stay visible and removable.
+                (templateIds.orEmpty() - templates.map { it.id }.toSet()).sorted().forEach { id ->
+                    CheckRow(
+                        label = "#$id",
+                        checked = true,
+                        enabled = !busy,
+                        onToggle = { templateIds = templateIds.orEmpty() - id }
+                    )
+                }
             }
-            // Selections whose rows are not loaded (load failed, or the
-            // template was deleted) stay visible and removable.
-            (templateIds - templates.map { it.id }.toSet()).sorted().forEach { id ->
-                CheckRow(
-                    label = "#$id",
-                    checked = true,
-                    enabled = !busy,
-                    onToggle = { templateIds = templateIds - id }
-                )
-            }
-            MrmText(
-                stringResource(R.string.ar_role_allowed_groups),
-                fontSize = DsFont.Body, color = LocalThemeState.current.mutedColor
+            SettingsSwitchRow(
+                title = stringResource(R.string.ar_role_allowed_groups),
+                subtitle = stringResource(R.string.ar_role_access_hint),
+                checked = groupIds != null, enabled = !busy,
+                onChange = { restrict -> groupIds = if (restrict) groupIds ?: emptySet() else null }
             )
-            AccessListNotice(
-                loading = groupsLoading,
-                noPermissionText = if (groupsNoPermission) stringResource(R.string.ar_groups_no_permission) else null,
-                error = groupsError,
-                emptyText = if (!groupsLoading && groupsError == null && groups.isEmpty())
-                    stringResource(R.string.ue_no_groups) else null,
-                retryEnabled = !busy,
-                onRetry = { scope.launch { loadGroups() } }
-            )
-            groups.forEach { g ->
-                CheckRow(
-                    label = g.name,
-                    checked = g.id in groupIds,
-                    enabled = !busy,
-                    onToggle = { groupIds = if (g.id in groupIds) groupIds - g.id else groupIds + g.id }
+            if (groupIds != null) {
+                AccessListNotice(
+                    loading = groupsLoading,
+                    noPermissionText = if (groupsNoPermission) stringResource(R.string.ar_groups_no_permission) else null,
+                    error = groupsError,
+                    emptyText = if (!groupsLoading && groupsError == null && groups.isEmpty())
+                        stringResource(R.string.ue_no_groups) else null,
+                    retryEnabled = !busy,
+                    onRetry = { scope.launch { loadGroups() } }
                 )
-            }
-            (groupIds - groups.map { it.id }.toSet()).sorted().forEach { id ->
-                CheckRow(
-                    label = "#$id",
-                    checked = true,
-                    enabled = !busy,
-                    onToggle = { groupIds = groupIds - id }
-                )
+                groups.forEach { g ->
+                    CheckRow(
+                        label = g.name,
+                        checked = g.id in groupIds.orEmpty(),
+                        enabled = !busy,
+                        onToggle = {
+                            val current = groupIds.orEmpty()
+                            groupIds = if (g.id in current) current - g.id else current + g.id
+                        }
+                    )
+                }
+                (groupIds.orEmpty() - groups.map { it.id }.toSet()).sorted().forEach { id ->
+                    CheckRow(
+                        label = "#$id",
+                        checked = true,
+                        enabled = !busy,
+                        onToggle = { groupIds = groupIds.orEmpty() - id }
+                    )
+                }
             }
         }
 
@@ -1743,7 +1775,7 @@ fun RoleEditorPage(
             onDismiss = { confirmDelete = false },
             onConfirm = {
                 confirmDelete = false
-                if (!AdminAccess.canFor(session, "admin_roles", "delete")) {
+                if (!AdminAccess.isOwnerFor(session)) {
                     error = context.getString(R.string.err_forbidden_panel)
                     return@ConfirmActionDialog
                 }
@@ -1755,7 +1787,9 @@ fun RoleEditorPage(
                             if (it is kotlinx.coroutines.CancellationException) throw it
                             writeBlocked = ApiErrorMapper.kindOf(it) == com.mrm.pgmanager.utils.ApiErrorKind.WRITE_UNCONFIRMED
                             deleting = false
-                            error = ApiErrorMapper.friendly(context, it)
+                            error = if (it is com.mrm.pgmanager.data.api.StaleEditException)
+                    context.getString(R.string.stale_edit_conflict)
+                else ApiErrorMapper.friendly(context, it)
                         }
                 }
             }

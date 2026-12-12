@@ -42,6 +42,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
@@ -142,7 +143,7 @@ internal fun NodeEditorDialog(
                         ) {
                             when {
                                 editor.loading -> Box(Modifier.fillMaxWidth().heightIn(min = 120.dp), contentAlignment = Alignment.Center) {
-                                    MrmBusyIndicator(color = theme.accentPrimary, size = 32.dp, strokeWidth = 2.dp)
+                                    MrmBusyIndicator(color = theme.accentIconColor, size = 32.dp, strokeWidth = 2.dp)
                                 }
                                 draft == null -> PGSecondaryButton(stringResource(R.string.retry), onClick = onRetry)
                                 else -> NodeEditorFields(
@@ -209,7 +210,7 @@ private fun NodeSection(
     ) {
         Row(
             Modifier.fillMaxWidth().heightIn(min = 48.dp)
-                .clickable { open = !open }
+                .clickable(role = Role.Button) { open = !open }
                 .semantics(mergeDescendants = true) {
                     contentDescription = "$title, " + if (open) collapseLabel else expandLabel
                 }
@@ -222,7 +223,7 @@ private fun NodeSection(
                     .background(theme.accentPrimary.copy(alpha = 0.12f)),
                 contentAlignment = Alignment.Center
             ) {
-                RoundedAppIcon(icon, tint = theme.accentPrimary, size = 16.dp)
+                RoundedAppIcon(icon, tint = theme.accentIconColor, size = 16.dp)
             }
             Text(title, fontSize = DsFont.Base, fontWeight = FontWeight.SemiBold, color = theme.inkColor)
             Spacer(Modifier.weight(1f))
@@ -414,7 +415,7 @@ internal fun NodeEditorFields(
                         horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)) {
                         Spacer(Modifier.weight(1f))
                         if (statusCheckBusy) {
-                            MrmBusyIndicator(color = theme.accentPrimary, size = 16.dp, strokeWidth = 2.dp)
+                            MrmBusyIndicator(color = theme.accentIconColor, size = 16.dp, strokeWidth = 2.dp)
                         }
                         PGTextButton(
                             stringResource(R.string.node_check_status),

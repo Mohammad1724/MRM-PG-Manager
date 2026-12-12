@@ -49,6 +49,7 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.res.stringResource
 import com.mrm.pgmanager.ui.designsystem.AppDialog
@@ -122,7 +123,7 @@ fun DebtorEditDialog(
     onSave: (amount: Long, notes: String) -> Unit,
     onClear: () -> Unit
 ) {
-    AppDialog(onDismissRequest = onDismiss) {
+    AppDialog(onDismissRequest = onDismiss, paneTitle = stringResource(if (existing != null) R.string.us_debt_edit_title else R.string.us_debt_add_title, user.username)) {
         DebtorEditContent(user, existing, currency, onDismiss, onSave, onClear)
     }
 }
@@ -235,7 +236,7 @@ private fun InactiveCleanupDialog(ui: UsersUiState, session: Session) {
     val focused by interaction.collectIsFocusedAsState()
     val daysLabel = stringResource(R.string.us_cleanup_inactive_days)
     val invalidMsg = stringResource(R.string.us_cleanup_inactive_invalid)
-    AppDialog(onDismissRequest = { if (!loading) ui.inactiveCleanupOpen = false }) {
+    AppDialog(onDismissRequest = { if (!loading) ui.inactiveCleanupOpen = false }, paneTitle = stringResource(R.string.us_cleanup_inactive_title)) {
         Column(
             Modifier.fillMaxWidth().imePadding().clip(DsRadius.Xxl).background(theme.dialogBgColor)
                 .border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Xxl)
@@ -267,7 +268,7 @@ private fun InactiveCleanupDialog(ui: UsersUiState, session: Session) {
                     enabled = !loading
                 )
             }
-            error?.let { Text(it, fontSize = DsFont.Caption, color = GlassRed, fontWeight = FontWeight.Medium) }
+            error?.let { Text(it, fontSize = DsFont.Caption, color = theme.dangerTextColor, fontWeight = FontWeight.Medium) }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(DsSpacing.Mid)) {
                 PGSecondaryButton(
                     stringResource(R.string.re_cancel),
@@ -287,17 +288,16 @@ private fun InactiveCleanupDialog(ui: UsersUiState, session: Session) {
                             val cutoff = java.time.Instant.now()
                                 .minus(n.toLong(), java.time.temporal.ChronoUnit.DAYS)
                                 .toString()
-                            runCatching { PanelApi.cleanupCandidates(session, PanelApi.CLEANUP_INACTIVE, cutoff) }
-                                .onSuccess { names ->
+                            runCatching { PanelApi.cleanupPreview(session, PanelApi.CLEANUP_INACTIVE, cutoff) }
+                                .onSuccess { preview ->
                                     loading = false
                                     ui.inactiveCleanupOpen = false
-                                    if (names.isEmpty()) {
+                                    if (preview.names.isEmpty()) {
                                         com.mrm.pgmanager.ui.feedback.AppFeedback.info(context.getString(R.string.us_cleanup_none))
                                     } else {
                                         ui.cleanupTarget = PanelApi.CLEANUP_INACTIVE
-                                        ui.cleanupExpiredBefore = cutoff
                                         ui.cleanupInactiveDays = n
-                                        ui.cleanupNames = names
+                                        ui.cleanupPreview = preview
                                     }
                                 }
                                 .onFailure {
@@ -344,6 +344,15 @@ internal fun UsersScreenDialogs(
             selectedCount = 1,
             onDismiss = { ui.quickTemplateUser = null },
             onApply = { templateId, note ->
+                // Panel: apply-template is users.update, rechecked at apply time.
+                if (!com.mrm.pgmanager.data.AdminAccess.canFor(session, "users", "update")) {
+                    com.mrm.pgmanager.ui.feedback.AppFeedback.error(context.getString(R.string.err_forbidden_panel))
+                    return@BulkApplyTemplateDialog
+                }
+                if (ui.actionBusy) {
+                    com.mrm.pgmanager.ui.feedback.AppFeedback.info(context.getString(R.string.us_action_busy))
+                    return@BulkApplyTemplateDialog
+                }
                 val id = u.id
                 ui.quickTemplateUser = null
                 ui.runAction { PanelApi.bulkApplyTemplate(session, setOf(id), templateId, note) }
@@ -365,7 +374,7 @@ internal fun UsersScreenDialogs(
             ui.loadBulkPreview(kind, ids)
             onDispose { ui.cancelBulkPreview() }
         }
-        AppDialog(onDismissRequest = { ui.bulkAmountKind = null }) {
+        AppDialog(onDismissRequest = { ui.bulkAmountKind = null }, paneTitle = stringResource(if (kind == "days") R.string.us_bulk_days else R.string.us_bulk_data)) {
             Column(
                 Modifier.fillMaxWidth().imePadding().verticalScroll(rememberScrollState())
                     .clip(DsRadius.Xxl).background(theme.dialogBgColor)
@@ -429,11 +438,20 @@ internal fun UsersScreenDialogs(
                     PGSecondaryButton(stringResource(R.string.us_cancel), onClick = { ui.bulkAmountKind = null }, modifier = Modifier.weight(1f))
                     PGPrimaryButton(
                         text = stringResource(R.string.us_bulk_apply),
-                        enabled = parsedAmount != null && ids.isNotEmpty() && !ui.actionBusy && !ui.waitingAction,
+                        // Guard: never apply against a zero or unknown
+                        // affected count (preview still loading / failed).
+                        enabled = bulkAmountApplicable(
+                            parsedAmount, ids.size, ui.bulkPreviewCount,
+                            ui.bulkPreviewLoading, ui.actionBusy || ui.waitingAction
+                        ),
                         modifier = Modifier.weight(1f),
                         onClick = {
-                            if (ui.actionBusy || ui.waitingAction || ids.isEmpty()) return@PGPrimaryButton
                             val amount = parseBulkUserAmount(ui.bulkAmountText, kind) ?: return@PGPrimaryButton
+                            if (!bulkAmountApplicable(
+                                    amount, ids.size, ui.bulkPreviewCount,
+                                    ui.bulkPreviewLoading, ui.actionBusy || ui.waitingAction
+                                )
+                            ) return@PGPrimaryButton
                             ui.bulkAmountKind = null
                             // معکوسِ عدد لزوماً معکوسِ نتیجهٔ پنل نیست؛ Undo پیشنهاد نمی‌شود.
                             // پیش‌نمایش فقط برای تاریخ/سقف موجود است؛ در سرریز یا
@@ -477,17 +495,14 @@ internal fun UsersScreenDialogs(
 
     if (ui.inactiveCleanupOpen) InactiveCleanupDialog(ui, session)
 
-    ui.cleanupNames?.let { names ->
-        // هدف و مهلت همان چیزی است که فهرست با آن گرفته شده؛ برای `inactive` پنل
-        // `expired_before` را الزامی می‌خواهد، پس دستِ کاربر نمی‌مانیم که فراموشش کند.
-        val target = ui.cleanupTarget
-        val cutoff = ui.cleanupExpiredBefore
+    ui.cleanupPreview?.let { preview ->
+        // مجموعه در پیش‌نمایش منجمد شده؛ حذف دقیقاً همان شناسه‌ها را می‌زند.
+        val names = preview.names
         val inactiveDays = ui.cleanupInactiveDays
-        val isInactive = target == PanelApi.CLEANUP_INACTIVE
+        val isInactive = ui.cleanupTarget == PanelApi.CLEANUP_INACTIVE
         val clear = {
-            ui.cleanupNames = null
+            ui.cleanupPreview = null
             ui.cleanupTarget = "expired"
-            ui.cleanupExpiredBefore = null
             ui.cleanupInactiveDays = 0
         }
         ConfirmActionDialog(
@@ -495,7 +510,8 @@ internal fun UsersScreenDialogs(
                     else stringResource(R.string.us_cleanup_title, names.size),
             message = (if (isInactive) stringResource(R.string.us_cleanup_inactive_confirm_msg, inactiveDays)
                        else stringResource(R.string.us_cleanup_msg)) + "\n\n" +
-                names.take(12).joinToString("، ") + if (names.size > 12) " …" else "",
+                names.take(12).joinToString("، ") +
+                if (names.size > 12) stringResource(R.string.us_bulk_preview_more, names.size - 12) else "",
             onDismiss = { clear() },
             onConfirm = {
                 val count = names.size
@@ -503,17 +519,27 @@ internal fun UsersScreenDialogs(
                 // successMessage فقط بعد از پاسخ موفقِ سرور نشان داده می‌شود؛ قبلاً
                 // اسنکِ «حذف شد» بلافاصله (و در خطا، قبل از پیام خطا) دیده می‌شد.
                 ui.runAction(successMessage = context.getString(R.string.us_cleanup_done, count)) {
-                    PanelApi.deleteCleanupCandidates(session, target, cutoff)
+                    PanelApi.deleteFrozenCleanup(session, preview)
                 }
             }
         )
     }
 
     if (ui.bulkGroupPicker) {
+        // Frozen at open: targets and direction never drift under the picker.
         val ids = remember { ui.selectedUserIds.toSet() }
         val targetUsers = remember { ui.selectedUsers() }
+        val add = remember { ui.bulkGroupAdd }
+        var groupQuery by remember { mutableStateOf("") }
+        var pickedGroupId by remember { mutableStateOf<Int?>(null) }
         val theme = LocalThemeState.current
-        AppDialog(onDismissRequest = { ui.bulkGroupPicker = false }) {
+        val visibleGroups = remember(ui.groupOptions, groupQuery) {
+            val q = groupQuery.trim()
+            if (q.isEmpty()) ui.groupOptions
+            else ui.groupOptions.filter { it.name.contains(q, ignoreCase = true) }
+        }
+        val pickedGroup = ui.groupOptions.firstOrNull { it.id == pickedGroupId }
+        AppDialog(onDismissRequest = { ui.bulkGroupPicker = false }, paneTitle = stringResource(if (add) R.string.us_bulk_group_add else R.string.us_bulk_group_remove)) {
             Column(
                 Modifier.fillMaxWidth().clip(DsRadius.Xxl).background(theme.cardSurfaceColor)
                     .border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Xxl)
@@ -521,7 +547,7 @@ internal fun UsersScreenDialogs(
                 verticalArrangement = Arrangement.spacedBy(DsSpacing.Md)
             ) {
                 Text(
-                    stringResource(if (ui.bulkGroupAdd) R.string.us_bulk_group_add else R.string.us_bulk_group_remove),
+                    stringResource(if (add) R.string.us_bulk_group_add else R.string.us_bulk_group_remove),
                     fontSize = DsFont.Base, fontWeight = FontWeight.Bold, color = theme.inkColor
                 )
                 Text(
@@ -532,38 +558,89 @@ internal fun UsersScreenDialogs(
                     bulkNamesPreviewText(context, targetUsers).trim(),
                     fontSize = DsFont.Caption, color = theme.mutedColor
                 )
-                if (ui.groupOptions.isEmpty()) {
-                    Text(stringResource(R.string.ue_no_groups), fontSize = DsFont.Caption, color = theme.mutedColor)
-                }
-                ui.groupOptions.forEach { g ->
-                    Box(
-                        Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(DsRadius.Sm)
-                            .background(theme.searchBgColor)
-                            .border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Sm)
-                            .pressScale(0.98f)
-                            .clickable {
-                                ui.bulkGroupPicker = false
-                                val add = ui.bulkGroupAdd
-                                // پیامِ نتیجه بعد از پاسخِ واقعیِ پنل می‌آید (successMessage)،
-                                // نه پیش از آن — وگرنه در خطا دو پیامِ متناقض پشت سر هم دیده می‌شد.
-                                ui.runAction(
-                                    selectionToClear = ids, bulk = true,
-                                    successMessage = context.getString(
-                                        if (add) R.string.us_bulk_group_added else R.string.us_bulk_group_removed,
-                                        ids.size
-                                    )
-                                ) { PanelApi.bulkGroupMembership(session, setOf(g.id), ids, add) }
-                            }
-                            .padding(horizontal = DsSpacing.Lg, vertical = DsSpacing.Md),
-                        contentAlignment = Alignment.CenterStart
+                PGSearchBar(groupQuery, onQueryChange = { groupQuery = it },
+                    placeholder = stringResource(R.string.ue_search_groups))
+                when {
+                    ui.groupOptionsLoading && ui.groupOptions.isEmpty() -> Text(
+                        stringResource(R.string.bt_loading),
+                        fontSize = DsFont.Caption, color = theme.mutedColor
+                    )
+                    ui.groupOptionsError != null && ui.groupOptions.isEmpty() -> Column(
+                        verticalArrangement = Arrangement.spacedBy(DsSpacing.Sm)
                     ) {
-                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md)) {
-                            RoundedAppIcon(AppIcon.Folder, tint = theme.accentPrimary, size = 14.dp)
-                            Text(g.name, fontSize = DsFont.Body, fontWeight = FontWeight.Medium, color = theme.inkColor)
+                        // Load failure / no permission is not "no groups".
+                        Text(ui.groupOptionsError ?: stringResource(R.string.groups_load_failed),
+                            fontSize = DsFont.Caption, color = theme.dangerTextColor)
+                        PGSecondaryButton(stringResource(R.string.retry),
+                            onClick = { ui.loadGroupOptions() })
+                    }
+                    visibleGroups.isEmpty() -> Text(
+                        stringResource(if (ui.groupOptions.isEmpty()) R.string.ue_no_groups else R.string.no_results),
+                        fontSize = DsFont.Caption, color = theme.mutedColor
+                    )
+                    else -> Column(
+                        Modifier.fillMaxWidth().heightIn(max = 320.dp)
+                            .verticalScroll(rememberScrollState()),
+                        verticalArrangement = Arrangement.spacedBy(DsSpacing.Sm)
+                    ) {
+                        visibleGroups.forEach { g ->
+                            val picked = pickedGroupId == g.id
+                            Box(
+                                Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(DsRadius.Sm)
+                                    .background(if (picked) theme.inkColor.copy(0.06f) else theme.searchBgColor)
+                                    .border(BorderStroke(DsBorder.Hairline,
+                                        if (picked) theme.inkColor.copy(0.15f) else theme.borderColor), DsRadius.Sm)
+                                    .pressScale(0.98f)
+                                    // One tap only selects; applying needs the
+                                    // explicit Apply + confirmation below.
+                                    .clickable(role = Role.Button) { pickedGroupId = g.id }
+                                    .padding(horizontal = DsSpacing.Lg, vertical = DsSpacing.Md),
+                                contentAlignment = Alignment.CenterStart
+                            ) {
+                                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md)) {
+                                    CheckboxGlyph(selected = picked)
+                                    RoundedAppIcon(AppIcon.Folder, tint = theme.accentIconColor, size = 14.dp)
+                                    Text(g.name, fontSize = DsFont.Body, fontWeight = FontWeight.Medium, color = theme.inkColor)
+                                }
+                            }
                         }
                     }
                 }
-                PGSecondaryButton(stringResource(R.string.us_cancel), onClick = { ui.bulkGroupPicker = false }, modifier = Modifier.fillMaxWidth())
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md)) {
+                    PGSecondaryButton(stringResource(R.string.us_cancel),
+                        onClick = { ui.bulkGroupPicker = false }, modifier = Modifier.weight(1f))
+                    PGPrimaryButton(
+                        text = stringResource(R.string.us_bulk_apply),
+                        enabled = pickedGroup != null && !ui.actionBusy,
+                        modifier = Modifier.weight(1f),
+                        onClick = {
+                            val group = pickedGroup ?: return@PGPrimaryButton
+                            // Recheck at apply time: panel needs groups.update.
+                            if (!com.mrm.pgmanager.data.AdminAccess.canFor(session, "groups", "update")) {
+                                com.mrm.pgmanager.ui.feedback.AppFeedback.error(
+                                    context.getString(R.string.err_forbidden_panel))
+                                return@PGPrimaryButton
+                            }
+                            ui.bulkGroupPicker = false
+                            ui.pendingBulk = PendingBulk(
+                                title = context.getString(
+                                    if (add) R.string.us_bulk_group_add else R.string.us_bulk_group_remove),
+                                message = context.getString(R.string.us_bulk_group_title, ids.size) +
+                                    " · " + group.name + bulkNamesPreviewText(context, targetUsers),
+                                confirmLabel = context.getString(R.string.us_bulk_apply),
+                                action = {
+                                    ui.runAction(
+                                        selectionToClear = ids, bulk = true,
+                                        successMessage = context.getString(
+                                            if (add) R.string.us_bulk_group_added else R.string.us_bulk_group_removed,
+                                            ids.size
+                                        )
+                                    ) { PanelApi.bulkGroupMembership(session, setOf(group.id), ids, add) }
+                                }
+                            )
+                        }
+                    )
+                }
             }
         }
     }
@@ -590,6 +667,10 @@ internal fun UsersScreenDialogs(
             selectedCount = ids.size,
             onDismiss = { ui.showBulkTemplateDialog = false },
             onApply = { templateId, note ->
+                if (!com.mrm.pgmanager.data.AdminAccess.canFor(session, "users", "update")) {
+                    com.mrm.pgmanager.ui.feedback.AppFeedback.error(context.getString(R.string.err_forbidden_panel))
+                    return@BulkApplyTemplateDialog
+                }
                 ui.showBulkTemplateDialog = false
                 ui.pendingBulk = PendingBulk(
                     title = context.getString(R.string.cc_apply_template),
@@ -616,7 +697,13 @@ internal fun UsersScreenDialogs(
             danger = p.danger,
             confirmWord = p.confirmWord,
             onDismiss = { ui.pendingBulk = null },
-            onConfirm = { p.action(); ui.pendingBulk = null }
+            onConfirm = {
+                if (ui.actionBusy) {
+                    com.mrm.pgmanager.ui.feedback.AppFeedback.info(context.getString(R.string.us_action_busy))
+                } else {
+                    p.action(); ui.pendingBulk = null
+                }
+            }
         )
     }
 
@@ -624,6 +711,7 @@ internal fun UsersScreenDialogs(
         val isDebtor = ui.debtorFor(u) != null
         QuickActionSheet(
             user = u,
+            busy = ui.actionBusy,
             onDismiss = { ui.quickActionUser = null },
             onUseTemplate = { ui.quickTemplateUser = u },
             onToggle = {
@@ -636,7 +724,7 @@ internal fun UsersScreenDialogs(
                     notification = context.getString(R.string.us_n_status) to context.getString(R.string.us_n_status_body, u.username),
                     // معکوسِ وضعیت: اگر از disabled درآوردیم، برگشتش غیرفعال‌کردن است.
                     undo = { PanelApi.setDisabled(session, u, !nowDisabled) },
-                    patch = { row -> row.copy(status = if (nowDisabled) "disabled" else "active") }
+                    patch = { row -> row.copy(status = if (nowDisabled) "disabled" else optimisticEnabledStatus(row)) }
                 ) { PanelApi.setDisabled(session, u, nowDisabled) }
             },
             onCopySub = { ui.copySubWithFetch(u) },
@@ -694,6 +782,7 @@ internal fun UsersScreenDialogs(
         UserDetailsDialog(
             user = user, suspended = ui.devicesUser != null, refreshKey = ui.editorCommitVersion,
             editorSaving = ui.editorSaving, editorError = ui.editorError, editorSaveBlocked = ui.editorWriteUnconfirmed,
+            actionsBusy = ui.actionBusy,
             onDismiss = { if (!ui.editorSaving) { ui.editorError = null; ui.editorWriteUnconfirmed = false; ui.selectedUser = null } },
             onSave = { limitGb, expireShamsi ->
                 ui.saveEditor {
@@ -718,7 +807,7 @@ internal fun UsersScreenDialogs(
                     ids = setOf(fresh.id),
                     notification = context.getString(R.string.us_n_status) to context.getString(R.string.us_n_status_body, fresh.username),
                     undo = { PanelApi.setDisabled(session, fresh, !nowDisabled) },
-                    patch = { row -> row.copy(status = if (nowDisabled) "disabled" else "active") }
+                    patch = { row -> row.copy(status = if (nowDisabled) "disabled" else optimisticEnabledStatus(row)) }
                 ) { PanelApi.setDisabled(session, fresh, nowDisabled) }
             },
             onDelete = { ui.deleteUser = user; ui.selectedUser = null },
@@ -739,6 +828,32 @@ internal fun UsersScreenDialogs(
             },
             onApplyTemplate = { templateId, note ->
                 ui.saveEditor { PanelApi.bulkApplyTemplate(session, setOf(user.id), templateId, note) }
+            },
+            // قالب + ویرایش‌های فرم: اول قالب، بعد بدنهٔ کمینهٔ ویرایش‌ها
+            // رویش می‌نشیند؛ هیچ‌کدام بی‌صدا دور ریخته نمی‌شود. اگر دومی
+            // خطا بدهد، خطا در فرم می‌ماند و قالب اعمال‌شده پنهان نمی‌شود.
+            onSaveTemplateAndEdits = { values, expireShamsi, templateId ->
+                ui.saveEditor {
+                    PanelApi.bulkApplyTemplate(session, setOf(user.id), templateId, values.note)
+                    // ویرایشِ دیگری نیست؟ بدنهٔ خالی به پنل نمی‌رود.
+                    val hasEdits = values.status != null || !values.keepExpire ||
+                        !values.keepDataLimit || !values.keepNote || !values.keepGroupIds ||
+                        values.hwidLimit != null || values.clearHwidLimit ||
+                        values.nextPlan != null || values.resetStrategy != null ||
+                        values.onHoldTimeoutSeconds != null
+                    if (!hasEdits) return@saveEditor
+                    val iso = if (values.keepExpire) null else JalaliCalendar.shamsiToIso(expireShamsi)
+                    PanelApi.modifyUser(
+                        session, user, values.value, iso,
+                        if (values.keepNote) null else values.note, values.hwidLimit,
+                        if (values.keepGroupIds) null else values.groupIds,
+                        values.nextPlan, values.resetStrategy, values.autoDeleteDays, values.status,
+                        values.onHoldExpireSeconds, values.onHoldTimeoutSeconds,
+                        dataLimitBytes = values.dataLimitBytes, keepDataLimit = values.keepDataLimit,
+                        clearHwidLimit = values.clearHwidLimit
+                    )
+                    if (iso != null) store.saveRenewalDate(session.baseUrl, user.id, LocalDate.now().toString())
+                }
             },
             session = session,
             debtorInfo = dInfo,
@@ -762,7 +877,7 @@ internal fun UsersScreenDialogs(
         )
     }
     if (ui.createMenuOpen) {
-        AppDialog(onDismissRequest = { ui.createMenuOpen = false }) {
+        AppDialog(onDismissRequest = { ui.createMenuOpen = false }, paneTitle = stringResource(R.string.us_create_title)) {
             Column(Modifier.fillMaxWidth().clip(DsRadius.Xxl).background(themeState.dialogBgColor).border(BorderStroke(DsBorder.Hairline, themeState.borderColor), DsRadius.Xxl).padding(DsSpacing.Xl), verticalArrangement = Arrangement.spacedBy(DsSpacing.Mid)) {
                 Text(stringResource(R.string.us_create_title), fontSize = DsFont.BaseLg, fontWeight = FontWeight.ExtraBold, color = themeState.inkColor)
                 SettingsActionRow(stringResource(R.string.us_create_single), stringResource(R.string.us_create_single_desc), AppIcon.UserAdd, themeState.accentPrimary) { ui.createMenuOpen = false; ui.createUser = true }
@@ -775,11 +890,11 @@ internal fun UsersScreenDialogs(
         BulkCreateUsersDialog(session = session, onDismiss = { ui.bulkCreateOpen = false }, onFinished = { _ -> ui.bulkCreateOpen = false; ui.load(resetHeader = false, silent = true) })
     }
     if (ui.exportChooserOpen) {
-        AppDialog(onDismissRequest = { ui.exportChooserOpen = false }) {
+        AppDialog(onDismissRequest = { ui.exportChooserOpen = false }, paneTitle = stringResource(R.string.us_export_title, ui.selectedUserIds.size)) {
             Column(Modifier.fillMaxWidth().clip(DsRadius.Xxl).background(themeState.dialogBgColor).border(BorderStroke(DsBorder.Hairline, themeState.borderColor), DsRadius.Xxl).padding(DsSpacing.Xl), verticalArrangement = Arrangement.spacedBy(DsSpacing.Mid)) {
                 Text(stringResource(R.string.us_export_title, ui.selectedUserIds.size), fontSize = DsFont.BaseLg, fontWeight = FontWeight.ExtraBold, color = themeState.inkColor)
                 Text(stringResource(R.string.us_export_desc), fontSize = DsFont.Caption, color = themeState.mutedColor)
-                Text(stringResource(R.string.set_usr_export_json_warning), fontSize = DsFont.Caption, color = GlassRed, fontWeight = FontWeight.Bold)
+                Text(stringResource(R.string.set_usr_export_json_warning), fontSize = DsFont.Caption, color = theme.dangerTextColor, fontWeight = FontWeight.Bold)
                 SettingsActionRow(stringResource(R.string.us_export_csv), stringResource(R.string.us_export_csv_desc), AppIcon.Download, GlassGreen) { ui.exportChooserOpen = false; onBeginExport("csv") }
                 SettingsActionRow(stringResource(R.string.us_export_json), stringResource(R.string.us_export_json_desc), AppIcon.Download, themeState.accentPrimary) { ui.exportChooserOpen = false; onBeginExport("json") }
                 PGSecondaryButton(stringResource(R.string.us_cancel), onClick = { ui.exportChooserOpen = false }, modifier = Modifier.fillMaxWidth())
@@ -806,9 +921,13 @@ internal fun UsersScreenDialogs(
             danger = true,
             onDismiss = { ui.deleteUser = null },
             onConfirm = {
-                // Delete only changes the visible list after a confirmed server read.
-                ui.runAction(notification = context.getString(R.string.us_n_deleted) to context.getString(R.string.us_n_deleted_body, user.username)) { PanelApi.deleteUser(session, user) }
-                ui.deleteUser = null
+                if (ui.actionBusy) {
+                    com.mrm.pgmanager.ui.feedback.AppFeedback.info(context.getString(R.string.us_action_busy))
+                } else {
+                    // Delete only changes the visible list after a confirmed server read.
+                    ui.runAction(notification = context.getString(R.string.us_n_deleted) to context.getString(R.string.us_n_deleted_body, user.username)) { PanelApi.deleteUser(session, user); ui.removeDebtorsFor(listOf(user)) }
+                    ui.deleteUser = null
+                }
             }
         )
     }
@@ -818,7 +937,9 @@ internal fun UsersScreenDialogs(
         UserDevicesDialog(
             session = session,
             user = target,
-            onDismiss = { ui.devicesUser = null }
+            onDismiss = { ui.devicesUser = null },
+            // Badge on the row behind must move now, not on some later refresh.
+            onChanged = { remaining -> ui.setKnownHwidCount(target.id, remaining) }
         )
     }
     ui.qrUser?.let { user ->
@@ -841,7 +962,8 @@ internal fun UsersScreenDialogs(
                     notes = notes,
                     autoDisabled = existing?.takeIf { it.matchesUser(session.baseUrl, u.id, u.username) }?.autoDisabled ?: false,
                     userId = u.id,
-                    autoDisabledByApp = existing?.takeIf { it.matchesUser(session.baseUrl, u.id, u.username) }?.autoDisabledByApp ?: false
+                    autoDisabledByApp = existing?.takeIf { it.matchesUser(session.baseUrl, u.id, u.username) }?.autoDisabledByApp ?: false,
+                    ownerAdmin = session.username
                 )
                 store.setDebtor(info)
                 ui.reloadDebtors()

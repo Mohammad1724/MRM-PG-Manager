@@ -61,7 +61,7 @@ fun NodeOrderDialog(
         dirty.value = true
     }
 
-    AppDialog(onDismissRequest = onDismiss) {
+    AppDialog(onDismissRequest = onDismiss, paneTitle = stringResource(R.string.st_node_order_title)) {
         Column(
             Modifier
                 .fillMaxWidth()
@@ -151,7 +151,7 @@ fun NodeOrderEntry(onClick: () -> Unit) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(DsSpacing.Xs)
     ) {
-        RoundedAppIcon(AppIcon.Tune, contentDescription = label, tint = theme.accentPrimary, size = 12.dp)
+        RoundedAppIcon(AppIcon.Tune, contentDescription = label, tint = theme.accentIconColor, size = 12.dp)
         Text(label, fontSize = DsFont.Caption, fontWeight = FontWeight.Bold, color = theme.accentTextColor, maxLines = 1)
     }
 }

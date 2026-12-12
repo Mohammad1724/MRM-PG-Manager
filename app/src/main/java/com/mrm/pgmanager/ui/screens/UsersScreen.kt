@@ -34,6 +34,7 @@ import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.draw.clip
@@ -227,7 +228,7 @@ internal fun UsersScreen(
     }
     // فهرستِ گروه‌ها برای فیلتر — یک‌بار و سبک.
     LaunchedEffect(session) {
-        runCatching { PanelApi.groups(session) }.onSuccess { ui.groupOptions = it }
+        ui.loadGroupOptions()
         // فهرستِ ادمین‌ها برای فیلترِ مالک — فقط اگر نقش اجازهٔ دیدنِ ادمین‌ها را بدهد (وگرنه ۴۰۳ می‌گیرد).
         if (com.mrm.pgmanager.data.AdminAccess.can("admins", "read")) {
             runCatching { PanelApi.admins(session) }.onSuccess { ui.adminOptions = it }
@@ -434,7 +435,7 @@ internal fun UsersScreen(
                         isRefreshing = ui.loading,
                         state = ptrState,
                         containerColor = themeState.cardSurfaceColor,
-                        color = themeState.accentPrimary,
+                        color = themeState.accentIconColor,
                         modifier = Modifier.align(Alignment.TopCenter).offset { IntOffset(0, headerBottomPx()) }
                     )
                 }
@@ -442,9 +443,9 @@ internal fun UsersScreen(
                 Box(Modifier.fillMaxSize().usersListViewport(headerBottomPx).testTag("users_screen_viewport")) {
                 when {
                     ui.loading -> when (ui.viewMode) {
-                        ViewMode.GRID -> LazyVerticalGrid(state = loadingGridState, modifier = Modifier.testTag("users_screen_loading_list"), columns = GridCells.Fixed(2), horizontalArrangement = Arrangement.spacedBy(DsSpacing.Mid), verticalArrangement = Arrangement.spacedBy(DsSpacing.Mid), contentPadding = PaddingValues(bottom = 140.dp)) { items(6) { SkeletonCard() } }
-                        ViewMode.COMPACT_LIST -> LazyColumn(state = compactListState, modifier = Modifier.testTag("users_screen_loading_list"), verticalArrangement = Arrangement.spacedBy(DsSpacing.Mid), contentPadding = PaddingValues(bottom = 140.dp)) { items(6) { SkeletonRow(96.dp) } }
-                        ViewMode.MICRO_LIST -> LazyColumn(state = microListState, modifier = Modifier.testTag("users_screen_loading_list"), verticalArrangement = Arrangement.spacedBy(DsSpacing.Md), contentPadding = PaddingValues(start = DsSpacing.Md, end = DsSpacing.Md, bottom = 140.dp)) { items(8) { SkeletonRow(60.dp) } }
+                        ViewMode.GRID -> LazyVerticalGrid(state = loadingGridState, modifier = Modifier.testTag("users_screen_loading_list"), columns = GridCells.Fixed(2), horizontalArrangement = Arrangement.spacedBy(DsSpacing.Mid), verticalArrangement = Arrangement.spacedBy(DsSpacing.Mid), contentPadding = PaddingValues(bottom = 152.dp)) { items(6) { SkeletonCard() } }
+                        ViewMode.COMPACT_LIST -> LazyColumn(state = compactListState, modifier = Modifier.testTag("users_screen_loading_list"), verticalArrangement = Arrangement.spacedBy(DsSpacing.Mid), contentPadding = PaddingValues(bottom = 152.dp)) { items(6) { SkeletonRow(96.dp) } }
+                        ViewMode.MICRO_LIST -> LazyColumn(state = microListState, modifier = Modifier.testTag("users_screen_loading_list"), verticalArrangement = Arrangement.spacedBy(DsSpacing.Md), contentPadding = PaddingValues(start = DsSpacing.Md, end = DsSpacing.Md, bottom = 152.dp)) { items(8) { SkeletonRow(60.dp) } }
                     }
                     ui.error != null -> MrmErrorState(
                         modifier = Modifier,
@@ -470,7 +471,7 @@ internal fun UsersScreen(
                     val listIntro = rememberListIntro()
                     androidx.compose.animation.AnimatedContent(targetState = ui.viewMode, transitionSpec = com.mrm.pgmanager.ui.designsystem.DsTransition.tabSwitch(forward = true), label = "viewModeSwitch") { mode ->
                         when (mode) {
-                        ViewMode.GRID -> LazyVerticalGrid(state = gridState, modifier = Modifier.testTag("users_screen_list"), columns = GridCells.Fixed(2), horizontalArrangement = Arrangement.spacedBy(DsSpacing.Mid), verticalArrangement = Arrangement.spacedBy(DsSpacing.Mid), contentPadding = PaddingValues(bottom = 140.dp)) {
+                        ViewMode.GRID -> LazyVerticalGrid(state = gridState, modifier = Modifier.testTag("users_screen_list"), columns = GridCells.Fixed(2), horizontalArrangement = Arrangement.spacedBy(DsSpacing.Mid), verticalArrangement = Arrangement.spacedBy(DsSpacing.Mid), contentPadding = PaddingValues(bottom = 152.dp)) {
                             itemsIndexed(processedUsers, key = { _, u -> u.id }) { index, user ->
                                 if (index >= processedUsers.lastIndex - 4) {
                                     LaunchedEffect(index, processedUsers.size) { if (ui.pageError == null) ui.loadMore() }
@@ -493,7 +494,7 @@ internal fun UsersScreen(
                                 }
                             }
                         }
-                        ViewMode.COMPACT_LIST -> LazyColumn(state = compactListState, modifier = Modifier.testTag("users_screen_list"), verticalArrangement = Arrangement.spacedBy(DsSpacing.Mid), contentPadding = PaddingValues(bottom = 140.dp)) {
+                        ViewMode.COMPACT_LIST -> LazyColumn(state = compactListState, modifier = Modifier.testTag("users_screen_list"), verticalArrangement = Arrangement.spacedBy(DsSpacing.Mid), contentPadding = PaddingValues(bottom = 152.dp)) {
                             itemsIndexed(processedUsers, key = { _, u -> u.id }) { index, user ->
                                 if (index >= processedUsers.lastIndex - 4) {
                                     LaunchedEffect(index, processedUsers.size) { if (ui.pageError == null) ui.loadMore() }
@@ -516,7 +517,7 @@ internal fun UsersScreen(
                                 }
                             }
                         }
-                        ViewMode.MICRO_LIST -> LazyColumn(state = microListState, modifier = Modifier.testTag("users_screen_list"), verticalArrangement = Arrangement.spacedBy(DsSpacing.Md), contentPadding = PaddingValues(start = DsSpacing.Md, end = DsSpacing.Md, bottom = 140.dp)) {
+                        ViewMode.MICRO_LIST -> LazyColumn(state = microListState, modifier = Modifier.testTag("users_screen_list"), verticalArrangement = Arrangement.spacedBy(DsSpacing.Md), contentPadding = PaddingValues(start = DsSpacing.Md, end = DsSpacing.Md, bottom = 152.dp)) {
                             itemsIndexed(processedUsers, key = { _, u -> u.id }) { index, user ->
                                 if (index >= processedUsers.lastIndex - 4) {
                                     LaunchedEffect(index, processedUsers.size) { if (ui.pageError == null) ui.loadMore() }
@@ -607,13 +608,13 @@ internal fun UsersScreen(
                                         }
                                     },
                                     onExport = { ui.exportChooserOpen = true },
-                                    onDelete = { val ids = ui.selectedUserIds.toSet(); ui.pendingBulk = PendingBulk(title = context.getString(R.string.us_bulk_delete_title, ids.size), message = context.getString(R.string.us_bulk_delete_msg) + bulkDeletePreviewText(context, ui.selectedUsers()), confirmLabel = context.getString(R.string.us_delete), danger = true, confirmWord = if (ids.size >= 5) context.getString(R.string.us_confirm_delete_word) else null, action = {
+                                    onDelete = { val ids = ui.selectedUserIds.toSet(); val deletedUsers = ui.selectedUsers(); ui.pendingBulk = PendingBulk(title = context.getString(R.string.us_bulk_delete_title, ids.size), message = context.getString(R.string.us_bulk_delete_msg) + bulkDeletePreviewText(context, ui.selectedUsers()), confirmLabel = context.getString(R.string.us_delete), danger = true, confirmWord = if (ids.size >= 5) context.getString(R.string.us_confirm_delete_word) else null, action = {
                                         // Keep rows until server reconciliation; deletion has no safe optimistic inverse.
-                                        ui.runAction(selectionToClear = ids, bulk = true, notification = context.getString(R.string.us_n_bulk_delete) to context.getString(R.string.us_n_bulk_delete_body, ids.size)) { PanelApi.bulkDeleteUsers(session, ids) }
+                                        ui.runAction(selectionToClear = ids, bulk = true, notification = context.getString(R.string.us_n_bulk_delete) to context.getString(R.string.us_n_bulk_delete_body, ids.size)) { PanelApi.bulkDeleteUsers(session, ids); ui.removeDebtorsFor(deletedUsers) }
                                     }) },
                                     onResetUsage = { val ids = ui.selectedUserIds.toSet(); ui.pendingBulk = PendingBulk(title = context.getString(R.string.us_bulk_reset_title, ids.size), message = context.getString(R.string.us_bulk_reset_msg) + bulkResetPreviewText(context, ui.selectedUsers()), confirmLabel = context.getString(R.string.us_confirm), action = { ui.runOptimistic(ids = ids, bulk = true, notification = context.getString(R.string.us_n_bulk_reset) to context.getString(R.string.us_n_bulk_reset_body, ids.size), patch = { row -> row.copy(usedTraffic = 0L) }) { PanelApi.bulkResetUsersUsage(session, ids) } }) },
                                     onDisable = { val ids = ui.selectedUserIds.toSet(); ui.pendingBulk = PendingBulk(title = context.getString(R.string.us_bulk_disable_title, ids.size), message = context.getString(R.string.us_bulk_disable_msg) + bulkDisablePreviewText(context, ui.selectedUsers()), confirmLabel = context.getString(R.string.us_confirm), action = { ui.runOptimistic(ids = ids, bulk = true, notification = context.getString(R.string.us_n_bulk_disable) to context.getString(R.string.us_n_bulk_disable_body, ids.size), undo = null, patch = { row -> row.copy(status = "disabled") }) { PanelApi.bulkDisableUsers(session, ids) } }) },
-                                    onEnable = { val ids = ui.selectedUserIds.toSet(); ui.pendingBulk = PendingBulk(title = context.getString(R.string.us_bulk_enable_title, ids.size), message = context.getString(R.string.us_bulk_enable_msg) + bulkEnablePreviewText(context, ui.selectedUsers()), confirmLabel = context.getString(R.string.us_confirm), action = { ui.runOptimistic(ids = ids, bulk = true, notification = context.getString(R.string.us_n_bulk_enable) to context.getString(R.string.us_n_bulk_enable_body, ids.size), undo = null, patch = { row -> row.copy(status = "active") }) { PanelApi.bulkEnableUsers(session, ids) } }) },
+                                    onEnable = { val ids = ui.selectedUserIds.toSet(); ui.pendingBulk = PendingBulk(title = context.getString(R.string.us_bulk_enable_title, ids.size), message = context.getString(R.string.us_bulk_enable_msg) + bulkEnablePreviewText(context, ui.selectedUsers()), confirmLabel = context.getString(R.string.us_confirm), action = { ui.runOptimistic(ids = ids, bulk = true, notification = context.getString(R.string.us_n_bulk_enable) to context.getString(R.string.us_n_bulk_enable_body, ids.size), undo = null, patch = { row -> row.copy(status = optimisticEnabledStatus(row)) }) { PanelApi.bulkEnableUsers(session, ids) } }) },
                                     onApplyTemplate = {
                                         ui.showBulkTemplateDialog = true
                                     },
@@ -631,7 +632,11 @@ internal fun UsersScreen(
                                     canDelete = com.mrm.pgmanager.data.AdminAccess.can("users", "delete"),
                                     canToggle = com.mrm.pgmanager.data.AdminAccess.can("users", "update"),
                                     canResetUsage = com.mrm.pgmanager.data.AdminAccess.can("users", "reset_usage"),
-                                    canRevokeSubs = com.mrm.pgmanager.data.AdminAccess.can("users", "revoke_sub")
+                                    canRevokeSubs = com.mrm.pgmanager.data.AdminAccess.can("users", "revoke_sub"),
+                                    // Panel: apply-template needs users.update;
+                                    // bulk group add/remove needs groups.update.
+                                    canApplyTemplate = com.mrm.pgmanager.data.AdminAccess.can("users", "update"),
+                                    canBulkGroups = com.mrm.pgmanager.data.AdminAccess.can("groups", "update")
                                 )
                         }
                     }
@@ -672,9 +677,12 @@ internal fun UsersScreen(
                         StatsCardsRow(
                             // از خودِ پنل، نه از روی صفحهٔ دانلودشده — وگرنه با
                             // صفحه‌بندی، «۷۳ کاربر» می‌شد «۶۰ کاربر».
-                            totalUsers = ui.counts?.totalUsers ?: ui.users.size,
-                            activeUsers = ui.counts?.activeUsers ?: ui.users.count { it.status == "active" },
-                            onlineUsers = ui.counts?.onlineUsers ?: ui.onlineCount,
+                            // Stats error must not turn the downloaded page
+                            // into the "total": local numbers only count
+                            // when the local list is the complete list.
+                            totalUsers = headerCountValue(ui.counts?.totalUsers, ui.users.size, ui.localCountsComplete),
+                            activeUsers = headerCountValue(ui.counts?.activeUsers, ui.users.count { it.status == "active" }, ui.localCountsComplete),
+                            onlineUsers = headerCountValue(ui.counts?.onlineUsers, ui.onlineCount, ui.localCountsComplete),
                             debtorCount = ui.debtorCount
                         )
                     }
@@ -716,12 +724,24 @@ internal fun UsersScreen(
                     // `/api/users/expired` در پنل فقط با دامنهٔ «همهٔ کاربران» مجاز است (require_scope_all).
                     if (ui.currentFilter == UserFilter.EXPIRED && com.mrm.pgmanager.data.AdminAccess.scopeAll("users", "read") && com.mrm.pgmanager.data.AdminAccess.scopeAll("users", "delete")) {
                         Row(
-                            Modifier.heightIn(min = 48.dp).fillMaxWidth().padding(top = DsSpacing.Md).clip(DsRadius.Sm).clickable {
+                            Modifier.heightIn(min = 48.dp).fillMaxWidth().padding(top = DsSpacing.Md).clip(DsRadius.Sm).clickable(role = Role.Button) {
                                     scope.launch {
-                                        val names = runCatching { PanelApi.cleanupCandidates(session) }.getOrDefault(emptyList())
-                                        if (names.isEmpty()) {
-                                            com.mrm.pgmanager.ui.feedback.AppFeedback.info(context.getString(R.string.us_cleanup_none))
-                                        } else ui.cleanupNames = names
+                                        runCatching { PanelApi.cleanupPreview(session) }
+                                            .onSuccess { preview ->
+                                                if (preview.names.isEmpty()) {
+                                                    com.mrm.pgmanager.ui.feedback.AppFeedback.info(context.getString(R.string.us_cleanup_none))
+                                                } else {
+                                                    ui.cleanupTarget = "expired"
+                                                    ui.cleanupInactiveDays = 0
+                                                    ui.cleanupPreview = preview
+                                                }
+                                            }
+                                            .onFailure {
+                                                if (it is kotlinx.coroutines.CancellationException) throw it
+                                                com.mrm.pgmanager.ui.feedback.AppFeedback.error(
+                                                    com.mrm.pgmanager.utils.ApiErrorMapper.friendly(context, it)
+                                                )
+                                            }
                                     }
                                 }
                                 .background(GlassRed.copy(0.10f))
@@ -732,8 +752,8 @@ internal fun UsersScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)
                         ) {
-                            RoundedAppIcon(AppIcon.Delete, tint = GlassRed, size = 13.dp)
-                            Text(stringResource(R.string.us_cleanup), fontSize = DsFont.Caption, fontWeight = FontWeight.Bold, color = GlassRed)
+                            RoundedAppIcon(AppIcon.Delete, tint = themeState.dangerTextColor, size = 13.dp)
+                            Text(stringResource(R.string.us_cleanup), fontSize = DsFont.Caption, fontWeight = FontWeight.Bold, color = themeState.dangerTextColor)
                         }
                         // PasarGuard v5.5: پاک‌سازیِ کاربرانی که مدتی هیچ فعالیتی نداشته‌اند
                         // (`target=inactive`). فقط روی پنلِ 5.5.1+ و برای نقشِ مجاز نشان داده
@@ -741,7 +761,7 @@ internal fun UsersScreen(
                         if (com.mrm.pgmanager.data.PanelSupport.supportsInactiveCleanup) {
                             Row(
                                 Modifier.heightIn(min = 48.dp).fillMaxWidth().padding(top = DsSpacing.Sm).clip(DsRadius.Sm)
-                                    .clickable { ui.inactiveCleanupOpen = true }
+                                    .clickable(role = Role.Button) { ui.inactiveCleanupOpen = true }
                                     .background(GlassAmber.copy(0.10f))
                                     .border(BorderStroke(DsBorder.Hairline, GlassAmber.copy(0.26f)), DsRadius.Sm)
                                     .pressScale(0.98f)
@@ -749,7 +769,7 @@ internal fun UsersScreen(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)
                             ) {
-                                RoundedAppIcon(AppIcon.Timer, tint = GlassAmber, size = 13.dp)
+                                RoundedAppIcon(AppIcon.Timer, tint = themeState.warningTextColor, size = 13.dp)
                                 Text(stringResource(R.string.us_cleanup_inactive), fontSize = DsFont.Caption, fontWeight = FontWeight.Bold, color = themeState.warningTextColor)
                             }
                         }
@@ -760,7 +780,7 @@ internal fun UsersScreen(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)
                         ) {
-                            RoundedAppIcon(AppIcon.Warning, tint = GlassAmber, size = 14.dp)
+                            RoundedAppIcon(AppIcon.Warning, tint = themeState.warningTextColor, size = 14.dp)
                             Text(
                                 stringResource(R.string.offline_data, java.text.SimpleDateFormat("HH:mm", java.util.Locale.US).format(java.util.Date(cachedAt))),
                                 fontSize = DsFont.Caption, fontWeight = FontWeight.Bold,

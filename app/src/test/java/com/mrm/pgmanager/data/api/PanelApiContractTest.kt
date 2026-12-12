@@ -532,7 +532,7 @@ class PanelApiContractTest {
 
     @Test fun `userCountMetric targets the counts endpoint`() = runBlocking {
         server.enqueue(MockResponse().setBody("""{"stats":{"1":[{"period_start":"2026-08-10T00:00:00Z","count":66}]}}"""))
-        val points = PanelApi.userCountMetric(session, CountMetric.ONLINE, StatsRange.LAST_1H)
+        val points = PanelApi.userCountMetric(session, CountMetric.ONLINE, StatsRange.LAST_1H).points
         val path = server.takeRequest().path!!
 
         assertTrue(path.startsWith("/api/users/counts/online"))
@@ -547,17 +547,28 @@ class PanelApiContractTest {
      */
     @Test fun `userCountMetric parses the panel single aggregated minus-one key`() = runBlocking {
         server.enqueue(MockResponse().setBody("""{"metric":"online","stats":{"-1":[{"period_start":"2026-08-10T00:00:00Z","count":12},{"period_start":"2026-08-10T00:01:00Z","count":15}]}}"""))
-        val points = PanelApi.userCountMetric(session, CountMetric.ONLINE, StatsRange.LAST_1H)
+        val result = PanelApi.userCountMetric(session, CountMetric.ONLINE, StatsRange.LAST_1H)
 
-        assertEquals(listOf(12L, 15L), points.map { it.totalTraffic })
+        assertEquals(listOf(12L, 15L), result.points.map { it.totalTraffic })
+        // فیلد رسمی پنل نیست: null، نه قلهٔ سری (15) جای «Count During Period».
+        assertEquals(null, result.countDuringPeriod)
     }
 
     /** پنل‌های قدیمی‌تر به‌جای count فیلد total را برمی‌گردانند؛ هر دو باید خوانده شوند. */
     @Test fun `userCountMetric falls back to total when count is absent`() = runBlocking {
         server.enqueue(MockResponse().setBody("""{"stats":{"-1":[{"period_start":"2026-08-10T00:00:00Z","total":7}]}}"""))
-        val points = PanelApi.userCountMetric(session, CountMetric.LIMITED, StatsRange.LAST_24H)
+        val points = PanelApi.userCountMetric(session, CountMetric.LIMITED, StatsRange.LAST_24H).points
 
         assertEquals(7L, points.single().totalTraffic)
+    }
+
+    /** عدد زیر برچسب «Count During Period» فیلد بالاسطحی پنل است، نه قلهٔ سری. */
+    @Test fun `userCountMetric parses count_during_period instead of peak`() = runBlocking {
+        server.enqueue(MockResponse().setBody("""{"metric":"online","count_during_period":42,"stats":{"-1":[{"period_start":"2026-08-10T00:00:00Z","count":12},{"period_start":"2026-08-10T00:01:00Z","count":15}]}}"""))
+        val result = PanelApi.userCountMetric(session, CountMetric.ONLINE, StatsRange.LAST_1H)
+
+        assertEquals(42L, result.countDuringPeriod)
+        assertEquals(listOf(12L, 15L), result.points.map { it.totalTraffic })
     }
 
     // ── bulk create ──────────────────────────────────────────
