@@ -43,7 +43,9 @@ import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.VectorConverter
+import androidx.compose.animation.core.AnimationVector
+import androidx.compose.animation.core.AnimationVector1D
+import androidx.compose.animation.core.TwoWayConverter
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.input.pointer.PointerEvent
@@ -232,13 +234,13 @@ object DsTransition {
             ContentTransform(
                 fadeIn(snap()),
                 fadeOut(snap()),
-                SizeTransform(clip = true) { _, _ -> snap() }
+                sizeTransform = SizeTransform(clip = true) { _, _ -> snap() }
             )
         } else {
             ContentTransform(
                 fadeIn(DsAnim.enter()),
                 fadeOut(DsAnim.exit()),
-                SizeTransform(clip = true) { _, _ -> DsAnim.enter() }
+                sizeTransform = SizeTransform(clip = true) { _, _ -> DsAnim.enter() }
             )
         }
 
@@ -255,7 +257,7 @@ object DsTransition {
         ContentTransform(
             slideInHorizontally(DsAnim.enter()) { sign * it / 4 } + fadeIn(DsAnim.enter()),
             slideOutHorizontally(DsAnim.exit()) { -sign * it / 4 } + fadeOut(DsAnim.exit()),
-            SizeTransform(clip = true) { _, _ -> DsAnim.enter() }
+            sizeTransform = SizeTransform(clip = true) { _, _ -> DsAnim.enter() }
         )
 
     /**
@@ -552,15 +554,20 @@ fun animatedCount(target: Int): Int {
     return value
 }
 
+private val LongVectorConverter: TwoWayConverter<Long, AnimationVector1D> =
+    TwoWayConverter(
+        convertToVector = { AnimationVector(it.toFloat()) },
+        convertFromVector = { it.value.toLong() }
+    )
+
 /** Byte counter: same start/glide behaviour as [animatedCount]. */
 @Composable
 fun animatedBytes(target: Long): Long {
-    // No animateLongAsState in animation-core 1.7; Animatable with the
-    // Long converter gives the same glide without float precision loss
-    // on large byte counts.
+    // No animateLongAsState and no Long.VectorConverter in
+    // animation-core 1.7, so the converter is spelled out here.
     val started = rememberCounterStarted()
     val animatable = remember {
-        Animatable(0L, Long.VectorConverter)
+        Animatable<Long, AnimationVector1D>(0L, LongVectorConverter)
     }
     LaunchedEffect(started, target) {
         animatable.animateTo(if (started) target else 0L, DsAnim.counter())

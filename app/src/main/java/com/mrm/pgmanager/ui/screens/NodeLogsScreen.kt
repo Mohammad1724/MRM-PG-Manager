@@ -894,6 +894,10 @@ internal fun NodeLogsContent(
                                             ),
                                             icon = AppIcon.Search
                                         )
+                                        // Unreachable: Content renders in
+                                        // the outer branch; present so the
+                                        // sealed when stays exhaustive.
+                                        NodeLogLinesState.Content -> Unit
                                     }
                                 }
 
@@ -943,9 +947,6 @@ internal fun NodeLogsContent(
                                         }
                                     }
                                 }
-                                // Sealed state: unreachable, keeps the
-                                // when exhaustive as an expression.
-                                else -> Unit
                             }
                             }
                         }
