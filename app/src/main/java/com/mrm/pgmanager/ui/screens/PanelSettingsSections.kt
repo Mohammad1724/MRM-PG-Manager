@@ -1267,6 +1267,7 @@ private fun LabeledField(
     secret: Boolean = false,
     error: String? = null
 ) {
+    val theme = LocalThemeState.current
     if (!enabled) {
         SettingsInfoRow(
             label = label,
@@ -1329,6 +1330,7 @@ private fun VariableRow(
     onChange: (PanelCustomVariable) -> Unit,
     onDelete: () -> Unit
 ) {
+    val theme = LocalThemeState.current
     Row(
         Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
@@ -1408,6 +1410,7 @@ private fun KeyValueEditor(
     canEdit: Boolean,
     onChange: (List<PanelKeyValue>) -> Unit
 ) {
+    val theme = LocalThemeState.current
     entries.forEachIndexed { index, entry ->
         Row(
             Modifier.fillMaxWidth(),

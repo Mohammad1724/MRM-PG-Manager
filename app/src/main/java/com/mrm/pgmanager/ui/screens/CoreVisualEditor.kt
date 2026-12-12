@@ -1015,6 +1015,7 @@ private fun VFooterDeleteButton(
     modifier: Modifier = Modifier,
     enabled: Boolean = true
 ) {
+    val theme = LocalThemeState.current
     Box(
         modifier.heightIn(min = 48.dp)
             .clip(DsRadius.Full)

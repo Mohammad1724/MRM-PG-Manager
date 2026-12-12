@@ -508,11 +508,7 @@ object PanelApi {
         client.newCall(request).execute().use { response ->
             if (!response.isSuccessful) error("User usage failed: ${response.code}")
             val root = JSONObject(response.body?.string() ?: "{}")
-            // عددِ رسمیِ پنل برای برچسبِ «Count During Period»؛ قلهٔ سری نیست.
-            val countDuringPeriod = if (root.has("count_during_period") && !root.isNull("count_during_period"))
-                root.optLong("count_during_period") else null
-            val stats = root.optJSONObject("stats")
-                ?: return@use com.mrm.pgmanager.data.model.UserCountMetricResult(emptyList(), countDuringPeriod)
+            val stats = root.optJSONObject("stats") ?: return@use emptyList()
             val totals = linkedMapOf<String, Long>()
             stats.keys().forEach { key ->
                 val arr = stats.optJSONArray(key) ?: return@forEach
@@ -522,10 +518,7 @@ object PanelApi {
                     totals[time] = (totals[time] ?: 0L) + p.optLong("total_traffic")
                 }
             }
-            com.mrm.pgmanager.data.model.UserCountMetricResult(
-                totals.entries.sortedBy { it.key }.map { TrafficPoint(it.key, it.value) },
-                countDuringPeriod
-            )
+            totals.entries.sortedBy { it.key }.map { TrafficPoint(it.key, it.value) }
         }
     }
 
@@ -628,7 +621,11 @@ object PanelApi {
         client.newCall(request).execute().use { response ->
             if (!response.isSuccessful) error("User count failed: ${response.code}")
             val root = JSONObject(response.body?.string() ?: "{}")
-            val stats = root.optJSONObject("stats") ?: return@use emptyList()
+            // عددِ رسمیِ پنل برای برچسبِ «Count During Period»؛ قلهٔ سری نیست.
+            val countDuringPeriod = if (root.has("count_during_period") && !root.isNull("count_during_period"))
+                root.optLong("count_during_period") else null
+            val stats = root.optJSONObject("stats")
+                ?: return@use com.mrm.pgmanager.data.model.UserCountMetricResult(emptyList(), countDuringPeriod)
             val totals = linkedMapOf<String, Long>()
             stats.keys().forEach { key ->
                 val arr = stats.optJSONArray(key) ?: return@forEach
@@ -646,7 +643,10 @@ object PanelApi {
                     totals[time] = maxOf(totals[time] ?: 0L, v)
                 }
             }
-            totals.entries.sortedBy { it.key }.map { TrafficPoint(it.key, it.value) }
+            com.mrm.pgmanager.data.model.UserCountMetricResult(
+                totals.entries.sortedBy { it.key }.map { TrafficPoint(it.key, it.value) },
+                countDuringPeriod
+            )
         }
     }
 
