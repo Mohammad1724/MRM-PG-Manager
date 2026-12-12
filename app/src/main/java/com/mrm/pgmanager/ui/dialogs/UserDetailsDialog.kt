@@ -23,14 +23,14 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.toArgb
 import com.mrm.pgmanager.ui.designsystem.WcagContrast
 import com.mrm.pgmanager.ui.designsystem.DsRadius
@@ -62,10 +62,8 @@ import com.mrm.pgmanager.ui.theme.*
 import com.mrm.pgmanager.ui.screens.TrafficBand
 import com.mrm.pgmanager.ui.screens.UsageCardBand
 import com.mrm.pgmanager.ui.screens.usageCardBand
-import com.mrm.pgmanager.ui.screens.USAGE_TICK_COUNT
-import com.mrm.pgmanager.ui.screens.usageFillHeightPx
-import com.mrm.pgmanager.ui.screens.usageFillTopPx
-import com.mrm.pgmanager.ui.screens.usageTickCount
+import com.mrm.pgmanager.ui.screens.usageRingSweepDegrees
+import com.mrm.pgmanager.ui.screens.usageWaveLevelPx
 import com.mrm.pgmanager.ui.screens.userTrafficProgress
 import com.mrm.pgmanager.utils.formatCompactCount
 import com.mrm.pgmanager.utils.*
@@ -92,19 +90,19 @@ private fun SectionLabel(text: String) {
 }
 
 /**
- * کارتِ مصرفِ فشردهٔ جزئیات کاربر: حاشیه با رنگِ تمِ انتخابی کاربر، ولی
- * پرشدن/تیک/درصد معنایی‌اند (انتخابِ کاربر): ۰ تا ۵۰٪ سبز، ۵۰ تا ۸۰٪
- * نارنجی، ۸۰ تا ۱۰۰٪ نارنجیِ تیره، ۱۰۰٪ و منقضی/محدود قرمز؛ نامحدود سبز
- * با ∞ و بدون پرشدن، on_hold بنفشِ خنثی. پس‌زمینه سطحِ خنثیِ کارت است
- * (روشن در تمِ روشن، سرمه‌ای در تیره، نزدیک‌مشکی در AMOLED) و متن همیشه
- * جوهرِ تم است — گاردِ قبلی فقط روی ناحیهٔ پرشده حساب می‌کرد و در تمِ
- * تیره متن را تیره می‌کرد تا روی سطحِ خالی ناخوانا شود. آلفای پرشدن و
- * رنگِ زیرنویس طوری انتخاب شده‌اند که متن روی هر دو ناحیه AA بماند:
- * بدترین حالت (نارنجی با آلفای پایینِ ۰٫۴۵) زیرنویسِ تیره ۴٫۵۹ و روشن
- * ۵٫۹۴ می‌دهد؛ درصدِ معنایی روی هر دو ناحیه بالای ۴٫۵ است.
+ * کارتِ مصرفِ جزئیات کاربر (انتخابِ کاربر از میان مدل‌ها): حلقهٔ ۹۶dp با
+ * موجِ مایع داخلش + ردیف‌های آماری کنارش. رنگِ کمان/موج معنایی است:
+ * ۰ تا ۵۰٪ سبز، ۵۰ تا ۸۰٪ نارنجی، ۸۰ تا ۱۰۰٪ نارنجیِ تیره، ۱۰۰٪ و
+ * منقضی/محدود قرمز؛ نامحدود سبز با ∞ و بدون موج/درصد، on_hold بنفش.
+ * سطحِ کارت و حاشیه خنثی‌اند (حاشیهٔ طلایی/اکسنت و پرشدنِ گل‌آلودِ کارتِ
+ * قبلی حذف شدند) و متن همیشه جوهرِ تم است؛ درصدِ وسطِ حلقه از میان
+ * سفید/سرمه‌ای هرکدام روی پس‌زمینهٔ مؤثرش (موجِ غرق‌شده یا سطحِ داخلی)
+ * کنتراستِ بیشتری دارد انتخاب می‌شود تا در هر دو تم و AMOLED AA بماند.
+ * موج از اندازهٔ واقعیِ Canvas رسم می‌شود، نه فرزندِ ارتفاع‌کسری که در
+ * اسکرولِ عمودی به صفر جمع می‌شد.
  */
 @Composable
-private fun UsageTicksCard(
+private fun UsageRingCard(
     used: Long,
     limit: Long,
     usedLabel: String,
@@ -119,19 +117,16 @@ private fun UsageTicksCard(
     val progress = userTrafficProgress(used, limit)
     val unlimited = progress.band == TrafficBand.NO_LIMIT
     val band = usageCardBand(used, limit, exhausted = exhausted, onHold = onHold)
-    // با بازشدنِ شیت، پرشدن و تیک‌ها از صفر تا مقدارشان می‌روند؛ تغییراتِ بعدی
-    // (ریست/تمدید) از مقدارِ قبلی می‌لغزند. DsAnim در حالت کاهش حرکت صفر است.
+    // با بازشدنِ شیت، کمان و موج از صفر تا مقدارشان می‌روند؛ تغییراتِ بعدی
+    // (ریست/تمدید) از مقدارِ قبلی می‌لغزند. DsAnim در کاهشِ حرکت صفر است.
     var started by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { started = true }
     val animated by animateFloatAsState(
         targetValue = if (!started || unlimited) 0f else progress.fraction,
         animationSpec = DsAnim.counter(),
-        label = "usageTicks"
+        label = "usageRing"
     )
     val theme = LocalThemeState.current
-    // فامِ معناییِ پرشدن/تیک و نسخهٔ متنیِ درصد برای هر تم؛ درصد روی سطحِ
-    // خالی و روی پرشدنِ کامل هر دو AA است (متنِ درشتِ ۲۱sp است ولی
-    // آستانهٔ متنِ معمولی را هم رد می‌کند).
     val saturated = when (band) {
         UsageCardBand.ORANGE -> Color(0xFFF59E0B)
         UsageCardBand.DEEP_ORANGE -> Color(0xFFEA580C)
@@ -139,42 +134,19 @@ private fun UsageTicksCard(
         UsageCardBand.ON_HOLD -> DsSemantic.Violet
         UsageCardBand.GREEN, UsageCardBand.UNLIMITED -> DsSemantic.Success
     }
-    val percentColor = if (theme.isDark) when (band) {
-        UsageCardBand.ORANGE -> Color(0xFFFCD34D)
-        UsageCardBand.DEEP_ORANGE -> Color(0xFFFDBA74)
-        UsageCardBand.RED -> Color(0xFFFCA5A5)
-        UsageCardBand.ON_HOLD -> Color(0xFFC4B5FD)
-        UsageCardBand.GREEN, UsageCardBand.UNLIMITED -> Color(0xFF86EFAC)
-    } else when (band) {
-        UsageCardBand.ORANGE -> Color(0xFF92400E)
-        UsageCardBand.DEEP_ORANGE -> Color(0xFF7C2D12)
-        UsageCardBand.RED -> Color(0xFF7F1D1D)
-        UsageCardBand.ON_HOLD -> Color(0xFF4C1D95)
-        UsageCardBand.GREEN, UsageCardBand.UNLIMITED -> Color(0xFF14532D)
-    }
-    // سطحِ پرشدن مثل سطحِ مایع: زیرِ کسرِ مصرف به‌وضوح اشباع‌تر از سطحِ
-    // خنثیِ کارت است و لبهٔ بالاییِ خودِ ناحیه مرز را نشان می‌دهد (خطِ
-    // سطحِ جداگانه روی تیک‌ها می‌افتاد و حذف شد). آلفای بالای پرشدن
-    // کمی قوی‌تر است تا لبه بدون خط هم خوانا بماند؛ آلفای پایین ۰٫۴۵
-    // سقفِ کنتراستِ متن است (بالاتر از آن زیرنویس در تمِ تیره روی
-    // نارنجی زیر AA می‌افتد) و آلفای بالا از آن کمتر می‌ماند.
-    val fillTopAlpha = if (theme.isDark) 0.38f else 0.36f
-    val fillBottomAlpha = 0.45f
-    val tickColors = if (theme.isDark) {
-        listOf(percentColor, saturated)
-    } else {
-        listOf(lerp(saturated, Color.White, 0.18f), saturated)
-    }
-    // تیکِ خالی خنثی است تا هم روی سطحِ خالی و هم داخلِ پرشدن دیده شود.
-    val emptyTick = if (theme.isDark) Color.White.copy(alpha = 0.22f) else theme.inkColor.copy(alpha = 0.18f)
-    // متن همیشه جوهرِ تم؛ زیرنویس یک پله قوی‌تر از خاکستریِ معمول تا روی
-    // پرشدن هم AA بماند (روشن: InkSoft، تیره: آبیِ روشنِ ملایم).
-    val ink = theme.inkColor
-    val muted = if (theme.isDark) Color(0xFFD0D9EC) else DsNeutral.InkSoft
-    // نوارِ زمان/انقضا خنثی و شفاف است تا مرزِ پرشدن از پشتش دیده شود.
-    val stripBg = if (theme.isDark) Color.White.copy(alpha = 0.07f) else theme.inkColor.copy(alpha = 0.06f)
-    val stripInk = ink
-    val stripAccent = percentColor
+    // کمان جزءِ غیرمتنی است و باید روی سطحِ کارت ۳:۱ بگیرد؛ نارنجیِ خام
+    // روی کارتِ روشن نمی‌گیرد، پس روشنایی‌اش تا آستانه تنظیم می‌شود.
+    val arcColor = Color(
+        WcagContrast.forBorderOn(saturated.toArgb(), theme.cardSurfaceColor.toArgb())
+    )
+    val innerBg = theme.backgroundColor
+    // درصد وسطِ حلقه: وقتی موج از مرکز گذشته روی موج می‌نشیند، وگرنه روی
+    // سطحِ داخلی. دو لایهٔ موج (۰٫۵۰ و ۰٫۳۶) روی هم ≈ ۰٫۶۸ آلفا می‌شوند.
+    val waveComposite = saturated.copy(alpha = 0.68f).compositeOver(innerBg)
+    val percentBg = if (!unlimited && animated >= 0.46f) waveComposite else innerBg
+    val percentColor = listOf(Color.White, DsAccent.OnAccentInk, theme.inkColor)
+        .maxByOrNull { WcagContrast.ratio(it.toArgb(), percentBg.toArgb()) }
+        ?: theme.inkColor
     val usageSummary = if (unlimited) {
         stringResource(R.string.ud_usage_summary_unlimited, usedLabel)
     } else {
@@ -182,149 +154,134 @@ private fun UsageTicksCard(
     }
     val summary = usageSummary + " · " + stringResource(R.string.ud_remaining_time) + ": " + timeLeftValue +
         " · " + stringResource(R.string.ud_expire_date) + ": " + expireValue
-    val shape = RoundedCornerShape(20.dp)
-    Box(
+    val shape = RoundedCornerShape(18.dp)
+    Row(
         Modifier.fillMaxWidth().clip(shape)
             .background(theme.cardSurfaceColor)
-            // سطحِ پرشدن از پایین به اندازهٔ کسرِ مصرف، رسم‌شده روی
-            // ارتفاعِ واقعیِ کارت. فرزندِ fillMaxHeight(کسر) اینجا کار
-            // نمی‌کند: کارت wrap-content است و داخلِ اسکرولِ عمودی با
-            // ارتفاعِ بیشینهٔ نامحدود نشسته، پس ارتفاعِ فرزند به صفر جمع
-            // می‌شد و پرشدن اصلاً دیده نمی‌شد (اسکرین‌شاتِ گوشی).
-            .drawBehind {
-                if (!unlimited) {
-                    val fillHeight = usageFillHeightPx(size.height, animated)
-                    if (fillHeight > 0f) {
-                        val top = usageFillTopPx(size.height, animated)
-                        drawRect(
-                            brush = Brush.verticalGradient(
-                                listOf(
-                                    saturated.copy(alpha = fillTopAlpha),
-                                    saturated.copy(alpha = fillBottomAlpha)
-                                ),
-                                startY = top,
-                                endY = size.height
-                            ),
-                            topLeft = Offset(0f, top),
-                            size = Size(size.width, fillHeight)
-                        )
+            .border(BorderStroke(DsBorder.Hairline, theme.borderColor), shape)
+            .clearAndSetSemantics { contentDescription = summary }
+            .padding(DsSpacing.Screen),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(DsSpacing.Screen)
+    ) {
+        Box(
+            Modifier.size(96.dp).clip(CircleShape).background(innerBg),
+            contentAlignment = Alignment.Center
+        ) {
+            Canvas(Modifier.fillMaxSize()) {
+                val stroke = 7.dp.toPx()
+                if (!unlimited && animated > 0f) {
+                    // موجِ دولایه داخلِ دایره: سطحِ آب در کسرِ مصرف، با
+                    // دامنهٔ ثابت و فازِ متفاوتِ لایهٔ دوم. برشِ دایره‌ای
+                    // از clip(CircleShape) خودِ Box می‌آید.
+                    val levelY = usageWaveLevelPx(size.height, animated)
+                    val amplitude = 4.dp.toPx()
+                    listOf(0.50f to 0f, 0.36f to 1.9f).forEach { (alpha, phase) ->
+                        val path = Path().apply {
+                            moveTo(0f, levelY)
+                            val steps = 48
+                            for (i in 1..steps) {
+                                val x = size.width * i / steps
+                                val y = levelY +
+                                    amplitude * kotlin.math.sin(
+                                        (x / size.width) * 2f * Math.PI.toFloat() + phase
+                                    )
+                                lineTo(x, y)
+                            }
+                            lineTo(size.width, size.height)
+                            lineTo(0f, size.height)
+                            close()
+                        }
+                        drawPath(path, saturated.copy(alpha = alpha))
                     }
                 }
+                val arcTopLeft = Offset(stroke / 2f, stroke / 2f)
+                val arcSize = Size(size.width - stroke, size.height - stroke)
+                drawArc(
+                    color = theme.searchBgColor,
+                    startAngle = 0f,
+                    sweepAngle = 360f,
+                    useCenter = false,
+                    topLeft = arcTopLeft,
+                    size = arcSize,
+                    style = Stroke(width = stroke)
+                )
+                val sweep = usageRingSweepDegrees(animated)
+                if (!unlimited && sweep > 0f) {
+                    drawArc(
+                        color = arcColor,
+                        startAngle = -90f,
+                        sweepAngle = sweep,
+                        useCenter = false,
+                        topLeft = arcTopLeft,
+                        size = arcSize,
+                        style = Stroke(width = stroke, cap = StrokeCap.Round)
+                    )
+                }
             }
-            .border(BorderStroke(1.5.dp, theme.accentPrimary), shape)
-            .clearAndSetSemantics { contentDescription = summary }
-    ) {
+            MrmText(
+                if (unlimited) "∞" else "${progress.roundedPercent}%",
+                fontSize = 19.sp,
+                fontWeight = FontWeight.ExtraBold,
+                color = percentColor,
+                maxLines = 1,
+                isTechnical = true
+            )
+        }
         Column(
-            Modifier.fillMaxWidth().padding(horizontal = DsSpacing.Screen, vertical = DsSpacing.Mid),
+            Modifier.weight(1f),
             verticalArrangement = Arrangement.spacedBy(DsSpacing.Md)
         ) {
-            Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(Modifier.weight(1f)) {
-                    Text(
-                        stringResource(R.string.ud_data_used),
-                        fontSize = DsFont.Small,
-                        color = muted,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    MrmText(
-                        if (unlimited) usedLabel else "$usedLabel / $totalLabel",
-                        fontSize = 21.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = ink,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                        isTechnical = true
-                    )
-                }
-                Column(horizontalAlignment = Alignment.End) {
-                    MrmText(
-                        if (unlimited) "∞" else "${progress.roundedPercent}%",
-                        fontSize = 21.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        color = percentColor,
-                        maxLines = 1,
-                        textAlign = TextAlign.End,
-                        isTechnical = true
-                    )
-                    Text(
-                        if (unlimited) unlimitedLabel else stringResource(R.string.ud_data_left_value, leftLabel),
-                        fontSize = DsFont.Small,
-                        color = muted,
-                        maxLines = 2,
-                        overflow = TextOverflow.Ellipsis,
-                        textAlign = TextAlign.End
-                    )
-                }
-            }
-            if (!unlimited) {
-                val filled = usageTickCount(animated)
-                // تیک‌های باریک: عرضِ ثابتِ ۳dp و فاصلهٔ کشسان بینشان، نه
-                // بلوک‌های پهنِ weight‌دارِ قبلی.
-                Row(
-                    Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    repeat(USAGE_TICK_COUNT) { index ->
-                        Box(
-                            Modifier.width(3.dp).height(16.dp)
-                                .clip(RoundedCornerShape(1.5.dp))
-                                .background(
-                                    if (index < filled) Brush.verticalGradient(tickColors)
-                                    else Brush.verticalGradient(listOf(emptyTick, emptyTick))
-                                )
-                        )
-                    }
-                }
-            }
-            // ردیفِ پایینِ کارت: زمانِ مانده (شروع) و تاریخِ انقضا (پایان) —
-            // قبلاً دو مینی‌کارتِ جدا زیرِ کارت بودند. روی نوارِ ته‌رنگِ
-            // خنثیِ شفاف می‌نشیند تا مرزِ پرشدن را نپوشاند.
-            Row(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
-                    .background(stripBg)
-                    .padding(horizontal = DsSpacing.Mid, vertical = DsSpacing.Sm),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Row(
-                    Modifier.weight(1f),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)
-                ) {
-                    RoundedAppIcon(AppIcon.Timer, tint = stripAccent, size = 12.dp)
-                    MrmText(
-                        timeLeftValue,
-                        fontSize = DsFont.Caption,
-                        fontWeight = FontWeight.Bold,
-                        color = stripInk,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        isTechnical = true
-                    )
-                }
-                Row(
-                    Modifier.weight(1f),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm, Alignment.End)
-                ) {
-                    RoundedAppIcon(AppIcon.Calendar, tint = stripAccent, size = 12.dp)
-                    MrmText(
-                        expireValue,
-                        fontSize = DsFont.Caption,
-                        fontWeight = FontWeight.Bold,
-                        color = stripInk,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        textAlign = TextAlign.End,
-                        isTechnical = true
-                    )
-                }
-            }
+            UsageStatRow(stringResource(R.string.ud_used), usedLabel, technical = true)
+            UsageStatRow(
+                stringResource(R.string.ud_remaining),
+                if (unlimited) unlimitedLabel else leftLabel,
+                technical = !unlimited
+            )
+            UsageStatRow(stringResource(R.string.ud_remaining_time), timeLeftValue, technical = false)
+            UsageStatRow(stringResource(R.string.ud_expire_date), expireValue, technical = false)
+        }
+    }
+}
+
+@Composable
+private fun UsageStatRow(label: String, value: String, technical: Boolean) {
+    val theme = LocalThemeState.current
+    Row(
+        Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            label,
+            fontSize = DsFont.Body,
+            color = theme.mutedColor,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f, fill = false)
+        )
+        Spacer(Modifier.width(DsSpacing.Md))
+        if (technical) {
+            MrmText(
+                value,
+                fontSize = DsFont.Body,
+                fontWeight = FontWeight.Bold,
+                color = theme.inkColor,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.End,
+                isTechnical = true
+            )
+        } else {
+            Text(
+                value,
+                fontSize = DsFont.Body,
+                fontWeight = FontWeight.Bold,
+                color = theme.inkColor,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                textAlign = TextAlign.End
+            )
         }
     }
 }
@@ -644,9 +601,9 @@ fun UserDetailsDialog(
                             )
                         }
                     }
-                    // کارتِ مصرفِ فشرده (تیک + پرشدن) به‌جای حلقهٔ دایره‌ای؛
-                    // زمانِ مانده و تاریخِ انقضا ردیفِ پایینِ خودِ کارت‌اند.
-                    UsageTicksCard(
+                    // کارتِ مصرف: حلقه + موجِ داخلش، آمار کنارش؛ زمانِ مانده و
+                    // تاریخِ انقضا ردیف‌های خودِ کارت‌اند.
+                    UsageRingCard(
                         used = currentUser.usedTraffic,
                         limit = currentUser.dataLimit,
                         usedLabel = formatBytes(currentUser.usedTraffic),

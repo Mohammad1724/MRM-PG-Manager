@@ -44,39 +44,34 @@ class UserTrafficProgressTest {
         assertEquals(UsageCardBand.GREEN, usageCardBand(-5, 1000))
     }
 
-    @Test fun `tick count rounds fraction over forty thin ticks with a minimum of one`() {
-        assertEquals(0, usageTickCount(0f))
-        assertEquals(1, usageTickCount(0.001f))
-        assertEquals(6, usageTickCount(0.14f))
-        assertEquals(20, usageTickCount(0.5f))
-        assertEquals(38, usageTickCount(0.94f))
-        assertEquals(40, usageTickCount(1f))
+    @Test fun `ring sweep is fraction of a full circle`() {
+        assertEquals(0f, usageRingSweepDegrees(0f), 0.001f)
+        assertEquals(50.4f, usageRingSweepDegrees(0.14f), 0.001f)
+        assertEquals(180f, usageRingSweepDegrees(0.5f), 0.001f)
+        assertEquals(219.6f, usageRingSweepDegrees(0.61f), 0.001f)
+        assertEquals(360f, usageRingSweepDegrees(1f), 0.001f)
     }
 
-    @Test fun `tick count is safe for out of range fractions`() {
-        assertEquals(0, usageTickCount(-0.5f))
-        assertEquals(0, usageTickCount(Float.NaN))
-        assertEquals(40, usageTickCount(2f))
+    @Test fun `ring sweep is safe for out of range fractions`() {
+        assertEquals(0f, usageRingSweepDegrees(-0.5f), 0.001f)
+        assertEquals(0f, usageRingSweepDegrees(Float.NaN), 0.001f)
+        assertEquals(360f, usageRingSweepDegrees(2f), 0.001f)
     }
 
-    @Test fun `fill surface sits at fraction of the real card height`() {
-        // 200px card: the surface line crosses at height * (1 - fraction).
-        assertEquals(0f, usageFillHeightPx(200f, 0f), 0.001f)
-        assertEquals(200f, usageFillTopPx(200f, 0f), 0.001f)
-        assertEquals(62f, usageFillHeightPx(200f, 0.31f), 0.001f)
-        assertEquals(138f, usageFillTopPx(200f, 0.31f), 0.001f)
-        assertEquals(144f, usageFillHeightPx(200f, 0.72f), 0.001f)
-        assertEquals(56f, usageFillTopPx(200f, 0.72f), 0.001f)
-        assertEquals(200f, usageFillHeightPx(200f, 1f), 0.001f)
-        assertEquals(0f, usageFillTopPx(200f, 1f), 0.001f)
+    @Test fun `wave level sits at fraction of the real ring diameter`() {
+        // 200px ring: the water surface crosses at diameter * (1 - fraction).
+        assertEquals(200f, usageWaveLevelPx(200f, 0f), 0.001f)
+        assertEquals(138f, usageWaveLevelPx(200f, 0.31f), 0.001f)
+        assertEquals(78f, usageWaveLevelPx(200f, 0.61f), 0.001f)
+        assertEquals(56f, usageWaveLevelPx(200f, 0.72f), 0.001f)
+        assertEquals(0f, usageWaveLevelPx(200f, 1f), 0.001f)
     }
 
-    @Test fun `fill geometry is safe for out of range values`() {
-        assertEquals(0f, usageFillHeightPx(200f, Float.NaN), 0.001f)
-        assertEquals(200f, usageFillTopPx(200f, Float.NaN), 0.001f)
-        assertEquals(0f, usageFillHeightPx(200f, -0.5f), 0.001f)
-        assertEquals(200f, usageFillHeightPx(200f, 2f), 0.001f)
-        assertEquals(0f, usageFillHeightPx(0f, 0.5f), 0.001f)
-        assertEquals(0f, usageFillTopPx(Float.NaN, 0.5f), 0.001f)
+    @Test fun `wave geometry is safe for out of range values`() {
+        assertEquals(200f, usageWaveLevelPx(200f, Float.NaN), 0.001f)
+        assertEquals(200f, usageWaveLevelPx(200f, -0.5f), 0.001f)
+        assertEquals(0f, usageWaveLevelPx(200f, 2f), 0.001f)
+        assertEquals(0f, usageWaveLevelPx(0f, 0.5f), 0.001f)
+        assertEquals(0f, usageWaveLevelPx(Float.NaN, 0.5f), 0.001f)
     }
 }

@@ -47,34 +47,24 @@ internal fun usageCardBand(
     else -> UsageCardBand.GREEN
 }
 
-/** Number of thin ticks in the user-details usage card (each tick = 2.5%). */
-internal const val USAGE_TICK_COUNT = 40
-
 /**
- * Filled ticks for [fraction]: round(fraction * 40), at least one tick for any
- * positive usage so a barely-used account never looks untouched, and safe
- * for NaN / out-of-range fractions.
+ * Sweep angle in degrees of the usage ring's arc for [fraction]:
+ * `fraction * 360`, safe for NaN / out-of-range fractions.
  */
-internal fun usageTickCount(fraction: Float): Int {
-    if (fraction.isNaN() || fraction <= 0f) return 0
-    return (fraction.coerceAtMost(1f) * USAGE_TICK_COUNT).roundToInt().coerceIn(1, USAGE_TICK_COUNT)
+internal fun usageRingSweepDegrees(fraction: Float): Float {
+    if (fraction.isNaN() || fraction <= 0f) return 0f
+    return fraction.coerceAtMost(1f) * 360f
 }
 
 /**
- * Height in px of the usage card's liquid fill region: [fraction] of the
- * card's real measured height. Drawn with `drawBehind` against the card's
- * actual size — a `fillMaxHeight(fraction)` child inside the wrap-content
- * card collapses to zero because the card sits in a vertical scroll whose
- * max height is unbounded, so only the surface line at the bottom edge
- * ever showed on the phone.
+ * Y of the wave surface inside the usage ring: the water level sits at
+ * `diameter * (1 - fraction)` of the ring's real measured size. Drawn on a
+ * Canvas against the actual size — a `fillMaxHeight(fraction)` child inside
+ * the wrap-content sheet collapses to zero because the sheet scroll's max
+ * height is unbounded.
  */
-internal fun usageFillHeightPx(cardHeightPx: Float, fraction: Float): Float {
-    if (cardHeightPx.isNaN() || cardHeightPx <= 0f || fraction.isNaN() || fraction <= 0f) return 0f
-    return cardHeightPx * fraction.coerceAtMost(1f)
-}
-
-/** Y of the fill surface line: `cardHeight * (1 - fraction)`. */
-internal fun usageFillTopPx(cardHeightPx: Float, fraction: Float): Float {
-    if (cardHeightPx.isNaN() || cardHeightPx <= 0f) return 0f
-    return cardHeightPx - usageFillHeightPx(cardHeightPx, fraction)
+internal fun usageWaveLevelPx(diameterPx: Float, fraction: Float): Float {
+    if (diameterPx.isNaN() || diameterPx <= 0f) return 0f
+    if (fraction.isNaN() || fraction <= 0f) return diameterPx
+    return diameterPx * (1f - fraction.coerceAtMost(1f))
 }
