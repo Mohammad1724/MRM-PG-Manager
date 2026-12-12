@@ -59,6 +59,7 @@ import androidx.compose.ui.node.ModifierNodeElement
 import androidx.compose.ui.node.PointerInputModifierNode
 import androidx.compose.ui.node.invalidateDraw
 import androidx.compose.ui.platform.InspectorInfo
+import kotlin.math.roundToInt
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
@@ -413,10 +414,10 @@ private val sheetTopShapes: List<androidx.compose.foundation.shape.RoundedCorner
     (8..24).map { androidx.compose.foundation.shape.RoundedCornerShape(topStart = it.dp, topEnd = it.dp) }
 
 fun dsBackdropShape(depth: Float): androidx.compose.foundation.shape.RoundedCornerShape =
-    backdropShapes[(24f * depth.coerceIn(0f, 1f)).toInt().coerceIn(0, 24)]
+    backdropShapes[(24f * depth.coerceIn(0f, 1f)).roundToInt().coerceIn(0, 24)]
 
 fun dsSheetTopShape(morph: Float): androidx.compose.foundation.shape.RoundedCornerShape =
-    sheetTopShapes[((24f - 16f * morph.coerceIn(0f, 1f)).toInt() - 8).coerceIn(0, 16)]
+    sheetTopShapes[((24f - 16f * morph.coerceIn(0f, 1f)).roundToInt() - 8).coerceIn(0, 16)]
 
 /**
  * Enter-only branch transition for login / lock / main / account
