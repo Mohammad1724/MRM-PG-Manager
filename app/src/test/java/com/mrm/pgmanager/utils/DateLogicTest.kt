@@ -197,42 +197,98 @@ class DateLogicTest {
         assertNull(DateLogic.shiftIsoDays("not-a-date", 30))
     }
 
-    // ── مدتِ کلِ دوره برای «24 / 30 days» ────────────────────────────────
+    // ── مدتِ کلِ دوره برای «24 / 30 days» — فقط با سند، نه سنِ حساب ──
 
-    @Test fun `totalDurationDays from creation date`() {
+    private fun candidate(limit: Long, days: Long) =
+        DateLogic.TemplatePeriodCandidate(limit, days * 86_400L)
+
+    @Test fun `created_at alone is never the period start`() {
         val today = LocalDate.of(2026, 12, 12)
-        // ساخته ۶ روز پیش، انقضا ۲۴ روز دیگر → دورهٔ ۳۰ روزه
-        assertEquals(30, DateLogic.totalDurationDays("2027-01-05", "2026-12-06T10:00:00Z", null, today = today))
+        // The 187/212-day lie: old account renewed outside the app.
+        assertNull(DateLogic.totalDurationDays("2027-01-05", today = today))
+        assertNull(DateLogic.totalDurationDays("2027-01-05", renewalDate = "2026-12-06", today = today))
+        assertNull(DateLogic.totalDurationDays("2027-01-05", editAt = "2026-12-06T10:00:00Z", today = today))
     }
 
-    @Test fun `totalDurationDays prefers the later renewal date`() {
+    @Test fun `explicit period record is trusted only while it matches`() {
         val today = LocalDate.of(2026, 12, 12)
-        // حساب قدیمی است ولی ۶ روز پیش داخل اپ تمدید شده → باز هم ۳۰
-        assertEquals(30, DateLogic.totalDurationDays("2027-01-05", "2025-01-01T10:00:00Z", "2026-12-06", today = today))
-        // تمدید قدیمی‌تر از ساخت نادیده گرفته می‌شود
-        assertEquals(30, DateLogic.totalDurationDays("2027-01-05", "2026-12-06T10:00:00Z", "2026-01-01", today = today))
+        assertEquals(30, DateLogic.totalDurationDays(
+            "2027-01-05", periodStart = "2026-12-06", periodTotalDays = 30,
+            periodExpectedExpire = "2027-01-05", periodDataLimit = 100L, dataLimit = 100L, today = today
+        ))
+        // Expiry moved on (renewed elsewhere) → stale record ignored.
+        assertNull(DateLogic.totalDurationDays(
+            "2027-02-04", periodStart = "2026-12-06", periodTotalDays = 30,
+            periodExpectedExpire = "2027-01-05", periodDataLimit = 100L, dataLimit = 100L, today = today
+        ))
+        // Limit edited → record no longer describes this plan.
+        assertNull(DateLogic.totalDurationDays(
+            "2027-01-05", periodStart = "2026-12-06", periodTotalDays = 30,
+            periodExpectedExpire = "2027-01-05", periodDataLimit = 100L, dataLimit = 200L, today = today
+        ))
+        // Start in the future → not trusted.
+        assertNull(DateLogic.totalDurationDays(
+            "2027-01-05", periodStart = "2026-12-20", periodTotalDays = 30,
+            periodExpectedExpire = "2027-01-05", periodDataLimit = 100L, dataLimit = 100L, today = today
+        ))
+    }
+
+    @Test fun `inference needs unique exact template and a witness`() {
+        val today = LocalDate.of(2026, 12, 12)
+        val templates = listOf(candidate(100L, 30), candidate(200L, 60))
+        // Unique exact-limit template + edit_at at implied start.
+        assertEquals(30, DateLogic.totalDurationDays(
+            "2027-01-05", editAt = "2026-12-06T10:00:00Z", dataLimit = 100L,
+            templates = templates, today = today
+        ))
+        // Renewal record as witness instead of edit_at.
+        assertEquals(30, DateLogic.totalDurationDays(
+            "2027-01-05", renewalDate = "2026-12-07", dataLimit = 100L,
+            templates = templates, today = today
+        ))
+        // No witness near implied start (note edit weeks later) → omitted.
+        assertNull(DateLogic.totalDurationDays(
+            "2027-01-05", editAt = "2026-12-11T10:00:00Z", dataLimit = 100L,
+            templates = templates, today = today
+        ))
+        // Ambiguous: two durations share the exact limit → omitted.
+        assertNull(DateLogic.totalDurationDays(
+            "2027-01-05", editAt = "2026-12-06T10:00:00Z", dataLimit = 100L,
+            templates = listOf(candidate(100L, 30), candidate(100L, 60)), today = today
+        ))
+        // Duration shorter than days left cannot be this period.
+        assertNull(DateLogic.totalDurationDays(
+            "2027-01-05", editAt = "2026-12-06T10:00:00Z", dataLimit = 100L,
+            templates = listOf(candidate(100L, 10)), today = today
+        ))
+        // No exact limit match → no snap-to-common-duration guessing.
+        assertNull(DateLogic.totalDurationDays(
+            "2027-01-05", editAt = "2026-12-06T10:00:00Z", dataLimit = 123L,
+            templates = templates, today = today
+        ))
     }
 
     @Test fun `totalDurationDays on hold is the duration itself`() {
-        assertEquals(30, DateLogic.totalDurationDays(null, null, null, onHoldExpireSeconds = 30L * 86_400L))
-        assertEquals(2, DateLogic.totalDurationDays(null, null, null, onHoldExpireSeconds = 36L * 3_600L))
+        assertEquals(30, DateLogic.totalDurationDays(null, onHoldExpireSeconds = 30L * 86_400L))
+        assertEquals(2, DateLogic.totalDurationDays(null, onHoldExpireSeconds = 36L * 3_600L))
     }
 
-    @Test fun `totalDurationDays unknown or implausible start is null`() {
+    @Test fun `totalDurationDays unknown expiry is null`() {
         val today = LocalDate.of(2026, 12, 12)
-        // شروع نامعلوم
-        assertNull(DateLogic.totalDurationDays("2027-01-05", null, null, today = today))
-        assertNull(DateLogic.totalDurationDays("2027-01-05", "garbage", "also-garbage", today = today))
-        // نامحدود
-        assertNull(DateLogic.totalDurationDays(null, "2026-12-06", null, today = today))
-        assertNull(DateLogic.totalDurationDays("0", "2026-12-06", null, today = today))
-        // شروع در آینده / بعد از انقضا
-        assertNull(DateLogic.totalDurationDays("2027-01-05", "2026-12-20", null, today = today))
-        assertNull(DateLogic.totalDurationDays("2026-12-01", "2026-12-06", null, today = today))
+        assertNull(DateLogic.totalDurationDays(null, today = today))
+        assertNull(DateLogic.totalDurationDays("0", today = today))
+        assertNull(DateLogic.totalDurationDays("garbage", editAt = "also-garbage", today = today))
     }
 
-    @Test fun `totalDurationDays expired user keeps known total`() {
+    @Test fun `expired user keeps known total from record or inference`() {
         val today = LocalDate.of(2026, 12, 12)
-        assertEquals(30, DateLogic.totalDurationDays("2026-12-05", "2026-11-05", null, today = today))
+        assertEquals(30, DateLogic.totalDurationDays(
+            "2026-12-05", periodStart = "2026-11-05", periodTotalDays = 30,
+            periodExpectedExpire = "2026-12-05", periodDataLimit = 100L, dataLimit = 100L, today = today
+        ))
+        assertEquals(30, DateLogic.totalDurationDays(
+            "2026-12-05", editAt = "2026-11-05T10:00:00Z", dataLimit = 100L,
+            templates = listOf(candidate(100L, 30)), today = today
+        ))
     }
 }

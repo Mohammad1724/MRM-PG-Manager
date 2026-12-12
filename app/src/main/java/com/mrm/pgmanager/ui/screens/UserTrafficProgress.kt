@@ -8,7 +8,7 @@ import kotlin.math.roundToInt
  * orange, 80–<100% deep orange, >=100% (or expired/limited) red, on-hold
  * violet, unlimited neutral/green with no percentage.
  */
-internal enum class UsageBand { GREEN, ORANGE, DEEP_ORANGE, RED, UNLIMITED, ON_HOLD }
+internal enum class UsageBand { GREEN, ORANGE, DEEP_ORANGE, RED, UNLIMITED, ON_HOLD, DISABLED }
 
 internal data class UserTrafficProgress(val fraction: Float, val roundedPercent: Int, val band: UsageBand)
 
@@ -21,11 +21,19 @@ internal fun userTrafficProgress(
     used: Long,
     limit: Long,
     exhausted: Boolean = false,
-    onHold: Boolean = false
+    onHold: Boolean = false,
+    disabled: Boolean = false
 ): UserTrafficProgress {
-    val ratio = if (limit <= 0L) 0.0 else (used.toDouble() / limit).coerceIn(0.0, 1.0)
+    // Unlimited has no usage fraction; expired/limited/disabled still get a
+    // full ring/bar so the state is visible instead of an empty neutral track.
+    val ratio = when {
+        limit <= 0L && (exhausted || disabled) -> 1.0
+        limit <= 0L -> 0.0
+        else -> (used.toDouble() / limit).coerceIn(0.0, 1.0)
+    }
     val band = when {
         exhausted -> UsageBand.RED
+        disabled -> UsageBand.DISABLED
         onHold -> UsageBand.ON_HOLD
         limit <= 0L -> UsageBand.UNLIMITED
         used >= limit -> UsageBand.RED

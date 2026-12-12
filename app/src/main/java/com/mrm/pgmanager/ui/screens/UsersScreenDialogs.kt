@@ -75,6 +75,7 @@ import com.mrm.pgmanager.data.model.UserEditorValues
 import com.mrm.pgmanager.data.model.UserSort
 import com.mrm.pgmanager.data.model.Group
 import com.mrm.pgmanager.data.model.UserTemplateItem
+import com.mrm.pgmanager.data.model.UserPeriodRecord
 import com.mrm.pgmanager.data.model.DebtorInfo
 import com.mrm.pgmanager.ui.components.*
 import com.mrm.pgmanager.ui.dialogs.*
@@ -318,6 +319,7 @@ private fun InactiveCleanupDialog(ui: UsersUiState, session: Session) {
 internal fun UsersScreenDialogs(
     ui: UsersUiState,
     session: Session,
+    templates: List<UserTemplateItem> = emptyList(),
     monitoringSettings: com.mrm.pgmanager.data.model.MonitoringSettings,
     defaultCurrency: String,
     themeState: ThemeState,
@@ -326,6 +328,57 @@ internal fun UsersScreenDialogs(
     val context = ui.context
     val store = ui.store
     val scope = ui.scope
+
+    suspend fun resolveTemplate(templateId: Int, local: List<UserTemplateItem> = emptyList()): UserTemplateItem? =
+        local.firstOrNull { it.id == templateId }
+            ?: templates.firstOrNull { it.id == templateId }
+            ?: runCatching { PanelApi.userTemplates(session) }.getOrNull()?.also {
+                PanelCache.put(PanelCache.templatesKey(session), it)
+            }?.firstOrNull { it.id == templateId }
+
+    fun saveTemplatePeriod(userIds: Collection<Long>, template: UserTemplateItem?) {
+        val seconds = template?.expireDuration?.takeIf { it > 0L } ?: return
+        val start = LocalDate.now()
+        val totalDays = ((seconds + 86_399L) / 86_400L).toInt()
+        val record = UserPeriodRecord(
+            start = start.toString(),
+            totalDays = totalDays,
+            expectedExpire = java.time.Instant.now().plusSeconds(seconds).toString(),
+            dataLimit = template.dataLimit ?: 0L
+        )
+        userIds.forEach { store.savePeriodRecord(session.baseUrl, it, record) }
+    }
+
+    fun saveResetPeriod(user: PanelUser, days: Int, expectedExpire: String) {
+        if (days <= 0) return
+        store.savePeriodRecord(
+            session.baseUrl, user.id,
+            UserPeriodRecord(LocalDate.now().toString(), days, expectedExpire, user.dataLimit)
+        )
+    }
+
+    fun editorFinalLimit(user: PanelUser, values: UserEditorValues): Long =
+        values.dataLimitBytes ?: if (values.keepDataLimit) user.dataLimit
+        else (values.value * 1073741824.0).roundToInt().toLong().coerceAtLeast(0L)
+
+    /** Editor renewal record only when expiry actually moved forward. */
+    fun saveEditorPeriod(user: PanelUser, values: UserEditorValues, iso: String?) {
+        val newDate = DateLogic.expiryDate(iso) ?: return
+        val oldDate = DateLogic.expiryDate(user.expire)
+        if (oldDate != null && !newDate.isAfter(oldDate)) {
+            store.clearPeriodRecord(session.baseUrl, user.id)
+            return
+        }
+        val totalDays = ChronoUnit.DAYS.between(LocalDate.now(), newDate).toInt()
+        if (totalDays <= 0) {
+            store.clearPeriodRecord(session.baseUrl, user.id)
+            return
+        }
+        store.savePeriodRecord(
+            session.baseUrl, user.id,
+            UserPeriodRecord(LocalDate.now().toString(), totalDays, iso!!, editorFinalLimit(user, values))
+        )
+    }
 
     ui.quickTemplateUser?.let { u ->
         LaunchedEffect(u) {
@@ -355,7 +408,10 @@ internal fun UsersScreenDialogs(
                 }
                 val id = u.id
                 ui.quickTemplateUser = null
-                ui.runAction { PanelApi.bulkApplyTemplate(session, setOf(id), templateId, note) }
+                ui.runAction {
+                        PanelApi.bulkApplyTemplate(session, setOf(id), templateId, note)
+                        saveTemplatePeriod(setOf(id), resolveTemplate(templateId, ui.quickTemplates))
+                    }
             },
             isLoading = ui.quickTemplatesLoading,
             loadFailed = ui.quickTemplatesFailed
@@ -680,6 +736,7 @@ internal fun UsersScreenDialogs(
                     action = {
                         ui.runAction(selectionToClear = ids, bulk = true) {
                             PanelApi.bulkApplyTemplate(session, ids, templateId, note)
+                            saveTemplatePeriod(ids, resolveTemplate(templateId, templates))
                         }
                     }
                 )
@@ -781,6 +838,7 @@ internal fun UsersScreenDialogs(
         val dInfo = ui.debtorFor(user)
         UserDetailsDialog(
             user = user, suspended = ui.devicesUser != null, refreshKey = ui.editorCommitVersion,
+            templates = templates, periodRecord = store.readPeriodRecord(session.baseUrl, user.id),
             editorSaving = ui.editorSaving, editorError = ui.editorError, editorSaveBlocked = ui.editorWriteUnconfirmed,
             actionsBusy = ui.actionBusy,
             onDismiss = { if (!ui.editorSaving) { ui.editorError = null; ui.editorWriteUnconfirmed = false; ui.selectedUser = null } },
@@ -796,7 +854,7 @@ internal fun UsersScreenDialogs(
                         dataLimitBytes = limitGb.dataLimitBytes, keepDataLimit = limitGb.keepDataLimit,
                         clearHwidLimit = limitGb.clearHwidLimit
                     )
-                    if (iso != null) store.saveRenewalDate(session.baseUrl, user.id, LocalDate.now().toString())
+                    if (iso != null) saveEditorPeriod(user, limitGb, iso)
                 }
             },
             onToggle = { fresh ->
@@ -823,11 +881,14 @@ internal fun UsersScreenDialogs(
                     val renewedOn = LocalDate.now()
                     val newExpire = renewedOn.plusDays(days.toLong()).toString()
                     PanelApi.modifyUser(session, user, user.dataLimit.toDouble() / 1073741824.0, newExpire, keepDataLimit = true)
-                    store.saveRenewalDate(session.baseUrl, user.id, renewedOn.toString())
+                    saveResetPeriod(user, days, newExpire)
                 }
             },
             onApplyTemplate = { templateId, note ->
-                ui.saveEditor { PanelApi.bulkApplyTemplate(session, setOf(user.id), templateId, note) }
+                ui.saveEditor {
+                    PanelApi.bulkApplyTemplate(session, setOf(user.id), templateId, note)
+                    saveTemplatePeriod(setOf(user.id), resolveTemplate(templateId))
+                }
             },
             // قالب + ویرایش‌های فرم: اول قالب، بعد بدنهٔ کمینهٔ ویرایش‌ها
             // رویش می‌نشیند؛ هیچ‌کدام بی‌صدا دور ریخته نمی‌شود. اگر دومی
@@ -835,13 +896,17 @@ internal fun UsersScreenDialogs(
             onSaveTemplateAndEdits = { values, expireShamsi, templateId ->
                 ui.saveEditor {
                     PanelApi.bulkApplyTemplate(session, setOf(user.id), templateId, values.note)
+                    val appliedTemplate = resolveTemplate(templateId)
                     // ویرایشِ دیگری نیست؟ بدنهٔ خالی به پنل نمی‌رود.
                     val hasEdits = values.status != null || !values.keepExpire ||
                         !values.keepDataLimit || !values.keepNote || !values.keepGroupIds ||
                         values.hwidLimit != null || values.clearHwidLimit ||
                         values.nextPlan != null || values.resetStrategy != null ||
                         values.onHoldTimeoutSeconds != null
-                    if (!hasEdits) return@saveEditor
+                    if (!hasEdits) {
+                        saveTemplatePeriod(setOf(user.id), appliedTemplate)
+                        return@saveEditor
+                    }
                     val iso = if (values.keepExpire) null else JalaliCalendar.shamsiToIso(expireShamsi)
                     PanelApi.modifyUser(
                         session, user, values.value, iso,
@@ -852,7 +917,24 @@ internal fun UsersScreenDialogs(
                         dataLimitBytes = values.dataLimitBytes, keepDataLimit = values.keepDataLimit,
                         clearHwidLimit = values.clearHwidLimit
                     )
-                    if (iso != null) store.saveRenewalDate(session.baseUrl, user.id, LocalDate.now().toString())
+                    when {
+                        iso != null -> saveEditorPeriod(user, values, iso)
+                        appliedTemplate != null -> {
+                            // Template period, with any limit-only edit folded in.
+                            val seconds = appliedTemplate.expireDuration?.takeIf { it > 0L }
+                            if (seconds != null) {
+                                store.savePeriodRecord(
+                                    session.baseUrl, user.id,
+                                    UserPeriodRecord(
+                                        LocalDate.now().toString(),
+                                        ((seconds + 86_399L) / 86_400L).toInt(),
+                                        java.time.Instant.now().plusSeconds(seconds).toString(),
+                                        editorFinalLimit(user, values)
+                                    )
+                                )
+                            }
+                        }
+                    }
                 }
             },
             session = session,
@@ -1016,7 +1098,7 @@ internal fun UsersScreenDialogs(
                     val renewedOn = LocalDate.now()
                     val newExpire = renewedOn.plusDays(days.toLong()).toString()
                     PanelApi.modifyUser(session, targetUser, targetUser.dataLimit.toDouble() / 1073741824.0, newExpire, keepDataLimit = true)
-                    store.saveRenewalDate(session.baseUrl, targetUser.id, renewedOn.toString())
+                    saveResetPeriod(targetUser, days, newExpire)
                 }
             }
         )

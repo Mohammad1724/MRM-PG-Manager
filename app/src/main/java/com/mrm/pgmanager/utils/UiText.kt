@@ -6,6 +6,8 @@ import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
 import com.mrm.pgmanager.R
 import com.mrm.pgmanager.data.model.PanelUser
+import com.mrm.pgmanager.data.model.UserPeriodRecord
+import com.mrm.pgmanager.data.model.UserTemplateItem
 
 /*
  *  پلِ بینِ منطق و زبان.
@@ -59,15 +61,32 @@ fun remainingTextShort(user: PanelUser): String {
     }
 }
 
+private fun honestTotalDays(
+    user: PanelUser,
+    renewalDate: String?,
+    periodRecord: UserPeriodRecord?,
+    templates: List<UserTemplateItem>
+): Int? = DateLogic.totalDurationDays(
+    expire = user.expire,
+    editAt = user.editAt,
+    renewalDate = renewalDate,
+    periodStart = periodRecord?.start,
+    periodTotalDays = periodRecord?.totalDays,
+    periodExpectedExpire = periodRecord?.expectedExpire,
+    periodDataLimit = periodRecord?.dataLimit,
+    dataLimit = user.dataLimit,
+    templates = templates.map { DateLogic.TemplatePeriodCandidate(it.dataLimit, it.expireDuration) }
+)
+
 /**
  * نسخهٔ فشردهٔ [remainingWithTotalText] برای ردیفِ micro: «24/30d» و در
  * فارسی «۲۴/۳۰ روز» وقتی مدتِ کل معلوم است؛ وگرنه همان [remainingTextShort].
  * on_hold خودش مدتِ کل است و همان تعداد روز می‌ماند.
  */
 @Composable
-fun remainingWithTotalTextShort(user: PanelUser, renewalDate: String?): String {
+fun remainingWithTotalTextShort(user: PanelUser, renewalDate: String?, periodRecord: UserPeriodRecord? = null, templates: List<UserTemplateItem> = emptyList()): String {
     if (user.onHoldDays != null) return remainingTextShort(user)
-    val total = DateLogic.totalDurationDays(user.expire, user.createdAt, renewalDate)
+    val total = honestTotalDays(user, renewalDate, periodRecord, templates)
         ?: return remainingTextShort(user)
     val isFa = rememberIsFa()
     return when (val d = DateLogic.daysLeft(user.expire)) {
@@ -87,9 +106,9 @@ fun remainingWithTotalTextShort(user: PanelUser, renewalDate: String?): String {
  * ارقام در فارسی فارسی‌اند.
  */
 @Composable
-fun remainingWithTotalText(user: PanelUser, renewalDate: String?): String {
+fun remainingWithTotalText(user: PanelUser, renewalDate: String?, periodRecord: UserPeriodRecord? = null, templates: List<UserTemplateItem> = emptyList()): String {
     if (user.onHoldDays != null) return remainingText(user)
-    val total = DateLogic.totalDurationDays(user.expire, user.createdAt, renewalDate)
+    val total = honestTotalDays(user, renewalDate, periodRecord, templates)
         ?: return daysLeftText(user.expire)
     val isFa = rememberIsFa()
     return when (val d = DateLogic.daysLeft(user.expire)) {

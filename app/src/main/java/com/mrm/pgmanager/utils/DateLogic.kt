@@ -132,33 +132,72 @@ object DateLogic {
         data class Days(val count: Int) : DaysLeft
     }
 
+    /** A template's exact limit/duration pair, for two-witness inference. */
+    data class TemplatePeriodCandidate(val dataLimit: Long?, val expireDurationSeconds: Long?)
+
     /**
-     * مدتِ کلِ دوره به روز، فقط وقتی شروعِ دوره معلوم است — پنل فیلدِ
-     * «مدت کل» برای کاربر فعال ندارد، پس عددِ ساختگی نشان داده نمی‌شود:
+     * مدتِ کلِ دوره به روز، فقط با شاهدِ قابلِ اعتماد — پنل فیلدِ «مدت کل»
+     * برای کاربر فعال ندارد و عددِ ساختگی نشان داده نمی‌شود:
      * - on_hold: خودِ [onHoldExpireSeconds] مدتِ کل است (گرد به بالا).
-     * - وگرنه شروع = دیرترِ تاریخِ ساخت و تاریخِ تمدیدِ محلیِ اپ؛
-     *   مدت = انقضا − شروع.
-     * شروعِ نامعلوم/آینده، مدتِ نامثبت یا کمتر از روزهای مانده → null
-     * (نمایش فقط «N روز» می‌ماند). انقضای نامحدود هم null است.
+     * - رکوردِ صریحِ دوره‌ای که همین اپ شروع کرده، اگر انقضا/حجمِ زنده
+     *   هنوز با رکورد بخواند.
+     * - استنتاجِ دو‌شاهدی: قالبِ یکتا با حجمِ دقیقاً برابر و مدتِ کافی،
+     *   و شروعِ ضمنی (انقضا − مدتِ قالب) در ±۱ روزِ `edit_at` پنل یا
+     *   تاریخِ تمدیدِ محلی.
+     *
+     * `created_at` به‌تنهایی هرگز شروعِ دوره نیست: برای کاربرِ تمدیدشده
+     * عمرِ حساب را به‌جای مدتِ پلن نشان می‌داد (187/212 روزِ ساختگی).
+     * اسنپ به مدت‌های رایج هم به‌تنهایی ممنوع است. شاهد نباشد → null و
+     * نمایش فقط «N روز» می‌ماند.
      */
     fun totalDurationDays(
         expire: String?,
-        createdAt: String?,
-        renewalDate: String?,
+        editAt: String? = null,
+        renewalDate: String? = null,
         onHoldExpireSeconds: Long? = null,
+        periodStart: String? = null,
+        periodTotalDays: Int? = null,
+        periodExpectedExpire: String? = null,
+        periodDataLimit: Long? = null,
+        dataLimit: Long = 0L,
+        templates: List<TemplatePeriodCandidate> = emptyList(),
         today: LocalDate = LocalDate.now()
     ): Int? {
         onHoldExpireSeconds?.takeIf { it > 0L }?.let {
             return ((it + 86_399L) / 86_400L).toInt()
         }
         val end = expiryDate(expire) ?: return null
-        val start = listOfNotNull(expiryDate(createdAt), expiryDate(renewalDate)).maxOrNull()
-            ?: return null
-        if (start.isAfter(today)) return null
-        val total = ChronoUnit.DAYS.between(start, end)
         val remaining = ChronoUnit.DAYS.between(today, end)
-        if (total <= 0L || (remaining > 0L && total < remaining)) return null
-        return total.toInt()
+
+        // Explicit local period record: trusted only while live state matches.
+        val recordStart = expiryDate(periodStart)
+        val recordTotal = periodTotalDays?.takeIf { it > 0 }
+        if (recordStart != null && recordTotal != null &&
+            expiryDate(periodExpectedExpire) == end &&
+            periodDataLimit == dataLimit &&
+            !recordStart.isAfter(today) &&
+            kotlin.math.abs(ChronoUnit.DAYS.between(recordStart.plusDays(recordTotal.toLong()), end)) <= 1L &&
+            (remaining <= 0L || recordTotal >= remaining)
+        ) return recordTotal
+
+        // Two-witness inference from a unique exact-limit template.
+        if (dataLimit <= 0L) return null
+        val durations = templates.asSequence()
+            .filter { it.dataLimit == dataLimit }
+            .mapNotNull { it.expireDurationSeconds?.takeIf { seconds -> seconds > 0L } }
+            .map { ((it + 86_399L) / 86_400L).toInt() }
+            .filter { remaining <= 0L || it >= remaining }
+            .distinct()
+            .toList()
+        if (durations.size != 1) return null
+        val total = durations.single()
+        val impliedStart = end.minusDays(total.toLong())
+        if (impliedStart.isAfter(today)) return null
+        val witnesses = listOfNotNull(expiryDate(editAt), expiryDate(renewalDate))
+        val corroborated = witnesses.any {
+            kotlin.math.abs(ChronoUnit.DAYS.between(it, impliedStart)) <= 1L
+        }
+        return if (corroborated) total else null
     }
 
     fun daysLeft(expire: String?): DaysLeft {

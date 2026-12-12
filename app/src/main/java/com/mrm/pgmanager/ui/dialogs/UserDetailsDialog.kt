@@ -102,9 +102,10 @@ private fun UsageRingCard(
     timeLeftValue: String,
     expireValue: String,
     exhausted: Boolean = false,
-    onHold: Boolean = false
+    onHold: Boolean = false,
+    disabled: Boolean = false
 ) {
-    val progress = userTrafficProgress(used, limit, exhausted = exhausted, onHold = onHold)
+    val progress = userTrafficProgress(used, limit, exhausted = exhausted, onHold = onHold, disabled = disabled)
     val unlimited = limit <= 0L
     val band = progress.band
     // با بازشدنِ شیت، کمان و موج از صفر تا مقدارشان می‌روند؛ تغییراتِ بعدی
@@ -112,7 +113,7 @@ private fun UsageRingCard(
     var started by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { started = true }
     val animated by animateFloatAsState(
-        targetValue = if (!started || unlimited) 0f else progress.fraction,
+        targetValue = if (!started) 0f else if (unlimited) progress.fraction else progress.fraction,
         animationSpec = DsAnim.counter(),
         label = "usageRing"
     )
@@ -121,8 +122,16 @@ private fun UsageRingCard(
     val saturated = band.color()
     // کمان جزءِ غیرمتنی است و باید روی سطحِ کارت ۳:۱ بگیرد؛ نارنجیِ خام
     // روی کارتِ روشن نمی‌گیرد، پس روشنایی‌اش تا آستانه تنظیم می‌شود.
+    // Arc one step lighter than the wave so the two layers separate at high
+    // percentages instead of merging into one flat disc.
+    val arcBase = Color(
+        red = saturated.red + (1f - saturated.red) * 0.28f,
+        green = saturated.green + (1f - saturated.green) * 0.28f,
+        blue = saturated.blue + (1f - saturated.blue) * 0.28f,
+        alpha = saturated.alpha
+    )
     val arcColor = Color(
-        WcagContrast.forBorderOn(saturated.toArgb(), theme.cardSurfaceColor.toArgb())
+        WcagContrast.forBorderOn(arcBase.toArgb(), theme.cardSurfaceColor.toArgb())
     )
     val innerBg = theme.backgroundColor
     // درصد وسطِ حلقه: وقتی موج از مرکز گذشته روی موج می‌نشیند، وگرنه روی
@@ -130,12 +139,17 @@ private fun UsageRingCard(
     // می‌شوند تا موج هم‌خانوادهٔ کمان و زنده دیده شود، نه قهوه‌ایِ کدرِ
     // ترکیبِ شفافِ قبلی (۰٫۵۰/۰٫۳۶) روی پس‌زمینهٔ تیره.
     val waveComposite = saturated.copy(alpha = 0.964f).compositeOver(innerBg)
-    val percentBg = if (!unlimited && animated >= 0.46f) waveComposite else innerBg
+    val percentBg = if (animated >= 0.46f && (!unlimited || exhausted || disabled)) waveComposite else innerBg
     val percentColor = listOf(Color.White, DsAccent.OnAccentInk, theme.inkColor)
         .maxByOrNull { WcagContrast.ratio(it.toArgb(), percentBg.toArgb()) }
         ?: theme.inkColor
     val usageSummary = if (unlimited) {
-        stringResource(R.string.ud_usage_summary_unlimited, usedLabel)
+        val base = stringResource(R.string.ud_usage_summary_unlimited, usedLabel)
+        when {
+            exhausted -> base + " · " + stringResource(R.string.expired)
+            disabled -> base + " · " + stringResource(R.string.disabled)
+            else -> base
+        }
     } else {
         stringResource(R.string.ud_usage_summary, usedLabel, totalLabel, progress.roundedPercent, leftLabel)
     }
@@ -163,6 +177,7 @@ private fun UsageRingCard(
                     // از clip(CircleShape) خودِ Box می‌آید.
                     val levelY = usageWaveLevelPx(size.height, animated)
                     val amplitude = 4.dp.toPx()
+                    var frontWavePath: Path? = null
                     listOf(0.55f to 0f, 0.92f to 1.9f).forEach { (alpha, phase) ->
                         val path = Path().apply {
                             moveTo(0f, levelY)
@@ -180,6 +195,29 @@ private fun UsageRingCard(
                             close()
                         }
                         drawPath(path, saturated.copy(alpha = alpha))
+                        if (alpha > 0.9f) {
+                            // Stroke only the sine surface, not the closed fill.
+                            frontWavePath = Path().apply {
+                                moveTo(0f, levelY)
+                                val steps = 48
+                                for (i in 1..steps) {
+                                    val x = size.width * i / steps
+                                    val y = levelY + amplitude * kotlin.math.sin(
+                                        (x / size.width) * 2f * Math.PI.toFloat() + phase
+                                    )
+                                    lineTo(x, y)
+                                }
+                            }
+                        }
+                    }
+                    // Surface line: the water level stays visible even at
+                    // 86–97%, where wave and arc otherwise merge.
+                    frontWavePath?.let { path ->
+                        drawPath(
+                            path,
+                            color = Color.White.copy(alpha = 0.35f),
+                            style = Stroke(width = 1.5.dp.toPx())
+                        )
                     }
                 }
                 val arcTopLeft = Offset(stroke / 2f, stroke / 2f)
@@ -193,8 +231,8 @@ private fun UsageRingCard(
                     size = arcSize,
                     style = Stroke(width = stroke)
                 )
-                val sweep = usageRingSweepDegrees(animated)
-                if (!unlimited && sweep > 0f) {
+                val sweep = if (unlimited) 360f else usageRingSweepDegrees(animated)
+                if (sweep > 0f) {
                     drawArc(
                         color = arcColor,
                         startAngle = -90f,
@@ -202,7 +240,12 @@ private fun UsageRingCard(
                         useCenter = false,
                         topLeft = arcTopLeft,
                         size = arcSize,
-                        style = Stroke(width = stroke, cap = StrokeCap.Round)
+                        // At >=95% a round cap folds over itself at the top
+                        // and blobs; butt cap keeps a clean seam.
+                        style = Stroke(
+                            width = stroke,
+                            cap = if (unlimited || progress.fraction >= 0.95f) StrokeCap.Butt else StrokeCap.Round
+                        )
                     )
                 }
             }
@@ -224,12 +267,17 @@ private fun UsageRingCard(
             // مصرف + ردیفِ «نامحدود» می‌ماند.
             UsageStatRow(
                 stringResource(R.string.ud_used),
-                if (unlimited) usedLabel else "$usedLabel / $totalLabel",
+                if (unlimited) "$usedLabel · $unlimitedLabel" else "$usedLabel / $totalLabel",
                 technical = true
             )
             UsageStatRow(
                 stringResource(R.string.ud_remaining),
-                if (unlimited) unlimitedLabel else leftLabel,
+                when {
+                    unlimited && exhausted -> stringResource(R.string.expired)
+                    unlimited && disabled -> stringResource(R.string.disabled)
+                    unlimited -> unlimitedLabel
+                    else -> leftLabel
+                },
                 technical = !unlimited
             )
             UsageStatRow(stringResource(R.string.ud_remaining_time), timeLeftValue, technical = false)
@@ -383,6 +431,8 @@ fun UserDetailsDialog(
     onManageDevices: (() -> Unit)? = null,
     suspended: Boolean = false,
     refreshKey: Long = 0L,
+    templates: List<UserTemplateItem> = emptyList(),
+    periodRecord: UserPeriodRecord? = null,
     /** Another user action is running; mutating actions here are paused. */
     actionsBusy: Boolean = false
 ) {
@@ -609,7 +659,9 @@ fun UserDetailsDialog(
                         // (ساخت/تمدیدِ داخلِ اپ)؛ نامعلوم باشد فقط مانده.
                         timeLeftValue = remainingWithTotalText(
                             currentUser,
-                            session?.let { store.readRenewalDate(it.baseUrl, currentUser.id) }
+                            session?.let { store.readRenewalDate(it.baseUrl, currentUser.id) },
+                            periodRecord = session?.let { store.readPeriodRecord(it.baseUrl, currentUser.id) } ?: periodRecord,
+                            templates = templates
                         ),
                         // on_hold هنوز شروع نشده، بی‌انقضا «نامحدود»، وگرنه
                         // تاریخِ شمسی مثل «ساخته شده» در همین شیت.
@@ -619,7 +671,8 @@ fun UserDetailsDialog(
                             else -> JalaliCalendar.isoToShamsi(currentUser.expire).ifBlank { currentUser.expire!!.take(10) }
                         },
                         exhausted = currentUser.status == "expired" || currentUser.status == "limited",
-                        onHold = currentUser.status == "on_hold" || currentUser.onHoldDays != null
+                        onHold = currentUser.status == "on_hold" || currentUser.onHoldDays != null,
+                        disabled = currentUser.status == "disabled"
                     )
 
                     // ── اکشن‌ها: ویرایش تمام‌عرض + ردیفِ سه‌تایی

@@ -77,6 +77,8 @@ data class PanelUser(
     val dataLimit: Long,
     val expire: String?,
     val createdAt: String?,
+    /** Panel `edit_at`: last modify/template/next-plan activation; a witness, never proof alone. */
+    val editAt: String? = null,
     val subUrl: String = "",
     val onlineAt: String? = null,
     val isOnline: Boolean = false,
@@ -117,6 +119,19 @@ data class PanelUser(
         get() = onHoldExpireDuration?.takeIf { status == "on_hold" && it > 0 }
             ?.let { ((it + 86_399L) / 86_400L).toInt() }
 }
+
+/**
+ * Explicit local record of a period this app started (reset time, template
+ * apply, or an editor renewal that moved expiry forward). The panel has no
+ * total-duration field, so this is the only first-class local witness; it is
+ * invalidated whenever the live expiry/limit no longer matches it.
+ */
+data class UserPeriodRecord(
+    val start: String,
+    val totalDays: Int,
+    val expectedExpire: String,
+    val dataLimit: Long
+)
 
 /**
  * ادمینِ پنل — برای بخشِ «ادمین‌ها» در داشبورد.

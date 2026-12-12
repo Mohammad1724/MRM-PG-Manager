@@ -400,9 +400,10 @@ class PanelApiContractTest {
     }
 
     @Test fun `parseUser reads reset strategy and auto delete`() {
-        val u = PanelApi.parseUser(JSONObject("""{"id":5,"username":"m","status":"active","used_traffic":0,"data_limit":0,"expire":null,"data_limit_reset_strategy":"month","auto_delete_in_days":14}"""))
+        val u = PanelApi.parseUser(JSONObject("""{"id":5,"username":"m","status":"active","used_traffic":0,"data_limit":0,"expire":null,"data_limit_reset_strategy":"month","auto_delete_in_days":14,"edit_at":"2026-12-06T10:00:00Z"}"""))
         assertEquals("month", u.dataLimitResetStrategy)
         assertEquals(14, u.autoDeleteDays)
+        assertEquals("2026-12-06T10:00:00Z", u.editAt)
 
         val bare = PanelApi.parseUser(JSONObject("""{"id":6,"username":"n","status":"active","used_traffic":0,"data_limit":0,"expire":null,"data_limit_reset_strategy":null,"auto_delete_in_days":null}"""))
         assertNull(bare.dataLimitResetStrategy)

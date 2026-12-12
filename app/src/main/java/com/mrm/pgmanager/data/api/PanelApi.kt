@@ -1435,6 +1435,7 @@ object PanelApi {
             dataLimit = user.optLong("data_limit", 0L),
             expire = if (user.isNull("expire")) null else user.optString("expire").takeIf { it != "null" && it != "0" },
             createdAt = if (user.isNull("created_at")) null else user.optString("created_at"),
+            editAt = if (user.isNull("edit_at")) null else user.optString("edit_at").takeIf { it.isNotBlank() && it != "null" },
             subUrl = absoluteSubUrl(user.optString("subscription_url", "").ifBlank { user.optString("sub_url", "") }, baseUrl),
             onlineAt = onlineAtStr,
             isOnline = isOnline,

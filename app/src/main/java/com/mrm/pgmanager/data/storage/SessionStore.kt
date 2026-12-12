@@ -7,6 +7,7 @@ import com.mrm.pgmanager.data.model.Session
 import com.mrm.pgmanager.data.model.AppFontScale
 import com.mrm.pgmanager.data.model.MonitoringSettings
 import com.mrm.pgmanager.data.model.PanelUser
+import com.mrm.pgmanager.data.model.UserPeriodRecord
 import com.mrm.pgmanager.data.model.SystemStats
 import com.mrm.pgmanager.data.model.UsernamePattern
 import com.mrm.pgmanager.data.model.ViewMode
@@ -421,6 +422,58 @@ class SessionStore(context: Context) {
         prefs.edit().putString("renewal_dates", obj.toString()).apply()
     }
 
+    /**
+     * Explicit period records for periods this app started. Unlike a bare
+     * renewal date, a record carries the total and the expected live state,
+     * so a later outside-app change invalidates it instead of producing a
+     * fabricated denominator.
+     */
+    fun readPeriodRecord(baseUrl: String, userId: Long): UserPeriodRecord? = runCatching {
+        val obj = org.json.JSONObject(prefs.getString("period_records", "{}") ?: "{}")
+        parsePeriodRecord(obj.optJSONObject("$baseUrl|$userId"))
+    }.getOrNull()
+
+    fun readPeriodRecords(baseUrl: String): Map<Long, UserPeriodRecord> = runCatching {
+        val obj = org.json.JSONObject(prefs.getString("period_records", "{}") ?: "{}")
+        val prefix = "$baseUrl|"
+        buildMap {
+            obj.keys().forEach { key ->
+                if (key.startsWith(prefix)) {
+                    val id = key.removePrefix(prefix).toLongOrNull()
+                    val record = parsePeriodRecord(obj.optJSONObject(key))
+                    if (id != null && record != null) put(id, record)
+                }
+            }
+        }
+    }.getOrDefault(emptyMap())
+
+    private fun parsePeriodRecord(obj: org.json.JSONObject?): UserPeriodRecord? {
+        if (obj == null) return null
+        val start = obj.optString("start").takeIf { it.isNotBlank() } ?: return null
+        val totalDays = obj.optInt("total_days").takeIf { it > 0 } ?: return null
+        val expectedExpire = obj.optString("expected_expire").takeIf { it.isNotBlank() } ?: return null
+        if (!obj.has("data_limit")) return null
+        return UserPeriodRecord(start, totalDays, expectedExpire, obj.optLong("data_limit"))
+    }
+
+    fun savePeriodRecord(baseUrl: String, userId: Long, record: UserPeriodRecord) {
+        val obj = org.json.JSONObject(prefs.getString("period_records", "{}") ?: "{}")
+        obj.put("$baseUrl|$userId", org.json.JSONObject().apply {
+            put("start", record.start)
+            put("total_days", record.totalDays)
+            put("expected_expire", record.expectedExpire)
+            put("data_limit", record.dataLimit)
+        })
+        prefs.edit().putString("period_records", obj.toString()).apply()
+        saveRenewalDate(baseUrl, userId, record.start)
+    }
+
+    fun clearPeriodRecord(baseUrl: String, userId: Long) {
+        val obj = org.json.JSONObject(prefs.getString("period_records", "{}") ?: "{}")
+        obj.remove("$baseUrl|$userId")
+        prefs.edit().putString("period_records", obj.toString()).apply()
+    }
+
     // === کش آفلاین: آخرین داده‌های موفق دریافتی (کل لیستِ لودشده، بدون محدودیت ۴۰۰تایی) ===
     fun saveUsersCache(session: Session, users: List<PanelUser>) {
         if (!readMonitoringSettings().offlineCacheEnabled) return
@@ -429,7 +482,7 @@ class SessionStore(context: Context) {
             arr.put(org.json.JSONObject().apply {
                 put("id", u.id); put("username", u.username); put("status", u.status)
                 put("used_traffic", u.usedTraffic); put("data_limit", u.dataLimit)
-                put("expire", u.expire ?: ""); put("created_at", u.createdAt ?: "")
+                put("expire", u.expire ?: ""); put("created_at", u.createdAt ?: ""); put("edit_at", u.editAt ?: "")
                 put("sub_url", u.subUrl); put("online_at", u.onlineAt ?: ""); put("note", u.note ?: "")
                 if (u.hwidLimit != null) put("hwid_limit", u.hwidLimit)
                 // تعدادِ دستگاه هم باید در کش بماند؛ نبودنش بجِ دستگاهِ
@@ -497,6 +550,7 @@ class SessionStore(context: Context) {
                     id = o.optLong("id"), username = o.optString("username"), status = o.optString("status"),
                     usedTraffic = o.optLong("used_traffic"), dataLimit = o.optLong("data_limit"),
                     expire = o.optString("expire").ifBlank { null }, createdAt = o.optString("created_at").ifBlank { null },
+                    editAt = o.optString("edit_at").ifBlank { null },
                     subUrl = o.optString("sub_url"), onlineAt = onlineAt, isOnline = wasOnline,
                     note = o.optString("note").ifBlank { null }, hwidLimit = if (o.has("hwid_limit") && !o.isNull("hwid_limit")) o.optInt("hwid_limit").takeIf { it >= 0 } else null,
                     hwidCount = if (o.has("hwid_count") && !o.isNull("hwid_count")) o.optInt("hwid_count").takeIf { it >= 0 } else null,

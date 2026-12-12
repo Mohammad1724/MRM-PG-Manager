@@ -324,6 +324,24 @@ internal fun UsersScreen(
     // («24/30d») بدون پارسِ JSON به‌ازای هر کارت معلوم باشد؛ با تغییرِ
     // فهرست (تمدید/ریفرش) دوباره خوانده می‌شوند.
     val renewalDates = remember(session, ui.users) { store.readRenewalDates(session.baseUrl) }
+    val periodRecords = remember(session, ui.users) { store.readPeriodRecords(session.baseUrl) }
+    // Templates load/cache once here for honest total-duration inference in
+    // rows and details; no per-row or per-sheet template request.
+    val templatesKey = PanelCache.templatesKey(session)
+    var periodTemplates by retained.retain("periodTemplates") {
+        mutableStateOf(PanelCache.get<List<UserTemplateItem>>(templatesKey) ?: emptyList())
+    }
+    LaunchedEffect(session) {
+        if (!com.mrm.pgmanager.data.AdminAccess.canFor(session, "templates", "read")) {
+            periodTemplates = emptyList()
+            PanelCache.invalidate(templatesKey)
+        } else if (!PanelCache.isFresh(templatesKey)) {
+            runCatching { PanelApi.userTemplates(session) }
+                .onSuccess { periodTemplates = it; PanelCache.put(templatesKey, it) }
+        } else {
+            periodTemplates = PanelCache.get<List<UserTemplateItem>>(templatesKey) ?: periodTemplates
+        }
+    }
 
     // Prune only against the full loaded list in the default view, never
     // against the filtered/processed list: searching or filtering must not
@@ -480,7 +498,7 @@ internal fun UsersScreen(
                                 if (index >= processedUsers.lastIndex - 4) {
                                     LaunchedEffect(index, processedUsers.size) { if (ui.pageError == null) ui.loadMore() }
                                 }
-                                Box(Modifier.animateItem().listIntro(listIntro, index)) { LuxuryGridCard(user, selected = ui.selectedUserIds.contains(user.id), rowActionsEnabled = !ui.bulkBusy, onSelectToggle = { ui.toggleSelection(user) }, onClick = { if (!ui.bulkBusy) ui.selectedUser = user }, onShareSubscription = { if (!ui.bulkBusy) ui.qrWithFetch(it) }, onLongClick = { if (!ui.bulkBusy) ui.quickActionUser = user }, onMore = { if (!ui.bulkBusy) ui.quickActionUser = user }, debtorInfo = ui.debtorFor(user), renewalDate = renewalDates[user.id]) }
+                                Box(Modifier.animateItem().listIntro(listIntro, index)) { LuxuryGridCard(user, selected = ui.selectedUserIds.contains(user.id), rowActionsEnabled = !ui.bulkBusy, onSelectToggle = { ui.toggleSelection(user) }, onClick = { if (!ui.bulkBusy) ui.selectedUser = user }, onShareSubscription = { if (!ui.bulkBusy) ui.qrWithFetch(it) }, onLongClick = { if (!ui.bulkBusy) ui.quickActionUser = user }, onMore = { if (!ui.bulkBusy) ui.quickActionUser = user }, debtorInfo = ui.debtorFor(user), renewalDate = renewalDates[user.id], periodRecord = periodRecords[user.id], templates = periodTemplates) }
                             }
                             if (ui.pageError != null) {
                                 item {
@@ -503,7 +521,7 @@ internal fun UsersScreen(
                                 if (index >= processedUsers.lastIndex - 4) {
                                     LaunchedEffect(index, processedUsers.size) { if (ui.pageError == null) ui.loadMore() }
                                 }
-                                Box(Modifier.animateItem().listIntro(listIntro, index)) { LuxuryCompactRow(user, selected = ui.selectedUserIds.contains(user.id), rowActionsEnabled = !ui.bulkBusy, onSelectToggle = { ui.toggleSelection(user) }, onClick = { if (!ui.bulkBusy) ui.selectedUser = user }, onShareSubscription = { if (!ui.bulkBusy) ui.qrWithFetch(it) }, onLongClick = { if (!ui.bulkBusy) ui.quickActionUser = user }, onMore = { if (!ui.bulkBusy) ui.quickActionUser = user }, debtorInfo = ui.debtorFor(user), renewalDate = renewalDates[user.id]) }
+                                Box(Modifier.animateItem().listIntro(listIntro, index)) { LuxuryCompactRow(user, selected = ui.selectedUserIds.contains(user.id), rowActionsEnabled = !ui.bulkBusy, onSelectToggle = { ui.toggleSelection(user) }, onClick = { if (!ui.bulkBusy) ui.selectedUser = user }, onShareSubscription = { if (!ui.bulkBusy) ui.qrWithFetch(it) }, onLongClick = { if (!ui.bulkBusy) ui.quickActionUser = user }, onMore = { if (!ui.bulkBusy) ui.quickActionUser = user }, debtorInfo = ui.debtorFor(user), renewalDate = renewalDates[user.id], periodRecord = periodRecords[user.id], templates = periodTemplates) }
                             }
                             if (ui.pageError != null) {
                                 item {
@@ -526,7 +544,7 @@ internal fun UsersScreen(
                                 if (index >= processedUsers.lastIndex - 4) {
                                     LaunchedEffect(index, processedUsers.size) { if (ui.pageError == null) ui.loadMore() }
                                 }
-                                Box(Modifier.animateItem().listIntro(listIntro, index)) { LuxuryMicroRow(user, selected = ui.selectedUserIds.contains(user.id), rowActionsEnabled = !ui.bulkBusy, onSelectToggle = { ui.toggleSelection(user) }, onClick = { if (!ui.bulkBusy) ui.selectedUser = user }, onShareSubscription = { if (!ui.bulkBusy) ui.qrWithFetch(it) }, onLongClick = { if (!ui.bulkBusy) ui.quickActionUser = user }, onMore = { if (!ui.bulkBusy) ui.quickActionUser = user }, debtorInfo = ui.debtorFor(user), renewalDate = renewalDates[user.id]) }
+                                Box(Modifier.animateItem().listIntro(listIntro, index)) { LuxuryMicroRow(user, selected = ui.selectedUserIds.contains(user.id), rowActionsEnabled = !ui.bulkBusy, onSelectToggle = { ui.toggleSelection(user) }, onClick = { if (!ui.bulkBusy) ui.selectedUser = user }, onShareSubscription = { if (!ui.bulkBusy) ui.qrWithFetch(it) }, onLongClick = { if (!ui.bulkBusy) ui.quickActionUser = user }, onMore = { if (!ui.bulkBusy) ui.quickActionUser = user }, debtorInfo = ui.debtorFor(user), renewalDate = renewalDates[user.id], periodRecord = periodRecords[user.id], templates = periodTemplates) }
                             }
                             if (ui.pageError != null) {
                                 item {
@@ -815,6 +833,7 @@ internal fun UsersScreen(
     UsersScreenDialogs(
         ui = ui,
         session = session,
+        templates = periodTemplates,
         monitoringSettings = monitoringSettings,
         defaultCurrency = defaultCurrency,
         themeState = themeState,
