@@ -49,12 +49,34 @@ fun remainingText(user: PanelUser): String {
  */
 @Composable
 fun remainingTextShort(user: PanelUser): String {
-    user.onHoldDays?.let { return stringResource(R.string.dl_days_short, it) }
+    val isFa = rememberIsFa()
+    user.onHoldDays?.let { return stringResource(R.string.dl_days_short, localizedCount(it, isFa)) }
     return when (val d = DateLogic.daysLeft(user.expire)) {
         DateLogic.DaysLeft.Unlimited -> "∞"
         DateLogic.DaysLeft.Expired -> stringResource(R.string.dl_expired)
         DateLogic.DaysLeft.Today -> stringResource(R.string.dl_today)
-        is DateLogic.DaysLeft.Days -> stringResource(R.string.dl_days_short, d.count)
+        is DateLogic.DaysLeft.Days -> stringResource(R.string.dl_days_short, localizedCount(d.count, isFa))
+    }
+}
+
+/**
+ * نسخهٔ فشردهٔ [remainingWithTotalText] برای ردیفِ micro: «24/30d» و در
+ * فارسی «۲۴/۳۰ روز» وقتی مدتِ کل معلوم است؛ وگرنه همان [remainingTextShort].
+ * on_hold خودش مدتِ کل است و همان تعداد روز می‌ماند.
+ */
+@Composable
+fun remainingWithTotalTextShort(user: PanelUser, renewalDate: String?): String {
+    if (user.onHoldDays != null) return remainingTextShort(user)
+    val total = DateLogic.totalDurationDays(user.expire, user.createdAt, renewalDate)
+        ?: return remainingTextShort(user)
+    val isFa = rememberIsFa()
+    return when (val d = DateLogic.daysLeft(user.expire)) {
+        DateLogic.DaysLeft.Unlimited -> "∞"
+        DateLogic.DaysLeft.Expired -> stringResource(R.string.dl_expired)
+        DateLogic.DaysLeft.Today ->
+            stringResource(R.string.dl_days_short_of_total, localizedCount(0, isFa), localizedCount(total, isFa))
+        is DateLogic.DaysLeft.Days ->
+            stringResource(R.string.dl_days_short_of_total, localizedCount(d.count, isFa), localizedCount(total, isFa))
     }
 }
 

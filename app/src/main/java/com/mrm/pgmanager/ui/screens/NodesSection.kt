@@ -841,12 +841,9 @@ internal fun NodeUsageBar(node: PanelNode) {
     val theme = LocalThemeState.current
     if (node.dataLimit <= 0) return
     val used = node.uplink + node.downlink
-    val fraction = (used.toDouble() / node.dataLimit.toDouble()).coerceIn(0.0, 1.0).toFloat()
-    val barColor = when {
-        fraction >= 0.9f -> DsSemantic.Danger
-        fraction >= 0.7f -> DsSemantic.Warning
-        else -> DsSemantic.Success
-    }
+    val progress = userTrafficProgress(used, node.dataLimit)
+    val fraction = progress.fraction
+    val barColor = progress.band.colorOn(theme.cardSurfaceColor)
     Box(
         Modifier.fillMaxWidth().height(4.dp).clip(DsRadius.Full)
             .background(theme.mutedColor.copy(alpha = 0.18f))

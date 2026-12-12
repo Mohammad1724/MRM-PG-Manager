@@ -13,6 +13,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.dp
 import com.mrm.pgmanager.R
@@ -139,6 +140,21 @@ class MicroRowLayoutTest {
             assertTrue("$tag: نتیجهٔ layout متن در دسترس نیست", results.isNotEmpty())
             assertFalse("$tag بریده شده (…) — حدِ مصرف/روزِ مانده باید کامل دیده شود", results[0].isLineEllipsized(0))
         }
+    }
+
+    @Test fun remaining_showsTotalDays_whenPeriodStartKnown() {
+        // ساخته‌شده ۱۱ روز پیش، انقضا ۱۹ روز دیگر = دورهٔ ۳۰روزه: «19/30d».
+        val user = worst.copy(
+            createdAt = Instant.now().minus(11, ChronoUnit.DAYS).toString()
+        )
+        rule.setContent {
+            Box(Modifier.width(360.dp)) { LuxuryMicroRow(user, onClick = {}) }
+        }
+        rule.onNodeWithText("19/30d", useUnmergedTree = true).assertExists()
+        val results = mutableListOf<TextLayoutResult>()
+        node("micro_remaining").fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action?.invoke(results)
+        assertTrue(results.isNotEmpty())
+        assertFalse("«19/30d» بریده شده", results[0].isLineEllipsized(0))
     }
 
     @Test fun trafficAndRemaining_neverOverlap() {

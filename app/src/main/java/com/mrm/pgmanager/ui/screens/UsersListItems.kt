@@ -90,8 +90,8 @@ import com.mrm.pgmanager.utils.JalaliCalendar
 import com.mrm.pgmanager.utils.lastSeenText
 import com.mrm.pgmanager.utils.lastSeenShort
 import com.mrm.pgmanager.utils.formatBytes
-import com.mrm.pgmanager.utils.remainingText
-import com.mrm.pgmanager.utils.remainingTextShort
+import com.mrm.pgmanager.utils.remainingWithTotalText
+import com.mrm.pgmanager.utils.remainingWithTotalTextShort
 import com.mrm.pgmanager.utils.NotificationHelper
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.isActive
@@ -235,20 +235,35 @@ internal fun UserMetaLine(
 
 /** متنِ وضعیت برای کارت: اول وضعیت (غیرفعال/منقضی/محدود)، بعد روزِ مانده. */
 @Composable
-internal fun cardStatusText(user: PanelUser): String = when (user.status) {
+internal fun cardStatusText(user: PanelUser, renewalDate: String? = null): String = when (user.status) {
     "disabled" -> stringResource(R.string.disabled)
     "expired" -> stringResource(R.string.expired)
     "limited" -> stringResource(R.string.limited)
     "on_hold" -> user.onHoldDays?.let { stringResource(R.string.dl_on_hold_days, it) } ?: stringResource(R.string.on_hold_users)
-    else -> daysLeftText(user.expire)
+    else -> remainingWithTotalText(user, renewalDate)
 }
 
-private fun TrafficBand.color(grid: Boolean = false): Color = when (this) {
-    TrafficBand.NO_LIMIT -> DsNeutral.MutedLight
-    TrafficBand.NORMAL -> if (grid) DsSemantic.Success else GlassGreen
-    TrafficBand.WARNING -> if (grid) DsSemantic.Warning else GlassAmber
-    TrafficBand.DANGER -> if (grid) DsSemantic.Danger else GlassRed
+/** رنگِ یکدستِ باندِ مصرف — همان رنگ‌های کارتِ جزئیات، در هر سه نما. */
+internal fun UsageBand.color(): Color = when (this) {
+    UsageBand.GREEN, UsageBand.UNLIMITED -> DsSemantic.Success
+    UsageBand.ORANGE -> Color(0xFFF59E0B)
+    UsageBand.DEEP_ORANGE -> Color(0xFFEA580C)
+    UsageBand.RED -> Color(0xFFDC2626)
+    UsageBand.ON_HOLD -> DsSemantic.Violet
 }
+
+/**
+ * رنگِ باند روی سطحِ کارت با گاردِ غیرمتنی ۳:۱ — نارنجیِ خام روی کارتِ
+ * روشن نمی‌گیرد و تیره‌تر می‌شود؛ روی تیره همان رنگِ زنده می‌ماند.
+ */
+internal fun UsageBand.colorOn(surface: Color): Color = metaIconOn(color(), surface)
+
+/** پیشرفتِ مصرفِ کاربر با وضعیتش: منقضی/محدود قرمز، در انتظار بنفش. */
+internal fun PanelUser.usageProgress(): UserTrafficProgress = userTrafficProgress(
+    usedTraffic, dataLimit,
+    exhausted = status == "expired" || status == "limited",
+    onHold = status == "on_hold" || onHoldDays != null
+)
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -263,15 +278,16 @@ internal fun LuxuryGridCard(
     onShareSubscription: (PanelUser) -> Unit = {},
     onLongClick: (PanelUser) -> Unit = {},
     onMore: (PanelUser) -> Unit = {},
-    debtorInfo: DebtorInfo? = null
+    debtorInfo: DebtorInfo? = null,
+    renewalDate: String? = null
 ) {
     // PasarGuard-faithful: compact, no glass, thin progress, subtle status. Matches reference list screenshot.
     val theme = LocalThemeState.current
-    val progress = userTrafficProgress(user.usedTraffic, user.dataLimit)
-    val progressColor = progress.band.color(grid = true)
+    val progress = user.usageProgress()
     val shape = DsRadius.Lg
     val cardFill = if (selected) theme.accentPrimary.copy(alpha = 0.12f) else theme.cardSurfaceColor
     val cardSurface = cardFill.compositeOver(theme.backgroundColor)
+    val progressColor = progress.band.colorOn(cardSurface)
 
     // نمای گرید: کارت شیشه‌ای با سایهٔ نرم و مرز ظریف design system جدید.
     Box(
@@ -311,7 +327,7 @@ internal fun LuxuryGridCard(
                 isTechnical = true
             )
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)) {
-                Text("${cardStatusText(user)}", fontSize = DsFont.Caption, color = theme.mutedColor, modifier = Modifier.weight(1f), maxLines = 1)
+                Text(cardStatusText(user, renewalDate), fontSize = DsFont.Caption, color = theme.mutedColor, modifier = Modifier.weight(1f), maxLines = 1)
                 MrmText(
                     text = if (user.dataLimit == 0L) "∞" else "${progress.roundedPercent}%",
                     fontSize = DsFont.Caption, 
@@ -499,15 +515,16 @@ internal fun LuxuryCompactRow(
     onShareSubscription: (PanelUser) -> Unit = {},
     onLongClick: (PanelUser) -> Unit = {},
     onMore: (PanelUser) -> Unit = {},
-    debtorInfo: DebtorInfo? = null
+    debtorInfo: DebtorInfo? = null,
+    renewalDate: String? = null
 ) {
     val theme = LocalThemeState.current
-    val progress = userTrafficProgress(user.usedTraffic, user.dataLimit)
-    val progressColor = progress.band.color()
+    val progress = user.usageProgress()
     val traffic = if (user.dataLimit == 0L) "${formatBytes(user.usedTraffic)} / " + stringResource(R.string.unlimited) else "${formatBytes(user.usedTraffic)} / ${formatBytes(user.dataLimit)}"
     val shape = DsRadius.Lg
     val cardFill = if (selected) theme.accentPrimary.copy(alpha = 0.12f) else theme.cardSurfaceColor
     val cardSurface = cardFill.compositeOver(theme.backgroundColor)
+    val progressColor = progress.band.colorOn(cardSurface)
 
     Box(
         Modifier.fillMaxWidth()
@@ -548,7 +565,7 @@ internal fun LuxuryCompactRow(
                 }
                 Column(horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(DsSpacing.Xxs)) {
                     Text(stringResource(R.string.remaining_credit), fontSize = DsFont.Caption, fontWeight = FontWeight.Medium, color = theme.mutedColor)
-                    MrmText(remainingText(user), fontSize = DsFont.Caption, fontWeight = FontWeight.Bold, maxLines = 1, isTechnical = false)
+                    MrmText(remainingWithTotalText(user, renewalDate), fontSize = DsFont.Caption, fontWeight = FontWeight.Bold, maxLines = 1, isTechnical = false)
                 }
             }
 
@@ -582,15 +599,16 @@ internal fun LuxuryMicroRow(
     onShareSubscription: (PanelUser) -> Unit = {},
     onLongClick: (PanelUser) -> Unit = {},
     onMore: (PanelUser) -> Unit = {},
-    debtorInfo: DebtorInfo? = null
+    debtorInfo: DebtorInfo? = null,
+    renewalDate: String? = null
 ) {
     val theme = LocalThemeState.current
-    val progress = userTrafficProgress(user.usedTraffic, user.dataLimit)
-    val progressColor = progress.band.color()
+    val progress = user.usageProgress()
     val traffic = "${formatBytes(user.usedTraffic)}/${if (user.dataLimit == 0L) "∞" else formatBytes(user.dataLimit)}"
     val shape = DsRadius.Lg
     val cardFill = if (selected) theme.accentPrimary.copy(alpha = 0.12f) else theme.cardSurfaceColor
     val cardSurface = cardFill.compositeOver(theme.backgroundColor)
+    val progressColor = progress.band.colorOn(cardSurface)
 
     Box(
         Modifier.fillMaxWidth()
@@ -615,7 +633,9 @@ internal fun LuxuryMicroRow(
                 // تنگنا با «…» کوتاه می‌شود — دیگر دو متن روی هم نمی‌افتند («7 GB/30 GB19»).
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                     MrmText(traffic, modifier = Modifier.weight(1f, fill = false).testTag("micro_traffic"), fontSize = DsFont.Caption, color = theme.mutedColor, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, isTechnical = true)
-                    MrmText(remainingTextShort(user), modifier = Modifier.padding(start = DsSpacing.Xs).widthIn(max = 56.dp).testTag("micro_remaining"), fontSize = DsFont.Caption, color = theme.mutedColor, maxLines = 1, overflow = TextOverflow.Ellipsis, isTechnical = false)
+                    val remainingShort = remainingWithTotalTextShort(user, renewalDate)
+                    val remainingFull = remainingWithTotalText(user, renewalDate)
+                    MrmText(remainingShort, modifier = Modifier.padding(start = DsSpacing.Xs).widthIn(max = 64.dp).semantics { contentDescription = remainingFull }.testTag("micro_remaining"), fontSize = DsFont.Caption, color = theme.mutedColor, maxLines = 1, overflow = TextOverflow.Ellipsis, isTechnical = false)
                 }
                 PGProgressBar(progress = progress.fraction, modifier = Modifier.fillMaxWidth().testTag("micro_bar"), fill = progressColor, track = if (theme.isDark) Color.White.copy(0.12f) else DsNeutral.BackgroundAlt)
             }

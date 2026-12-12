@@ -400,6 +400,21 @@ class SessionStore(context: Context) {
         obj.optString("$baseUrl|$userId").takeIf { it.isNotBlank() }
     }.getOrNull()
 
+    /** همهٔ تاریخ‌های تمدیدِ یک پنل یک‌جا، برای فهرستِ کاربران (بدون پارسِ JSON به‌ازای هر ردیف). */
+    fun readRenewalDates(baseUrl: String): Map<Long, String> = runCatching {
+        val obj = org.json.JSONObject(prefs.getString("renewal_dates", "{}") ?: "{}")
+        val prefix = "$baseUrl|"
+        buildMap {
+            obj.keys().forEach { key ->
+                if (key.startsWith(prefix)) {
+                    val id = key.removePrefix(prefix).toLongOrNull()
+                    val date = obj.optString(key).takeIf { it.isNotBlank() }
+                    if (id != null && date != null) put(id, date)
+                }
+            }
+        }
+    }.getOrDefault(emptyMap())
+
     fun saveRenewalDate(baseUrl: String, userId: Long, isoDate: String) {
         val obj = org.json.JSONObject(prefs.getString("renewal_dates", "{}") ?: "{}")
         obj.put("$baseUrl|$userId", isoDate)

@@ -320,6 +320,10 @@ internal fun UsersScreen(
             )
         )
     }
+    // تاریخ‌های تمدیدِ داخلِ اپ یک‌جا خوانده می‌شوند تا مدتِ کلِ هر ردیف
+    // («24/30d») بدون پارسِ JSON به‌ازای هر کارت معلوم باشد؛ با تغییرِ
+    // فهرست (تمدید/ریفرش) دوباره خوانده می‌شوند.
+    val renewalDates = remember(session, ui.users) { store.readRenewalDates(session.baseUrl) }
 
     // Prune only against the full loaded list in the default view, never
     // against the filtered/processed list: searching or filtering must not
@@ -476,7 +480,7 @@ internal fun UsersScreen(
                                 if (index >= processedUsers.lastIndex - 4) {
                                     LaunchedEffect(index, processedUsers.size) { if (ui.pageError == null) ui.loadMore() }
                                 }
-                                Box(Modifier.animateItem().listIntro(listIntro, index)) { LuxuryGridCard(user, selected = ui.selectedUserIds.contains(user.id), rowActionsEnabled = !ui.bulkBusy, onSelectToggle = { ui.toggleSelection(user) }, onClick = { if (!ui.bulkBusy) ui.selectedUser = user }, onShareSubscription = { if (!ui.bulkBusy) ui.qrWithFetch(it) }, onLongClick = { if (!ui.bulkBusy) ui.quickActionUser = user }, onMore = { if (!ui.bulkBusy) ui.quickActionUser = user }, debtorInfo = ui.debtorFor(user)) }
+                                Box(Modifier.animateItem().listIntro(listIntro, index)) { LuxuryGridCard(user, selected = ui.selectedUserIds.contains(user.id), rowActionsEnabled = !ui.bulkBusy, onSelectToggle = { ui.toggleSelection(user) }, onClick = { if (!ui.bulkBusy) ui.selectedUser = user }, onShareSubscription = { if (!ui.bulkBusy) ui.qrWithFetch(it) }, onLongClick = { if (!ui.bulkBusy) ui.quickActionUser = user }, onMore = { if (!ui.bulkBusy) ui.quickActionUser = user }, debtorInfo = ui.debtorFor(user), renewalDate = renewalDates[user.id]) }
                             }
                             if (ui.pageError != null) {
                                 item {
@@ -499,7 +503,7 @@ internal fun UsersScreen(
                                 if (index >= processedUsers.lastIndex - 4) {
                                     LaunchedEffect(index, processedUsers.size) { if (ui.pageError == null) ui.loadMore() }
                                 }
-                                Box(Modifier.animateItem().listIntro(listIntro, index)) { LuxuryCompactRow(user, selected = ui.selectedUserIds.contains(user.id), rowActionsEnabled = !ui.bulkBusy, onSelectToggle = { ui.toggleSelection(user) }, onClick = { if (!ui.bulkBusy) ui.selectedUser = user }, onShareSubscription = { if (!ui.bulkBusy) ui.qrWithFetch(it) }, onLongClick = { if (!ui.bulkBusy) ui.quickActionUser = user }, onMore = { if (!ui.bulkBusy) ui.quickActionUser = user }, debtorInfo = ui.debtorFor(user)) }
+                                Box(Modifier.animateItem().listIntro(listIntro, index)) { LuxuryCompactRow(user, selected = ui.selectedUserIds.contains(user.id), rowActionsEnabled = !ui.bulkBusy, onSelectToggle = { ui.toggleSelection(user) }, onClick = { if (!ui.bulkBusy) ui.selectedUser = user }, onShareSubscription = { if (!ui.bulkBusy) ui.qrWithFetch(it) }, onLongClick = { if (!ui.bulkBusy) ui.quickActionUser = user }, onMore = { if (!ui.bulkBusy) ui.quickActionUser = user }, debtorInfo = ui.debtorFor(user), renewalDate = renewalDates[user.id]) }
                             }
                             if (ui.pageError != null) {
                                 item {
@@ -522,7 +526,7 @@ internal fun UsersScreen(
                                 if (index >= processedUsers.lastIndex - 4) {
                                     LaunchedEffect(index, processedUsers.size) { if (ui.pageError == null) ui.loadMore() }
                                 }
-                                Box(Modifier.animateItem().listIntro(listIntro, index)) { LuxuryMicroRow(user, selected = ui.selectedUserIds.contains(user.id), rowActionsEnabled = !ui.bulkBusy, onSelectToggle = { ui.toggleSelection(user) }, onClick = { if (!ui.bulkBusy) ui.selectedUser = user }, onShareSubscription = { if (!ui.bulkBusy) ui.qrWithFetch(it) }, onLongClick = { if (!ui.bulkBusy) ui.quickActionUser = user }, onMore = { if (!ui.bulkBusy) ui.quickActionUser = user }, debtorInfo = ui.debtorFor(user)) }
+                                Box(Modifier.animateItem().listIntro(listIntro, index)) { LuxuryMicroRow(user, selected = ui.selectedUserIds.contains(user.id), rowActionsEnabled = !ui.bulkBusy, onSelectToggle = { ui.toggleSelection(user) }, onClick = { if (!ui.bulkBusy) ui.selectedUser = user }, onShareSubscription = { if (!ui.bulkBusy) ui.qrWithFetch(it) }, onLongClick = { if (!ui.bulkBusy) ui.quickActionUser = user }, onMore = { if (!ui.bulkBusy) ui.quickActionUser = user }, debtorInfo = ui.debtorFor(user), renewalDate = renewalDates[user.id]) }
                             }
                             if (ui.pageError != null) {
                                 item {

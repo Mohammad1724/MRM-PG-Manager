@@ -4,44 +4,46 @@ import org.junit.Assert.assertEquals
 import org.junit.Test
 
 class UserTrafficProgressTest {
-    @Test fun `label rounds to nearest integer independently of warning thresholds`() {
+    @Test fun `label rounds to nearest integer independently of band thresholds`() {
         assertEquals(9, userTrafficProgress(87, 1000).roundedPercent)
-        assertEquals(UserTrafficProgress(.697f, 70, TrafficBand.NORMAL), userTrafficProgress(697, 1000))
-        assertEquals(UserTrafficProgress(.7f, 70, TrafficBand.WARNING), userTrafficProgress(700, 1000))
-        assertEquals(UserTrafficProgress(.897f, 90, TrafficBand.WARNING), userTrafficProgress(897, 1000))
-        assertEquals(UserTrafficProgress(.9f, 90, TrafficBand.DANGER), userTrafficProgress(900, 1000))
+        // 62% is orange everywhere now (list and details share one rule).
+        assertEquals(UserTrafficProgress(.62f, 62, UsageBand.ORANGE), userTrafficProgress(620, 1000))
+        assertEquals(UserTrafficProgress(.697f, 70, UsageBand.ORANGE), userTrafficProgress(697, 1000))
+    }
+
+    @Test fun `unified bands switch at 50 80 and 100 percent`() {
+        assertEquals(UsageBand.GREEN, userTrafficProgress(0, 1000).band)
+        assertEquals(UsageBand.GREEN, userTrafficProgress(499, 1000).band)
+        assertEquals(UsageBand.ORANGE, userTrafficProgress(500, 1000).band)
+        assertEquals(UsageBand.ORANGE, userTrafficProgress(799, 1000).band)
+        assertEquals(UsageBand.DEEP_ORANGE, userTrafficProgress(800, 1000).band)
+        assertEquals(UsageBand.DEEP_ORANGE, userTrafficProgress(999, 1000).band)
+        assertEquals(UsageBand.RED, userTrafficProgress(1000, 1000).band)
+        assertEquals(UsageBand.RED, userTrafficProgress(1500, 1000).band)
     }
 
     @Test fun `non-divisible byte limits cross thresholds only once reached`() {
-        assertEquals(TrafficBand.NORMAL, userTrafficProgress(70, 101).band)
-        assertEquals(TrafficBand.WARNING, userTrafficProgress(71, 101).band)
-        assertEquals(TrafficBand.WARNING, userTrafficProgress(90, 101).band)
-        assertEquals(TrafficBand.DANGER, userTrafficProgress(91, 101).band)
+        // 101 bytes: 50% = 50.5 -> orange from 51; 80% = 80.8 -> deep orange from 81.
+        assertEquals(UsageBand.GREEN, userTrafficProgress(50, 101).band)
+        assertEquals(UsageBand.ORANGE, userTrafficProgress(51, 101).band)
+        assertEquals(UsageBand.ORANGE, userTrafficProgress(80, 101).band)
+        assertEquals(UsageBand.DEEP_ORANGE, userTrafficProgress(81, 101).band)
+        assertEquals(UsageBand.DEEP_ORANGE, userTrafficProgress(100, 101).band)
+        assertEquals(UsageBand.RED, userTrafficProgress(101, 101).band)
+    }
+
+    @Test fun `band overrides for exhausted on-hold and unlimited`() {
+        assertEquals(UsageBand.RED, userTrafficProgress(10, 1000, exhausted = true).band)
+        assertEquals(UsageBand.RED, userTrafficProgress(10, 0, exhausted = true).band)
+        assertEquals(UsageBand.ON_HOLD, userTrafficProgress(900, 1000, onHold = true).band)
+        assertEquals(UsageBand.UNLIMITED, userTrafficProgress(900, 0).band)
+        assertEquals(UsageBand.GREEN, userTrafficProgress(-5, 1000).band)
     }
 
     @Test fun `unlimited and out of range usage preserve safe bar values`() {
-        assertEquals(UserTrafficProgress(0f, 0, TrafficBand.NO_LIMIT), userTrafficProgress(50, 0))
-        assertEquals(UserTrafficProgress(0f, 0, TrafficBand.NORMAL), userTrafficProgress(-1, 100))
-        assertEquals(UserTrafficProgress(1f, 100, TrafficBand.DANGER), userTrafficProgress(Long.MAX_VALUE, 100))
-    }
-
-    @Test fun `details card bands switch at 50 80 and 100 percent`() {
-        assertEquals(UsageCardBand.GREEN, usageCardBand(0, 1000))
-        assertEquals(UsageCardBand.GREEN, usageCardBand(499, 1000))
-        assertEquals(UsageCardBand.ORANGE, usageCardBand(500, 1000))
-        assertEquals(UsageCardBand.ORANGE, usageCardBand(799, 1000))
-        assertEquals(UsageCardBand.DEEP_ORANGE, usageCardBand(800, 1000))
-        assertEquals(UsageCardBand.DEEP_ORANGE, usageCardBand(999, 1000))
-        assertEquals(UsageCardBand.RED, usageCardBand(1000, 1000))
-        assertEquals(UsageCardBand.RED, usageCardBand(1500, 1000))
-    }
-
-    @Test fun `details card band overrides for exhausted on-hold and unlimited`() {
-        assertEquals(UsageCardBand.RED, usageCardBand(10, 1000, exhausted = true))
-        assertEquals(UsageCardBand.RED, usageCardBand(10, 0, exhausted = true))
-        assertEquals(UsageCardBand.ON_HOLD, usageCardBand(900, 1000, onHold = true))
-        assertEquals(UsageCardBand.UNLIMITED, usageCardBand(900, 0))
-        assertEquals(UsageCardBand.GREEN, usageCardBand(-5, 1000))
+        assertEquals(UserTrafficProgress(0f, 0, UsageBand.UNLIMITED), userTrafficProgress(50, 0))
+        assertEquals(UserTrafficProgress(0f, 0, UsageBand.GREEN), userTrafficProgress(-1, 100))
+        assertEquals(UserTrafficProgress(1f, 100, UsageBand.RED), userTrafficProgress(Long.MAX_VALUE, 100))
     }
 
     @Test fun `ring sweep is fraction of a full circle`() {

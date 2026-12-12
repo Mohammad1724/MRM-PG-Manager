@@ -819,12 +819,12 @@ private fun AdminRow(
         }
         val limit = admin.dataLimit
         if (limit != null && limit > 0) {
-            val fraction = (admin.usedTraffic.toDouble() / limit.toDouble()).coerceIn(0.0, 1.0).toFloat()
+            val progress = userTrafficProgress(admin.usedTraffic, limit)
             PGProgressBar(
-                progress = fraction,
+                progress = progress.fraction,
                 modifier = Modifier.fillMaxWidth(),
                 height = DsComponent.ProgressBarHeight,
-                fill = if (fraction >= 0.9f) DsSemantic.Danger else theme.accentPrimary
+                fill = progress.band.colorOn(theme.cardSurfaceColor)
             )
         }
     }

@@ -932,7 +932,8 @@
     <string name="dl_days_of_total">%1$s / %2$s days</string>
     <string name="dl_expired_of_total">Expired · %1$s days total</string>
     <string name="dl_on_hold_days">%1$d days after first connection</string>
-    <string name="dl_days_short">%1$dd</string>
+    <string name="dl_days_short">%1$sd</string>
+    <string name="dl_days_short_of_total">%1$s/%2$sd</string>
     <string name="up_days_hours">%1$sd %2$sh</string>
     <string name="up_hours_minutes">%1$sh %2$sm</string>
     <string name="up_minutes">%1$s min</string>

@@ -2,49 +2,38 @@ package com.mrm.pgmanager.ui.screens
 
 import kotlin.math.roundToInt
 
-internal enum class TrafficBand { NO_LIMIT, NORMAL, WARNING, DANGER }
+/**
+ * The single semantic usage band used by every usage surface (users list in
+ * all view modes, user details, and quota bars): 0–<50% green, 50–<80%
+ * orange, 80–<100% deep orange, >=100% (or expired/limited) red, on-hold
+ * violet, unlimited neutral/green with no percentage.
+ */
+internal enum class UsageBand { GREEN, ORANGE, DEEP_ORANGE, RED, UNLIMITED, ON_HOLD }
 
-internal data class UserTrafficProgress(val fraction: Float, val roundedPercent: Int, val band: TrafficBand)
-
-internal fun userTrafficProgress(used: Long, limit: Long): UserTrafficProgress {
-    if (limit <= 0) return UserTrafficProgress(0f, 0, TrafficBand.NO_LIMIT)
-    val ratio = (used.toDouble() / limit).coerceIn(0.0, 1.0)
-    // Round the byte threshold up without overflowing or rounding the usage percentage.
-    fun threshold(tenths: Int): Long = (limit / 10) * tenths + ((limit % 10) * tenths + 9) / 10
-    val band = when {
-        used >= threshold(9) -> TrafficBand.DANGER
-        used >= threshold(7) -> TrafficBand.WARNING
-        else -> TrafficBand.NORMAL
-    }
-    return UserTrafficProgress(ratio.toFloat(), (ratio * 100).roundToInt(), band)
-}
+internal data class UserTrafficProgress(val fraction: Float, val roundedPercent: Int, val band: UsageBand)
 
 /**
- * Semantic colour bands for the user-details usage card only (user-chosen
- * 50/80/100 thresholds). Deliberately separate from [TrafficBand] (70/90),
- * which still drives the users list and other surfaces.
+ * Usage progress with the unified [UsageBand]. Thresholds compare bytes
+ * exactly (rounded up), so 49.9% stays green and exactly 50% is orange,
+ * regardless of how the rounded percentage label reads.
  */
-internal enum class UsageCardBand { GREEN, ORANGE, DEEP_ORANGE, RED, UNLIMITED, ON_HOLD }
-
-/**
- * Band for the details card: expired/limited ([exhausted]) is always red,
- * on-hold (not started yet) is neutral, unlimited has no fill, otherwise
- * 0–<50% green, 50–<80% orange, 80–<100% deep orange, >=100% red.
- * Thresholds compare bytes exactly, so 49.9% stays green and 50% is orange.
- */
-internal fun usageCardBand(
+internal fun userTrafficProgress(
     used: Long,
     limit: Long,
     exhausted: Boolean = false,
     onHold: Boolean = false
-): UsageCardBand = when {
-    exhausted -> UsageCardBand.RED
-    onHold -> UsageCardBand.ON_HOLD
-    limit <= 0L -> UsageCardBand.UNLIMITED
-    used >= limit -> UsageCardBand.RED
-    used >= limit - limit / 5 -> UsageCardBand.DEEP_ORANGE
-    used >= (limit + 1) / 2 -> UsageCardBand.ORANGE
-    else -> UsageCardBand.GREEN
+): UserTrafficProgress {
+    val ratio = if (limit <= 0L) 0.0 else (used.toDouble() / limit).coerceIn(0.0, 1.0)
+    val band = when {
+        exhausted -> UsageBand.RED
+        onHold -> UsageBand.ON_HOLD
+        limit <= 0L -> UsageBand.UNLIMITED
+        used >= limit -> UsageBand.RED
+        used >= limit - limit / 5 -> UsageBand.DEEP_ORANGE
+        used >= (limit + 1) / 2 -> UsageBand.ORANGE
+        else -> UsageBand.GREEN
+    }
+    return UserTrafficProgress(ratio.toFloat(), (ratio * 100).roundToInt(), band)
 }
 
 /**

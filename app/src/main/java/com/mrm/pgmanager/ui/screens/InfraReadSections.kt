@@ -198,11 +198,13 @@ internal fun WireGuardSubnetCard(item: WireGuardSubnet, query: String = "") {
         percent > 0 && percent < 1 -> "<1%"
         else -> "${percent.toInt()}%"
     }
+    // همان قانونِ یکدستِ باندِ مصرف: ۵۰ نارنجی، ۸۰ نارنجی تیره، ۱۰۰ قرمز.
     val barColor = when {
-        percent >= 90 -> com.mrm.pgmanager.ui.designsystem.DsSemantic.Danger
-        percent >= 70 -> com.mrm.pgmanager.ui.designsystem.DsSemantic.Warning
-        else -> theme.accentPrimary
-    }
+        percent >= 100 -> UsageBand.RED
+        percent >= 80 -> UsageBand.DEEP_ORANGE
+        percent >= 50 -> UsageBand.ORANGE
+        else -> UsageBand.GREEN
+    }.colorOn(theme.cardSurfaceColor)
     Column(
         Modifier.fillMaxWidth().clip(DsRadius.Lg).background(theme.cardSurfaceColor)
             .border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Lg).padding(DsSpacing.Card),

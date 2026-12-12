@@ -59,9 +59,7 @@ import androidx.compose.foundation.layout.Spacer
 import com.mrm.pgmanager.ui.components.*
 import com.mrm.pgmanager.ui.designsystem.*
 import com.mrm.pgmanager.ui.theme.*
-import com.mrm.pgmanager.ui.screens.TrafficBand
-import com.mrm.pgmanager.ui.screens.UsageCardBand
-import com.mrm.pgmanager.ui.screens.usageCardBand
+import com.mrm.pgmanager.ui.screens.color
 import com.mrm.pgmanager.ui.screens.usageRingSweepDegrees
 import com.mrm.pgmanager.ui.screens.usageWaveLevelPx
 import com.mrm.pgmanager.ui.screens.userTrafficProgress
@@ -106,9 +104,9 @@ private fun UsageRingCard(
     exhausted: Boolean = false,
     onHold: Boolean = false
 ) {
-    val progress = userTrafficProgress(used, limit)
-    val unlimited = progress.band == TrafficBand.NO_LIMIT
-    val band = usageCardBand(used, limit, exhausted = exhausted, onHold = onHold)
+    val progress = userTrafficProgress(used, limit, exhausted = exhausted, onHold = onHold)
+    val unlimited = limit <= 0L
+    val band = progress.band
     // با بازشدنِ شیت، کمان و موج از صفر تا مقدارشان می‌روند؛ تغییراتِ بعدی
     // (ریست/تمدید) از مقدارِ قبلی می‌لغزند. DsAnim در کاهشِ حرکت صفر است.
     var started by remember { mutableStateOf(false) }
@@ -119,13 +117,8 @@ private fun UsageRingCard(
         label = "usageRing"
     )
     val theme = LocalThemeState.current
-    val saturated = when (band) {
-        UsageCardBand.ORANGE -> Color(0xFFF59E0B)
-        UsageCardBand.DEEP_ORANGE -> Color(0xFFEA580C)
-        UsageCardBand.RED -> Color(0xFFDC2626)
-        UsageCardBand.ON_HOLD -> DsSemantic.Violet
-        UsageCardBand.GREEN, UsageCardBand.UNLIMITED -> DsSemantic.Success
-    }
+    // همان رنگِ باندِ فهرستِ کاربران — یک قانون، یک رنگ، همه‌جا.
+    val saturated = band.color()
     // کمان جزءِ غیرمتنی است و باید روی سطحِ کارت ۳:۱ بگیرد؛ نارنجیِ خام
     // روی کارتِ روشن نمی‌گیرد، پس روشنایی‌اش تا آستانه تنظیم می‌شود.
     val arcColor = Color(

@@ -932,7 +932,8 @@
     <string name="dl_days_of_total">%1$s / %2$s روز</string>
     <string name="dl_expired_of_total">منقضی · مجموع %1$s روز</string>
     <string name="dl_on_hold_days">%1$d روز پس از اولین اتصال</string>
-    <string name="dl_days_short">%1$d روز</string>
+    <string name="dl_days_short">%1$s روز</string>
+    <string name="dl_days_short_of_total">%1$s/%2$s روز</string>
     <string name="up_days_hours">%1$s روز و %2$s ساعت</string>
     <string name="up_hours_minutes">%1$s ساعت و %2$s دقیقه</string>
     <string name="up_minutes">%1$s دقیقه</string>
