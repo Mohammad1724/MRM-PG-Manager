@@ -928,7 +928,8 @@ private fun NodeTrafficCard(
                         progress = share,
                         modifier = Modifier.fillMaxWidth(),
                         track = if (theme.isDark) Color.White.copy(0.10f) else DsNeutral.BackgroundAlt,
-                        fill = DsSemantic.Success
+                        fill = DsSemantic.Success,
+                        introKey = "stats-node:${n.nodeId}"
                     )
                 }
             }

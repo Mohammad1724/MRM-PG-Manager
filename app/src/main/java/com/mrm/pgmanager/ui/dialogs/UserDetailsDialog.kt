@@ -67,6 +67,7 @@ import com.mrm.pgmanager.ui.theme.*
 import com.mrm.pgmanager.ui.screens.color
 import com.mrm.pgmanager.ui.screens.usageRingSweepDegrees
 import com.mrm.pgmanager.ui.screens.usageWaveLevelPx
+import com.mrm.pgmanager.ui.screens.usageWavePhaseAfter
 import com.mrm.pgmanager.ui.screens.userTrafficProgress
 import com.mrm.pgmanager.utils.formatCompactCount
 import com.mrm.pgmanager.utils.*
@@ -83,6 +84,12 @@ private fun SectionLabel(text: String) {
         modifier = Modifier.padding(start = DsSpacing.Xxs, bottom = 1.dp)
     )
 }
+
+/** Front wave drift: one full sine cycle in roughly 3.6 seconds. */
+private const val WAVE_FRONT_SPEED_RAD_PER_SEC = 1.75f
+
+/** Back layer drifts slower so the two surfaces shear gently. */
+private const val WAVE_BACK_SPEED_FACTOR = 0.62f
 
 /**
  * کارتِ مصرفِ جزئیات کاربر (انتخابِ کاربر از میان مدل‌ها): حلقهٔ ۹۶dp با
@@ -125,6 +132,42 @@ private fun UsageRingCard(
         animationSpec = DsAnim.counter(),
         label = "usageRing"
     )
+    // Gentle continuous wave motion: the phase holder is read only in
+    // the Canvas draw block, so advancing it every frame redraws the
+    // ring without recomposing the card. It pauses under reduce
+    // motion, for unlimited/empty rings, and while the app is
+    // backgrounded; leaving composition cancels the effect outright.
+    val wavePhase = remember { mutableFloatStateOf(0f) }
+    var appForeground by remember { mutableStateOf(true) }
+    val lifecycleOwner = LocalContext.current as? androidx.lifecycle.LifecycleOwner
+    DisposableEffect(lifecycleOwner) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            when (event) {
+                androidx.lifecycle.Lifecycle.Event.ON_STOP -> appForeground = false
+                androidx.lifecycle.Lifecycle.Event.ON_START -> appForeground = true
+                else -> Unit
+            }
+        }
+        lifecycleOwner?.lifecycle?.addObserver(observer)
+        onDispose { lifecycleOwner?.lifecycle?.removeObserver(observer) }
+    }
+    val waveMotionEnabled = !unlimited && progress.fraction > 0f &&
+        !MotionPrefs.reduceMotion && appForeground
+    LaunchedEffect(waveMotionEnabled) {
+        if (!waveMotionEnabled) return@LaunchedEffect
+        var lastFrameNanos = -1L
+        while (true) {
+            withFrameNanos { frameNanos ->
+                if (lastFrameNanos >= 0L) {
+                    val elapsedSeconds = (frameNanos - lastFrameNanos) / 1_000_000_000f
+                    wavePhase.floatValue = usageWavePhaseAfter(
+                        wavePhase.floatValue, elapsedSeconds, WAVE_FRONT_SPEED_RAD_PER_SEC
+                    )
+                }
+                lastFrameNanos = frameNanos
+            }
+        }
+    }
     val theme = LocalThemeState.current
     // همان رنگِ باندِ فهرستِ کاربران — یک قانون، یک رنگ، همه‌جا.
     // Band colour blends on refresh/renewal instead of snapping.
@@ -186,49 +229,39 @@ private fun UsageRingCard(
                     // دامنهٔ ثابت و فازِ متفاوتِ لایهٔ دوم. برشِ دایره‌ای
                     // از clip(CircleShape) خودِ Box می‌آید.
                     val levelY = usageWaveLevelPx(size.height, animated)
-                    val amplitude = 4.dp.toPx()
-                    var frontWavePath: Path? = null
-                    listOf(0.55f to 0f, 0.92f to 1.9f).forEach { (alpha, phase) ->
-                        val path = Path().apply {
-                            moveTo(0f, levelY)
-                            val steps = 48
-                            for (i in 1..steps) {
-                                val x = size.width * i / steps
-                                val y = levelY +
-                                    amplitude * kotlin.math.sin(
-                                        (x / size.width) * 2f * Math.PI.toFloat() + phase
-                                    )
-                                lineTo(x, y)
-                            }
-                            lineTo(size.width, size.height)
-                            lineTo(0f, size.height)
-                            close()
-                        }
-                        drawPath(path, saturated.copy(alpha = alpha))
-                        if (alpha > 0.9f) {
-                            // Stroke only the sine surface, not the closed fill.
-                            frontWavePath = Path().apply {
-                                moveTo(0f, levelY)
-                                val steps = 48
-                                for (i in 1..steps) {
-                                    val x = size.width * i / steps
-                                    val y = levelY + amplitude * kotlin.math.sin(
-                                        (x / size.width) * 2f * Math.PI.toFloat() + phase
-                                    )
-                                    lineTo(x, y)
-                                }
-                            }
+                    val amplitude = 3.dp.toPx()
+                    // Phase is read here, in the draw phase only.
+                    val phase = wavePhase.floatValue
+                    fun waveSurfacePath(phaseOffset: Float): Path = Path().apply {
+                        val steps = 48
+                        for (i in 0..steps) {
+                            val x = size.width * i / steps
+                            val y = levelY + amplitude * kotlin.math.sin(
+                                (x / size.width) * 2f * Math.PI.toFloat() + phaseOffset
+                            )
+                            if (i == 0) moveTo(x, y) else lineTo(x, y)
                         }
                     }
-                    // Surface line: the water level stays visible even at
-                    // 86–97%, where wave and arc otherwise merge.
-                    frontWavePath?.let { path ->
-                        drawPath(
-                            path,
-                            color = Color.White.copy(alpha = 0.35f),
-                            style = Stroke(width = 1.5.dp.toPx())
-                        )
+                    fun waveFillPath(phaseOffset: Float): Path = waveSurfacePath(phaseOffset).apply {
+                        lineTo(size.width, size.height)
+                        lineTo(0f, size.height)
+                        close()
                     }
+                    // Back layer: slower drift, fixed offset from the front.
+                    drawPath(
+                        waveFillPath(phase * WAVE_BACK_SPEED_FACTOR),
+                        saturated.copy(alpha = 0.55f)
+                    )
+                    // Front layer + its surface line share one phase, so
+                    // the line always sits exactly on the moving surface
+                    // and stays visible even at 86–97%.
+                    val frontPhase = phase + 1.9f
+                    drawPath(waveFillPath(frontPhase), saturated.copy(alpha = 0.92f))
+                    drawPath(
+                        waveSurfacePath(frontPhase),
+                        color = Color.White.copy(alpha = 0.35f),
+                        style = Stroke(width = 1.5.dp.toPx())
+                    )
                 }
                 val arcTopLeft = Offset(stroke / 2f, stroke / 2f)
                 val arcSize = Size(size.width - stroke, size.height - stroke)

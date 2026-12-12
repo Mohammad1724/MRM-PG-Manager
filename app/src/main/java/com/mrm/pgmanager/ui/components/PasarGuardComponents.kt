@@ -1,6 +1,5 @@
 package com.mrm.pgmanager.ui.components
 import androidx.compose.ui.unit.sp
-import androidx.compose.runtime.getValue
 
 import androidx.compose.ui.res.stringResource
 
@@ -30,8 +29,12 @@ import androidx.compose.material3.Text
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.CornerRadius
@@ -39,6 +42,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.unit.LayoutDirection
 import com.mrm.pgmanager.ui.designsystem.DsAnim
+import com.mrm.pgmanager.ui.designsystem.MotionPrefs
 import com.mrm.pgmanager.ui.designsystem.dsAnimateColor
 import com.mrm.pgmanager.ui.designsystem.rememberSlidingPill
 import androidx.compose.ui.Alignment
@@ -1008,19 +1012,117 @@ fun PGSearchBar(query: String, onQueryChange: (String) -> Unit, placeholder: Str
 //  PGProgressBar — thin rounded track, green fill
 // ─────────────────────────────────────────────────────────────
 /**
- * نوارِ مصرفِ نازک. پُرشدنش انیمیت می‌شود (تغییرِ مقدار بعد از تمدید/ریست به‌جای
- * پرش، سُر می‌خورد) و چون فقط در فازِ draw کشیده می‌شود، هر فریمِ انیمیشن
- * نه recomposition دارد نه relayout — برای صدها ردیفِ لیست مهم است.
- * از راست‌چین پیروی می‌کند (در RTL از راست پُر می‌شود).
+ * First-appearance claims for usage bars. A lazy row leaves composition
+ * when scrolled away, so plain `remember` would replay the fill-in on
+ * every return; claiming the row's stable identity once per process
+ * makes the intro happen exactly once per user/entity. Bounded so a
+ * long session browsing thousands of rows cannot grow it without limit
+ * (evicting the oldest claim only risks one replay for that row).
+ */
+internal object UsageProgressIntroRegistry {
+    private const val MAX_CLAIMS = 1024
+    private val seen = LinkedHashSet<String>()
+
+    /** True only the first time [key] is claimed. */
+    @Synchronized
+    fun claim(key: String): Boolean {
+        if (!seen.add(key)) return false
+        if (seen.size > MAX_CLAIMS) {
+            val oldest = seen.iterator()
+            oldest.next()
+            oldest.remove()
+        }
+        return true
+    }
+
+    @Synchronized
+    fun clearForTest() = seen.clear()
+}
+
+/**
+ * Animated usage fraction shared by a bar and its percent label so the
+ * two count in sync. On the first appearance of [introKey] it fills
+ * from zero; later recompositions, scroll recycling and view-mode
+ * switches start at the value. Value changes after that (renewal,
+ * reset, refresh) slide from the previous value. Reduce motion is
+ * instant and does not consume the claim, so turning it off later
+ * still gets the intro. The returned holder is meant to be read in
+ * the draw phase (bar) or in a leaf percent composable only.
+ */
+/** Animated fraction plus whether this composition claimed the intro. */
+class AnimatedUsageFraction internal constructor(
+    private val state: State<Float>,
+    val animateIntro: Boolean
+) : State<Float> by state
+
+@Composable
+fun rememberAnimatedUsageFraction(progress: Float, introKey: String? = null): AnimatedUsageFraction {
+    val target = progress.coerceIn(0f, 1f)
+    val animateIntro = remember(introKey) {
+        !MotionPrefs.reduceMotion &&
+            (introKey == null || UsageProgressIntroRegistry.claim(introKey))
+    }
+    var started by remember(introKey) { mutableStateOf(!animateIntro) }
+    LaunchedEffect(introKey) { started = true }
+    val animated = animateFloatAsState(
+        targetValue = if (started) target else 0f,
+        animationSpec = DsAnim.counter(),
+        label = "usageBar"
+    )
+    return remember(animated, animateIntro) { AnimatedUsageFraction(animated, animateIntro) }
+}
+
+/**
+ * نوارِ مصرفِ نازک. در اولین نمایش از صفر پُر می‌شود و تغییرِ مقدار بعد
+ * از تمدید/ریست هم سُر می‌خورد؛ چون فقط در فازِ draw کشیده می‌شود، هر
+ * فریمِ انیمیشن نه recomposition دارد نه relayout — برای صدها ردیفِ
+ * لیست مهم است. از راست‌چین پیروی می‌کند (در RTL از راست پُر می‌شود).
+ *
+ * [introKey] هویتِ پایدارِ ردیف است تا پرشدن فقط بارِ اول پخش شود و
+ * با اسکرول/بازیافتِ ردیف تکرار نشود. [introFill] رنگِ شروعِ پرشدن
+ * است (معمولاً سبزِ باندِ اول) تا رنگ هم‌زمان با عبور از آستانه‌های
+ * باند نرم عوض شود، نه اینکه از همان فریمِ اول رنگِ نهایی باشد.
  */
 @Composable
-fun PGProgressBar(progress: Float, modifier: Modifier = Modifier, height: Dp = 4.dp, track: Color? = null, fill: Color = DsSemantic.Success) {
+fun PGProgressBar(
+    progress: Float,
+    modifier: Modifier = Modifier,
+    height: Dp = 4.dp,
+    track: Color? = null,
+    fill: Color = DsSemantic.Success,
+    introKey: String? = null,
+    introFill: Color? = null
+) {
+    val animated = rememberAnimatedUsageFraction(progress, introKey)
+    PGProgressBar(progress, animated, modifier, height, track, fill, introKey, introFill)
+}
+
+/** Variant sharing an already-animated fraction with a percent label. */
+@Composable
+fun PGProgressBar(
+    progress: Float,
+    animatedProgress: AnimatedUsageFraction,
+    modifier: Modifier = Modifier,
+    height: Dp = 4.dp,
+    track: Color? = null,
+    fill: Color = DsSemantic.Success,
+    introKey: String? = null,
+    introFill: Color? = null
+) {
     val t = LocalThemeState.current
     val resolvedTrack = track ?: if (t.isDark) Color.White.copy(0.10f) else DsNeutral.BackgroundAlt
     val target = progress.coerceIn(0f, 1f)
-    val animated = animateFloatAsState(targetValue = target, animationSpec = DsAnim.counter(), label = "usageBar")
+    // Colour starts at introFill on the claimed first appearance and
+    // blends to the band colour over the same counter duration; after
+    // that, band changes keep blending from the previous colour.
+    var colorStarted by remember(introKey) {
+        mutableStateOf(introFill == null || !animatedProgress.animateIntro)
+    }
+    LaunchedEffect(introKey) { colorStarted = true }
     val animatedFill = androidx.compose.animation.animateColorAsState(
-        targetValue = fill, animationSpec = DsAnim.counter(), label = "usageBarColor"
+        targetValue = if (colorStarted) fill else introFill ?: fill,
+        animationSpec = DsAnim.counter(),
+        label = "usageBarColor"
     )
     Box(
         modifier
@@ -1030,7 +1132,7 @@ fun PGProgressBar(progress: Float, modifier: Modifier = Modifier, height: Dp = 4
             .drawBehind {
                 val r = CornerRadius(size.height / 2f, size.height / 2f)
                 drawRoundRect(color = resolvedTrack, cornerRadius = r)
-                val w = size.width * animated.value
+                val w = size.width * animatedProgress.value
                 if (w > 0.5f) {
                     val left = if (layoutDirection == LayoutDirection.Rtl) size.width - w else 0f
                     drawRoundRect(color = animatedFill.value, topLeft = Offset(left, 0f), size = Size(w, size.height), cornerRadius = r)

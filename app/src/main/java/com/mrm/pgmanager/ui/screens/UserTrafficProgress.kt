@@ -65,3 +65,16 @@ internal fun usageWaveLevelPx(diameterPx: Float, fraction: Float): Float {
     if (fraction.isNaN() || fraction <= 0f) return diameterPx
     return diameterPx * (1f - fraction.coerceAtMost(1f))
 }
+
+/**
+ * Advances the ring wave's sine phase by [elapsedSeconds] at
+ * [speedRadPerSec], wrapped to one full cycle. Negative/NaN elapsed
+ * (clock hiccup, first frame) leaves the phase unchanged so the wave
+ * never jumps backwards.
+ */
+internal fun usageWavePhaseAfter(current: Float, elapsedSeconds: Float, speedRadPerSec: Float): Float {
+    if (elapsedSeconds.isNaN() || elapsedSeconds <= 0f || speedRadPerSec.isNaN()) return current
+    val cycle = 2f * Math.PI.toFloat()
+    val advanced = current + elapsedSeconds * speedRadPerSec
+    return ((advanced % cycle) + cycle) % cycle
+}

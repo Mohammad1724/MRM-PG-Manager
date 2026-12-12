@@ -2,6 +2,8 @@ package com.mrm.pgmanager.ui.screens
 
 import android.content.Context
 import com.mrm.pgmanager.ui.designsystem.dsAnimateColor
+import androidx.compose.animation.animateColorAsState
+import kotlin.math.roundToInt
 import androidx.compose.animation.core.*
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
@@ -274,6 +276,52 @@ internal fun PanelUser.usageProgress(): UserTrafficProgress = userTrafficProgres
     disabled = status == "disabled"
 )
 
+/**
+ * Colour the fill starts from on first appearance: the green first band,
+ * so an orange/red bar visibly passes through the bands as it fills.
+ * Only for a plain active user — expired/limited/on-hold/disabled keep
+ * their state colour from the first frame.
+ */
+private fun usageIntroFill(user: PanelUser, progress: UserTrafficProgress, surface: Color): Color? =
+    if (user.status == "active" && progress.band in setOf(UsageBand.ORANGE, UsageBand.DEEP_ORANGE, UsageBand.RED)) {
+        UsageBand.GREEN.colorOn(surface)
+    } else null
+
+/**
+ * Percent label counting with the bar's shared animated fraction. Leaf
+ * composable: only this text recomposes per frame, never the row.
+ */
+@Composable
+private fun AnimatedUsagePercent(
+    animated: AnimatedUsageFraction,
+    unlimited: Boolean,
+    color: Color,
+    introColor: Color?,
+    technical: Boolean
+) {
+    var colorStarted by remember {
+        mutableStateOf(introColor == null || !animated.animateIntro)
+    }
+    LaunchedEffect(Unit) { colorStarted = true }
+    val animatedColor by animateColorAsState(
+        targetValue = if (colorStarted) color else introColor ?: color,
+        animationSpec = com.mrm.pgmanager.ui.designsystem.DsAnim.counter(),
+        label = "usagePercentColor"
+    )
+    val text = if (unlimited) "∞" else "${(animated.value * 100f).roundToInt()}%"
+    if (technical) {
+        MrmText(
+            text = text,
+            fontSize = DsFont.Caption,
+            fontWeight = FontWeight.Bold,
+            color = animatedColor,
+            isTechnical = true
+        )
+    } else {
+        Text(text, fontSize = DsFont.Caption, fontWeight = FontWeight.Bold, color = animatedColor)
+    }
+}
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun LuxuryGridCard(
@@ -299,6 +347,8 @@ internal fun LuxuryGridCard(
     val cardFill = dsAnimateColor(if (selected) theme.accentPrimary.copy(alpha = 0.12f) else theme.cardSurfaceColor, "userSelectionBackground")
     val cardSurface = cardFill.compositeOver(theme.backgroundColor)
     val progressColor = progress.band.colorOn(cardSurface)
+    val animatedProgress = rememberAnimatedUsageFraction(progress.fraction, "user:${user.id}:${user.username}")
+    val introFill = usageIntroFill(user, progress, cardSurface)
 
     // نمای گرید: کارت شیشه‌ای با سایهٔ نرم و مرز ظریف design system جدید.
     Box(
@@ -339,16 +389,16 @@ internal fun LuxuryGridCard(
             )
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)) {
                 Text(cardStatusText(user, renewalDate, periodRecord, templates), fontSize = DsFont.Caption, color = theme.mutedColor, modifier = Modifier.weight(1f), maxLines = 1)
-                MrmText(
-                    text = if (user.dataLimit == 0L) "∞" else "${progress.roundedPercent}%",
-                    fontSize = DsFont.Caption, 
-                    fontWeight = FontWeight.Bold, 
+                AnimatedUsagePercent(
+                    animated = animatedProgress,
+                    unlimited = user.dataLimit == 0L,
                     color = metaTextOn(progressColor, cardSurface),
-                    isTechnical = true
+                    introColor = introFill?.let { metaTextOn(it, cardSurface) },
+                    technical = true
                 )
             }
             // نوارِ نازکِ مصرف — ۴dp، انیمیت‌شونده (PGProgressBar در فازِ draw می‌کشد).
-            PGProgressBar(progress = progress.fraction, modifier = Modifier.fillMaxWidth(), fill = progressColor, track = if (theme.isDark) Color.White.copy(0.12f) else DsNeutral.BackgroundAlt)
+            PGProgressBar(progress = progress.fraction, animatedProgress = animatedProgress, modifier = Modifier.fillMaxWidth(), fill = progressColor, track = if (theme.isDark) Color.White.copy(0.12f) else DsNeutral.BackgroundAlt, introKey = "user:${user.id}:${user.username}", introFill = introFill)
             // فوترِ گرید دو ردیف است: اکشن‌ها + آخرین بازدید، و زیرشان چیپِ گروه
             // با ellipsis. قبلاً همه در یک ردیفِ اسکرول‌خورِ باریک بودند و چیپِ
             // گروه وسطِ کلمه در لبهٔ کارت بریده می‌شد.
@@ -538,6 +588,8 @@ internal fun LuxuryCompactRow(
     val cardFill = dsAnimateColor(if (selected) theme.accentPrimary.copy(alpha = 0.12f) else theme.cardSurfaceColor, "userSelectionBackground")
     val cardSurface = cardFill.compositeOver(theme.backgroundColor)
     val progressColor = progress.band.colorOn(cardSurface)
+    val animatedProgress = rememberAnimatedUsageFraction(progress.fraction, "user:${user.id}:${user.username}")
+    val introFill = usageIntroFill(user, progress, cardSurface)
 
     Box(
         Modifier.fillMaxWidth()
@@ -583,8 +635,14 @@ internal fun LuxuryCompactRow(
             }
 
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md)) {
-                PGProgressBar(progress = progress.fraction, modifier = Modifier.weight(1f), fill = progressColor, track = if (theme.isDark) Color.White.copy(0.12f) else DsNeutral.BackgroundAlt)
-                Text(if (user.dataLimit == 0L) "∞" else "${progress.roundedPercent}%", fontSize = DsFont.Caption, fontWeight = FontWeight.Bold, color = metaTextOn(progressColor, cardSurface))
+                PGProgressBar(progress = progress.fraction, animatedProgress = animatedProgress, modifier = Modifier.weight(1f), fill = progressColor, track = if (theme.isDark) Color.White.copy(0.12f) else DsNeutral.BackgroundAlt, introKey = "user:${user.id}:${user.username}", introFill = introFill)
+                AnimatedUsagePercent(
+                    animated = animatedProgress,
+                    unlimited = user.dataLimit == 0L,
+                    color = metaTextOn(progressColor, cardSurface),
+                    introColor = introFill?.let { metaTextOn(it, cardSurface) },
+                    technical = false
+                )
             }
         }
     }
@@ -624,6 +682,8 @@ internal fun LuxuryMicroRow(
     val cardFill = dsAnimateColor(if (selected) theme.accentPrimary.copy(alpha = 0.12f) else theme.cardSurfaceColor, "userSelectionBackground")
     val cardSurface = cardFill.compositeOver(theme.backgroundColor)
     val progressColor = progress.band.colorOn(cardSurface)
+    val animatedProgress = rememberAnimatedUsageFraction(progress.fraction, "user:${user.id}:${user.username}")
+    val introFill = usageIntroFill(user, progress, cardSurface)
 
     Box(
         Modifier.fillMaxWidth()
@@ -652,7 +712,7 @@ internal fun LuxuryMicroRow(
                     val remainingFull = remainingWithTotalText(user, renewalDate, periodRecord, templates)
                     MrmText(remainingShort, modifier = Modifier.padding(start = DsSpacing.Xs).widthIn(max = 64.dp).semantics { contentDescription = remainingFull }.testTag("micro_remaining"), fontSize = DsFont.Caption, color = theme.mutedColor, maxLines = 1, overflow = TextOverflow.Ellipsis, isTechnical = false)
                 }
-                PGProgressBar(progress = progress.fraction, modifier = Modifier.fillMaxWidth().testTag("micro_bar"), fill = progressColor, track = if (theme.isDark) Color.White.copy(0.12f) else DsNeutral.BackgroundAlt)
+                PGProgressBar(progress = progress.fraction, animatedProgress = animatedProgress, modifier = Modifier.fillMaxWidth().testTag("micro_bar"), fill = progressColor, track = if (theme.isDark) Color.White.copy(0.12f) else DsNeutral.BackgroundAlt, introKey = "user:${user.id}:${user.username}", introFill = introFill)
             }
             // ردیفِ میکرو دکمهٔ «بیشتر» ندارد: قراردادِ چگالی‌اش (عرضِ نام و نوارِ
             // مصرف) با یک اکشنِ دوم می‌شکند؛ لمسِ طولانی همان منو را باز می‌کند.

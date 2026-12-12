@@ -266,7 +266,9 @@ internal fun WireGuardSubnetCard(item: WireGuardSubnet, query: String = "") {
             modifier = Modifier.fillMaxWidth(),
             height = 8.dp,
             track = theme.searchBgColor,
-            fill = barColor
+            fill = barColor,
+            introKey = "wireguard:${item.subnet}",
+            introFill = if (percent < 50) null else UsageBand.GREEN.colorOn(theme.cardSurfaceColor)
         )
         if (item.freeIps.isEmpty()) {
             Box(

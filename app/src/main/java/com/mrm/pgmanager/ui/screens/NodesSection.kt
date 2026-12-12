@@ -853,7 +853,10 @@ internal fun NodeUsageBar(node: PanelNode) {
         progress = fraction,
         modifier = Modifier.fillMaxWidth(),
         track = theme.mutedColor.copy(alpha = 0.18f),
-        fill = barColor
+        fill = barColor,
+        introKey = "node:${node.id}:${node.name}",
+        introFill = if (progress.band == UsageBand.GREEN) null
+            else UsageBand.GREEN.colorOn(theme.cardSurfaceColor)
     )
 }
 

@@ -835,7 +835,10 @@ private fun AdminRow(
                 progress = progress.fraction,
                 modifier = Modifier.fillMaxWidth(),
                 height = DsComponent.ProgressBarHeight,
-                fill = progress.band.colorOn(theme.cardSurfaceColor)
+                fill = progress.band.colorOn(theme.cardSurfaceColor),
+                introKey = "admin:${admin.id}:${admin.username}",
+                introFill = if (progress.band == UsageBand.GREEN) null
+                    else UsageBand.GREEN.colorOn(theme.cardSurfaceColor)
             )
         }
     }

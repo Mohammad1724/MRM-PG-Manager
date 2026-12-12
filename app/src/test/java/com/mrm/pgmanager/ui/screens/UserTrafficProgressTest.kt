@@ -87,4 +87,22 @@ class UserTrafficProgressTest {
         assertEquals(0f, usageWaveLevelPx(0f, 0.5f), 0.001f)
         assertEquals(0f, usageWaveLevelPx(Float.NaN, 0.5f), 0.001f)
     }
+
+    @Test fun `wave phase advances and wraps within one cycle`() {
+        val cycle = 2f * Math.PI.toFloat()
+        assertEquals(0.875f, usageWavePhaseAfter(0f, 0.5f, 1.75f), 0.001f)
+        // Crossing the cycle boundary wraps instead of growing unbounded.
+        assertEquals(0.25f, usageWavePhaseAfter(cycle - 0.5f, 0.75f / 1.75f, 1.75f), 0.001f)
+        // Back layer at 0.62x speed lags the front layer.
+        val front = usageWavePhaseAfter(0f, 1f, 1.75f)
+        val back = usageWavePhaseAfter(0f, 1f, 1.75f * 0.62f)
+        assertEquals(1.75f, front, 0.001f)
+        assertEquals(1.085f, back, 0.001f)
+    }
+
+    @Test fun `wave phase ignores clock hiccups`() {
+        assertEquals(1.2f, usageWavePhaseAfter(1.2f, 0f, 1.75f), 0.001f)
+        assertEquals(1.2f, usageWavePhaseAfter(1.2f, -0.5f, 1.75f), 0.001f)
+        assertEquals(1.2f, usageWavePhaseAfter(1.2f, Float.NaN, 1.75f), 0.001f)
+    }
 }

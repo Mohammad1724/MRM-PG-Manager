@@ -1,0 +1,96 @@
+package com.mrm.pgmanager.ui.components
+
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.junit4.createComposeRule
+import com.mrm.pgmanager.ui.designsystem.MotionPrefs
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+/**
+ * Fill-in contract for usage bars: first appearance of a row animates
+ * from zero, scroll recycling / recomposition of the same identity
+ * does not replay, and reduce motion is instant without consuming
+ * the first-appearance claim.
+ */
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
+class UsageProgressBarTest {
+    @get:Rule val rule = createComposeRule()
+
+    @Before fun setUp() {
+        MotionPrefs.reduceMotion = false
+        UsageProgressIntroRegistry.clearForTest()
+        rule.mainClock.autoAdvance = false
+    }
+
+    @After fun tearDown() {
+        MotionPrefs.reduceMotion = false
+        UsageProgressIntroRegistry.clearForTest()
+    }
+
+    @Test fun `intro claim is granted once per identity`() {
+        assertTrue(UsageProgressIntroRegistry.claim("user:1:a"))
+        assertFalse(UsageProgressIntroRegistry.claim("user:1:a"))
+        assertTrue(UsageProgressIntroRegistry.claim("user:2:b"))
+    }
+
+    @Test fun `first appearance fills from zero and recycling does not replay`() {
+        var show by mutableStateOf(true)
+        var observed = -1f
+        rule.setContent {
+            if (show) {
+                val animated = rememberAnimatedUsageFraction(0.62f, "user:7:test")
+                observed = animated.value
+            }
+        }
+        rule.runOnIdle { }
+        assertEquals(0f, observed, 0.001f)
+
+        rule.mainClock.advanceTimeBy(350)
+        rule.runOnIdle { }
+        assertTrue("mid-fill should be between 0 and target, was $observed", observed > 0f && observed < 0.62f)
+
+        rule.mainClock.advanceTimeBy(500)
+        rule.runOnIdle { }
+        assertEquals(0.62f, observed, 0.001f)
+
+        // Scroll away and back: same identity starts at the value.
+        show = false
+        rule.runOnIdle { }
+        show = true
+        rule.runOnIdle { }
+        assertEquals(0.62f, observed, 0.001f)
+    }
+
+    @Test fun `reduce motion is instant and keeps the claim for later`() {
+        MotionPrefs.reduceMotion = true
+        var show by mutableStateOf(true)
+        var observed = -1f
+        rule.setContent {
+            if (show) {
+                val animated = rememberAnimatedUsageFraction(0.5f, "user:9:test")
+                observed = animated.value
+            }
+        }
+        rule.runOnIdle { }
+        assertEquals(0.5f, observed, 0.001f)
+
+        // Turning reduce motion off later still gets the fill-in.
+        MotionPrefs.reduceMotion = false
+        show = false
+        rule.runOnIdle { }
+        show = true
+        rule.runOnIdle { }
+        assertEquals(0f, observed, 0.001f)
+    }
+}
