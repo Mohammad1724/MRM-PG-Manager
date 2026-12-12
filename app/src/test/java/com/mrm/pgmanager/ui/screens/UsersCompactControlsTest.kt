@@ -14,7 +14,6 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertHeightIsEqualTo
-import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.assertWidthIsEqualTo
@@ -23,6 +22,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.unit.Density
@@ -210,14 +210,20 @@ class UsersCompactControlsTest {
             .assertWidthIsEqualTo(44.dp).assertHeightIsEqualTo(44.dp)
         rule.onNodeWithTag("compact_fab_icon", useUnmergedTree = true)
             .assertWidthIsEqualTo(20.dp).assertHeightIsEqualTo(20.dp)
-        rule.onNodeWithContentDescription("Create user")
+        val fab = rule.onNodeWithContentDescription("Create user")
             .assertWidthIsEqualTo(48.dp).assertHeightIsEqualTo(48.dp)
-            .performTouchInput { click(Offset(1f, 1f)) }
+        val fabCenter = fab.fetchSemanticsNode().boundsInRoot.center
+        fab.performTouchInput { click(Offset(1f, 1f)) }
         rule.runOnIdle {
             assertEquals(1, clicks)
             visible = false
         }
-        rule.onNodeWithContentDescription("Create user").assertIsNotEnabled()
+        // Hidden FAB leaves semantics entirely (TalkBack cannot land on
+        // it) and its old spot no longer accepts taps.
+        rule.onNodeWithContentDescription("Create user").assertDoesNotExist()
+        rule.onNodeWithContentDescription("Create user", useUnmergedTree = true).assertDoesNotExist()
+        rule.onRoot().performTouchInput { click(fabCenter) }
+        rule.runOnIdle { assertEquals(1, clicks) }
     }
 
     @Test fun `other screens retain the regular create button size`() {
