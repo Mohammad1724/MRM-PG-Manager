@@ -18,6 +18,7 @@ import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.dp
 import com.mrm.pgmanager.R
 import com.mrm.pgmanager.data.model.PanelUser
+import com.mrm.pgmanager.data.model.UserPeriodRecord
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -28,6 +29,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.RuntimeEnvironment
 import org.robolectric.annotation.Config
 import java.time.Instant
+import java.time.LocalDate
 import java.time.temporal.ChronoUnit
 
 /**
@@ -143,12 +145,17 @@ class MicroRowLayoutTest {
     }
 
     @Test fun remaining_showsTotalDays_whenPeriodStartKnown() {
-        // ساخته‌شده ۱۱ روز پیش، انقضا ۱۹ روز دیگر = دورهٔ ۳۰روزه: «19/30d».
-        val user = worst.copy(
-            createdAt = Instant.now().minus(11, ChronoUnit.DAYS).toString()
+        // دورهٔ ۳۰روزه‌ای که همین اپ ۱۱ روز پیش شروع کرده و انقضا/حجم زنده
+        // هنوز با رکوردش می‌خواند: «19/30d». (created_at به‌تنهایی دیگر
+        // شاهد شروع دوره نیست؛ عمر حساب کاربر تمدیدشده را نشان می‌داد.)
+        val record = UserPeriodRecord(
+            start = LocalDate.now().minusDays(11).toString(),
+            totalDays = 30,
+            expectedExpire = worst.expire!!,
+            dataLimit = worst.dataLimit
         )
         rule.setContent {
-            Box(Modifier.width(360.dp)) { LuxuryMicroRow(user, onClick = {}) }
+            Box(Modifier.width(360.dp)) { LuxuryMicroRow(worst, onClick = {}, periodRecord = record) }
         }
         rule.onNodeWithText("19/30d", useUnmergedTree = true).assertExists()
         val results = mutableListOf<TextLayoutResult>()

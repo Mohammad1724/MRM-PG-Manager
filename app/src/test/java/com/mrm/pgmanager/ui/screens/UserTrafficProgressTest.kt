@@ -41,8 +41,10 @@ class UserTrafficProgressTest {
     }
 
     @Test fun `unlimited expired and disabled are full, active unlimited empty`() {
-        assertEquals(UserTrafficProgress(1f, 0, UsageBand.RED), userTrafficProgress(50, 0, exhausted = true))
-        assertEquals(UserTrafficProgress(1f, 0, UsageBand.DISABLED), userTrafficProgress(50, 0, disabled = true))
+        // Full ring/bar = 100: roundedPercent always mirrors fraction. The
+        // percent label itself is never shown for unlimited (∞ instead).
+        assertEquals(UserTrafficProgress(1f, 100, UsageBand.RED), userTrafficProgress(50, 0, exhausted = true))
+        assertEquals(UserTrafficProgress(1f, 100, UsageBand.DISABLED), userTrafficProgress(50, 0, disabled = true))
         assertEquals(UserTrafficProgress(0f, 0, UsageBand.UNLIMITED), userTrafficProgress(50, 0))
         // Expired wins over disabled (the Ali-Arjmand screenshot state).
         assertEquals(UsageBand.RED, userTrafficProgress(50, 0, exhausted = true, disabled = true).band)
