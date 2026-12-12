@@ -54,6 +54,7 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.res.stringResource
@@ -85,7 +86,6 @@ import com.mrm.pgmanager.ui.theme.GlassGreen
 import com.mrm.pgmanager.ui.theme.GlassRed
 import com.mrm.pgmanager.ui.theme.GlassShape
 import com.mrm.pgmanager.ui.theme.LocalThemeState
-import com.mrm.pgmanager.ui.theme.primarySurface
 import com.mrm.pgmanager.ui.theme.ThemeState
 import com.mrm.pgmanager.utils.DateLogic
 import com.mrm.pgmanager.utils.JalaliCalendar
@@ -102,6 +102,8 @@ import com.mrm.pgmanager.ui.designsystem.DsAccent
 import com.mrm.pgmanager.ui.designsystem.DsDuration
 import com.mrm.pgmanager.ui.designsystem.DsBorder
 import com.mrm.pgmanager.ui.designsystem.pressScale
+import com.mrm.pgmanager.ui.designsystem.dsAnimateColor
+import com.mrm.pgmanager.ui.designsystem.rememberSlidingPill
 import com.mrm.pgmanager.ui.designsystem.DsComponent
 import com.mrm.pgmanager.ui.designsystem.DsElevation
 import com.mrm.pgmanager.ui.designsystem.DsFont
@@ -162,33 +164,39 @@ internal fun SkeletonCard(modifier: Modifier = Modifier) {
     val theme = LocalThemeState.current
     // سوسوی اسکلت فقط وقتی معنا دارد که حرکت مجاز باشد؛ با «کاهشِ انیمیشن»
     // (فاز ۷.۳) کارت ساکن می‌ماند — همان اطلاعات، بدونِ حرکتِ دائمی.
-    val infinite = androidx.compose.animation.core.rememberInfiniteTransition(label = "shimmer")
+    // No infinite transition under reduce-motion: the static card
+    // carries the same information without a running clock. The card
+    // itself is decorative for TalkBack; the loading container
+    // announces state_loading once.
     val shimmerAlpha = if (com.mrm.pgmanager.ui.designsystem.MotionPrefs.reduceMotion) {
         androidx.compose.runtime.remember { androidx.compose.runtime.mutableFloatStateOf(0.5f) }
     } else {
-        infinite.animateFloat(initialValue = 0.35f, targetValue = 0.65f, animationSpec = androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(DsDuration.Shimmer), androidx.compose.animation.core.RepeatMode.Reverse), label = "alpha")
+        androidx.compose.animation.core.rememberInfiniteTransition(label = "shimmer").animateFloat(initialValue = 0.35f, targetValue = 0.65f, animationSpec = androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(DsDuration.Shimmer), androidx.compose.animation.core.RepeatMode.Reverse), label = "alpha")
     }
     val alpha = shimmerAlpha
     // خواندنِ مقدارِ انیمیشن داخلِ drawBehind: هر فریمِ سوسو فقط دوباره *رسم*
     // می‌شود، نه اینکه شش‌هفت کارتِ اسکلت هر ۱۶ میلی‌ثانیه recompose شوند.
     val shape = DsRadius.Lg
     val cardColor = theme.cardBgColor
-    Box(modifier = modifier.clip(shape).drawBehind { drawRect(cardColor.copy(alpha = alpha.value)) }.border(BorderStroke(DsBorder.Hairline, theme.borderColor), shape).height(120.dp))
+    Box(modifier = modifier.clearAndSetSemantics {}.clip(shape).drawBehind { drawRect(cardColor.copy(alpha = alpha.value)) }.border(BorderStroke(DsBorder.Hairline, theme.borderColor), shape).height(120.dp))
 }
 
 @Composable
 internal fun SkeletonRow(height: androidx.compose.ui.unit.Dp, modifier: Modifier = Modifier) {
     val theme = LocalThemeState.current
-    val infinite = androidx.compose.animation.core.rememberInfiniteTransition(label = "shimmerRow")
+    // No infinite transition under reduce-motion: the static card
+    // carries the same information without a running clock. The card
+    // itself is decorative for TalkBack; the loading container
+    // announces state_loading once.
     val shimmerAlpha = if (com.mrm.pgmanager.ui.designsystem.MotionPrefs.reduceMotion) {
         androidx.compose.runtime.remember { androidx.compose.runtime.mutableFloatStateOf(0.5f) }
     } else {
-        infinite.animateFloat(initialValue = 0.35f, targetValue = 0.65f, animationSpec = androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(DsDuration.Shimmer), androidx.compose.animation.core.RepeatMode.Reverse), label = "alphaRow")
+        androidx.compose.animation.core.rememberInfiniteTransition(label = "shimmerRow").animateFloat(initialValue = 0.35f, targetValue = 0.65f, animationSpec = androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(DsDuration.Shimmer), androidx.compose.animation.core.RepeatMode.Reverse), label = "alphaRow")
     }
     val alpha = shimmerAlpha
     val shape = DsRadius.Lg
     val cardColor = theme.cardBgColor
-    Box(modifier = modifier.fillMaxWidth().clip(shape).drawBehind { drawRect(cardColor.copy(alpha = alpha.value)) }.border(BorderStroke(DsBorder.Hairline, theme.borderColor), shape).height(height))
+    Box(modifier = modifier.clearAndSetSemantics {}.fillMaxWidth().clip(shape).drawBehind { drawRect(cardColor.copy(alpha = alpha.value)) }.border(BorderStroke(DsBorder.Hairline, theme.borderColor), shape).height(height))
 }
 
 @Composable
@@ -356,10 +364,15 @@ internal fun FilterAndControlBar(
                     .clip(DsRadius.Sm).background(theme.searchBgColor)
                     .border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Sm)
             )
-            Row(Modifier.selectableGroup()) {
-                ViewModeIcon(AppIcon.GridView, stringResource(R.string.us_view_grid), viewMode == ViewMode.GRID) { onViewModeChange(ViewMode.GRID) }
-                ViewModeIcon(AppIcon.ListRows, stringResource(R.string.us_view_compact), viewMode == ViewMode.COMPACT_LIST) { onViewModeChange(ViewMode.COMPACT_LIST) }
-                ViewModeIcon(AppIcon.DenseList, stringResource(R.string.us_view_micro), viewMode == ViewMode.MICRO_LIST) { onViewModeChange(ViewMode.MICRO_LIST) }
+            val (viewPill, viewPillFraction) = rememberSlidingPill(viewMode.ordinal, ViewMode.entries.size)
+            Row(
+                Modifier
+                    .then(viewPill.containerModifier(theme.accentPrimary, theme.primaryEdge, 8.dp, viewPillFraction))
+                    .selectableGroup()
+            ) {
+                ViewModeIcon(AppIcon.GridView, stringResource(R.string.us_view_grid), viewMode == ViewMode.GRID, viewPill.itemModifier(0)) { onViewModeChange(ViewMode.GRID) }
+                ViewModeIcon(AppIcon.ListRows, stringResource(R.string.us_view_compact), viewMode == ViewMode.COMPACT_LIST, viewPill.itemModifier(1)) { onViewModeChange(ViewMode.COMPACT_LIST) }
+                ViewModeIcon(AppIcon.DenseList, stringResource(R.string.us_view_micro), viewMode == ViewMode.MICRO_LIST, viewPill.itemModifier(2)) { onViewModeChange(ViewMode.MICRO_LIST) }
             }
         }
     }
@@ -458,12 +471,14 @@ internal fun FilterChipItem(label: String, selected: Boolean, onClick: () -> Uni
     val shape = DsRadius.Sm
     Box(modifier = Modifier.heightIn(min = 48.dp)
         .clip(shape)
-        .primarySurface(theme, selected, shape, idle = theme.searchBgColor, idleBorder = theme.borderColor)
+        .background(dsAnimateColor(if (selected) theme.accentPrimary else theme.searchBgColor, "filterChipBackground"))
+        .border(BorderStroke(if (selected) 1.dp else DsBorder.Hairline, dsAnimateColor(if (selected) theme.primaryEdge else theme.borderColor, "filterChipBorder")), shape)
         .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
         .padding(horizontal = DsSpacing.Lg, vertical = DsSpacing.Xs),
         contentAlignment = Alignment.Center
     ) {
-        Text(label, color = if (selected) theme.onPrimary else theme.mutedColor, fontSize = DsFont.Caption, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium, maxLines = 1)
+        // Always SemiBold: selection must not widen the chip.
+        Text(label, color = dsAnimateColor(if (selected) theme.onPrimary else theme.mutedColor, "filterChipContent"), fontSize = DsFont.Caption, fontWeight = FontWeight.SemiBold, maxLines = 1)
     }
 }
 
@@ -488,8 +503,11 @@ internal fun ActiveFilterChip(label: String, onClear: () -> Unit) {
 internal fun SortPill(label: String, selected: Boolean, onClick: () -> Unit) {
     val theme = LocalThemeState.current
     val shape = DsRadius.Sm
-    Box(modifier = Modifier.heightIn(min = 48.dp).clip(shape).primarySurface(theme, selected, shape, idle = Color.Transparent).selectable(selected = selected, role = Role.RadioButton, onClick = onClick).padding(horizontal = DsSpacing.Mid, vertical = DsSpacing.Sm), contentAlignment = Alignment.Center) {
-        Text(label, color = if (selected) theme.onPrimary else theme.mutedColor, fontSize = DsFont.Caption, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium)
+    Box(modifier = Modifier.heightIn(min = 48.dp).clip(shape)
+        .background(dsAnimateColor(if (selected) theme.accentPrimary else Color.Transparent, "sortPillBackground"))
+        .border(BorderStroke(if (selected) 1.dp else DsBorder.Hairline, dsAnimateColor(if (selected) theme.primaryEdge else Color.Transparent, "sortPillBorder")), shape)
+        .selectable(selected = selected, role = Role.RadioButton, onClick = onClick).padding(horizontal = DsSpacing.Mid, vertical = DsSpacing.Sm), contentAlignment = Alignment.Center) {
+        Text(label, color = dsAnimateColor(if (selected) theme.onPrimary else theme.mutedColor, "sortPillContent"), fontSize = DsFont.Caption, fontWeight = FontWeight.SemiBold)
     }
 }
 
@@ -527,7 +545,7 @@ private fun BarIconButton(icon: AppIcon, contentDescription: String, active: Boo
 }
 
 @Composable
-internal fun ViewModeIcon(icon: AppIcon, contentDescription: String, selected: Boolean, onClick: () -> Unit) {
+internal fun ViewModeIcon(icon: AppIcon, contentDescription: String, selected: Boolean, pillItem: Modifier = Modifier, onClick: () -> Unit) {
     val theme = LocalThemeState.current
     val shape = DsRadius.Sm
     val interaction = remember { MutableInteractionSource() }
@@ -540,11 +558,12 @@ internal fun ViewModeIcon(icon: AppIcon, contentDescription: String, selected: B
     ) {
         Box(
             Modifier.size(36.dp).testTag("users_view_visual_${icon.name}")
-                .clip(shape).primarySurface(theme, selected, shape, idle = Color.Transparent)
+                .then(pillItem)
+                .clip(shape)
                 .indication(interaction, LocalIndication.current),
             contentAlignment = Alignment.Center
         ) {
-            RoundedAppIcon(icon, contentDescription = contentDescription, tint = if (selected) theme.onPrimary else theme.mutedColor, size = 16.dp, modifier = Modifier.testTag("users_view_icon_${icon.name}"))
+            RoundedAppIcon(icon, contentDescription = contentDescription, tint = dsAnimateColor(if (selected) theme.onPrimary else theme.mutedColor, "viewModeContent"), size = 16.dp, modifier = Modifier.testTag("users_view_icon_${icon.name}"))
         }
     }
 }

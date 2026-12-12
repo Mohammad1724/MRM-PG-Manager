@@ -68,6 +68,8 @@ import com.mrm.pgmanager.ui.designsystem.DsBorder
 import com.mrm.pgmanager.ui.designsystem.DsRadius
 import com.mrm.pgmanager.ui.designsystem.DsSemantic
 import com.mrm.pgmanager.ui.designsystem.DsSpacing
+import com.mrm.pgmanager.ui.designsystem.dsAnimateItem
+import com.mrm.pgmanager.ui.designsystem.dsStateItem
 import com.mrm.pgmanager.ui.designsystem.listIntro
 import com.mrm.pgmanager.ui.designsystem.rememberListIntro
 import com.mrm.pgmanager.ui.dialogs.CheckboxGlyph
@@ -217,12 +219,10 @@ internal fun ClientTemplatesSection(session: Session) {
         refreshing = refreshing && !initialLoading,
         onRefresh = if (canRead) ({ scope.launch { load() } }) else null,
         header = {
-            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(DsSpacing.Mid)) {
-                if (toast != null) InfraBanner(text = toast.orEmpty(), success = true)
-                banner?.let { InfraBanner(text = it, success = false) { banner = null } }
-                if (canRead && templates.isNotEmpty()) loadError?.let {
-                    InfraBanner(text = it, success = false) { loadError = null }
-                }
+            Column(Modifier.fillMaxWidth()) {
+                AnimatedInfraBanner(text = toast, success = true, bottomSpacing = DsSpacing.Mid)
+                AnimatedInfraBanner(text = banner, success = false, bottomSpacing = DsSpacing.Mid) { banner = null }
+                AnimatedInfraBanner(text = if (canRead && templates.isNotEmpty()) loadError else null, success = false, bottomSpacing = DsSpacing.Mid) { loadError = null }
                 val addTemplate: (() -> Unit)? =
                     if (canCreate && !bulkBusy && busyId == null) ({
                         editing = ClientTemplate(
@@ -302,23 +302,23 @@ internal fun ClientTemplatesSection(session: Session) {
         when {
             accessState == com.mrm.pgmanager.data.AdminAccessState.Unknown ||
                 accessState == com.mrm.pgmanager.data.AdminAccessState.Loading -> item(key = "templates_access_loading") {
-                InfraSkeletonRows(slots = templateSlots, readable = readableRows)
+                InfraSkeletonRows(slots = templateSlots, readable = readableRows, modifier = dsStateItem())
             }
             !canRead -> item(key = "templates_permission") {
-                MrmEmptyState(
+                MrmEmptyState(modifier = dsStateItem(),
                     title = stringResource(if (accessState == com.mrm.pgmanager.data.AdminAccessState.Unavailable) R.string.access_unavailable_title else R.string.infra_read_permission),
                     subtitle = if (accessState == com.mrm.pgmanager.data.AdminAccessState.Unavailable) stringResource(R.string.access_unavailable) else stringResource(R.string.infra_read_permission_hint, "client_templates.read"),
                     icon = AppIcon.Lock
                 )
             }
             loading && templates.isEmpty() -> item(key = "templates_loading") {
-                InfraSkeletonRows(slots = templateSlots, readable = readableRows)
+                InfraSkeletonRows(slots = templateSlots, readable = readableRows, modifier = dsStateItem())
             }
             loadError != null && templates.isEmpty() -> item(key = "templates_error") {
-                MrmErrorState(onRetry = { scope.launch { loading = true; load() } }, message = loadError)
+                MrmErrorState(modifier = dsStateItem(), onRetry = { scope.launch { loading = true; load() } }, message = loadError)
             }
             filtered.isEmpty() && controlsActive -> item(key = "templates_no_results") {
-                MrmEmptyState(
+                MrmEmptyState(modifier = dsStateItem(),
                     title = stringResource(R.string.no_results),
                     subtitle = stringResource(R.string.no_results_hint),
                     icon = AppIcon.Search
@@ -330,7 +330,7 @@ internal fun ClientTemplatesSection(session: Session) {
                 }
             }
             templates.isEmpty() -> item(key = "templates_empty") {
-                MrmEmptyState(
+                MrmEmptyState(modifier = dsStateItem(),
                     title = stringResource(R.string.no_ct),
                     subtitle = stringResource(R.string.no_ct_hint),
                     icon = AppIcon.Template
@@ -347,7 +347,7 @@ internal fun ClientTemplatesSection(session: Session) {
                 }
             }
             else -> itemsIndexed(filtered, key = { _, template -> template.id }) { index, template ->
-                Box(Modifier.animateItem().listIntro(requireNotNull(intro), index)) {
+                Box(dsAnimateItem().listIntro(requireNotNull(intro), index)) {
                     ClientTemplateRow(
                         template = template,
                         busy = busyId == template.id,
@@ -692,7 +692,7 @@ private fun ClientTemplateEditorDialog(
                     // نامِ خالی بی‌صدا ذخیره را قفل نمی‌کند: راهنما همیشه زیر فیلد است
                     // و پس از تلاش برای ذخیره به خطای قرمزِ همان فیلد تبدیل می‌شود.
                     when {
-                        nameError != null -> InfraFieldError(nameError)
+                        nameError != null -> AnimatedInfraFieldError(nameError)
                         name.isBlank() -> Text(
                             errName, fontSize = DsFont.Caption, color = theme.mutedColor
                         )
@@ -770,7 +770,7 @@ private fun ClientTemplateEditorDialog(
                             fontSize = DsFont.Caption, color = theme.tertiaryColor
                         )
                     }
-                    contentError?.let { InfraFieldError(it) }
+                    AnimatedInfraFieldError(contentError)
                 }
 
                 // Single 48dp toggleable target (glyph + label), gated by

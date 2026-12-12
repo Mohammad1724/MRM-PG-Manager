@@ -1,6 +1,11 @@
 package com.mrm.pgmanager.ui.dialogs
 
 import android.content.Context
+import kotlin.math.roundToInt
+import com.mrm.pgmanager.ui.designsystem.MotionPrefs
+import androidx.compose.animation.animateColorAsState
+import com.mrm.pgmanager.ui.designsystem.DsAccordionContent
+import com.mrm.pgmanager.ui.designsystem.dsChevronRotation
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.SizeTransform
@@ -110,16 +115,24 @@ private fun UsageRingCard(
     val band = progress.band
     // با بازشدنِ شیت، کمان و موج از صفر تا مقدارشان می‌روند؛ تغییراتِ بعدی
     // (ریست/تمدید) از مقدارِ قبلی می‌لغزند. DsAnim در کاهشِ حرکت صفر است.
-    var started by remember { mutableStateOf(false) }
+    var started by remember { mutableStateOf(MotionPrefs.reduceMotion) }
     LaunchedEffect(Unit) { started = true }
-    val animated by animateFloatAsState(
-        targetValue = if (!started) 0f else if (unlimited) progress.fraction else progress.fraction,
+    // State holder: fraction is read in the Canvas draw block and in
+    // the centre-percent composable only, so the sweep recomposes
+    // neither the card nor the stat rows per frame.
+    val animatedState = animateFloatAsState(
+        targetValue = if (!started) 0f else progress.fraction,
         animationSpec = DsAnim.counter(),
         label = "usageRing"
     )
     val theme = LocalThemeState.current
     // همان رنگِ باندِ فهرستِ کاربران — یک قانون، یک رنگ، همه‌جا.
-    val saturated = band.color()
+    // Band colour blends on refresh/renewal instead of snapping.
+    val saturated by animateColorAsState(
+        targetValue = band.color(),
+        animationSpec = DsAnim.counter(),
+        label = "usageBandColor"
+    )
     // کمان جزءِ غیرمتنی است و باید روی سطحِ کارت ۳:۱ بگیرد؛ نارنجیِ خام
     // روی کارتِ روشن نمی‌گیرد، پس روشنایی‌اش تا آستانه تنظیم می‌شود.
     // Arc one step lighter than the wave so the two layers separate at high
@@ -139,10 +152,6 @@ private fun UsageRingCard(
     // می‌شوند تا موج هم‌خانوادهٔ کمان و زنده دیده شود، نه قهوه‌ایِ کدرِ
     // ترکیبِ شفافِ قبلی (۰٫۵۰/۰٫۳۶) روی پس‌زمینهٔ تیره.
     val waveComposite = saturated.copy(alpha = 0.964f).compositeOver(innerBg)
-    val percentBg = if (animated >= 0.46f && (!unlimited || exhausted || disabled)) waveComposite else innerBg
-    val percentColor = listOf(Color.White, DsAccent.OnAccentInk, theme.inkColor)
-        .maxByOrNull { WcagContrast.ratio(it.toArgb(), percentBg.toArgb()) }
-        ?: theme.inkColor
     val usageSummary = if (unlimited) {
         val base = stringResource(R.string.ud_usage_summary_unlimited, usedLabel)
         when {
@@ -170,6 +179,7 @@ private fun UsageRingCard(
             contentAlignment = Alignment.Center
         ) {
             Canvas(Modifier.fillMaxSize()) {
+                val animated = animatedState.value
                 val stroke = 7.dp.toPx()
                 if (!unlimited && animated > 0f) {
                     // موجِ دولایه داخلِ دایره: سطحِ آب در کسرِ مصرف، با
@@ -249,13 +259,13 @@ private fun UsageRingCard(
                     )
                 }
             }
-            MrmText(
-                if (unlimited) "∞" else "${progress.roundedPercent}%",
-                fontSize = 19.sp,
-                fontWeight = FontWeight.ExtraBold,
-                color = percentColor,
-                maxLines = 1,
-                isTechnical = true
+            UsageRingPercent(
+                fractionState = animatedState,
+                unlimited = unlimited,
+                exhausted = exhausted,
+                disabled = disabled,
+                waveComposite = waveComposite,
+                innerBg = innerBg
             )
         }
         Column(
@@ -284,6 +294,37 @@ private fun UsageRingCard(
             UsageStatRow(stringResource(R.string.ud_expire_date), expireValue, technical = false)
         }
     }
+}
+
+/**
+ * Centre percent counts with the arc/wave sweep (same animated
+ * fraction), not a static final number over a moving ring. Isolated
+ * composable: only this text recomposes per frame; the card's
+ * semantics keep the true percent.
+ */
+@Composable
+private fun UsageRingPercent(
+    fractionState: State<Float>,
+    unlimited: Boolean,
+    exhausted: Boolean,
+    disabled: Boolean,
+    waveComposite: Color,
+    innerBg: Color
+) {
+    val theme = LocalThemeState.current
+    val animatedFraction = fractionState.value
+    val percentBg = if (animatedFraction >= 0.46f && (!unlimited || exhausted || disabled)) waveComposite else innerBg
+    val percentColor = listOf(Color.White, DsAccent.OnAccentInk, theme.inkColor)
+        .maxByOrNull { WcagContrast.ratio(it.toArgb(), percentBg.toArgb()) }
+        ?: theme.inkColor
+    MrmText(
+        if (unlimited) "∞" else "${(animatedFraction * 100f).roundToInt()}%",
+        fontSize = 19.sp,
+        fontWeight = FontWeight.ExtraBold,
+        color = percentColor,
+        maxLines = 1,
+        isTechnical = true
+    )
 }
 
 @Composable
@@ -406,7 +447,8 @@ fun UserDetailsDialog(
     session: Session? = null,
     debtorInfo: DebtorInfo? = null,
     onMarkDebtor: (() -> Unit)? = null,
-    onClearDebt: (() -> Unit)? = null,
+    // Returns true when the debt was cleared and the sheet may close.
+    onClearDebt: (() -> Boolean)? = null,
     /**
      * فاز ۶.۳ — «پیش‌نمایش از لیست + تازه‌سازیِ بی‌صدا».
      *
@@ -592,6 +634,16 @@ fun UserDetailsDialog(
         else -> currentUser.status
     }
 
+    // One window for details<->edit; state hoisted above the content
+    // so X and the action rows close through the exit animation.
+    val editorExit = remember(user.id) { UserEditorSheetExit() }
+    val sheetState = rememberAppSheetState {
+        if (editOpen) {
+            editorExit.requestReturn?.invoke()
+            false
+        } else !editorSaving
+    }
+
     val detailsContent: @Composable () -> Unit = {
         LiquidGlassTheme(themeState = theme, drawBackground = false) {
             // No caller height cap: a fixed max (was 720.dp) sits below the
@@ -614,13 +666,13 @@ fun UserDetailsDialog(
                             if (currentUser.isOnline) Box(Modifier.size(6.dp).clip(CircleShape).background(GlassGreen))
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm), verticalAlignment = Alignment.CenterVertically) {
-                            Box(Modifier.size(5.dp).clip(CircleShape).background(statusColor))
+                            Box(Modifier.size(5.dp).clip(CircleShape).background(com.mrm.pgmanager.ui.designsystem.dsAnimateColor(statusColor, "userDetailsStatusDot")))
                             Text(statusLabel, fontSize = DsFont.Caption, fontWeight = FontWeight.Bold, color = Color(WcagContrast.forTextOn(statusColor.toArgb(), theme.cardSurfaceColor.toArgb())))
                             Text("·", fontSize = DsFont.Caption, color = theme.mutedColor)
                             MrmText(lastSeenText(currentUser.onlineAt, currentUser.isOnline), fontSize = DsFont.Caption, color = theme.mutedColor, maxLines = 1)
                         }
                     }
-                    com.mrm.pgmanager.ui.components.PGCloseButton(onClick = onDismiss)
+                    com.mrm.pgmanager.ui.components.PGCloseButton(onClick = { sheetState.requestClose() })
                 }
                 Box(Modifier.fillMaxWidth().height(DsBorder.Hairline).background(theme.borderColor))
 
@@ -701,7 +753,7 @@ fun UserDetailsDialog(
                             if (canToggle) CompactAction(
                                 icon = if (isDisabled) AppIcon.CheckCircle else AppIcon.StatusDisabled,
                                 label = stringResource(if (isDisabled) R.string.ud_enable else R.string.ud_disable),
-                                onClick = { onToggle(currentUser) },
+                                onClick = { sheetState.requestClose { onToggle(currentUser) } },
                                 modifier = Modifier.weight(3f).fillMaxHeight(),
                                 tint = if (isDisabled) theme.successTextColor else theme.warningTextColor,
                                 horizontal = true,
@@ -710,7 +762,7 @@ fun UserDetailsDialog(
                             if (canDelete) CompactAction(
                                 icon = AppIcon.Delete,
                                 label = stringResource(R.string.ud_delete),
-                                onClick = { onDelete() },
+                                onClick = { sheetState.requestClose { onDelete() } },
                                 // بدونِ فعال/غیرفعال، حذف تمام‌عرض و افقی
                                 // می‌شود تا ردیف خالیِ سه‌چهارم نماند.
                                 modifier = if (canToggle) Modifier.weight(1f).fillMaxHeight() else Modifier.weight(1f),
@@ -847,15 +899,10 @@ fun UserDetailsDialog(
     }
 
     // Keep one window and swap its contents when opening the editor.
-    val editorExit = remember(user.id) { UserEditorSheetExit() }
+    // Guard (edit return / saving veto) is asked exactly once before
+    // the exit; onDismissRequest is pure caller removal.
     if (!suspended && !templatePickerOpen && !notesSheetOpen && !qrOpen) {
-        val sheetState = rememberAppSheetState {
-            if (editOpen) {
-                editorExit.requestReturn?.invoke()
-                false
-            } else !editorSaving
-        }
-        UserSheet(state = sheetState, onDismiss = { if (!editOpen && !editorSaving) onDismiss() }, paneTitle = user.username) {
+        UserSheet(state = sheetState, onDismiss = onDismiss, paneTitle = user.username) {
             // Details <-> edit slide inside the one sheet: edit enters from
             // the end side, returning reverses it (direction follows the
             // layout direction). Both states fill the detent height, so
@@ -885,7 +932,7 @@ fun UserDetailsDialog(
                             onSaveTemplateAndEdits = onSaveTemplateAndEdits,
                             onRevoked = { updated -> currentUser = updated },
                             session = session, saving = editorSaving, saveError = editorError, saveBlocked = editorSaveBlocked,
-                            detailsExit = editorExit, onCloseSheet = { editOpen = false; onDismiss() })
+                            detailsExit = editorExit, onCloseSheet = { sheetState.closeNow { editOpen = false } })
                     } else {
                         detailsContent()
                     }
@@ -904,7 +951,7 @@ fun UserDetailsDialog(
     }
     if (notesSheetOpen) NotesSheetDialog(note = currentUser.note.orEmpty(), canEdit = canEdit, onDismiss = { notesSheetOpen = false }, onEdit = { notesSheetOpen = false; editOpen = true })
     if (qrOpen) SubscriptionQrDialog(user = currentUser, onDismiss = { qrOpen = false })
-    if (usageConfirm) ConfirmActionDialog(title = stringResource(R.string.ud_reset_data_title), message = stringResource(R.string.ud_reset_data_msg), onDismiss = { usageConfirm = false }, onConfirm = { usageConfirm = false; currentUser = currentUser.copy(usedTraffic = 0L); onResetUsage() })
+    if (usageConfirm) ConfirmActionDialog(title = stringResource(R.string.ud_reset_data_title), message = stringResource(R.string.ud_reset_data_msg), onDismiss = { usageConfirm = false }, onConfirm = { usageConfirm = false; currentUser = currentUser.copy(usedTraffic = 0L); sheetState.requestClose { onResetUsage() } })
     if (nextPlanConfirm && session != null) ConfirmActionDialog(
         title = stringResource(R.string.ud_next_plan_activate_title), message = stringResource(R.string.ud_next_plan_activate_msg),
         onDismiss = { nextPlanConfirm = false }, onConfirm = {
@@ -935,8 +982,8 @@ fun UserDetailsDialog(
             }
         }
     )
-    if (debtConfirm && debtorInfo != null) ConfirmActionDialog(title = stringResource(R.string.ud_debt_clear_title), message = if (session?.let { debtorInfo.canAutoEnable(it.baseUrl, currentUser.id, currentUser.username) } == true) stringResource(R.string.ud_debt_clear_msg_reenable, currentUser.username) else stringResource(R.string.ud_debt_clear_msg, currentUser.username), confirmLabel = stringResource(R.string.ud_debt_clear_action), onDismiss = { debtConfirm = false }, onConfirm = { debtConfirm = false; onClearDebt?.invoke() })
-    if (expiryConfirm) ResetExpiryDurationDialog(onDismiss = { expiryConfirm = false }, onConfirm = { days -> expiryConfirm = false; onResetExpiry(days) })
+    if (debtConfirm && debtorInfo != null) ConfirmActionDialog(title = stringResource(R.string.ud_debt_clear_title), message = if (session?.let { debtorInfo.canAutoEnable(it.baseUrl, currentUser.id, currentUser.username) } == true) stringResource(R.string.ud_debt_clear_msg_reenable, currentUser.username) else stringResource(R.string.ud_debt_clear_msg, currentUser.username), confirmLabel = stringResource(R.string.ud_debt_clear_action), onDismiss = { debtConfirm = false }, onConfirm = { debtConfirm = false; if (onClearDebt?.invoke() == true) sheetState.closeNow() })
+    if (expiryConfirm) ResetExpiryDurationDialog(onDismiss = { expiryConfirm = false }, onConfirm = { days -> expiryConfirm = false; sheetState.requestClose { onResetExpiry(days) } })
 }
 
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
@@ -957,7 +1004,7 @@ private fun NotesSheetDialog(note: String, canEdit: Boolean, onDismiss: () -> Un
             Row(Modifier.fillMaxWidth().padding(horizontal = DsSpacing.Xl, vertical = DsSpacing.Md), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DsSpacing.Mid)) {
                 Box(Modifier.size(32.dp).clip(DsRadius.Md).background(theme.accentPrimary.copy(0.12f)), contentAlignment = Alignment.Center) { RoundedAppIcon(AppIcon.Note, tint = theme.accentIconColor, size = 16.dp) }
                 Text(stringResource(R.string.ud_note_sheet_title), fontSize = DsFont.Base, fontWeight = FontWeight.ExtraBold, color = theme.inkColor, modifier = Modifier.weight(1f))
-                com.mrm.pgmanager.ui.components.PGCloseButton(onClick = onDismiss)
+                com.mrm.pgmanager.ui.components.PGCloseButton(onClick = { sheetState.requestClose() })
             }
             Box(Modifier.fillMaxWidth().height(DsBorder.Hairline).background(theme.borderColor))
             Column(Modifier.fillMaxWidth().weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(horizontal = DsSpacing.Xl).padding(top = DsSpacing.Screen, bottom = DsSpacing.Screen + SheetRubberOvershootMaxDp), verticalArrangement = Arrangement.spacedBy(DsSpacing.Lg)) {
@@ -976,7 +1023,7 @@ private fun NotesSheetDialog(note: String, canEdit: Boolean, onDismiss: () -> Un
                 )
                 PGPrimaryButton(
                     text = stringResource(R.string.ud_note_edit), enabled = canEdit,
-                    onClick = { onDismiss(); onEdit() },
+                    onClick = { sheetState.requestClose { onEdit() } },
                     modifier = Modifier.weight(1f),
                     icon = AppIcon.Edit
                 )
@@ -1132,9 +1179,9 @@ private fun DetailsSectionCard(
             } else {
                 Spacer(Modifier.weight(1f))
             }
-            RoundedAppIcon(if (expanded) AppIcon.ChevronUp else AppIcon.ChevronDown, tint = theme.mutedColor, size = 16.dp)
+            RoundedAppIcon(AppIcon.ChevronDown, tint = theme.mutedColor, size = 16.dp, modifier = Modifier.dsChevronRotation(expanded))
         }
-        AnimatedVisibility(visible = expanded, enter = DsTransition.expandEnter, exit = DsTransition.expandExit) {
+        DsAccordionContent(expanded = expanded) {
             Column {
                 // جداکنندهٔ مویی باکس است، نه HorizontalDivider — همان ضخامتِ DsBorder.Hairline.
                 Box(Modifier.fillMaxWidth().padding(horizontal = DsSpacing.Md).height(0.7.dp).background(theme.borderColor))

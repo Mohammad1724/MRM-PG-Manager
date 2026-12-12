@@ -1,6 +1,11 @@
 package com.mrm.pgmanager.ui.components
 
 import androidx.compose.animation.AnimatedVisibility
+import com.mrm.pgmanager.ui.designsystem.dsLeavingBlock
+import com.mrm.pgmanager.ui.designsystem.dsAnimateColor
+import com.mrm.pgmanager.ui.designsystem.DsTransition
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
@@ -24,12 +29,15 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -42,11 +50,13 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.mrm.pgmanager.ui.designsystem.DsSpacing
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.sp
 import com.mrm.pgmanager.R
 import com.mrm.pgmanager.ui.designsystem.DsBorder
 import com.mrm.pgmanager.ui.designsystem.DsFont
 import com.mrm.pgmanager.ui.designsystem.DsRadius
+import com.mrm.pgmanager.ui.designsystem.DsBannerSlot
 import com.mrm.pgmanager.ui.designsystem.DsSemantic
 import com.mrm.pgmanager.ui.feedback.AppFeedback
 import com.mrm.pgmanager.ui.feedback.FeedbackEvent
@@ -79,21 +89,25 @@ fun AppFeedbackHost(
     events: kotlinx.coroutines.flow.Flow<FeedbackEvent> = AppFeedback.events,
     windowToken: Any? = null
 ) {
-    var current by remember { mutableStateOf<FeedbackEvent?>(null) }
+    // Sequence key: two identical messages in a row are still two
+    // events, and the replacement animation must replay for each.
+    var current by remember { mutableStateOf<Pair<Long, FeedbackEvent>?>(null) }
     var visible by remember { mutableStateOf(false) }
     // بازبودنِ «جزئیات فنی» (فاز ۵.۲) — تا وقتی باز است، پیام بسته نمی‌شود.
     var expanded by remember { mutableStateOf(false) }
 
     LaunchedEffect(events) {
+        var sequence = 0L
         events.collect { event ->
-            current = event
+            sequence++
+            current = sequence to event
             expanded = false
             visible = true
         }
     }
     // تایمرِ بسته‌شدن: با هر پیامِ جدید از نو شروع می‌شود.
     LaunchedEffect(current, visible, expanded) {
-        val event = current ?: return@LaunchedEffect
+        val event = current?.second ?: return@LaunchedEffect
         // خواندنِ جزئیاتِ فنی نباید با ناپدیدشدنِ پیام قطع شود.
         if (!visible || expanded) return@LaunchedEffect
         // پیامِ دارای اکشن (بازگرداندن/تلاش دوباره) وقتِ بیشتری می‌گیرد تا کاربر
@@ -117,13 +131,26 @@ fun AppFeedbackHost(
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
         ) {
-            current?.let { event ->
-                AppSnackbarSurface(
-                    event = event,
-                    onDismiss = { visible = false },
-                    expanded = expanded,
-                    onToggleDetail = { expanded = !expanded }
-                )
+            // Replacement animation: a new message crossfades/slides
+            // over the old one (size morph included) instead of
+            // swapping text in one frame. The leaving message is
+            // pointer/semantics blocked, so its action/dismiss and
+            // live region cannot fire or announce after replacement.
+            AnimatedContent(
+                targetState = current,
+                transitionSpec = { DsTransition.stateCrossfade() },
+                label = "snackbarReplacement"
+            ) { keyed ->
+                keyed?.let { (sequence, event) ->
+                    Box(Modifier.dsLeavingBlock(sequence != current?.first)) {
+                        AppSnackbarSurface(
+                            event = event,
+                            onDismiss = { visible = false },
+                            expanded = expanded && sequence == current?.first,
+                            onToggleDetail = { expanded = !expanded }
+                        )
+                    }
+                }
             }
         }
     }
@@ -157,6 +184,7 @@ private fun AppSnackbarSurface(
             // فاز ۷.۲ — «اعلامِ تغییراتِ زنده»: Snackbar بدونِ liveRegion برای
             // صفحه‌خوان یک متنِ ساکن است و ممکن است هیچ‌وقت خوانده نشود.
             .semantics { liveRegion = LiveRegionMode.Polite }
+            .animateContentSize(com.mrm.pgmanager.ui.designsystem.DsAnim.normal())
             .padding(horizontal = DsSpacing.Screen, vertical = DsSpacing.Lg)
     ) {
     Row(
@@ -169,7 +197,7 @@ private fun AppSnackbarSurface(
             Modifier
                 .size(9.dp)
                 .clip(CircleShape)
-                .background(toneColor(event.tone))
+                .background(dsAnimateColor(toneColor(event.tone), "snackbarTone"))
         )
         Text(
             text = event.message,
@@ -223,7 +251,12 @@ private fun AppSnackbarSurface(
         // contentDescription خوانده می‌شود (نگه‌داشتنِ لمس برای TalkBack سخت است).
         val detail = event.detail
         if (!detail.isNullOrBlank()) {
-            if (expanded) {
+            AnimatedVisibility(
+                visible = expanded,
+                enter = DsTransition.expandEnter,
+                exit = DsTransition.expandExit
+            ) {
+            Column(Modifier.dsLeavingBlock(!expanded)) {
                 Text(
                     stringResource(R.string.err_technical),
                     fontSize = DsFont.Small,
@@ -236,7 +269,9 @@ private fun AppSnackbarSurface(
                     color = theme.mutedColor,
                     fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace
                 )
-            } else {
+            }
+            }
+            if (!expanded) {
                 Text(
                     detailHint,
                     fontSize = DsFont.Small,
@@ -269,6 +304,11 @@ fun MrmErrorState(
             .clip(DsRadius.Lg)
             .background(theme.cardSurfaceColor)
             .border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Lg)
+            // Arrival is announced: the card replaces the skeleton via
+            // the state crossfade, and without a live region TalkBack
+            // would never say the load failed. The retry button keeps
+            // its own semantics node inside.
+            .semantics { liveRegion = LiveRegionMode.Polite }
             .padding(DsSpacing.Xxl),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(DsSpacing.Mid)
@@ -313,6 +353,11 @@ fun MrmEmptyState(
             .clip(DsRadius.Lg)
             .background(theme.cardSurfaceColor)
             .border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Lg)
+            // Same announcement contract as the error card: empty and
+            // search no-results arrive by crossfade, so the title must
+            // reach TalkBack without the user hunting for it. Action
+            // buttons keep their own semantics nodes inside.
+            .semantics { liveRegion = LiveRegionMode.Polite }
             .padding(DsSpacing.X4l),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(DsSpacing.Lg)
@@ -335,5 +380,36 @@ fun MrmEmptyState(
             textAlign = TextAlign.Center
         )
         Row(horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md)) { actions() }
+    }
+}
+
+/**
+ * Animated one-line state text (search no-results, picker loading):
+ * expands/fades in and shrinks/fades out via [DsBannerSlot] instead
+ * of popping in beside the list it replaces. The leaving text is
+ * retained for the exit and cleared from semantics while leaving;
+ * arrival is announced with a polite live region. Pair with
+ * dsAnimateItem rows so the list fades against it.
+ */
+@Composable
+fun DsStateTextSlot(
+    visible: Boolean,
+    text: String,
+    color: Color,
+    modifier: Modifier = Modifier,
+    fontSize: TextUnit = DsFont.BodyLg
+) {
+    var retained by remember { mutableStateOf(text) }
+    SideEffect { if (visible) retained = text }
+    DsBannerSlot(visible = visible) {
+        Text(
+            retained,
+            fontSize = fontSize,
+            color = color,
+            modifier = modifier.then(
+                if (visible) Modifier.semantics { liveRegion = LiveRegionMode.Polite }
+                else Modifier.clearAndSetSemantics {}
+            )
+        )
     }
 }

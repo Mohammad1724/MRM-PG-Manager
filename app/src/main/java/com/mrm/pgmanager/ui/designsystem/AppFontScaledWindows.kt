@@ -13,13 +13,14 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.Box
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.ui.Alignment
 import androidx.compose.foundation.clickable
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
@@ -29,6 +30,7 @@ import androidx.compose.ui.focus.onFocusEvent
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.customActions
@@ -46,7 +48,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.SheetValue
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.animation.core.tween
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -58,6 +59,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
@@ -98,20 +100,88 @@ internal fun AppDialog(
     content: @Composable () -> Unit
 ) {
     val parentDensity = LocalDensity.current
-    Dialog(onDismissRequest = onDismissRequest, properties = properties) {
+    // Enter/exit for every dialog from this one shared point
+    // (DsTransition.dialogEnter/dialogExit; reduce-motion durations are
+    // zero, so both collapse to instant). Entry starts on first
+    // composition via a transition state seeded false -> true, so the
+    // content (and its semantics) is present from the first frame and
+    // only fades/scales in.
+    val transitionState = remember {
+        MutableTransitionState(false).apply { targetState = true }
+    }
+    var exiting by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    val currentOnDismiss by rememberUpdatedState(onDismissRequest)
+    // Scrim/back dismissal is intercepted so the exit can play before the
+    // caller removes the dialog. Some callers veto dismissal (busy
+    // confirm, running bulk create): if the dialog is still composed
+    // after the callback, the veto held and the content animates back
+    // in instead of leaving an invisible dialog behind. If the caller
+    // did remove it, this composition (and the coroutine) is disposed
+    // and the restore never runs. Programmatic closes from inside the
+    // content (confirm/cancel buttons flipping caller state) still
+    // remove the window instantly — only the window owner can animate
+    // those, and retaining disposed content would break the
+    // LocalChoiceWindow seam and stale-state safety.
+    val requestDismiss: () -> Unit = {
+        if (!exiting) {
+            exiting = true
+            transitionState.targetState = false
+            scope.launch {
+                delay(appDialogExitDelayMs())
+                currentOnDismiss()
+                delay(50)
+                exiting = false
+                transitionState.targetState = true
+            }
+        }
+    }
+    Dialog(onDismissRequest = requestDismiss, properties = properties) {
         CompositionLocalProvider(LocalDensity provides parentDensity) {
             SyncDialogStatusBarAppearance()
             SyncWindowSecurity()
+            val animatedContent: @Composable () -> Unit = {
+                AnimatedVisibility(
+                    visibleState = transitionState,
+                    enter = DsTransition.dialogEnter,
+                    exit = DsTransition.dialogExit
+                ) {
+                    Box {
+                        content()
+                        if (exiting) {
+                            // During the exit the content is leaving: block
+                            // pointer input and TalkBack activation so a
+                            // confirm cannot fire after dismissal was
+                            // already decided.
+                            Box(
+                                Modifier.matchParentSize()
+                                    .clearAndSetSemantics {}
+                                    .pointerInput(Unit) {
+                                        awaitPointerEventScope {
+                                            while (true) {
+                                                awaitPointerEvent().changes
+                                                    .forEach { it.consume() }
+                                            }
+                                        }
+                                    }
+                            )
+                        }
+                    }
+                }
+            }
             if (paneTitle.isNullOrBlank()) {
-                com.mrm.pgmanager.ui.components.WindowFeedbackSurface(content = content)
+                com.mrm.pgmanager.ui.components.WindowFeedbackSurface(content = animatedContent)
             } else {
                 Box(Modifier.semantics { this.paneTitle = paneTitle }) {
-                    com.mrm.pgmanager.ui.components.WindowFeedbackSurface(content = content)
+                    com.mrm.pgmanager.ui.components.WindowFeedbackSurface(content = animatedContent)
                 }
             }
         }
     }
 }
+
+/** Exit wait before the dismiss callback fires; zero under reduce-motion. */
+internal fun appDialogExitDelayMs(): Long = MotionPrefs.ms(DsDuration.Fast).toLong()
 
 /**
  * Pin the sheet's Dialog window to the display itself. With
@@ -235,7 +305,61 @@ internal class AppSheetState(
 
     /** پرسیدنِ گاردِ صفحه برای یک بستنِ برنامه‌ای (لمسِ اسکرَم یا دکمهٔ برگشت). */
     internal fun confirmDismiss(): Boolean = confirmValueChange(SheetValue.Hidden)
+
+    /**
+     * Animated programmatic close, registered by [AppModalBottomSheet]
+     * while it is composed. (force, afterDismiss) -> started.
+     */
+    internal var closeHandler: ((Boolean, () -> Unit) -> Boolean)? = null
+
+    /**
+     * Synchronous close latch: [closeHandler] captures the composed
+     * `hiding` snapshot, so two taps in one frame (X + action row,
+     * multi-touch) could both pass before recomposition. This flips
+     * in the same call that starts the exit; reset when the sheet
+     * (re)enters composition.
+     */
+    internal var closeStarted = false
+
+    /**
+     * Close from inside the content (X, Cancel, an action row) through
+     * the same exit animation as scrim/back/drag instead of removing
+     * the window in one frame. The page guard ([confirmDismiss]) is
+     * consulted exactly once: a veto (dirty draft -> discard dialog,
+     * busy save) leaves the sheet untouched and [afterDismiss] never
+     * runs. On approval the exit plays, then the caller's
+     * onDismissRequest removes the sheet, then [afterDismiss] runs
+     * (open the editor/confirm the action chose) — so the next surface
+     * never stacks over a sheet that is still leaving. Returns false
+     * when the close did not start (veto, already leaving, or the
+     * sheet is not composed).
+     */
+    fun requestClose(afterDismiss: () -> Unit = {}): Boolean =
+        closeHandler?.invoke(false, afterDismiss) ?: false
+
+    /**
+     * Animated close for a decision already made — discard confirmed,
+     * save succeeded, debt cleared — where asking the guard again
+     * would re-open the discard dialog or veto on the just-saved
+     * draft. Same exit/removal/[afterDismiss] order as [requestClose],
+     * without consulting [confirmDismiss]. Callers must still apply
+     * their own busy checks before calling this.
+     */
+    fun closeNow(afterDismiss: () -> Unit = {}): Boolean =
+        closeHandler?.invoke(true, afterDismiss) ?: false
 }
+
+/**
+ * Whether a close may start. The guard is consulted only for an
+ * unforced close that is not already leaving, and exactly once:
+ * a second tap during the exit (or a forced close after the discard
+ * decision) must not re-ask it and re-open the discard dialog.
+ */
+internal fun appSheetShouldStartClose(
+    hiding: Boolean,
+    force: Boolean,
+    confirm: () -> Boolean
+): Boolean = !hiding && (force || confirm())
 
 @Composable
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
@@ -473,10 +597,29 @@ internal fun rememberSheetAutoFocus(enabled: Boolean): FocusRequester {
 
 @Composable
 internal fun Modifier.sheetBottomClearance(): Modifier {
-    val density = LocalDensity.current
-    val navigationBarInset = with(density) { WindowInsets.navigationBars.getBottom(density).toDp() }
-    val imeInset = with(density) { WindowInsets.ime.getBottom(density).toDp() }
-    return padding(bottom = appSheetBottomClearance(navigationBarInset, imeInset))
+    // Insets are read in the layout phase, not composition: while
+    // the keyboard animates, only relayout runs — the sheet form
+    // does not recompose on every IME frame.
+    val navigationBars = WindowInsets.navigationBars
+    val ime = WindowInsets.ime
+    return layout { measurable, constraints ->
+        val clearancePx = appSheetBottomClearance(
+            navigationBars.getBottom(this).toDp(),
+            ime.getBottom(this).toDp()
+        ).roundToPx()
+        val maxHeight = if (constraints.hasBoundedHeight) {
+            (constraints.maxHeight - clearancePx).coerceAtLeast(0)
+        } else constraints.maxHeight
+        val placeable = measurable.measure(
+            constraints.copy(
+                minHeight = constraints.minHeight.coerceAtMost(maxHeight),
+                maxHeight = maxHeight
+            )
+        )
+        layout(placeable.width, placeable.height + clearancePx) {
+            placeable.place(0, 0)
+        }
+    }
 }
 
 /**
@@ -865,11 +1008,7 @@ internal fun AppModalBottomSheet(
                 // detent. Reduce-motion snaps straight to the detent.
                 expansion.animateTo(
                     target,
-                    if (MotionPrefs.reduceMotion) {
-                        androidx.compose.animation.core.snap()
-                    } else {
-                        spring(dampingRatio = 1f, stiffness = 480f)
-                    },
+                    DsAnim.sheetSettle(),
                     initialVelocity = velocityPerSec
                 )
                 // Subtle mechanical tick as the sheet clicks into its detent
@@ -931,11 +1070,7 @@ internal fun AppModalBottomSheet(
             // instead of a fixed-duration tween.
             sheetOffset.animateTo(
                 0f,
-                if (MotionPrefs.reduceMotion) {
-                    androidx.compose.animation.core.snap()
-                } else {
-                    spring(dampingRatio = 1f, stiffness = 420f)
-                }
+                DsAnim.sheetEntry()
             )
         }
         // Publish backdrop depth in sync with entry/exit travel, the
@@ -958,24 +1093,45 @@ internal fun AppModalBottomSheet(
             }.collect { SheetBackdrop.update(backdropToken, it) }
         }
         val travel = (sheetTravelPx + with(density) { 64.dp.roundToPx() }).coerceAtLeast(1).toFloat()
-        val hide: suspend () -> Unit = {
+        val hide: suspend (() -> Unit) -> Unit = { afterDismiss ->
             hiding = true
             // Travel computed at call time: the frame-drag detector captures
             // this lambda, and the sheet may have grown since.
             val hideTravel = (sheetTravelPx + with(density) { 64.dp.roundToPx() })
                 .coerceAtLeast(1).toFloat()
-            sheetOffset.animateTo(hideTravel, tween(MotionPrefs.ms(210)))
+            // Exit from the motion system (Fast + Accelerate; reduce-motion
+            // collapses to zero) instead of a raw 210ms default-easing tween.
+            sheetOffset.animateTo(hideTravel, DsAnim.exit())
             sheetState.setHidden()
             com.mrm.pgmanager.utils.Haptics.tick(context)
+            // Caller removal first (onDismissRequest must remove the
+            // sheet — the guard already decided), then whatever the
+            // closing action chose to open/run next.
             currentOnDismiss()
+            afterDismiss()
         }
-        val dismissViaGate: () -> Unit = {
-            // Mark hiding before launching so a fast double-tap cannot fire
-            // onDismissRequest twice.
-            if (!hiding && sheetState.confirmDismiss()) {
+        // One close path for scrim/back/drag/TalkBack AND programmatic
+        // closes (X, action rows, save): the guard is asked exactly
+        // once unless the decision was already made (force), hiding
+        // flips before launching so a double-tap cannot fire
+        // onDismissRequest or the after-action twice, and the backdrop
+        // depth follows the same exit travel as a drag dismissal.
+        val startClose: (Boolean, () -> Unit) -> Boolean = { force, afterDismiss ->
+            if (appSheetShouldStartClose(hiding || sheetState.closeStarted, force) {
+                    sheetState.confirmDismiss()
+                }
+            ) {
+                sheetState.closeStarted = true
                 hiding = true
-                scope.launch { hide() }
-            }
+                scope.launch { hide(afterDismiss) }
+                true
+            } else false
+        }
+        val dismissViaGate: () -> Unit = { startClose(false) {} }
+        SideEffect { sheetState.closeHandler = startClose }
+        DisposableEffect(sheetState) {
+            sheetState.closeStarted = false
+            onDispose { sheetState.closeHandler = null }
         }
         // Programmatic detent travel (keyboard auto-expand, handle tap):
         // same critically-damped settle spring as a released drag. The
@@ -987,11 +1143,7 @@ internal fun AppModalBottomSheet(
             expansionJob = scope.launch {
                 expansion.animateTo(
                     target,
-                    if (MotionPrefs.reduceMotion) {
-                        androidx.compose.animation.core.snap()
-                    } else {
-                        spring(dampingRatio = 1f, stiffness = 480f)
-                    }
+                    DsAnim.sheetSettle()
                 )
                 if (haptic) com.mrm.pgmanager.utils.Haptics.tick(context)
             }
@@ -1037,11 +1189,7 @@ internal fun AppModalBottomSheet(
                 handleAnim.snapTo(handleDragPx)
                 handleAnim.animateTo(
                     0f,
-                    if (MotionPrefs.reduceMotion) {
-                        androidx.compose.animation.core.snap()
-                    } else {
-                        spring(dampingRatio = 1f, stiffness = 480f)
-                    }
+                    DsAnim.sheetSettle()
                 )
                 handleDragPx = 0f
             }
@@ -1091,10 +1239,14 @@ internal fun AppModalBottomSheet(
                 velocityDpPerSec = velocityY / densityPxPerDp,
                 dragGatePassed = sheetState.dismissPolicy.allowsHide(frameTotalY)
             )
-            if (shouldHide && sheetState.confirmDismiss()) {
+            if (shouldHide && appSheetShouldStartClose(
+                    hiding || sheetState.closeStarted, false
+                ) { sheetState.confirmDismiss() }
+            ) {
+                sheetState.closeStarted = true
                 hiding = true
                 handleDragging = false
-                scope.launch { hide() }
+                scope.launch { hide {} }
             } else {
                 frameSpringBack()
             }
@@ -1217,8 +1369,8 @@ internal fun AppModalBottomSheet(
                             val expansionNow =
                                 if (bodyScroll.dragging) bodyScroll.progress else expansion.value
                             val morph = expansionNow.coerceIn(0f, 1f)
-                            val radius = (24f - 16f * morph).dp
-                            this.shape = RoundedCornerShape(topStart = radius, topEnd = radius)
+                            // Cached quantised shape: no per-frame allocation.
+                            this.shape = dsSheetTopShape(morph)
                             clip = true
                             shadowElevation = (12f + 16f * morph).dp.toPx()
                         }
@@ -1229,6 +1381,25 @@ internal fun AppModalBottomSheet(
                             )
                             if (dim > 0f) drawRect(Color.Black.copy(alpha = dim))
                         }
+                        // While leaving, the sheet is decided: block
+                        // pointer input (Initial pass, before children)
+                        // and TalkBack activation so a second tap or
+                        // action cannot fire during the exit — the
+                        // programmatic-close path made this reachable
+                        // from every X/action row, not just drags.
+                        .then(
+                            if (!hiding) Modifier
+                            else Modifier.clearAndSetSemantics {}
+                                .pointerInput(Unit) {
+                                    awaitPointerEventScope {
+                                        while (true) {
+                                            awaitPointerEvent(
+                                                androidx.compose.ui.input.pointer.PointerEventPass.Initial
+                                            ).changes.forEach { it.consume() }
+                                        }
+                                    }
+                                }
+                        )
                         .onFocusEvent { focusInsideSheet = it.hasFocus }
                         .onSizeChanged { sheetTravelPx = it.height }
                         .then(
@@ -1351,11 +1522,7 @@ internal fun AppModalBottomSheet(
                             // the layer/draw phase.
                             val handleGrab by animateFloatAsState(
                                 targetValue = if (handleDragging) 1f else 0f,
-                                animationSpec = if (MotionPrefs.reduceMotion) {
-                                    androidx.compose.animation.core.snap()
-                                } else {
-                                    spring(dampingRatio = 1f, stiffness = 600f)
-                                },
+                                animationSpec = DsAnim.sheetHandle(),
                                 label = "sheetHandleGrab"
                             )
                             // TalkBack: the handle announces its detent and

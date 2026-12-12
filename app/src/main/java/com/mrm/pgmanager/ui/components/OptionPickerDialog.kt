@@ -1,6 +1,7 @@
 package com.mrm.pgmanager.ui.components
 
 import androidx.compose.foundation.BorderStroke
+import com.mrm.pgmanager.ui.designsystem.dsAnimateColor
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -17,14 +18,21 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.mrm.pgmanager.ui.designsystem.DsBorder
+import com.mrm.pgmanager.ui.designsystem.DsBannerSlot
 import com.mrm.pgmanager.ui.designsystem.DsFont
 import com.mrm.pgmanager.ui.designsystem.DsRadius
 import com.mrm.pgmanager.ui.designsystem.DsSpacing
@@ -59,7 +67,22 @@ internal fun OptionPickerDialog(
             verticalArrangement = Arrangement.spacedBy(if (compact) 0.dp else DsSpacing.Xs)
         ) {
             Text(title, fontSize = DsFont.Base, fontWeight = FontWeight.Bold, color = theme.inkColor, modifier = Modifier.padding(bottom = DsSpacing.Xs))
-            emptyState?.invoke(this)
+            // Empty-state slot arrives/leaves animated; the leaving
+            // lambda is retained for the exit and cleared from
+            // semantics while leaving. Content (search, cancel)
+            // stays composed in both states.
+            var retainedEmpty by remember {
+                mutableStateOf<(@Composable ColumnScope.() -> Unit)?>(emptyState)
+            }
+            SideEffect { if (emptyState != null) retainedEmpty = emptyState }
+            DsBannerSlot(visible = emptyState != null) {
+                Box(
+                    if (emptyState == null) Modifier.clearAndSetSemantics {}
+                    else Modifier
+                ) {
+                    retainedEmpty?.invoke(this@Column)
+                }
+            }
             content()
         }
     }
@@ -81,7 +104,7 @@ internal fun PickerOptionRow(label: String, selected: Boolean, modifier: Modifie
                 .padding(horizontal = DsSpacing.FieldHorizontal, vertical = if (compact) DsSpacing.Xxs else 0.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(label, fontSize = DsFont.Body, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium, color = if (selected) theme.onPrimary else theme.inkColor, maxLines = if (compact) Int.MAX_VALUE else 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            Text(label, fontSize = DsFont.Body, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium, color = dsAnimateColor(if (selected) theme.onPrimary else theme.inkColor, "pickerOptionContent"), maxLines = if (compact) Int.MAX_VALUE else 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
             if (selected) {
                 RoundedAppIcon(AppIcon.Check, tint = theme.onPrimary, size = 14.dp, modifier = Modifier.padding(start = DsSpacing.Sm))
             }

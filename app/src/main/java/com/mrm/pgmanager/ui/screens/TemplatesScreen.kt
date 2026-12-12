@@ -1,6 +1,10 @@
 package com.mrm.pgmanager.ui.screens
 
 import androidx.compose.foundation.BorderStroke
+import com.mrm.pgmanager.ui.designsystem.rememberFabScrollVisibility
+import com.mrm.pgmanager.ui.designsystem.dsAnimateColor
+import com.mrm.pgmanager.ui.designsystem.DsAccordionContent
+import com.mrm.pgmanager.ui.designsystem.dsChevronRotation
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -53,6 +57,8 @@ import com.mrm.pgmanager.ui.designsystem.pressScale
 import com.mrm.pgmanager.ui.designsystem.spinWhile
 import com.mrm.pgmanager.ui.designsystem.DsTransition
 import com.mrm.pgmanager.ui.designsystem.DsRadius
+import com.mrm.pgmanager.ui.designsystem.dsAnimateItem
+import com.mrm.pgmanager.ui.designsystem.dsStateItem
 import com.mrm.pgmanager.ui.designsystem.listIntro
 import com.mrm.pgmanager.ui.designsystem.rememberListIntro
 import com.mrm.pgmanager.ui.designsystem.DsSemantic
@@ -221,12 +227,11 @@ fun TemplatesScreen(session: Session, onOpenSettings: () -> Unit = {}) {
     val canUpdate = com.mrm.pgmanager.data.AdminAccess.canFor(session, "templates", "update")
     val canDelete = com.mrm.pgmanager.data.AdminAccess.canFor(session, "templates", "delete")
     val showAdd = canCreate
-    var fabVisible by remember { mutableStateOf(true) }
+    val fabVisibility = rememberFabScrollVisibility()
     val fabScroll = remember {
         object : NestedScrollConnection {
             override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
-                if (consumed.y < -2f) fabVisible = false
-                else if (consumed.y > 2f || available.y > 2f) fabVisible = true
+                fabVisibility.onScrollDelta(consumed.y + available.y.coerceAtLeast(0f))
                 return Offset.Zero
             }
         }
@@ -236,6 +241,7 @@ fun TemplatesScreen(session: Session, onOpenSettings: () -> Unit = {}) {
         query.isNotBlank() -> filtered.size
         else -> templates.size
     }
+    val intro = if (filtered.isNotEmpty()) rememberListIntro() else null
     Column(Modifier.fillMaxSize().background(theme.backgroundColor).statusBarsPadding()) {
         PGScreenHeader(title = stringResource(R.string.templates_title), subtitle = stringResource(R.string.templates_subtitle), compact = true,
             refreshing = refreshing, onRefresh = { if (!refreshing) scope.launch { load(true) } }, showRefresh = canRead,
@@ -247,40 +253,42 @@ fun TemplatesScreen(session: Session, onOpenSettings: () -> Unit = {}) {
             bottomPadding = if (showAdd) 156.dp else DsSpacing.Xl,
             onRefresh = if (canRead) ({ scope.launch { load(true) } }) else null,
             overlay = {
-                if (showAdd) PGFAB(
+                PGFAB(
                     icon = AppIcon.Add, contentDescription = addTemplateLabel,
                     modifier = Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(bottom = 96.dp, end = DsSpacing.Mid),
-                    visible = fabVisible, compact = true
+                    visible = fabVisibility.visible && showAdd, compact = true
                 ) { editing = UserTemplateItem(id = 0, name = "") }
             },
             header = {
-                Column(verticalArrangement = Arrangement.spacedBy(DsSpacing.Mid)) {
-                    toast?.let { InfraBanner(it, success = true) }
-                    banner?.let { InfraBanner(it, success = false) { banner = null } }
+                Column {
+                    AnimatedInfraBanner(text = toast, success = true, bottomSpacing = DsSpacing.Mid)
+                    AnimatedInfraBanner(text = banner, success = false, bottomSpacing = DsSpacing.Mid) { banner = null }
+                    AnimatedInfraBanner(text = if (canRead && templates.isNotEmpty()) loadError else null, success = false, bottomSpacing = DsSpacing.Mid) { loadError = null }
                     if (canRead && templates.isNotEmpty()) {
-                        loadError?.let { InfraBanner(it, success = false) { loadError = null } }
                         PGSearchBar(query, onQueryChange = { query = it }, placeholder = stringResource(R.string.search_templates))
                     }
                 }
             }) {
             when {
-                !canRead -> item("permission") { MrmEmptyState(title = stringResource(R.string.err_forbidden_panel),
+                !canRead -> item("permission") { MrmEmptyState(modifier = dsStateItem(), title = stringResource(R.string.err_forbidden_panel),
                     subtitle = stringResource(R.string.common_forbidden_hint), icon = AppIcon.Lock) }
-                loading && templates.isEmpty() -> item("loading") { InfraSkeletonRows() }
+                loading && templates.isEmpty() -> item("loading") { InfraSkeletonRows(modifier = dsStateItem()) }
                 loadError != null && templates.isEmpty() -> item("error") {
-                    MrmErrorState(onRetry = { scope.launch { load() } }, message = loadError)
+                    MrmErrorState(modifier = dsStateItem(), onRetry = { scope.launch { load() } }, message = loadError)
                 }
-                templates.isEmpty() -> item("empty") { MrmEmptyState(title = stringResource(R.string.no_templates),
+                templates.isEmpty() -> item("empty") { MrmEmptyState(modifier = dsStateItem(), title = stringResource(R.string.no_templates),
                     subtitle = stringResource(R.string.no_templates_hint), icon = AppIcon.Template) }
-                filtered.isEmpty() -> item("no_results") { MrmEmptyState(title = stringResource(R.string.no_results),
+                filtered.isEmpty() -> item("no_results") { MrmEmptyState(modifier = dsStateItem(), title = stringResource(R.string.no_results),
                     subtitle = stringResource(R.string.no_results_hint), icon = AppIcon.Search) {
                     PGSecondaryButton(stringResource(R.string.clear_filter), onClick = { query = "" })
                 } }
-                else -> itemsIndexed(filtered, key = { _, item -> item.id }) { _, item ->
-                    TemplateRow(template = item, groups = availableGroups,
-                        onEdit = { if (deleteBusyId == null) { if (canUpdate) editing = item else detail = item } },
-                        canEdit = canUpdate, busy = deleteBusyId == item.id,
-                        onDelete = if (canDelete && deleteBusyId == null) ({ deleting = item }) else null)
+                else -> itemsIndexed(filtered, key = { _, item -> item.id }) { index, item ->
+                    Box(dsAnimateItem().listIntro(requireNotNull(intro), index)) {
+                        TemplateRow(template = item, groups = availableGroups,
+                            onEdit = { if (deleteBusyId == null) { if (canUpdate) editing = item else detail = item } },
+                            canEdit = canUpdate, busy = deleteBusyId == item.id,
+                            onDelete = if (canDelete && deleteBusyId == null) ({ deleting = item }) else null)
+                    }
                 }
             }
         }
@@ -309,8 +317,9 @@ fun TemplatesScreen(session: Session, onOpenSettings: () -> Unit = {}) {
                         else PanelApi.modifyUserTemplateSafely(session, target, draft)
                     }.onSuccess {
                         kotlinx.coroutines.currentCoroutineContext().ensureActive()
-                        memory.forget("user-template-editor:${target.id}")
-                        editing = null
+                        // Null error = saved: the editor plays its exit
+                        // and onDismiss removes it (forgetting the draft).
+                        onResult(null, false)
                         toast = if (isCreate) msgCreated else msgUpdated
                         load(silent = true)
                     }.onFailure { e ->
@@ -509,7 +518,7 @@ internal fun UserTemplateEditorPage(
     groupsError: String? = null,
     onRetryGroups: (() -> Unit)? = null,
     onDismiss: () -> Unit,
-    onSave: (UserTemplateItem, (String, Boolean) -> Unit) -> Unit
+    onSave: (UserTemplateItem, (String?, Boolean) -> Unit) -> Unit
 ) {
     val memory: SessionMemory = androidx.lifecycle.viewmodel.compose.viewModel()
     val editorMemory = memory.bucket("user-template-editor:${initialSeed.id}")
@@ -617,11 +626,6 @@ internal fun UserTemplateEditorPage(
     fun draftSnapshot() = listOf(name, dataGb, days, hwid, selectedGroups, prefix, suffix, status, resetStrategy, onHoldDays, resetUsages, isDisabled, ssMethod)
     val baseline = editorMemory.retain("baseline") { draftSnapshot() }
     var confirmDiscard by editorMemory.retain("confirmDiscard") { mutableStateOf(false) }
-    fun requestDismiss() {
-        if (saving) return
-        val snapshot = draftSnapshot()
-        if (snapshot != baseline) confirmDiscard = true else onDismiss()
-    }
     val sheetState = com.mrm.pgmanager.ui.designsystem.rememberAppSheetState {
         when {
             saving -> false
@@ -631,6 +635,10 @@ internal fun UserTemplateEditorPage(
             }
             else -> true
         }
+    }
+    fun requestDismiss() {
+        // Guard asked exactly once by requestClose (see group editor).
+        sheetState.requestClose()
     }
     EditorPageScaffold(
         title = stringResource(if (isCreate) R.string.create_template else R.string.edit_template),
@@ -653,13 +661,14 @@ internal fun UserTemplateEditorPage(
                     resetUsages = resetUsages, isDisabled = isDisabled, ssMethod = ssMethod
                 )
                 onSave(draft) { message, blocked ->
-                    saving = false; writeBlocked = blocked; serverError = message
+                    saving = false; writeBlocked = blocked
+                    if (message == null) sheetState.closeNow() else serverError = message
                 }
             }
         },
         error = errorText, onDismissError = { serverError = null; touched = false },
         userFormStyle = true, saveIcon = if (isCreate) AppIcon.Add else AppIcon.Check,
-        sheetState = sheetState, onSheetDismiss = ::requestDismiss
+        sheetState = sheetState, onSheetDismiss = onDismiss
     ) {
             Column(
                 Modifier.fillMaxWidth(),
@@ -757,8 +766,9 @@ internal fun UserTemplateEditorPage(
                     horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)
                 ) {
                     RoundedAppIcon(
-                        if (showAdvanced) AppIcon.ChevronUp else AppIcon.ChevronDown,
-                        tint = theme.mutedColor, size = 14.dp
+                        AppIcon.ChevronDown,
+                        tint = theme.mutedColor, size = 14.dp,
+                        modifier = Modifier.dsChevronRotation(showAdvanced)
                     )
                     Text(
                         stringResource(R.string.tpl_advanced), fontSize = DsFont.Caption,
@@ -766,7 +776,8 @@ internal fun UserTemplateEditorPage(
                     )
                 }
 
-                if (showAdvanced) {
+                DsAccordionContent(expanded = showAdvanced) {
+                Column(verticalArrangement = Arrangement.spacedBy(DsSpacing.Lg)) {
                     // وضعیت اولیه
                     Column(verticalArrangement = Arrangement.spacedBy(DsSpacing.Sm)) {
                         InfraFieldLabel(stringResource(R.string.tpl_initial_status))
@@ -881,16 +892,15 @@ internal fun UserTemplateEditorPage(
                         Text(stringResource(R.string.tpl_is_disabled), fontSize = DsFont.Body, color = theme.inkColor)
                     }
                 }
+                }
             }
-
-
     }
     if (confirmDiscard) ConfirmActionDialog(
         title = stringResource(R.string.host_editor_discard_title),
         message = stringResource(R.string.ui_discard_changes_message),
         confirmLabel = stringResource(R.string.host_editor_discard), danger = true,
         onDismiss = { confirmDiscard = false },
-        onConfirm = { if (!saving) { confirmDiscard = false; onDismiss() } }
+        onConfirm = { if (!saving) { confirmDiscard = false; sheetState.closeNow() } }
     )
 }
 
@@ -901,9 +911,9 @@ private fun TemplateGroupChoice(label: String, checked: Boolean, enabled: Boolea
         Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(DsRadius.Md)
             .toggleable(value = checked, enabled = enabled, role = Role.Checkbox, onValueChange = onToggle)
             .padding(vertical = DsSpacing.Xs)
-            .background(if (checked) theme.inkColor.copy(0.06f) else theme.searchBgColor, DsRadius.Md)
+            .background(dsAnimateColor(if (checked) theme.inkColor.copy(0.06f) else theme.searchBgColor, "templateChoiceBackground"), DsRadius.Md)
             .border(BorderStroke(DsBorder.Hairline,
-                if (checked) theme.inkColor.copy(0.15f) else theme.borderColor), DsRadius.Md)
+                dsAnimateColor(if (checked) theme.inkColor.copy(0.15f) else theme.borderColor, "templateChoiceBorder")), DsRadius.Md)
             .padding(horizontal = DsSpacing.Mid),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(DsSpacing.Mid)

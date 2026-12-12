@@ -1,6 +1,9 @@
 package com.mrm.pgmanager.ui.screens
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.SideEffect
+import com.mrm.pgmanager.ui.designsystem.DsAccordionContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -49,6 +52,7 @@ import com.mrm.pgmanager.ui.components.PGChoiceDialogFrame
 import com.mrm.pgmanager.ui.components.PGSecondaryButton
 import com.mrm.pgmanager.ui.components.RoundedAppIcon
 import com.mrm.pgmanager.ui.designsystem.DsBorder
+import com.mrm.pgmanager.ui.designsystem.DsStateCrossfade
 import com.mrm.pgmanager.ui.designsystem.DsFont
 import com.mrm.pgmanager.ui.designsystem.DsRadius
 import com.mrm.pgmanager.ui.theme.LocalThemeState
@@ -126,14 +130,27 @@ internal fun HostEditorLabel(
         }
         if (expanded && variables) {
             HostBuiltInVariablesDialog(label, tag, help, onDismiss = { expanded = false })
-        } else if (expanded || (customExpanded && hasCustom)) {
+        }
+        // Retain which panel is leaving: after close both flags are
+        // false, and the exit fade must keep showing the panel that
+        // was open, not switch to the other one mid-fade.
+        val showHelpPanel = expanded && !variables
+        val showCustomPanel = customExpanded && hasCustom
+        var retainedHelpPanel by remember(tag) { mutableStateOf(true) }
+        SideEffect { if (showHelpPanel || showCustomPanel) retainedHelpPanel = showHelpPanel }
+        val panelIsHelp = when {
+            showHelpPanel -> true
+            showCustomPanel -> false
+            else -> retainedHelpPanel
+        }
+        DsAccordionContent(expanded = showHelpPanel || showCustomPanel) {
             Column(
                 Modifier.fillMaxWidth().background(theme.searchBgColor, DsRadius.Md)
                     .border(BorderStroke(DsBorder.Hairline, theme.controlBorderColor), DsRadius.Md)
-                    .padding(12.dp).testTag(if (expanded) "${tag}_help_content" else "${tag}_custom_content"),
+                    .padding(12.dp).testTag(if (panelIsHelp) "${tag}_help_content" else "${tag}_custom_content"),
                 verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                if (expanded && help != null) {
+                if (panelIsHelp && help != null) {
                     Text(help, fontSize = DsFont.BodyLg, lineHeight = 20.sp, color = theme.inkColor)
                 } else if (customAccess != null) {
                     HostCustomVariablesContent(tag, customAccess)
@@ -223,10 +240,19 @@ private fun HostBuiltInVariablesDialog(label: String, tag: String, help: String?
             stringResource(R.string.host_editor_variables_compact_hint),
             fontSize = DsFont.Body, lineHeight = 16.sp, color = theme.inkColor
         )
-        if (filtered.isEmpty()) {
-            Text(stringResource(R.string.no_results), fontSize = DsFont.BodyLg, color = theme.inkColor)
+        DsStateCrossfade(
+            state = filtered.isEmpty(),
+            modifier = Modifier.weight(1f, fill = false),
+            label = "hostVariablesEmpty"
+        ) { empty ->
+        if (empty) {
+            Text(
+                stringResource(R.string.no_results),
+                fontSize = DsFont.BodyLg, color = theme.inkColor,
+                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
+            )
         } else {
-            BoxWithConstraints(Modifier.fillMaxWidth().weight(1f, fill = false)) {
+            BoxWithConstraints(Modifier.fillMaxWidth()) {
                 val twoColumns = useTwoHostVariableColumns(maxWidth.value, LocalDensity.current.fontScale)
                 val columns = hostVariableColumns(filtered, twoColumns)
                 Row(
@@ -261,6 +287,7 @@ private fun HostBuiltInVariablesDialog(label: String, tag: String, help: String?
                     }
                 }
             }
+        }
         }
         copied?.let {
             Text(stringResource(R.string.host_editor_variable_copied, it),

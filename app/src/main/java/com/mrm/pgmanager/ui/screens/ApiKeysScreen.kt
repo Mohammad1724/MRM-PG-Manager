@@ -76,6 +76,8 @@ import com.mrm.pgmanager.ui.designsystem.DsRadius
 import com.mrm.pgmanager.ui.designsystem.DsSemantic
 import com.mrm.pgmanager.ui.designsystem.DsSpacing
 import com.mrm.pgmanager.ui.designsystem.rememberListIntro
+import com.mrm.pgmanager.ui.designsystem.dsAnimateItem
+import com.mrm.pgmanager.ui.designsystem.dsStateItem
 import com.mrm.pgmanager.ui.designsystem.listIntro
 import com.mrm.pgmanager.ui.theme.LocalThemeState
 import com.mrm.pgmanager.utils.ApiErrorKind
@@ -303,15 +305,16 @@ fun ApiKeysScreen(
             subtitle = stringResource(R.string.ak_subtitle), onBack = onBack, compact = true,
             modifier = Modifier.padding(horizontal = DsSpacing.Screen))
         Box(Modifier.fillMaxSize()) {
-            val intro = rememberListIntro()
+            val intro = if (filtered.isNotEmpty()) rememberListIntro() else null
             InfraScrollableContent(listTag = "panel_api_keys_list", refreshing = refreshing,
                 onRefresh = if (canRead) ({ scope.launch { load() } }) else null, header = {
-                    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(DsSpacing.Mid)) {
-                        toast?.let { InfraBanner(it, success = true) }
-                        banner?.let { InfraBanner(it, success = false) { banner = null } }
-                        if (canRead && totalKeys > keys.size) InfraBanner(
-                            stringResource(R.string.ak_list_truncated_fmt, keys.size, totalKeys),
-                            success = false
+                    Column(Modifier.fillMaxWidth()) {
+                        AnimatedInfraBanner(text = toast, success = true, bottomSpacing = DsSpacing.Mid)
+                        AnimatedInfraBanner(text = banner, success = false, bottomSpacing = DsSpacing.Mid) { banner = null }
+                        AnimatedInfraBanner(
+                            text = if (canRead && totalKeys > keys.size)
+                                stringResource(R.string.ak_list_truncated_fmt, keys.size, totalKeys) else null,
+                            success = false, bottomSpacing = DsSpacing.Mid
                         )
                         if (canRead && (keys.isNotEmpty() || (canCreate && !emptyStateCreate))) InfraSearchRow(
                             query = query, onQueryChange = { query = it },
@@ -324,29 +327,29 @@ fun ApiKeysScreen(
                 }) {
                 when {
                     !canRead -> item("permission") {
-                        MrmEmptyState(title = stringResource(R.string.err_forbidden_panel),
+                        MrmEmptyState(modifier = dsStateItem(), title = stringResource(R.string.err_forbidden_panel),
                             subtitle = stringResource(R.string.common_forbidden_hint), icon = AppIcon.Lock) {
                             if (canCreate) PGPrimaryButton(stringResource(R.string.ak_create),
                                 onClick = { creating = true }, icon = AppIcon.Add)
                         }
                     }
-                    loading && keys.isEmpty() -> item("loading") { InfraSkeletonRows() }
+                    loading && keys.isEmpty() -> item("loading") { InfraSkeletonRows(modifier = dsStateItem()) }
                     loadError != null && keys.isEmpty() -> item("error") {
-                        MrmErrorState(onRetry = { scope.launch { loading = true; load() } }, message = loadError)
+                        MrmErrorState(modifier = dsStateItem(), onRetry = { scope.launch { loading = true; load() } }, message = loadError)
                     }
                     keys.isEmpty() -> item("empty") {
-                        MrmEmptyState(title = stringResource(R.string.ak_empty), subtitle = stringResource(R.string.ak_empty_hint), icon = AppIcon.Key) {
+                        MrmEmptyState(modifier = dsStateItem(), title = stringResource(R.string.ak_empty), subtitle = stringResource(R.string.ak_empty_hint), icon = AppIcon.Key) {
                             if (canCreate) PGPrimaryButton(stringResource(R.string.ak_create),
                                 onClick = { creating = true }, icon = AppIcon.Add)
                         }
                     }
                     filtered.isEmpty() -> item("no_results") {
-                        MrmEmptyState(title = stringResource(R.string.no_results), subtitle = stringResource(R.string.no_results_hint), icon = AppIcon.Search) {
+                        MrmEmptyState(modifier = dsStateItem(), title = stringResource(R.string.no_results), subtitle = stringResource(R.string.no_results_hint), icon = AppIcon.Search) {
                             PGTextButton(stringResource(R.string.clear_search), onClick = { query = "" })
                         }
                     }
                     else -> itemsIndexed(filtered, key = { _, key -> key.id }) { index, key ->
-                        Box(Modifier.listIntro(intro, index)) {
+                        Box(dsAnimateItem().listIntro(requireNotNull(intro), index)) {
                             ApiKeyRow(
                                 key = key,
                                 busy = busyId == key.id || bulkBusy,
@@ -606,9 +609,11 @@ internal fun ApiKeyRevealContent(fresh: CreatedApiKey, onDismiss: () -> Unit) {
         Text(
             stringResource(R.string.ak_reveal_hint), fontSize = DsFont.Caption, color = theme.mutedColor
         )
-        if (!fresh.requestLimitConfirmed) {
-            InfraBanner(text = stringResource(R.string.ak_quota_not_confirmed), success = false)
-        }
+        AnimatedInfraBanner(
+            text = if (!fresh.requestLimitConfirmed)
+                stringResource(R.string.ak_quota_not_confirmed) else null,
+            success = false
+        )
         // Full key, wrapped (never ellipsised), with show/hide and a
         // sensitive-marked copy: this is the only time it exists.
         var shown by remember(fresh.key) { mutableStateOf(true) }
@@ -850,11 +855,10 @@ private fun CreateApiKeyDialog(
                 }
                 // Error pinned above the footer, outside the scroll area, so
                 // a long form cannot scroll the failure out of sight.
-                error?.let {
-                    Box(Modifier.fillMaxWidth().padding(horizontal = DsSpacing.Dialog, vertical = DsSpacing.Xs)) {
-                        InfraBanner(text = it, success = false)
-                    }
-                }
+                AnimatedInfraBanner(
+                    text = error, success = false,
+                    modifier = Modifier.padding(horizontal = DsSpacing.Dialog, vertical = DsSpacing.Xs)
+                )
                 InfraEditorFooter(
                     cancelLabel = stringResource(R.string.cancel),
                     // برچسبِ تأیید جدا از عنوان: «ساخت کلید» عنوان است، «بساز» کار.

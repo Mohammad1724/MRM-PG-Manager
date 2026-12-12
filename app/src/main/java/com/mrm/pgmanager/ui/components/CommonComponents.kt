@@ -1,6 +1,7 @@
 package com.mrm.pgmanager.ui.components
 
 import androidx.compose.animation.core.Spring
+import com.mrm.pgmanager.ui.designsystem.dsLeavingBlock
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
@@ -179,24 +180,33 @@ fun MrmFab(
         label = "fabPress"
     )
     // ورودِ اول با فنرِ سرزنده؛ محو/ظهورِ هنگامِ اسکرول با tween کوتاه تا با هر
-    // اسکرول «نپرد».
+    // اسکرول «نپرد». The spring was dead before: `introduced` flipped
+    // in the same frame the target became 1, so the spec had already
+    // switched to enter() and bouncy() never ran. An Animatable
+    // starting at 0 with an explicit first-run spec fixes that;
+    // reduce-motion specs snap, so no clock runs there.
+    val shown = remember { androidx.compose.animation.core.Animatable(0f) }
     var introduced by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) { introduced = true }
-    val shown by animateFloatAsState(
-        targetValue = if (visible && introduced) 1f else 0f,
-        animationSpec = when {
+    LaunchedEffect(visible) {
+        val spec = when {
             !visible -> DsAnim.exit()
             !introduced -> DsAnim.bouncy()
             else -> DsAnim.enter()
-        },
-        label = "fabShown"
-    )
+        }
+        if (visible) introduced = true
+        shown.animateTo(if (visible) 1f else 0f, spec)
+    }
     val animatedModifier = modifier
         .size(if (compact) 48.dp else 56.dp)
+        // Hidden FAB is out of semantics and pointer input at once,
+        // not a disabled button TalkBack can still land on while it
+        // fades. The exit fade itself stays visible.
+        .dsLeavingBlock(!visible)
         .graphicsLayer {
-            scaleX = pressFactor * shown
-            scaleY = pressFactor * shown
-            alpha = shown
+            val factor = pressFactor * shown.value
+            scaleX = factor
+            scaleY = factor
+            alpha = shown.value
         }
     if (compact) {
         Box(

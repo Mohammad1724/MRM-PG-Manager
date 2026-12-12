@@ -1,6 +1,12 @@
 package com.mrm.pgmanager.ui.screens
 
 import androidx.annotation.StringRes
+import com.mrm.pgmanager.ui.designsystem.DsAnim
+import com.mrm.pgmanager.ui.designsystem.dsLeavingBlock
+import com.mrm.pgmanager.ui.designsystem.DsAccordionContent
+import com.mrm.pgmanager.ui.designsystem.dsChevronRotation
+import androidx.compose.ui.semantics.liveRegion
+import com.mrm.pgmanager.ui.components.DsStateTextSlot
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -72,6 +78,8 @@ import com.mrm.pgmanager.ui.designsystem.DsFont
 import com.mrm.pgmanager.ui.designsystem.DsRadius
 import com.mrm.pgmanager.ui.designsystem.DsSemantic
 import com.mrm.pgmanager.ui.designsystem.DsSpacing
+import com.mrm.pgmanager.ui.designsystem.dsAnimateItem
+import com.mrm.pgmanager.ui.designsystem.DsStateCrossfade
 import com.mrm.pgmanager.ui.designsystem.pgFieldSurface
 import com.mrm.pgmanager.ui.theme.LocalThemeState
 
@@ -212,7 +220,7 @@ internal fun HostEditorTextField(
             ),
             modifier = if (tag.isNotEmpty()) Modifier.testTag(tag) else Modifier
         )
-        if (fieldError != null) InfraFieldError(fieldError)
+        AnimatedInfraFieldError(fieldError)
     }
 }
 
@@ -257,9 +265,9 @@ internal fun HostEditorPickerField(
         ) {
             Text(value, Modifier.weight(1f), fontSize = DsFont.Base, maxLines = 2, overflow = TextOverflow.Ellipsis,
                 color = if (enabled) theme.inkColor else theme.mutedColor, textAlign = PGStartAlign())
-            RoundedAppIcon(AppIcon.ChevronDown, tint = theme.mutedColor, size = 18.dp)
+            RoundedAppIcon(AppIcon.ChevronDown, tint = theme.mutedColor, size = 18.dp, modifier = Modifier.dsChevronRotation(expanded == true))
         }
-        if (error != null) InfraFieldError(error)
+        AnimatedInfraFieldError(error)
     }
 }
 
@@ -271,14 +279,28 @@ internal fun <T> HostOptionsFeedback(
     ready: @Composable (List<T>) -> Unit
 ) {
     val theme = LocalThemeState.current
-    when (state) {
-        HostOptions.Loading -> Text(stringResource(R.string.host_editor_loading_options), fontSize = DsFont.Body, color = theme.mutedColor)
-        is HostOptions.Failed -> Column(verticalArrangement = Arrangement.spacedBy(DsSpacing.Xs)) {
-            Text(stringResource(R.string.host_editor_options_failed, state.message), fontSize = DsFont.Body, color = theme.mutedColor)
-            Text(stringResource(R.string.host_editor_options_retained), fontSize = DsFont.Body, color = theme.mutedColor)
-            PGSecondaryButton(stringResource(R.string.retry), onClick = onRetry, enabled = enabled)
+    // Loading / failed / ready crossfade; Ready is kind-keyed so new
+    // values update the fields in place instead of replaying a fade.
+    DsStateCrossfade(
+        state = state,
+        label = "hostOptions",
+        contentKey = { it::class }
+    ) { current ->
+        when (current) {
+            HostOptions.Loading -> Text(
+                stringResource(R.string.host_editor_loading_options),
+                fontSize = DsFont.Body, color = theme.mutedColor,
+                modifier = Modifier.semantics {
+                    liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite
+                }
+            )
+            is HostOptions.Failed -> Column(verticalArrangement = Arrangement.spacedBy(DsSpacing.Xs)) {
+                Text(stringResource(R.string.host_editor_options_failed, current.message), fontSize = DsFont.Body, color = theme.mutedColor)
+                Text(stringResource(R.string.host_editor_options_retained), fontSize = DsFont.Body, color = theme.mutedColor)
+                PGSecondaryButton(stringResource(R.string.retry), onClick = onRetry, enabled = enabled)
+            }
+            is HostOptions.Ready -> ready(current.values)
         }
-        is HostOptions.Ready -> ready(state.values)
     }
 }
 
@@ -382,14 +404,18 @@ private fun HostStatusDialog(
         onDismiss = onDismiss,
         tag = "host_editor_status_dialog"
     ) {
-        if (filtered.isEmpty()) {
-            Text(stringResource(R.string.no_results), fontSize = DsFont.BodyLg, color = theme.mutedColor, modifier = Modifier.padding(DsSpacing.Md))
-        } else {
+        DsStateTextSlot(
+            visible = filtered.isEmpty(),
+            text = stringResource(R.string.no_results),
+            color = theme.mutedColor,
+            modifier = Modifier.padding(DsSpacing.Md)
+        )
+        if (filtered.isNotEmpty()) {
             LazyColumn(Modifier.weight(1f, fill = false).testTag("host_editor_status_list")) {
                 items(filtered, key = { it.first }) { (value, label) ->
                     val checked = value in selected
                     Row(
-                        Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                        dsAnimateItem().fillMaxWidth().heightIn(min = 48.dp)
                             .toggleable(value = checked, role = Role.Checkbox) {
                                 onChange(if (it) selected + value else selected.filterNot { old -> old == value })
                             }.testTag("host_editor_status_$value").padding(horizontal = DsSpacing.Md),
@@ -464,20 +490,31 @@ internal fun HostEditorSection(
                 fontSize = DsFont.Base, fontWeight = FontWeight.Bold, color = theme.inkColor,
                 maxLines = 1, overflow = TextOverflow.Ellipsis
             )
-            if (summary != null && !expanded) {
-                Text(
-                    summary, fontSize = DsFont.Caption, color = theme.mutedColor,
-                    maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false)
-                )
+            if (summary != null) {
+                androidx.compose.animation.AnimatedVisibility(
+                    visible = !expanded,
+                    modifier = Modifier.weight(1f, fill = false),
+                    enter = androidx.compose.animation.fadeIn(DsAnim.enter()) +
+                        androidx.compose.animation.expandHorizontally(DsAnim.enter()),
+                    exit = androidx.compose.animation.fadeOut(DsAnim.exit()) +
+                        androidx.compose.animation.shrinkHorizontally(DsAnim.exit())
+                ) {
+                    Text(
+                        summary, fontSize = DsFont.Caption, color = theme.mutedColor,
+                        maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.dsLeavingBlock(expanded)
+                    )
+                }
             }
-            RoundedAppIcon(if (expanded) AppIcon.ChevronUp else AppIcon.ChevronDown, tint = theme.mutedColor, size = 18.dp)
+            RoundedAppIcon(AppIcon.ChevronDown, tint = theme.mutedColor, size = 18.dp, modifier = Modifier.dsChevronRotation(expanded))
         }
-        if (expanded) Column(
-            Modifier.fillMaxWidth()
-                .padding(start = DsSpacing.Lg, end = DsSpacing.Lg, bottom = DsSpacing.Lg),
-            verticalArrangement = Arrangement.spacedBy(DsSpacing.Mid), content = content
-        )
+        DsAccordionContent(expanded = expanded) {
+            Column(
+                Modifier.fillMaxWidth()
+                    .padding(start = DsSpacing.Lg, end = DsSpacing.Lg, bottom = DsSpacing.Lg),
+                verticalArrangement = Arrangement.spacedBy(DsSpacing.Mid), content = content
+            )
+        }
     }
 }
 

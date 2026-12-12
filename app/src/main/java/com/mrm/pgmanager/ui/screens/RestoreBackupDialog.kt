@@ -194,9 +194,12 @@ internal fun RestoreBackupDialog(
         }
     }
 
-    val sheetState = rememberAppSheetState()
+    // Busy veto lives in the guard, asked exactly once before the exit;
+    // onDismissRequest is pure caller removal (a veto there left an
+    // invisible, still-composed sheet behind).
+    val sheetState = rememberAppSheetState { !restoring }
     AppModalBottomSheet(
-        onDismissRequest = { if (!restoring) onDismiss() }, sheetState = sheetState,
+        onDismissRequest = onDismiss, sheetState = sheetState,
         containerColor = theme.dialogBgColor, contentColor = theme.inkColor, tonalElevation = 0.dp,
         shape = DsRadius.SheetTop,
         dragHandle = { Box(Modifier.fillMaxWidth().padding(top = DsSpacing.Mid, bottom = DsSpacing.Sm), contentAlignment = Alignment.Center) { Box(Modifier.width(36.dp).height(4.dp).clip(DsRadius.Full).background(theme.borderColor)) } }
@@ -291,7 +294,7 @@ internal fun RestoreBackupDialog(
                         if (!restoring) {
                             PGSecondaryButton(
                                 stringResource(R.string.set_rs_cancel),
-                                onClick = onDismiss,
+                                onClick = { sheetState.requestClose() },
                                 modifier = Modifier.fillMaxWidth()
                             )
                         } else {

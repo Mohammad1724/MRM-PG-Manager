@@ -1,6 +1,10 @@
 package com.mrm.pgmanager.ui.designsystem
 
 import androidx.compose.animation.AnimatedContentTransitionScope
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.ContentTransform
 import androidx.compose.animation.EnterTransition
 import androidx.compose.animation.ExitTransition
@@ -16,6 +20,9 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
@@ -32,6 +39,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.Animatable
@@ -40,6 +48,7 @@ import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.input.pointer.PointerEvent
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.SuspendingPointerInputModifierNode
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.node.DelegatingNode
 import androidx.compose.ui.node.DrawModifierNode
@@ -48,8 +57,20 @@ import androidx.compose.ui.node.PointerInputModifierNode
 import androidx.compose.ui.node.invalidateDraw
 import androidx.compose.ui.platform.InspectorInfo
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyItemScope
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
+import androidx.compose.material3.pulltorefresh.PullToRefreshState
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.ui.graphics.Color
@@ -137,6 +158,25 @@ object DsAnim {
         if (MotionPrefs.reduceMotion) snap()
         else spring(dampingRatio = Spring.DampingRatioNoBouncy, stiffness = Spring.StiffnessMediumLow)
 
+    /**
+     * خانوادهٔ فنرِ شیت — یک خانواده با سه نقش، همه بی‌نوسان (damping=1) تا
+     * شیت هیچ‌وقت از لنگرش رد نشود: ورود کمی نرم‌تر از نشستن روی لنگر، و
+     * بازخوردِ هندل تندتر چون جابه‌جایی‌اش ریز است. مقادیر همان‌هایی‌اند که
+     * شیت قبلاً inline داشت؛ اینجا نام گرفتند تا از سیستم حرکت بیرون نمانند.
+     * «کاهش انیمیشن» = snap، مثل بقیهٔ فنرها.
+     */
+    fun <T> sheetEntry(): FiniteAnimationSpec<T> =
+        if (MotionPrefs.reduceMotion) snap()
+        else spring(dampingRatio = 1f, stiffness = 420f)
+
+    fun <T> sheetSettle(): FiniteAnimationSpec<T> =
+        if (MotionPrefs.reduceMotion) snap()
+        else spring(dampingRatio = 1f, stiffness = 480f)
+
+    fun <T> sheetHandle(): FiniteAnimationSpec<T> =
+        if (MotionPrefs.reduceMotion) snap()
+        else spring(dampingRatio = 1f, stiffness = 600f)
+
     /** فنرِ کمی سرزنده برای ظاهر شدنِ عناصرِ شاخص. */
     fun <T> bouncy(): FiniteAnimationSpec<T> =
         if (MotionPrefs.reduceMotion) snap()
@@ -177,6 +217,41 @@ object DsTransition {
         fadeOut(DsAnim.exit()) + shrinkVertically(DsAnim.exit())
 
     /**
+     * Crossfade between whole-body states (loading skeleton / error /
+     * empty / no-results / content): the entering state fades in on
+     * [DsAnim.enter], the leaving one fades out on [DsAnim.exit], and
+     * the height difference animates on the enter spec instead of
+     * stepping. [instant] snaps both fades and the size transform —
+     * used when the target state must hide what was shown immediately
+     * (permission loss), and implicitly under reduce-motion, where
+     * every duration here is already zero.
+     */
+    fun stateCrossfade(instant: Boolean = false): ContentTransform =
+        if (instant) {
+            (fadeIn(snap()) togetherWith fadeOut(snap()))
+                .using(SizeTransform(clip = true) { _, _ -> snap() })
+        } else {
+            (fadeIn(DsAnim.enter()) togetherWith fadeOut(DsAnim.exit()))
+                .using(SizeTransform(clip = true) { _, _ -> DsAnim.enter() })
+        }
+
+    /**
+     * جابه‌جاییِ هابِ مدیریت پنل ↔ بخش: ورود از سمتِ «بعدی» (علامت را فراخوان
+     * با توجه به RTL حساب می‌کند)، خروج به سمتِ مخالف، هر دو با اسپکِ سیستم.
+     * قبلاً این گذار اسپکِ پیش‌فرضِ Compose داشت (fade سیصدمیلی‌ثانیه‌ای) و
+     * در «کاهش انیمیشن» هم همان fade می‌ماند؛ حالا مدت‌ها از [DsAnim] می‌آیند
+     * و در کاهشِ حرکت صفرند، یعنی تعویضِ فوری بدون هیچ محوشدنی. اندازه هم با
+     * همان اسپکِ ورود تغییر می‌کند تا فنرِ پیش‌فرضِ SizeTransform جداگانه
+     * حرکت نکند (هدرِ هاب زیرعنوان دارد و بخش ندارد).
+     */
+    fun hubSwitch(sign: Int): ContentTransform =
+        (slideInHorizontally(DsAnim.enter()) { sign * it / 4 } + fadeIn(DsAnim.enter()))
+            .togetherWith(
+                slideOutHorizontally(DsAnim.exit()) { -sign * it / 4 } + fadeOut(DsAnim.exit())
+            )
+            .using(SizeTransform(clip = true) { _, _ -> DsAnim.enter() })
+
+    /**
      * جابه‌جاییِ محتوای تب‌ها. جهت از روی اینکه تبِ جدید سمتِ راست است یا چپ
      * تعیین می‌شود تا حرکت با مدلِ ذهنیِ کاربر جور دربیاید.
      */
@@ -184,6 +259,7 @@ object DsTransition {
         val dir = if (forward) 1 else -1
         (fadeIn(DsAnim.enter()) + slideInHorizontallySmall(dir))
             .togetherWith(fadeOut(tween(MotionPrefs.ms(DsDuration.Quick))) + slideOutHorizontallySmall(-dir))
+            .using(SizeTransform(clip = true) { _, _ -> DsAnim.enter() })
     }
 
     private fun slideInHorizontallySmall(dir: Int): EnterTransition =
@@ -194,17 +270,301 @@ object DsTransition {
 }
 
 /**
+ * Animated banner slot: expand/fade/slide in, shrink/fade out
+ * ([DsTransition.bannerEnter]/[DsTransition.bannerExit]; zero
+ * durations under reduce-motion, so both collapse to instant).
+ *
+ * The slot composes only while visible or while the exit is still
+ * running, then leaves composition entirely — an always-composed
+ * AnimatedVisibility in a spacedBy column would leave a phantom
+ * spacing gap above the list forever, which is why banners used to
+ * be conditional and therefore sudden. Callers retain the leaving
+ * content themselves (text/state) so the exit renders the same
+ * banner that was shown, not an empty shell.
+ *
+ * A banner already visible at first composition does not animate in
+ * (transition seeded at the initial state); one that appears later
+ * does. That matches toast/error arrival without making every
+ * screen entry replay its banners.
+ */
+@Composable
+fun DsBannerSlot(
+    visible: Boolean,
+    modifier: Modifier = Modifier,
+    enter: EnterTransition = DsTransition.bannerEnter,
+    exit: ExitTransition = DsTransition.bannerExit,
+    content: @Composable () -> Unit
+) {
+    var composed by remember { mutableStateOf(visible) }
+    val transitionState = remember { MutableTransitionState(visible) }
+    LaunchedEffect(visible) {
+        if (visible) {
+            composed = true
+            transitionState.targetState = true
+        } else {
+            transitionState.targetState = false
+        }
+    }
+    LaunchedEffect(transitionState) {
+        androidx.compose.runtime.snapshotFlow {
+            transitionState.isIdle && !transitionState.currentState
+        }.collect { settledHidden -> if (settledHidden) composed = false }
+    }
+    if (composed) {
+        AnimatedVisibility(
+            visibleState = transitionState,
+            modifier = modifier,
+            enter = enter,
+            exit = exit
+        ) { content() }
+    }
+}
+
+/**
+ * Blocks pointer input and clears semantics while [leaving] — for
+ * retained exit content (banner slots, crossfade layers) whose
+ * buttons must not fire and whose text must not be read after the
+ * state already changed.
+ */
+fun Modifier.dsLeavingBlock(leaving: Boolean): Modifier =
+    if (!leaving) this
+    else this.clearAndSetSemantics {}
+        .pointerInput(Unit) {
+            awaitPointerEventScope {
+                while (true) {
+                    awaitPointerEvent(PointerEventPass.Initial)
+                        .changes.forEach { it.consume() }
+                }
+            }
+        }
+
+/**
+ * Shared loading / error / empty / no-results / content crossfade for
+ * whole-body surfaces (dashboard, statistics, users, node logs, panel
+ * settings, pickers). One state value drives one [AnimatedContent]:
+ * skeleton -> content, error -> retry -> content and search
+ * no-results all fade instead of swapping in one frame, and the size
+ * transform animates the height step between a state card and the
+ * content.
+ *
+ * Contract for callers:
+ *  - [state] is a snapshot key: render from the value handed to
+ *    [content], not from live variables that may already describe the
+ *    next state, so the leaving layer never flashes new data and the
+ *    entering layer never shows stale data. (Account switches reset
+ *    composition via key(session) above these screens, so a leaving
+ *    layer can never carry the previous account.)
+ *  - [instantWhen] marks transitions that must replace the current
+ *    state in the same frame (content -> error after permission loss
+ *    hiding cached data); reduce-motion is always instant via
+ *    zero-duration specs.
+ *  - [contentKey] separates "which state" from "which snapshot": a
+ *    Content(stats) state whose stats refresh in place keeps the
+ *    same content key, so no crossfade replays over live data and
+ *    counters/colours animate inside the content instead.
+ *  - The leaving layer is removed from semantics and blocks pointer
+ *    input, so TalkBack never reads both states and a fading retry /
+ *    clear-filter button cannot fire after the state already changed.
+ */
+@Composable
+fun <S> DsStateCrossfade(
+    state: S,
+    modifier: Modifier = Modifier,
+    label: String = "dsStateCrossfade",
+    instantWhen: (from: S, to: S) -> Boolean = { _, _ -> false },
+    contentKey: (S) -> Any? = { it },
+    content: @Composable (S) -> Unit
+) {
+    AnimatedContent(
+        targetState = state,
+        transitionSpec = {
+            DsTransition.stateCrossfade(instantWhen(initialState, targetState))
+        },
+        modifier = modifier,
+        label = label,
+        contentKey = contentKey
+    ) { current ->
+        Box(Modifier.dsLeavingBlock(contentKey(current) != contentKey(state))) {
+            content(current)
+        }
+    }
+}
+
+/**
+ * Cached backdrop corner shapes. The root backdrop and the sheet
+ * surface morph their corner radius every animation frame; building
+ * a fresh RoundedCornerShape per frame allocated in the draw phase.
+ * Radius is quantised to whole dp (imperceptible at these sizes)
+ * and served from prebuilt tables: backdrop 0..24dp all corners,
+ * sheet top corners 8..24dp.
+ */
+private val backdropShapes: List<androidx.compose.foundation.shape.RoundedCornerShape> =
+    (0..24).map { androidx.compose.foundation.shape.RoundedCornerShape(it.dp) }
+private val sheetTopShapes: List<androidx.compose.foundation.shape.RoundedCornerShape> =
+    (8..24).map { androidx.compose.foundation.shape.RoundedCornerShape(topStart = it.dp, topEnd = it.dp) }
+
+fun dsBackdropShape(depth: Float): androidx.compose.foundation.shape.RoundedCornerShape =
+    backdropShapes[(24f * depth.coerceIn(0f, 1f)).toInt().coerceIn(0, 24)]
+
+fun dsSheetTopShape(morph: Float): androidx.compose.foundation.shape.RoundedCornerShape =
+    sheetTopShapes[((24f - 16f * morph.coerceIn(0f, 1f)).toInt() - 8).coerceIn(0, 16)]
+
+/**
+ * Enter-only branch transition for login / lock / main / account
+ * switch. The leaving branch is removed in the same frame — never
+ * faded out — so account data cannot linger on screen after lock,
+ * logout, session expiry or an account switch; only the entering
+ * branch fades/slides in. [branchKey] identifies the branch (and,
+ * for main, the account), so a switch replays the enter animation
+ * for the new account while the old one is already gone. Dialogs,
+ * deep links and account names stay gated by the caller's existing
+ * unlock checks; this only animates what is already allowed to
+ * compose. Reduce-motion specs are zero-duration (instant).
+ */
+@Composable
+fun DsBranchEnter(branchKey: Any?, content: @Composable () -> Unit) {
+    val progress = remember(branchKey) {
+        androidx.compose.animation.core.Animatable(0f)
+    }
+    LaunchedEffect(branchKey) {
+        progress.animateTo(1f, DsAnim.enter())
+    }
+    Box(
+        Modifier.fillMaxSize().graphicsLayer {
+            alpha = progress.value
+            translationY = (1f - progress.value) * 12.dp.toPx()
+        }
+    ) { content() }
+}
+
+/**
+ * FAB scroll-direction visibility without flicker.
+ *
+ * The old per-event 2px threshold toggled the FAB on every jitter
+ * of scroll direction (finger tremor, fling settle, overscroll
+ * bounce). Deltas now accumulate in one direction and the FAB
+ * toggles only after [thresholdPx] of sustained travel; reversing
+ * direction resets the accumulator. Negative delta = scrolling
+ * down through content (hide), positive = back up (show).
+ */
+class FabScrollVisibility(private val thresholdPx: Float = 48f) {
+    var visible by mutableStateOf(true)
+        private set
+    private var accumulated = 0f
+
+    fun onScrollDelta(deltaY: Float) {
+        if (deltaY == 0f) return
+        if ((deltaY < 0f) != (accumulated < 0f)) accumulated = 0f
+        accumulated += deltaY
+        when {
+            accumulated <= -thresholdPx -> { visible = false; accumulated = 0f }
+            accumulated >= thresholdPx -> { visible = true; accumulated = 0f }
+        }
+    }
+
+    /** Force visible (e.g. back at top / selection cleared). */
+    fun show() { visible = true; accumulated = 0f }
+}
+
+@Composable
+fun rememberFabScrollVisibility(): FabScrollVisibility = remember { FabScrollVisibility() }
+
+/**
+ * Accordion chevron rotation: one ChevronDown icon rotates 0 -> 180
+ * on [DsAnim.normal] instead of swapping ChevronDown/ChevronUp in
+ * one frame. The angle is read inside the graphicsLayer block, so
+ * the rotation recomposes nothing per frame; reduce-motion snaps.
+ * Apply to the icon's modifier at every accordion/dropdown site so
+ * the gesture is uniform app-wide.
+ */
+@Composable
+fun Modifier.dsChevronRotation(expanded: Boolean): Modifier {
+    val rotation = animateFloatAsState(
+        targetValue = if (expanded) 180f else 0f,
+        animationSpec = DsAnim.normal(),
+        label = "dsChevronRotation"
+    )
+    return this.graphicsLayer { rotationZ = rotation.value }
+}
+
+/**
+ * Uniform accordion body: expand/fade in and shrink/fade out on
+ * [DsTransition.expandEnter]/[DsTransition.expandExit] (instant
+ * under reduce-motion). While collapsing, the leaving form fields
+ * are pointer-blocked and out of semantics, so a field or button
+ * cannot be tapped or read after the section already closed.
+ * Content that must stay composed while collapsed (retained
+ * drafts) keeps its state in the caller, as before.
+ */
+@Composable
+fun DsAccordionContent(
+    expanded: Boolean,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit
+) {
+    AnimatedVisibility(
+        visible = expanded,
+        modifier = modifier,
+        enter = DsTransition.expandEnter,
+        exit = DsTransition.expandExit
+    ) {
+        Box(Modifier.dsLeavingBlock(!expanded)) { content() }
+    }
+}
+
+/**
  * عددی که به‌جای پرش، تا مقدارِ جدید بالا می‌رود.
  *
  * برای آمارِ داشبورد: وقتی رفرش می‌کنی، عوض‌شدنِ ناگهانیِ اعداد حس «تکان» داشت؛
  * با شمارشِ کوتاه، تغییر دیده می‌شود بدون اینکه آزاردهنده باشد.
  */
+/**
+ * Counter start behaviour, uniform on dashboard, statistics and the
+ * users header: on first composition the value sweeps from zero to
+ * the target on [DsAnim.counter] — the same start the ring arcs
+ * already had, so number and arc move together instead of the arc
+ * sweeping under a static number. Later refreshes glide from the
+ * previous value. Under reduce-motion the first value is the target
+ * itself: no zero flash, no running clock.
+ */
+@Composable
+private fun rememberCounterStarted(): Boolean {
+    var started by remember { mutableStateOf(MotionPrefs.reduceMotion) }
+    LaunchedEffect(Unit) { started = true }
+    return started
+}
+
 @Composable
 fun animatedCount(target: Int): Int {
+    val started = rememberCounterStarted()
     val value by androidx.compose.animation.core.animateIntAsState(
-        targetValue = target,
+        targetValue = if (started) target else 0,
         animationSpec = DsAnim.counter(),
         label = "animatedCount"
+    )
+    return value
+}
+
+/** Byte counter: same start/glide behaviour as [animatedCount]. */
+@Composable
+fun animatedBytes(target: Long): Long {
+    val started = rememberCounterStarted()
+    val value by androidx.compose.animation.core.animateLongAsState(
+        targetValue = if (started) target else 0L,
+        animationSpec = DsAnim.counter(),
+        label = "animatedBytes"
+    )
+    return value
+}
+
+/** Fractional counter (percents): same behaviour as [animatedCount]. */
+@Composable
+fun animatedFloatValue(target: Float): Float {
+    val started = rememberCounterStarted()
+    val value by animateFloatAsState(
+        targetValue = if (started) target else 0f,
+        animationSpec = DsAnim.counter(),
+        label = "animatedFloatValue"
     )
     return value
 }
@@ -477,5 +837,75 @@ fun MrmBusyIndicator(
             size = androidx.compose.ui.geometry.Size(this.size.width - stroke, this.size.height - stroke),
             style = androidx.compose.ui.graphics.drawscope.Stroke(width = stroke, cap = StrokeCap.Round)
         )
+    }
+}
+
+/**
+ * انیمیشنِ آیتمِ فهرست با اسپکِ سیستم به‌جای پیش‌فرضِ `animateItem`.
+ *
+ * پیش‌فرضِ Compose فنرِ placement و fadeهای خودش را دارد و «کاهش انیمیشن» را
+ * نمی‌شناسد؛ ردیف‌ها در آن حالت هم جابه‌جا و محو می‌شدند. اینجا placement
+ * همان فنرِ بی‌نوسانِ پیش‌فرض است ([DsAnim.snappy] دقیقاً همان damping و
+ * stiffness را دارد) و fadeها از سیستم می‌آیند؛ در کاهشِ حرکت هر سه snap
+ * می‌شوند و ردیف سرِ جایش ظاهر می‌شود.
+ */
+fun LazyItemScope.dsAnimateItem(): Modifier = Modifier.animateItem(
+    fadeInSpec = DsAnim.enter(),
+    placementSpec = DsAnim.snappy(),
+    fadeOutSpec = DsAnim.exit()
+)
+
+/**
+ * The same crossfade for state cards that live inside a lazy list
+ * (inventory screens, where header/search scroll with the rows and
+ * the list itself cannot be wrapped in [DsStateCrossfade] without
+ * losing lazy composition, drag-reorder and item placement). The
+ * skeleton / error / empty / no-results item fades out on
+ * [DsAnim.exit] while the entering rows or the next state card fade
+ * in on [DsAnim.enter] and placement animates on the shared spring,
+ * so skeleton -> content and content -> no-results overlap as a
+ * crossfade instead of a one-frame swap. Reduce-motion snaps all
+ * three specs. Keys must differ per state (callers already key every
+ * state item) or the item would morph in place instead of crossing.
+ */
+fun LazyItemScope.dsStateItem(): Modifier = dsAnimateItem()
+
+/**
+ * نشانگرِ pull-to-refresh با احترام به «کاهش انیمیشن» — تنها راهِ ساختنش.
+ *
+ * نشانگرِ پیش‌فرضِ متریال موقعِ رفرش اسپینرِ چرخان نشان می‌دهد و پرچمِ
+ * کاهشِ حرکت را نمی‌شناسد. در حالتِ عادی همان نشانگرِ متریال است؛ در کاهشِ
+ * حرکت یک دیسکِ ساکن با همان کمانِ ثابتِ [MrmBusyIndicator] می‌نشیند و فقط
+ * وقتی دیده می‌شود که رفرش در جریان است یا کاربر در حالِ کشیدن است
+ * (جابه‌جایی‌اش دستِ خودِ کاربر است، نه حرکتِ خودکار).
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun DsPullRefreshIndicator(
+    isRefreshing: Boolean,
+    state: PullToRefreshState,
+    modifier: Modifier = Modifier,
+    containerColor: Color,
+    color: Color
+) {
+    if (!MotionPrefs.reduceMotion) {
+        PullToRefreshDefaults.Indicator(
+            isRefreshing = isRefreshing,
+            state = state,
+            modifier = modifier,
+            containerColor = containerColor,
+            color = color
+        )
+        return
+    }
+    if (!isRefreshing && state.distanceFraction <= 0f) return
+    Box(
+        modifier.padding(top = 8.dp).size(40.dp)
+            .shadow(6.dp, CircleShape)
+            .clip(CircleShape)
+            .background(containerColor),
+        contentAlignment = Alignment.Center
+    ) {
+        MrmBusyIndicator(color = color, size = 24.dp, strokeWidth = 2.5.dp)
     }
 }

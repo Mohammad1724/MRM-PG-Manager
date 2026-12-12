@@ -39,6 +39,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.unit.LayoutDirection
 import com.mrm.pgmanager.ui.designsystem.DsAnim
+import com.mrm.pgmanager.ui.designsystem.dsAnimateColor
+import com.mrm.pgmanager.ui.designsystem.rememberSlidingPill
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -76,7 +78,6 @@ import com.mrm.pgmanager.ui.designsystem.pgFieldSurface
 import com.mrm.pgmanager.ui.designsystem.pressScale
 import com.mrm.pgmanager.ui.designsystem.spinWhile
 import com.mrm.pgmanager.ui.theme.LocalThemeState
-import com.mrm.pgmanager.ui.theme.primarySurface
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -268,7 +269,12 @@ fun PGTabBar(
     icons: List<AppIcon>? = null,
     // Tabs with unsaved changes: the visual dot alone is invisible to
     // TalkBack, so these get an explicit spoken suffix.
-    dirtyIndices: Set<Int> = emptySet()
+    dirtyIndices: Set<Int> = emptySet(),
+    // Fractional pager position (currentPage + offsetFraction) when
+    // the tabs drive a pager: the pill then tracks the swipe/animated
+    // scroll 1:1 instead of detaching until the page settles. Null
+    // for tap-only bars, where the pill animates between indices.
+    pagerFraction: (() -> Float)? = null
 ) {
     val theme = LocalThemeState.current
     val unsavedLabel = stringResource(R.string.tab_unsaved_changes)
@@ -278,6 +284,12 @@ fun PGTabBar(
         Color(WcagContrast.contentOnAccent(
             theme.accentPrimary.toArgb(), DsAccent.OnAccentInk.toArgb()))
     }
+    // One sliding pill behind the tabs (measured geometry, RTL-safe);
+    // items no longer paint their own selected surface.
+    val (pill, pillFraction) = rememberSlidingPill(selectedIndex, labels.size, pagerFraction)
+    val pillModifier = pill.containerModifier(
+        theme.accentPrimary, theme.primaryEdge, 12.dp - DsSpacing.Xs, pillFraction
+    )
     fun dirtyDescription(index: Int, label: String): String? =
         if (index in dirtyIndices) {
             label.removeSuffix(" \u2022") + ", " + unsavedLabel
@@ -291,6 +303,7 @@ fun PGTabBar(
             modifier.fillMaxWidth()
                 .clip(DsRadius.Lg).background(theme.searchBgColor)
                 .border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Lg)
+                .then(pillModifier)
                 .horizontalScroll(rowScroll)
                 .padding(horizontal = DsSpacing.Xs, vertical = if (compact) 0.dp else DsSpacing.Xs)
                 .selectableGroup(),
@@ -316,7 +329,8 @@ fun PGTabBar(
                     Box(
                         Modifier.padding(vertical = DsSpacing.Xs).heightIn(min = if (compact) 36.dp else 40.dp)
                             // هم‌مرکز با کانتینر: شعاعِ کانتینر Lg (۱۲) منهای پدینگِ Xs (۴) = ۸
-                            .clip(DsRadius.concentric(12.dp, DsSpacing.Xs)).primarySurface(theme, selected, DsRadius.concentric(12.dp, DsSpacing.Xs), idle = Color.Transparent)
+                            .then(pill.itemModifier(index))
+                            .clip(DsRadius.concentric(12.dp, DsSpacing.Xs))
                             .indication(interaction, LocalIndication.current).testTag("pg_tab_visual_$index")
                             .padding(horizontal = if (compact) DsSpacing.Md else DsSpacing.Lg,
                                 vertical = if (compact) DsSpacing.Sm else DsSpacing.Md),
@@ -326,16 +340,15 @@ fun PGTabBar(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)
                         ) {
+                            val contentColor = dsAnimateColor(
+                                if (selected) selectedContent else theme.tertiaryColor, "pgTabContent"
+                            )
                             icons?.getOrNull(index)?.let { icon ->
-                                RoundedAppIcon(
-                                    icon,
-                                    tint = if (selected) selectedContent else theme.tertiaryColor,
-                                    size = 16.dp
-                                )
+                                RoundedAppIcon(icon, tint = contentColor, size = 16.dp)
                             }
                             Text(
                                 label, fontSize = DsFont.Body, fontWeight = FontWeight.SemiBold,
-                                color = if (selected) selectedContent else theme.tertiaryColor,
+                                color = contentColor,
                                 maxLines = 1, overflow = TextOverflow.Ellipsis
                             )
                         }
@@ -358,6 +371,7 @@ fun PGTabBar(
             }
             .background(theme.searchBgColor)
             .border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Lg)
+            .then(pillModifier)
             .then(if (scrollWithParent) Modifier else Modifier.verticalScroll(scrollState))
             .padding(horizontal = DsSpacing.Xs, vertical = if (compact) 0.dp else DsSpacing.Xs)
             .selectableGroup(),
@@ -376,16 +390,15 @@ fun PGTabBar(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)
                 ) {
+                    val contentColor = dsAnimateColor(
+                        if (selected) selectedContent else theme.tertiaryColor, "pgTabContent"
+                    )
                     icons?.getOrNull(index)?.let { icon ->
-                        RoundedAppIcon(
-                            icon,
-                            tint = if (selected) selectedContent else theme.tertiaryColor,
-                            size = 16.dp
-                        )
+                        RoundedAppIcon(icon, tint = contentColor, size = 16.dp)
                     }
                     Text(
                         label, fontSize = DsFont.Body, fontWeight = FontWeight.SemiBold,
-                        color = if (selected) selectedContent else theme.tertiaryColor,
+                        color = contentColor,
                         maxLines = 2, overflow = TextOverflow.Ellipsis
                     )
                 }
@@ -403,7 +416,8 @@ fun PGTabBar(
                 ) {
                     Box(
                         Modifier.padding(vertical = DsSpacing.Xs).heightIn(min = 40.dp)
-                            .clip(DsRadius.concentric(12.dp, DsSpacing.Xs)).primarySurface(theme, selected, DsRadius.concentric(12.dp, DsSpacing.Xs), idle = Color.Transparent)
+                            .then(pill.itemModifier(index))
+                            .clip(DsRadius.concentric(12.dp, DsSpacing.Xs))
                             .indication(interaction, LocalIndication.current).testTag("pg_tab_visual_$index")
                             .padding(horizontal = DsSpacing.Lg, vertical = DsSpacing.Md),
                         contentAlignment = Alignment.Center
@@ -412,7 +426,8 @@ fun PGTabBar(
             } else {
                 Box(
                     Modifier.bringIntoViewRequester(bringIntoView).heightIn(min = DsComponent.MinTouchTarget)
-                        .clip(DsRadius.concentric(12.dp, DsSpacing.Xs)).primarySurface(theme, selected, DsRadius.concentric(12.dp, DsSpacing.Xs), idle = Color.Transparent)
+                        .then(pill.itemModifier(index))
+                        .clip(DsRadius.concentric(12.dp, DsSpacing.Xs))
                         .selectable(selected = selected, role = Role.Tab, onClick = { onSelect(index) })
                         .then(dirtyDescription(index, label)?.let { desc ->
                             Modifier.semantics { contentDescription = desc }
@@ -491,11 +506,14 @@ private fun PGHeaderAction(
 @Composable
 fun PGBadge(text: String, color: Color = Color.Unspecified, prominent: Boolean = false) {
     val t = LocalThemeState.current
-    val resolvedColor = if (color == Color.Unspecified) t.accentPrimary else color
+    // Status colour blends when it changes (active -> expired etc.)
+    // instead of snapping; background/border/text derive from the
+    // animated colour so they stay in step.
+    val resolvedColor = dsAnimateColor(
+        if (color == Color.Unspecified) t.accentPrimary else color, "pgBadgeColor"
+    )
     val badgeBackground = resolvedColor.copy(alpha = 0.12f).compositeOver(t.cardSurfaceColor)
-    val textColor = remember(resolvedColor, badgeBackground) {
-        Color(WcagContrast.forTextOn(resolvedColor.toArgb(), badgeBackground.toArgb()))
-    }
+    val textColor = Color(WcagContrast.forTextOn(resolvedColor.toArgb(), badgeBackground.toArgb()))
     Box(
         Modifier.clip(if (prominent) DsRadius.Full else DsRadius.Xs).background(badgeBackground)
             .then(if (prominent) Modifier else Modifier.border(BorderStroke(0.5.dp, resolvedColor.copy(0.18f)), DsRadius.Xs))
@@ -538,9 +556,11 @@ fun PGSegmentedControl(
             theme.accentPrimary.toArgb(), DsAccent.OnAccentInk.toArgb()))
     }
     val segmentShape = DsRadius.concentric(12.dp, DsSpacing.Xs)
+    val (pill, pillFraction) = rememberSlidingPill(selectedIndex, labels.size)
     Row(
         modifier.fillMaxWidth().alpha(if (active) 1f else 0.55f).clip(DsRadius.Lg).background(theme.searchBgColor)
             .border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Lg)
+            .then(pill.containerModifier(theme.accentPrimary, theme.primaryEdge, 12.dp - DsSpacing.Xs, pillFraction))
             .padding(DsSpacing.Xs).selectableGroup(),
         horizontalArrangement = Arrangement.spacedBy(DsSpacing.Xs)
     ) {
@@ -549,7 +569,8 @@ fun PGSegmentedControl(
             val interaction = remember { MutableInteractionSource() }
             Box(
                 Modifier.weight(1f).heightIn(min = 48.dp)
-                    .clip(segmentShape).primarySurface(theme, selected, segmentShape, idle = Color.Transparent)
+                    .then(pill.itemModifier(index))
+                    .clip(segmentShape)
                     .indication(interaction, LocalIndication.current)
                     .selectable(selected = selected, enabled = active, interactionSource = interaction, indication = null, role = Role.RadioButton, onClick = { onSelect(index) })
                     .padding(horizontal = DsSpacing.Lg, vertical = DsSpacing.Sm),
@@ -557,7 +578,9 @@ fun PGSegmentedControl(
             ) {
                 Text(
                     label, fontSize = DsFont.Body, fontWeight = FontWeight.SemiBold,
-                    color = if (selected) selectedContent else theme.tertiaryColor,
+                    color = dsAnimateColor(
+                        if (selected) selectedContent else theme.tertiaryColor, "pgSegmentContent"
+                    ),
                     maxLines = 1, overflow = TextOverflow.Ellipsis
                 )
             }
@@ -583,6 +606,25 @@ fun PGFilterChip(
 ) {
     val theme = LocalThemeState.current
     val interaction = remember { MutableInteractionSource() }
+    // Multi-select chips have no track for a pill to travel on, so the
+    // surface/border/label colours crossfade instead of snapping.
+    val chipBackground = dsAnimateColor(
+        if (selected) theme.accentPrimary else theme.searchBgColor, "pgChipBackground"
+    )
+    val chipBorder = dsAnimateColor(
+        when {
+            selected -> theme.accentPrimary
+            danger -> DsSemantic.Danger.copy(alpha = 0.55f)
+            else -> theme.borderColor
+        }, "pgChipBorder"
+    )
+    val chipContent = dsAnimateColor(
+        when {
+            selected -> theme.onPrimary
+            danger -> theme.dangerTextColor
+            else -> theme.mutedColor
+        }, "pgChipContent"
+    )
     // هدفِ لمسی ۴۸dp می‌ماند، ولی کپسولِ دیده‌شده ۳۶dp است؛ چیپِ تمام‌قد
     // کنارِ متنِ کوچک «حجیم» دیده می‌شد.
     Box(
@@ -593,30 +635,18 @@ fun PGFilterChip(
     ) {
         Box(
             Modifier.heightIn(min = 36.dp).clip(DsRadius.Full)
-                .background(if (selected) theme.accentPrimary else theme.searchBgColor)
-                .border(
-                    BorderStroke(
-                        DsBorder.Hairline,
-                        when {
-                            selected -> theme.accentPrimary
-                            danger -> DsSemantic.Danger.copy(alpha = 0.55f)
-                            else -> theme.borderColor
-                        }
-                    ),
-                    DsRadius.Full
-                )
+                .background(chipBackground)
+                .border(BorderStroke(DsBorder.Hairline, chipBorder), DsRadius.Full)
                 .indication(interaction, LocalIndication.current)
                 .padding(horizontal = DsSpacing.Lg, vertical = DsSpacing.Sm),
             contentAlignment = Alignment.Center
         ) {
             Text(
                 label, fontSize = DsFont.Body,
-                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                color = when {
-                    selected -> theme.onPrimary
-                    danger -> theme.dangerTextColor
-                    else -> theme.mutedColor
-                },
+                // Always SemiBold: Normal->SemiBold on selection widened
+                // the chip and pushed its neighbours in the wrap row.
+                fontWeight = FontWeight.SemiBold,
+                color = chipContent,
                 maxLines = 1, overflow = TextOverflow.Ellipsis
             )
         }
@@ -989,6 +1019,9 @@ fun PGProgressBar(progress: Float, modifier: Modifier = Modifier, height: Dp = 4
     val resolvedTrack = track ?: if (t.isDark) Color.White.copy(0.10f) else DsNeutral.BackgroundAlt
     val target = progress.coerceIn(0f, 1f)
     val animated = animateFloatAsState(targetValue = target, animationSpec = DsAnim.counter(), label = "usageBar")
+    val animatedFill = androidx.compose.animation.animateColorAsState(
+        targetValue = fill, animationSpec = DsAnim.counter(), label = "usageBarColor"
+    )
     Box(
         modifier
             .height(height)
@@ -1000,7 +1033,7 @@ fun PGProgressBar(progress: Float, modifier: Modifier = Modifier, height: Dp = 4
                 val w = size.width * animated.value
                 if (w > 0.5f) {
                     val left = if (layoutDirection == LayoutDirection.Rtl) size.width - w else 0f
-                    drawRoundRect(color = fill, topLeft = Offset(left, 0f), size = Size(w, size.height), cornerRadius = r)
+                    drawRoundRect(color = animatedFill.value, topLeft = Offset(left, 0f), size = Size(w, size.height), cornerRadius = r)
                 }
             }
     )
@@ -1012,7 +1045,7 @@ fun PGStatusChip(text: String, dot: Color = DsSemantic.Success) {
         Modifier.clip(DsRadius.Full).background(DsSemantic.SuccessBg).border(BorderStroke(0.5.dp, DsSemantic.SuccessBorder), DsRadius.Full).padding(horizontal = DsSpacing.Md, vertical = DsSpacing.Xs),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DsSpacing.Xs)
     ) {
-        Box(Modifier.size(6.dp).clip(DsRadius.Full).background(dot))
+        Box(Modifier.size(6.dp).clip(DsRadius.Full).background(dsAnimateColor(dot, "pgStatusDot")))
         Text(text, fontSize = DsFont.Caption, fontWeight = FontWeight.SemiBold, color = DsSemantic.OnSuccess)
     }
 }

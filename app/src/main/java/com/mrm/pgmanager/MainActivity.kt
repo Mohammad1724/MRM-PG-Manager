@@ -415,7 +415,7 @@ fun MRMApp() {
                 val scale = com.mrm.pgmanager.ui.designsystem.appSheetBackdropScale(depth)
                 scaleX = scale
                 scaleY = scale
-                this.shape = RoundedCornerShape((24f * depth).dp)
+                this.shape = com.mrm.pgmanager.ui.designsystem.dsBackdropShape(depth)
                 clip = depth > 0.001f
             }
         ) {
@@ -470,6 +470,17 @@ fun MRMApp() {
                 }
             }
         }
+        // Branch enter animation (login/lock/main/account switch):
+        // leaving branch vanishes instantly, entering branch fades
+        // in. No account content ever fades out after lock/logout/
+        // expiry/switch, and unlock-gated dialogs/deep links above
+        // keep their existing checks.
+        val branchKey = when {
+            session == null || addingAccount -> "login:$addingAccount"
+            isAppLockEnabled && !isUnlocked -> "locked"
+            else -> "main:${session?.baseUrl}:${session?.username}"
+        }
+        com.mrm.pgmanager.ui.designsystem.DsBranchEnter(branchKey) {
         if (session == null || addingAccount) {
             val expiredAccount = if (addingAccount) null else store.readExpiredAccount()
             LoginScreen(
@@ -805,10 +816,18 @@ fun MRMApp() {
                     ) as? android.view.accessibility.AccessibilityManager
                     am?.isTouchExplorationEnabled == true
                 }
-                val imeBottom = WindowInsets.ime.getBottom(androidx.compose.ui.platform.LocalDensity.current)
+                // IME height read through derivedStateOf: the boolean
+                // flips once when the keyboard opens/closes, instead
+                // of recomposing the shell on every IME animation frame.
+                val imeDensity = androidx.compose.ui.platform.LocalDensity.current
+                val imeOpen by remember(imeDensity) {
+                    androidx.compose.runtime.derivedStateOf {
+                        WindowInsets.ime.getBottom(imeDensity) > 0
+                    }
+                }
                 MrmFloatingNav(
                     selectedTab = selectedTab,
-                    visible = touchExploration || (navVisible && imeBottom == 0),
+                    visible = touchExploration || (navVisible && !imeOpen),
                     onSelect = {
                         // قفلِ شلِ مدیریتِ پنل: از تبِ پنل با ویرایشگرِ باز
                         // یا پیش‌نویسِ کثیف نمی‌شود با نوارِ پایین رفت.
@@ -915,6 +934,7 @@ fun MRMApp() {
             } // EditorPageHost
             } // session key
         }
+        } // DsBranchEnter
         // توضیحِ «چرا اعلان؟» پیش از دیالوگِ سیستم — فقط یک‌بار در عمرِ نصب.
         if (notifPromptOpen && session != null && !addingAccount && (!isAppLockEnabled || isUnlocked)) {
             NotificationPermissionDialog(

@@ -1,7 +1,10 @@
 package com.mrm.pgmanager.ui.dialogs
 
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.core.animateFloatAsState
+import com.mrm.pgmanager.ui.designsystem.dsAnimateColor
+import com.mrm.pgmanager.ui.designsystem.DsAccordionContent
+import com.mrm.pgmanager.ui.designsystem.dsChevronRotation
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -14,7 +17,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.platform.LocalContext
@@ -29,6 +31,8 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.mrm.pgmanager.ui.designsystem.DsRadius
+import com.mrm.pgmanager.ui.designsystem.dsLeavingBlock
+import com.mrm.pgmanager.ui.designsystem.DsBannerSlot
 import com.mrm.pgmanager.ui.designsystem.DsSpacing
 import androidx.compose.ui.unit.sp
 import com.mrm.pgmanager.R
@@ -100,7 +104,10 @@ internal fun UserEditorDialog(
     saveBlocked: Boolean = false,
     saveError: String? = null,
     detailsExit: UserEditorSheetExit? = null,
-    onCloseSheet: (() -> Unit)? = null
+    onCloseSheet: (() -> Unit)? = null,
+    // Bumped by the owner when a save commits; a create sheet plays
+    // its exit on the bump instead of being removed in one frame.
+    saveCommittedVersion: Long = 0L
 ) {
     val theme = LocalThemeState.current
     val context = LocalContext.current
@@ -278,11 +285,39 @@ internal fun UserEditorDialog(
         canApplyBoth = onSaveTemplateAndEdits != null
     )
     var templateDiscardConfirm by drafts.retain("templateDiscardConfirm") { mutableStateOf(false) }
+    // Standalone sheet state, hoisted so in-content closes (X, discard
+    // confirm, save commit) can play the exit. In details mode the
+    // details sheet owns the window and this state stays unused.
+    val sheetState = rememberAppSheetState {
+        when {
+            saving -> false
+            // Same as requestExit(false) on a dirty draft (saving is
+            // already handled above): ask, never close silently.
+            isDirty() -> { discardClosesSheet = false; discardConfirm = true; false }
+            else -> true
+        }
+    }
     fun finishDismiss(closeSheet: Boolean) {
-        if (closeSheet && onCloseSheet != null) {
-            memory.forget(draftKey)
-            onCloseSheet()
-        } else dismissDraft()
+        when {
+            closeSheet && onCloseSheet != null -> {
+                memory.forget(draftKey)
+                onCloseSheet()
+            }
+            // Return to details inside the same sheet: the
+            // details<->edit slide is the animation, no sheet exit.
+            detailsExit != null -> dismissDraft()
+            // Decision already made (clean, discard confirmed, saved):
+            // exit animation, then onDismissRequest (dismissDraft)
+            // forgets the draft and removes the sheet. Fallback keeps
+            // removal working if the sheet never composed.
+            else -> if (!sheetState.closeNow()) dismissDraft()
+        }
+    }
+    val committedAtOpen = remember { saveCommittedVersion }
+    LaunchedEffect(saveCommittedVersion) {
+        if (isCreating && saveCommittedVersion != committedAtOpen) {
+            finishDismiss(closeSheet = false)
+        }
     }
     fun requestExit(closeSheet: Boolean) {
         if (saving) return
@@ -322,7 +357,13 @@ internal fun UserEditorDialog(
                 var footerHeightPx by remember { mutableIntStateOf(0) }
                 val footerHeight = with(density) { footerHeightPx.toDp() }
                 // With the keyboard open, keep the focused field in an unobstructed viewport.
-                val overlayActions = WindowInsets.ime.getBottom(density) == 0
+                // Boolean through derivedStateOf: flips once per
+                // keyboard open/close, no recomposition per IME frame.
+                val overlayActions by remember(density) {
+                    androidx.compose.runtime.derivedStateOf {
+                        WindowInsets.ime.getBottom(density) == 0
+                    }
+                }
                 Box(Modifier.weight(1f).fillMaxWidth()) {
                 Column(
                     Modifier.fillMaxSize().padding(bottom = if (overlayActions) 0.dp else footerHeight)
@@ -379,14 +420,14 @@ internal fun UserEditorDialog(
                                     Row(
                                         Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(DsRadius.Md)
                                             .clickable(enabled = !saving, role = Role.Button) { statusMenuExpanded = true }.testTag("user_editor_status")
-                                            .background(statusColor.copy(0.10f))
-                                            .border(BorderStroke(DsBorder.Hairline, statusColor.copy(0.25f)), DsRadius.Md).pressScale(0.96f)
+                                            .background(dsAnimateColor(statusColor.copy(0.10f), "userStatusBackground"))
+                                            .border(BorderStroke(DsBorder.Hairline, dsAnimateColor(statusColor.copy(0.25f), "userStatusBorder")), DsRadius.Md).pressScale(0.96f)
                                             .padding(horizontal = DsSpacing.Md),
                                         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)
                                     ) {
-                                        Box(Modifier.size(5.dp).clip(DsRadius.Full).background(statusColor))
+                                        Box(Modifier.size(5.dp).clip(DsRadius.Full).background(dsAnimateColor(statusColor, "userStatusDot")))
                                         Text(stringResource(statusLabel), fontSize = DsFont.Caption, fontWeight = FontWeight.Bold, color = statusTextColor, modifier = Modifier.weight(1f), maxLines = 1)
-                                        RoundedAppIcon(AppIcon.ChevronDown, tint = statusTextColor, size = 11.dp)
+                                        RoundedAppIcon(AppIcon.ChevronDown, tint = statusTextColor, size = 11.dp, modifier = Modifier.dsChevronRotation(statusMenuExpanded))
                                     }
                                 }
                             }
@@ -555,22 +596,34 @@ internal fun UserEditorDialog(
                                 if (tab == 0) {
                                     Column(verticalArrangement = Arrangement.spacedBy(DsSpacing.Xxs)) {
                                         UserFormTextField(value = groupSearchQuery, onValueChange = { groupSearchQuery = it }, placeholder = stringResource(R.string.ue_search_groups), leading = AppIcon.Search, compact = true)
-                                        if (groupsLoading && groups.isEmpty() && groupIds.isEmpty()) {
-                                            EmptyHint(stringResource(R.string.bt_loading))
-                                        } else {
-                                            if (groupsError != null) {
-                                                EmptyHint(groupsError ?: stringResource(R.string.groups_load_failed))
-                                                PGSecondaryButton(stringResource(R.string.retry),
-                                                    onClick = { scope.launch { loadGroups() } })
-                                            } else if (groupsLoading && groups.isEmpty()) {
-                                                EmptyHint(stringResource(R.string.bt_loading))
+                                        AnimatedEmptyHint(
+                                            visible = groupsLoading && groups.isEmpty() && groupIds.isEmpty(),
+                                            text = stringResource(R.string.bt_loading)
+                                        )
+                                        run {
+                                            var retainedGroupsError by remember { mutableStateOf(groupsError) }
+                                            SideEffect { if (groupsError != null) retainedGroupsError = groupsError }
+                                            DsBannerSlot(visible = groupsError != null) {
+                                                Column(
+                                                    verticalArrangement = Arrangement.spacedBy(DsSpacing.Xxs),
+                                                    modifier = Modifier.dsLeavingBlock(groupsError == null)
+                                                ) {
+                                                    EmptyHint(retainedGroupsError ?: stringResource(R.string.groups_load_failed))
+                                                    PGSecondaryButton(stringResource(R.string.retry),
+                                                        onClick = { scope.launch { loadGroups() } })
+                                                }
                                             }
-                                            if (filteredGroups.isEmpty() &&
-                                                groupIds.all { id -> groups.any { it.id == id } } &&
-                                                groupsError == null && !groupsLoading
-                                            ) {
-                                                EmptyHint(stringResource(R.string.ue_no_groups))
-                                            }
+                                            AnimatedEmptyHint(
+                                                visible = groupsError == null && groupsLoading &&
+                                                    groups.isEmpty() && groupIds.isNotEmpty(),
+                                                text = stringResource(R.string.bt_loading)
+                                            )
+                                            AnimatedEmptyHint(
+                                                visible = filteredGroups.isEmpty() &&
+                                                    groupIds.all { id -> groups.any { it.id == id } } &&
+                                                    groupsError == null && !groupsLoading,
+                                                text = stringResource(R.string.ue_no_groups)
+                                            )
                                             filteredGroups.forEach { g ->
                                                 val picked = groupIds.contains(g.id)
                                                 PickerRow(icon = AppIcon.Folder, label = g.name, selected = picked, onClick = { groupIds = if (picked) groupIds - g.id else groupIds + g.id }) {
@@ -590,10 +643,17 @@ internal fun UserEditorDialog(
                                     }
                                 } else {
                                     Column(verticalArrangement = Arrangement.spacedBy(DsSpacing.Xxs)) {
-                                        if (templatesLoading) EmptyHint(stringResource(R.string.bt_loading))
-                                        else if (templatesFailed) EmptyHint(stringResource(R.string.bt_load_failed))
-                                        else if (templates.isEmpty()) EmptyHint(stringResource(R.string.ue_no_templates))
-                                        else templates.forEach { t ->
+                                        AnimatedEmptyHint(
+                                            visible = templatesLoading || templatesFailed || templates.isEmpty(),
+                                            text = stringResource(
+                                                when {
+                                                    templatesLoading -> R.string.bt_loading
+                                                    templatesFailed -> R.string.bt_load_failed
+                                                    else -> R.string.ue_no_templates
+                                                }
+                                            )
+                                        )
+                                        if (!templatesLoading && !templatesFailed) templates.forEach { t ->
                                             val picked = selectedTemplate == t.id
                                             val pickTemplate: () -> Unit = {
                                                 selectedTemplate = t.id
@@ -641,7 +701,7 @@ internal fun UserEditorDialog(
                                             else -> stringResource(R.string.ue_next_plan_none)
                                         }
                                         Text(planLabel, fontSize = DsFont.Caption, fontWeight = FontWeight.Medium, color = if (nextPlanTemplate != null || customPlanPreserved) theme.inkColor else theme.mutedColor, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                                        RoundedAppIcon(AppIcon.ChevronDown, tint = theme.mutedColor, size = 12.dp)
+                                        RoundedAppIcon(AppIcon.ChevronDown, tint = theme.mutedColor, size = 12.dp, modifier = Modifier.dsChevronRotation(nextPlanMenu))
                                     }
                                 }
                                 if (nextPlanTemplate != null) {
@@ -666,10 +726,9 @@ internal fun UserEditorDialog(
                             ) {
                                 RoundedAppIcon(AppIcon.Tune, tint = theme.mutedColor, size = 13.dp)
                                 Text(stringResource(R.string.ue_advanced), fontSize = DsFont.Caption, fontWeight = FontWeight.Bold, color = theme.inkColor, modifier = Modifier.weight(1f))
-                                val rot by animateFloatAsState(targetValue = if (advancedOpen) 180f else 0f, animationSpec = DsAnim.normal(), label = "advChevron")
-                                RoundedAppIcon(AppIcon.ChevronDown, tint = theme.mutedColor, size = 12.dp, modifier = Modifier.graphicsLayer { rotationZ = rot })
+                                RoundedAppIcon(AppIcon.ChevronDown, tint = theme.mutedColor, size = 12.dp, modifier = Modifier.dsChevronRotation(advancedOpen))
                             }
-                            androidx.compose.animation.AnimatedVisibility(visible = advancedOpen, enter = DsTransition.expandEnter, exit = DsTransition.expandExit) {
+                            DsAccordionContent(expanded = advancedOpen) {
                                 Column(Modifier.fillMaxWidth().padding(start = DsSpacing.Xs, end = DsSpacing.Xs, bottom = DsSpacing.Xs), verticalArrangement = Arrangement.spacedBy(DsSpacing.Md)) {
                                     Column(verticalArrangement = Arrangement.spacedBy(DsSpacing.Xs)) {
                                         FieldLabel(stringResource(R.string.ue_hwid))
@@ -840,17 +899,10 @@ internal fun UserEditorDialog(
     if (detailsExit != null) {
         form()
     } else {
-        val sheetState = rememberAppSheetState {
-            when {
-                saving -> false
-                isDirty() -> { requestExit(closeSheet = false); false }
-                else -> true
-            }
-        }
         UserSheet(state = sheetState, onDismiss = dismissDraft, paneTitle = stringResource(if (isCreating) R.string.ue_create_title else R.string.ue_edit_title)) { form() }
     }
 
-    if (revokeConfirm && session != null && initial != null) ConfirmActionDialog(title = stringResource(R.string.ud_revoke_title), message = stringResource(R.string.ud_revoke_msg), onDismiss = { revokeConfirm = false }, onConfirm = { revokeConfirm = false; scope.launch { runCatching { PanelApi.revokeSubscription(session, initial) }.onSuccess { updated -> com.mrm.pgmanager.ui.feedback.AppFeedback.success(revokedMsg); onRevoked?.invoke(updated); dismissDraft() }.onFailure { com.mrm.pgmanager.ui.feedback.AppFeedback.error(subFailedMsg) } } })
+    if (revokeConfirm && session != null && initial != null) ConfirmActionDialog(title = stringResource(R.string.ud_revoke_title), message = stringResource(R.string.ud_revoke_msg), onDismiss = { revokeConfirm = false }, onConfirm = { revokeConfirm = false; scope.launch { runCatching { PanelApi.revokeSubscription(session, initial) }.onSuccess { updated -> com.mrm.pgmanager.ui.feedback.AppFeedback.success(revokedMsg); onRevoked?.invoke(updated); finishDismiss(closeSheet = false) }.onFailure { com.mrm.pgmanager.ui.feedback.AppFeedback.error(subFailedMsg) } } })
     if (discardConfirm) {
         ConfirmActionDialog(
             title = stringResource(R.string.ue_discard_title),
@@ -985,18 +1037,37 @@ private fun FieldLabel(text: String) {
 @Composable
 private fun EmptyHint(text: String) {
     val theme = LocalThemeState.current
-    Box(Modifier.fillMaxWidth().clip(DsRadius.Md).background(theme.searchBgColor).padding(vertical = DsSpacing.Mid), contentAlignment = Alignment.Center) { Text(text, fontSize = DsFont.Caption, color = theme.mutedColor) }
+    Box(
+        Modifier.fillMaxWidth().clip(DsRadius.Md).background(theme.searchBgColor)
+            .padding(vertical = DsSpacing.Mid)
+            .semantics { liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite },
+        contentAlignment = Alignment.Center
+    ) { Text(text, fontSize = DsFont.Caption, color = theme.mutedColor) }
+}
+
+/**
+ * [EmptyHint] with an animated arrival/departure for loading / error /
+ * empty states inside the editor tabs; the leaving text is retained
+ * and blocked from semantics while it shrinks away.
+ */
+@Composable
+private fun AnimatedEmptyHint(visible: Boolean, text: String) {
+    var retained by remember { mutableStateOf(text) }
+    SideEffect { if (visible) retained = text }
+    DsBannerSlot(visible = visible) {
+        Box(Modifier.dsLeavingBlock(!visible)) { EmptyHint(retained) }
+    }
 }
 
 @Composable
 private fun PickerRow(icon: AppIcon, label: String, selected: Boolean, onClick: () -> Unit, trailing: @Composable () -> Unit) {
     val theme = LocalThemeState.current
     Row(
-        Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(DsRadius.Md).clickable(onClick = onClick).padding(vertical = DsSpacing.Xs).background(if (selected) theme.inkColor.copy(0.06f) else theme.searchBgColor, DsRadius.Md)
-            .border(BorderStroke(DsBorder.Hairline, if (selected) theme.inkColor.copy(0.15f) else theme.borderColor), DsRadius.Md).pressScale(0.98f).padding(horizontal = DsSpacing.Mid),
+        Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(DsRadius.Md).clickable(onClick = onClick).padding(vertical = DsSpacing.Xs).background(dsAnimateColor(if (selected) theme.inkColor.copy(0.06f) else theme.searchBgColor, "userEditorChoiceBackground"), DsRadius.Md)
+            .border(BorderStroke(DsBorder.Hairline, dsAnimateColor(if (selected) theme.inkColor.copy(0.15f) else theme.borderColor, "userEditorChoiceBorder")), DsRadius.Md).pressScale(0.98f).padding(horizontal = DsSpacing.Mid),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md)
     ) {
-        RoundedAppIcon(icon, tint = if (selected) theme.inkColor else theme.mutedColor, size = 13.dp)
+        RoundedAppIcon(icon, tint = dsAnimateColor(if (selected) theme.inkColor else theme.mutedColor, "userEditorChoiceIcon"), size = 13.dp)
         Text(label, fontSize = DsFont.Caption, fontWeight = FontWeight.Bold, color = theme.inkColor, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
         trailing()
     }

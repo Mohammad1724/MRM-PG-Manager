@@ -35,6 +35,8 @@ import com.mrm.pgmanager.ui.components.PGPrimaryButton
 import com.mrm.pgmanager.ui.components.PGSecondaryButton
 import com.mrm.pgmanager.ui.components.SelectionBarOverlay
 import com.mrm.pgmanager.ui.designsystem.DsSpacing
+import com.mrm.pgmanager.ui.designsystem.dsAnimateItem
+import com.mrm.pgmanager.ui.designsystem.dsStateItem
 import com.mrm.pgmanager.ui.designsystem.listIntro
 import com.mrm.pgmanager.ui.designsystem.rememberListIntro
 import com.mrm.pgmanager.ui.dialogs.ConfirmActionDialog
@@ -256,10 +258,10 @@ private fun CoresSectionContent(
         refreshing = refreshing && !initialLoading,
         onRefresh = if (canRead) ({ scope.launch { load() } }) else null,
         header = {
-            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(DsSpacing.Mid)) {
-                if (canRead && toast != null) InfraBanner(text = toast.orEmpty(), success = true)
-                if (canRead) banner?.let { InfraBanner(text = it, success = false) { banner = null } }
-                if (canRead && cores.isNotEmpty()) loadError?.let { InfraBanner(text = it, success = false) { loadError = null } }
+            Column(Modifier.fillMaxWidth()) {
+                AnimatedInfraBanner(text = if (canRead) toast else null, success = true, bottomSpacing = DsSpacing.Mid)
+                AnimatedInfraBanner(text = if (canRead) banner else null, success = false, bottomSpacing = DsSpacing.Mid) { banner = null }
+                AnimatedInfraBanner(text = if (canRead && cores.isNotEmpty()) loadError else null, success = false, bottomSpacing = DsSpacing.Mid) { loadError = null }
                 val addCore: (() -> Unit)? =
                     if (canCreate && !bulkBusy) ({ editor.openCreate(session, newCoreSeed()) }) else null
                 if (showControls || addCore != null) InfraSearchRow(
@@ -313,30 +315,30 @@ private fun CoresSectionContent(
         when {
             accessState == com.mrm.pgmanager.data.AdminAccessState.Unknown ||
                 accessState == com.mrm.pgmanager.data.AdminAccessState.Loading -> item(key = "cores_access_loading") {
-                InfraSkeletonRows(slots = coreSlots, readable = readableRows)
+                InfraSkeletonRows(slots = coreSlots, readable = readableRows, modifier = dsStateItem())
             }
             !canRead -> item(key = "cores_permission") {
-                MrmEmptyState(
+                MrmEmptyState(modifier = dsStateItem(),
                     title = stringResource(if (accessState == com.mrm.pgmanager.data.AdminAccessState.Unavailable) R.string.access_unavailable_title else R.string.core_read_permission),
                     subtitle = stringResource(if (accessState == com.mrm.pgmanager.data.AdminAccessState.Unavailable) R.string.access_unavailable else R.string.core_read_permission_hint),
                     icon = AppIcon.Lock
                 )
             }
             loading && cores.isEmpty() -> item(key = "cores_loading") {
-                InfraSkeletonRows(slots = coreSlots, readable = readableRows)
+                InfraSkeletonRows(slots = coreSlots, readable = readableRows, modifier = dsStateItem())
             }
             loadError != null && cores.isEmpty() -> item(key = "cores_error") {
-                MrmErrorState(onRetry = { scope.launch { loading = true; load() } }, message = loadError)
+                MrmErrorState(modifier = dsStateItem(), onRetry = { scope.launch { loading = true; load() } }, message = loadError)
             }
             filtered.isEmpty() && controlsActive -> item(key = "cores_no_results") {
-                MrmEmptyState(
+                MrmEmptyState(modifier = dsStateItem(),
                     title = stringResource(R.string.no_results),
                     subtitle = stringResource(R.string.no_results_hint),
                     icon = AppIcon.Search
                 ) { PGSecondaryButton(stringResource(R.string.clear_filter), onClick = { query = "" }) }
             }
             cores.isEmpty() -> item(key = "cores_empty") {
-                MrmEmptyState(
+                MrmEmptyState(modifier = dsStateItem(),
                     title = stringResource(R.string.no_cores),
                     subtitle = stringResource(R.string.no_cores_hint),
                     icon = AppIcon.Storage
@@ -353,7 +355,7 @@ private fun CoresSectionContent(
                 }
             }
             else -> itemsIndexed(filtered, key = { _, core -> core.id }) { index, core ->
-                Box(Modifier.animateItem().listIntro(requireNotNull(intro), index).then(dragReorder.itemModifier(core.id))) {
+                Box(dsAnimateItem().listIntro(requireNotNull(intro), index).then(dragReorder.itemModifier(core.id))) {
                     CoreRow(
                         core = core,
                         busy = busyId == core.id,

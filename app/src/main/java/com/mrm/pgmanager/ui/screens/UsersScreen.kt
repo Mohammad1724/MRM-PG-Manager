@@ -1,6 +1,7 @@
 package com.mrm.pgmanager.ui.screens
 
 import android.content.Context
+import com.mrm.pgmanager.ui.designsystem.rememberFabScrollVisibility
 import androidx.compose.animation.core.*
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.foundation.BorderStroke
@@ -27,7 +28,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.*
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
-import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.*
 import androidx.compose.ui.text.style.TextDirection
@@ -98,10 +98,13 @@ import java.time.LocalDate
 import java.time.temporal.ChronoUnit
 
 import com.mrm.pgmanager.ui.designsystem.DsBorder
+import com.mrm.pgmanager.ui.designsystem.DsStateCrossfade
 import com.mrm.pgmanager.ui.designsystem.pressScale
 import com.mrm.pgmanager.ui.designsystem.DsElevation
 import com.mrm.pgmanager.ui.designsystem.DsFont
 import com.mrm.pgmanager.ui.designsystem.DsRadius
+import com.mrm.pgmanager.ui.designsystem.dsAnimateItem
+import com.mrm.pgmanager.ui.designsystem.DsPullRefreshIndicator
 import com.mrm.pgmanager.ui.designsystem.listIntro
 import com.mrm.pgmanager.ui.designsystem.rememberListIntro
 import com.mrm.pgmanager.ui.designsystem.DsSemantic
@@ -139,6 +142,20 @@ internal fun usersStatsCollapseProgress(scrollOffsetPx: Float, maxHeightPx: Floa
  */
 internal fun shouldResetUsersHeader(listAtTop: Boolean, scrollInProgress: Boolean): Boolean =
     listAtTop && !scrollInProgress
+
+/**
+
+ * Whole-body state for the users list crossfade. The error message and
+ * the empty variant travel inside the state so the leaving layer
+ * renders what was shown, not whatever the live variables say after
+ * the switch (see DsStateCrossfade's snapshot contract).
+ */
+private sealed interface UsersBodyState {
+    data object Loading : UsersBodyState
+    data class Error(val message: String?) : UsersBodyState
+    data class Empty(val noMatches: Boolean) : UsersBodyState
+    data object Content : UsersBodyState
+}
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
@@ -191,7 +208,7 @@ internal fun UsersScreen(
     val fallbackTotalDp = 200.dp
     val totalHeaderDp = if (totalHeaderHeightPx.value > 0f) with(density) { totalHeaderHeightPx.value.toDp() } else fallbackTotalDp
     // با اسکرول به پایین دکمهٔ «کاربر جدید» پنهان و با اسکرول به بالا دوباره ظاهر می‌شود
-    val fabVisible = remember { mutableStateOf(true) }
+    val fabVisibility = rememberFabScrollVisibility()
 
     val reportUserModal by rememberUpdatedState(onUserModalChange)
     SideEffect { reportUserModal(ui.createUser || ui.selectedUser != null) }
@@ -391,8 +408,7 @@ internal fun UsersScreen(
             override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
                 // جهتِ اسکرول را بگیر و دکمهٔ شناور را پنهان/آشکار کن
                 // (مستقل از هدر، چون هدر بعد از چند پیکسل جمع می‌شود و دیگر رویداد نمی‌دهد)
-                if (available.y < -2f) fabVisible.value = false
-                else if (available.y > 2f) fabVisible.value = true
+                fabVisibility.onScrollDelta(available.y)
 
                 if (headerHeight <= 0f) return Offset.Zero
 
@@ -421,13 +437,15 @@ internal fun UsersScreen(
 
     Scaffold(containerColor = Color.Transparent, floatingActionButton = {
         // ادمینی که مجوزِ users.create ندارد، دکمهٔ ساخت را نمی‌بیند (پنل ۴۰۳ می‌داد).
-        if (ui.selectedUserIds.isEmpty() && com.mrm.pgmanager.data.AdminAccess.can("users", "create")) {
+        if (com.mrm.pgmanager.data.AdminAccess.can("users", "create")) {
             // هنگام اسکرول به پایین محو می‌شود تا جلوی ردیف‌ها را نگیرد (PGFAB).
+            // Selection appearing animates it away (visible=false)
+            // instead of removing it from composition in one frame.
             PGFAB(
                 icon = AppIcon.UserAdd,
                 contentDescription = stringResource(R.string.create_user),
                 modifier = Modifier.padding(bottom = DsSpacing.FabClearance, end = DsSpacing.Xs),
-                visible = fabVisible.value,
+                visible = fabVisibility.visible && ui.selectedUserIds.isEmpty(),
                 compact = true
             ) { ui.createMenuOpen = true }
         }
@@ -453,7 +471,7 @@ internal fun UsersScreen(
                 modifier = Modifier.fillMaxSize(),
                 state = ptrState,
                 indicator = {
-                    PullToRefreshDefaults.Indicator(
+                    DsPullRefreshIndicator(
                         isRefreshing = ui.loading,
                         state = ptrState,
                         containerColor = themeState.cardSurfaceColor,
@@ -462,20 +480,32 @@ internal fun UsersScreen(
                     )
                 }
             ) {
+                val usersNoMatches = ui.query.isNotBlank() || ui.currentFilter != com.mrm.pgmanager.data.model.UserFilter.ALL || ui.groupFilterId != null || ui.ownerFilter != null
+                val usersBodyState: UsersBodyState = when {
+                    ui.loading -> UsersBodyState.Loading
+                    ui.error != null -> UsersBodyState.Error(ui.error)
+                    processedUsers.isEmpty() -> UsersBodyState.Empty(usersNoMatches)
+                    else -> UsersBodyState.Content
+                }
+                val usersLoadingDesc = stringResource(R.string.state_loading)
                 Box(Modifier.fillMaxSize().usersListViewport(headerBottomPx).testTag("users_screen_viewport")) {
-                when {
-                    ui.loading -> when (ui.viewMode) {
-                        ViewMode.GRID -> LazyVerticalGrid(state = loadingGridState, modifier = Modifier.testTag("users_screen_loading_list"), columns = GridCells.Fixed(2), horizontalArrangement = Arrangement.spacedBy(DsSpacing.Mid), verticalArrangement = Arrangement.spacedBy(DsSpacing.Mid), contentPadding = PaddingValues(bottom = 152.dp)) { items(6) { SkeletonCard() } }
-                        ViewMode.COMPACT_LIST -> LazyColumn(state = compactListState, modifier = Modifier.testTag("users_screen_loading_list"), verticalArrangement = Arrangement.spacedBy(DsSpacing.Mid), contentPadding = PaddingValues(bottom = 152.dp)) { items(6) { SkeletonRow(96.dp) } }
-                        ViewMode.MICRO_LIST -> LazyColumn(state = microListState, modifier = Modifier.testTag("users_screen_loading_list"), verticalArrangement = Arrangement.spacedBy(DsSpacing.Md), contentPadding = PaddingValues(start = DsSpacing.Md, end = DsSpacing.Md, bottom = 152.dp)) { items(8) { SkeletonRow(60.dp) } }
+                // Loading skeleton / error / empty / no-results / list
+                // crossfade as one body state; the leaving layer is out
+                // of semantics and pointer-blocked by DsStateCrossfade.
+                DsStateCrossfade(state = usersBodyState, label = "usersBody") { bodyState ->
+                when (bodyState) {
+                    UsersBodyState.Loading -> when (ui.viewMode) {
+                        ViewMode.GRID -> LazyVerticalGrid(state = loadingGridState, modifier = Modifier.testTag("users_screen_loading_list").semantics { contentDescription = usersLoadingDesc; liveRegion = LiveRegionMode.Polite }, columns = GridCells.Fixed(2), horizontalArrangement = Arrangement.spacedBy(DsSpacing.Mid), verticalArrangement = Arrangement.spacedBy(DsSpacing.Mid), contentPadding = PaddingValues(bottom = 152.dp)) { items(6) { SkeletonCard() } }
+                        ViewMode.COMPACT_LIST -> LazyColumn(state = compactListState, modifier = Modifier.testTag("users_screen_loading_list").semantics { contentDescription = usersLoadingDesc; liveRegion = LiveRegionMode.Polite }, verticalArrangement = Arrangement.spacedBy(DsSpacing.Mid), contentPadding = PaddingValues(bottom = 152.dp)) { items(6) { SkeletonRow(96.dp) } }
+                        ViewMode.MICRO_LIST -> LazyColumn(state = microListState, modifier = Modifier.testTag("users_screen_loading_list").semantics { contentDescription = usersLoadingDesc; liveRegion = LiveRegionMode.Polite }, verticalArrangement = Arrangement.spacedBy(DsSpacing.Md), contentPadding = PaddingValues(start = DsSpacing.Md, end = DsSpacing.Md, bottom = 152.dp)) { items(8) { SkeletonRow(60.dp) } }
                     }
-                    ui.error != null -> MrmErrorState(
+                    is UsersBodyState.Error -> MrmErrorState(
                         modifier = Modifier,
                         onRetry = { ui.load() },
-                        message = ui.error
+                        message = bodyState.message
                     )
-                    processedUsers.isEmpty() -> {
-                        val noMatches = ui.query.isNotBlank() || ui.currentFilter != com.mrm.pgmanager.data.model.UserFilter.ALL || ui.groupFilterId != null || ui.ownerFilter != null
+                    is UsersBodyState.Empty -> {
+                        val noMatches = bodyState.noMatches
                         MrmEmptyState(
                             modifier = Modifier,
                             title = if (noMatches) stringResource(R.string.no_results) else stringResource(R.string.no_user_found),
@@ -488,7 +518,7 @@ internal fun UsersScreen(
                             if (com.mrm.pgmanager.data.AdminAccess.can("users", "create")) com.mrm.pgmanager.ui.components.PGPrimaryButton(stringResource(R.string.create_user), onClick = { ui.createUser = true }, icon = AppIcon.UserAdd)
                         }
                     }
-                    else -> {
+                    UsersBodyState.Content -> {
                     // ورودِ پلکانیِ ردیف‌های اول — فقط در اولین نمایش بعد از بارگذاری.
                     val listIntro = rememberListIntro()
                     androidx.compose.animation.AnimatedContent(targetState = ui.viewMode, transitionSpec = com.mrm.pgmanager.ui.designsystem.DsTransition.tabSwitch(forward = true), label = "viewModeSwitch") { mode ->
@@ -498,7 +528,7 @@ internal fun UsersScreen(
                                 if (index >= processedUsers.lastIndex - 4) {
                                     LaunchedEffect(index, processedUsers.size) { if (ui.pageError == null) ui.loadMore() }
                                 }
-                                Box(Modifier.animateItem().listIntro(listIntro, index)) { LuxuryGridCard(user, selected = ui.selectedUserIds.contains(user.id), rowActionsEnabled = !ui.bulkBusy, onSelectToggle = { ui.toggleSelection(user) }, onClick = { if (!ui.bulkBusy) ui.selectedUser = user }, onShareSubscription = { if (!ui.bulkBusy) ui.qrWithFetch(it) }, onLongClick = { if (!ui.bulkBusy) ui.quickActionUser = user }, onMore = { if (!ui.bulkBusy) ui.quickActionUser = user }, debtorInfo = ui.debtorFor(user), renewalDate = renewalDates[user.id], periodRecord = periodRecords[user.id], templates = periodTemplates) }
+                                Box(dsAnimateItem().listIntro(listIntro, index)) { LuxuryGridCard(user, selected = ui.selectedUserIds.contains(user.id), rowActionsEnabled = !ui.bulkBusy, onSelectToggle = { ui.toggleSelection(user) }, onClick = { if (!ui.bulkBusy) ui.selectedUser = user }, onShareSubscription = { if (!ui.bulkBusy) ui.qrWithFetch(it) }, onLongClick = { if (!ui.bulkBusy) ui.quickActionUser = user }, onMore = { if (!ui.bulkBusy) ui.quickActionUser = user }, debtorInfo = ui.debtorFor(user), renewalDate = renewalDates[user.id], periodRecord = periodRecords[user.id], templates = periodTemplates) }
                             }
                             if (ui.pageError != null) {
                                 item {
@@ -521,7 +551,7 @@ internal fun UsersScreen(
                                 if (index >= processedUsers.lastIndex - 4) {
                                     LaunchedEffect(index, processedUsers.size) { if (ui.pageError == null) ui.loadMore() }
                                 }
-                                Box(Modifier.animateItem().listIntro(listIntro, index)) { LuxuryCompactRow(user, selected = ui.selectedUserIds.contains(user.id), rowActionsEnabled = !ui.bulkBusy, onSelectToggle = { ui.toggleSelection(user) }, onClick = { if (!ui.bulkBusy) ui.selectedUser = user }, onShareSubscription = { if (!ui.bulkBusy) ui.qrWithFetch(it) }, onLongClick = { if (!ui.bulkBusy) ui.quickActionUser = user }, onMore = { if (!ui.bulkBusy) ui.quickActionUser = user }, debtorInfo = ui.debtorFor(user), renewalDate = renewalDates[user.id], periodRecord = periodRecords[user.id], templates = periodTemplates) }
+                                Box(dsAnimateItem().listIntro(listIntro, index)) { LuxuryCompactRow(user, selected = ui.selectedUserIds.contains(user.id), rowActionsEnabled = !ui.bulkBusy, onSelectToggle = { ui.toggleSelection(user) }, onClick = { if (!ui.bulkBusy) ui.selectedUser = user }, onShareSubscription = { if (!ui.bulkBusy) ui.qrWithFetch(it) }, onLongClick = { if (!ui.bulkBusy) ui.quickActionUser = user }, onMore = { if (!ui.bulkBusy) ui.quickActionUser = user }, debtorInfo = ui.debtorFor(user), renewalDate = renewalDates[user.id], periodRecord = periodRecords[user.id], templates = periodTemplates) }
                             }
                             if (ui.pageError != null) {
                                 item {
@@ -544,7 +574,7 @@ internal fun UsersScreen(
                                 if (index >= processedUsers.lastIndex - 4) {
                                     LaunchedEffect(index, processedUsers.size) { if (ui.pageError == null) ui.loadMore() }
                                 }
-                                Box(Modifier.animateItem().listIntro(listIntro, index)) { LuxuryMicroRow(user, selected = ui.selectedUserIds.contains(user.id), rowActionsEnabled = !ui.bulkBusy, onSelectToggle = { ui.toggleSelection(user) }, onClick = { if (!ui.bulkBusy) ui.selectedUser = user }, onShareSubscription = { if (!ui.bulkBusy) ui.qrWithFetch(it) }, onLongClick = { if (!ui.bulkBusy) ui.quickActionUser = user }, onMore = { if (!ui.bulkBusy) ui.quickActionUser = user }, debtorInfo = ui.debtorFor(user), renewalDate = renewalDates[user.id], periodRecord = periodRecords[user.id], templates = periodTemplates) }
+                                Box(dsAnimateItem().listIntro(listIntro, index)) { LuxuryMicroRow(user, selected = ui.selectedUserIds.contains(user.id), rowActionsEnabled = !ui.bulkBusy, onSelectToggle = { ui.toggleSelection(user) }, onClick = { if (!ui.bulkBusy) ui.selectedUser = user }, onShareSubscription = { if (!ui.bulkBusy) ui.qrWithFetch(it) }, onLongClick = { if (!ui.bulkBusy) ui.quickActionUser = user }, onMore = { if (!ui.bulkBusy) ui.quickActionUser = user }, debtorInfo = ui.debtorFor(user), renewalDate = renewalDates[user.id], periodRecord = periodRecords[user.id], templates = periodTemplates) }
                             }
                             if (ui.pageError != null) {
                                 item {
@@ -565,6 +595,7 @@ internal fun UsersScreen(
                         }
                     }
                     }
+                }
                 }
                 }
 

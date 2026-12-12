@@ -1,6 +1,7 @@
 package com.mrm.pgmanager.ui.components
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.core.Animatable
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -22,6 +23,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -30,11 +32,16 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.invisibleToUser
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.zIndex
+import com.mrm.pgmanager.ui.designsystem.DsAnim
+import com.mrm.pgmanager.ui.designsystem.MotionPrefs
 import com.mrm.pgmanager.ui.theme.LocalThemeState
+import kotlinx.coroutines.launch
 
 private class EditorPageEntry(
     val token: Any,
@@ -73,6 +80,25 @@ private val LocalEditorPages = staticCompositionLocalOf<EditorPageRegistry?> { n
 private const val COVERED_OFFSCREEN_PX = 100_000f
 
 /**
+ * جهتِ ورودِ صفحهٔ ویرایشگر: از سمتِ «بعدی» می‌آید — در LTR از راست (+۱)،
+ * در RTL از چپ (−۱)، همان قراردادِ هابِ مدیریت پنل. برعکسش یعنی در فارسی
+ * صفحه از سمتِ برگشت وارد شود و مدلِ ذهنیِ جهت‌ها به‌هم بریزد.
+ */
+internal fun editorPageSlideSign(isRtl: Boolean): Int = if (isRtl) -1 else 1
+
+/**
+ * مقیاسِ صفحه زیرِ ژستِ برگشتِ پیش‌بینانه: تا ۰٫۹۲ جمع می‌شود. در «کاهش
+ * انیمیشن» صفحه اصلاً زیرِ انگشت حرکت نمی‌کند (ژست مالِ کاربر است، ولی
+ * تغییرِ مقیاسِ تمام‌صفحه همان محرکی است که آن تنظیم برای حذفش هست).
+ */
+internal fun editorPredictiveScale(progress: Float, reduceMotion: Boolean): Float =
+    if (reduceMotion) 1f else 1f - 0.08f * progress.coerceIn(0f, 1f)
+
+/** سهمِ جابه‌جاییِ افقیِ ژست از پهنای صفحه (جهت را لبهٔ ژست تعیین می‌کند). */
+internal fun editorPredictiveTranslationFraction(progress: Float, reduceMotion: Boolean): Float =
+    if (reduceMotion) 0f else 0.06f * progress.coerceIn(0f, 1f)
+
+/**
  * Activity-tree pages, NOT dialog windows or full-height bottom sheets.
  * The base tree and covered pages stay composed so list positions, drafts and
  * parent editors survive a round trip. Only the top page is drawn/accessible.
@@ -83,6 +109,13 @@ private const val COVERED_OFFSCREEN_PX = 100_000f
 internal fun EditorPageHost(onOpenChange: (Boolean) -> Unit = {}, content: @Composable () -> Unit) {
     val registry = remember { EditorPageRegistry() }
     val focus = LocalFocusManager.current
+    val scope = rememberCoroutineScope()
+    // پیشرفتِ ژستِ برگشتِ پیش‌بینانه روی صفحهٔ بالایی؛ در فازِ رسم خوانده
+    // می‌شود تا هر فریمِ ژست recomposition نسازد.
+    val predictive = remember { Animatable(0f) }
+    var predictiveEdgeSign by remember { mutableIntStateOf(1) }
+    val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    val hostTheme = LocalThemeState.current
     val notify = rememberUpdatedState(onOpenChange)
     val open = registry.entries.isNotEmpty()
     LaunchedEffect(open) { notify.value(open) }
@@ -95,7 +128,10 @@ internal fun EditorPageHost(onOpenChange: (Boolean) -> Unit = {}, content: @Comp
         previousSize = registry.entries.size
     }
     CompositionLocalProvider(LocalEditorPages provides registry) {
-        Box(Modifier.fillMaxSize()) {
+        // پس‌زمینهٔ اپ زیرِ صفحهٔ در حالِ ورود/ژست: لایهٔ پوشیده عمداً
+        // بیرون از صفحه است (ضدِ سرقتِ لمس)، پس نوارِ خالیِ کنارِ صفحهٔ
+        // لغزان باید رنگِ اپ را نشان دهد، نه سفیدیِ پنجره را.
+        Box(Modifier.fillMaxSize().background(hostTheme.backgroundColor)) {
             val covered = registry.entries.isNotEmpty()
             Box(Modifier.fillMaxSize()
                 .focusProperties { enter = { if (covered) FocusRequester.Cancel else FocusRequester.Default } }
@@ -124,6 +160,23 @@ internal fun EditorPageHost(onOpenChange: (Boolean) -> Unit = {}, content: @Comp
                             LocalEmbeddedInShell provides false
                         ) {
                             val theme = LocalThemeState.current
+                            // ورودِ صفحه: لغزش از سمتِ بعدی + محوشدن، فقط
+                            // با graphicsLayer (بدونِ relayout و بدونِ
+                            // pointerInput تازه — لمس در حینِ ورود هم به
+                            // خودِ صفحه می‌رسد و لایه‌های پوشیده همچنان
+                            // بیرون از صفحه‌اند). در «کاهش انیمیشن» از
+                            // همان اول روی مقدارِ نهایی ساخته می‌شود تا
+                            // هیچ انیمیشنی در جریان نماند. صفحه‌ای که
+                            // پوشیده ساخته شود (تو در تو) ورودش را همان‌جا
+                            // تمام می‌کند و هنگامِ برگشت دوباره پخش نمی‌شود.
+                            val enterProgress = remember(entry.token) {
+                                Animatable(if (MotionPrefs.reduceMotion) 1f else 0f)
+                            }
+                            LaunchedEffect(entry.token) {
+                                if (enterProgress.value < 1f) {
+                                    enterProgress.animateTo(1f, DsAnim.enter())
+                                }
+                            }
                             Box(Modifier.fillMaxSize().zIndex(index + 1f)
                                 .focusProperties { enter = { if (top) FocusRequester.Default else FocusRequester.Cancel } }
                                 .focusGroup()
@@ -132,8 +185,25 @@ internal fun EditorPageHost(onOpenChange: (Boolean) -> Unit = {}, content: @Comp
                                 // the exact spot of the child's and would
                                 // otherwise steal its taps.
                                 .graphicsLayer {
-                                    alpha = if (top) 1f else 0f
-                                    translationX = if (top) 0f else COVERED_OFFSCREEN_PX
+                                    if (top) {
+                                        val enter = enterProgress.value
+                                        val back = predictive.value
+                                        alpha = enter
+                                        translationX =
+                                            editorPageSlideSign(isRtl) * (1f - enter) * size.width / 10f +
+                                                predictiveEdgeSign *
+                                                editorPredictiveTranslationFraction(
+                                                    back, MotionPrefs.reduceMotion
+                                                ) * size.width
+                                        val scale = editorPredictiveScale(
+                                            back, MotionPrefs.reduceMotion
+                                        )
+                                        scaleX = scale
+                                        scaleY = scale
+                                    } else {
+                                        alpha = 0f
+                                        translationX = COVERED_OFFSCREEN_PX
+                                    }
                                 }
                                 .then(if (!top) Modifier.semantics { invisibleToUser() } else Modifier)
                                 // NO pointerInput here: a Final-pass consume
@@ -155,7 +225,53 @@ internal fun EditorPageHost(onOpenChange: (Boolean) -> Unit = {}, content: @Comp
             }
             // Registered after the retained base tree and page content, so
             // covered screens cannot intercept the activity Back action.
-            BackHandler(enabled = covered) { registry.back() }
+            // Predictive: the top page scales/slides with the gesture while
+            // it is still composed and live; the commit routes through the
+            // exact same guarded registry back as the old BackHandler
+            // (dirty/busy vetoes unchanged, asked exactly once). A vetoed
+            // commit (discard dialog / busy) and a cancelled gesture settle
+            // the page back to rest instead of leaving it shrunk. A clean
+            // close removes the entry in the same frame as before — no
+            // retained snapshot of a disposed editor is kept for an exit
+            // animation, because its content lambda may read caller state
+            // that was just cleared (stale/unsafe), and the gesture has
+            // already carried the page most of the way out.
+            androidx.activity.compose.PredictiveBackHandler(enabled = covered) { events ->
+                var gestureToken: Any? = null
+                var sawEvent = false
+                try {
+                    events.collect { event ->
+                        if (!sawEvent) {
+                            sawEvent = true
+                            gestureToken = registry.entries.lastOrNull()?.token
+                        }
+                        // BackEventCompat.EDGE_LEFT (0): the finger travels
+                        // right, so the page follows it right; from the
+                        // right edge it follows left.
+                        predictiveEdgeSign = if (event.swipeEdge == 0) 1 else -1
+                        predictive.snapTo(event.progress.coerceIn(0f, 1f))
+                    }
+                    val topToken = registry.entries.lastOrNull()?.token
+                    if (!sawEvent || gestureToken == topToken) {
+                        registry.back()
+                        if (topToken != null &&
+                            registry.entries.lastOrNull()?.token == topToken
+                        ) {
+                            // Guard vetoed the close: settle back to rest.
+                            scope.launch { predictive.animateTo(0f, DsAnim.exit()) }
+                        } else {
+                            predictive.snapTo(0f)
+                        }
+                    } else {
+                        // The editor the gesture started on closed
+                        // programmatically mid-gesture; do not let the
+                        // commit fall through to the page underneath.
+                        predictive.snapTo(0f)
+                    }
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    scope.launch { predictive.animateTo(0f, DsAnim.exit()) }
+                }
+            }
         }
     }
 }

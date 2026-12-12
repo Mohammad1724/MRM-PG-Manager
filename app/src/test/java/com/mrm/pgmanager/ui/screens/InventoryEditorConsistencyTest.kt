@@ -183,7 +183,7 @@ class InventoryEditorConsistencyTest {
     }
 
     @Test fun `group save locks fields and a failure retains the edited values`() {
-        var result: ((String, Boolean) -> Unit)? = null
+        var result: ((String?, Boolean) -> Unit)? = null
         render {
             EditorPageHost {
                 GroupEditorPage(initialSeed = GroupDetail(id = 4, name = "Original group", inboundTags = listOf("tag")),

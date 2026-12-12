@@ -38,7 +38,8 @@ class UXSourceGuardTests(unittest.TestCase):
             ('alpha = if (covered) 0f else 1f', 'alpha = 1f'),
             ('translationX = if (covered) COVERED_OFFSCREEN_PX else 0f', 'translationX = 0f'),
             ('if (covered) Modifier.semantics { invisibleToUser() }', 'if (covered) Modifier'),
-            ('BackHandler(enabled = covered) { registry.back() }', 'BackHandler(enabled = covered) {}'),
+            ('PredictiveBackHandler(enabled = covered) { events ->', 'PredictiveBackHandler(enabled = false) { events ->'),
+            ('registry.back()', 'Unit'),
             ('top.back.value.invoke()', 'Unit'),
         ])
 
@@ -49,9 +50,11 @@ class UXSourceGuardTests(unittest.TestCase):
                 source = read('ui/screens/' + name + '.kt')
                 check = lambda text: inventory_editor_guard(text, declaration)
                 self.assert_mutations_rejected(check, source, [
-                    ('if (saving) return', 'if (false) return'),
-                    ('if (snapshot != baseline) confirmDiscard = true', 'if (false) confirmDiscard = true'),
+                    ('saving -> false', 'saving -> true'),
+                    ('draftSnapshot() != baseline -> {', 'false -> {'),
+                    ('sheetState.requestClose()', 'onDismiss()'),
                     ('onBack = ::requestDismiss', 'onBack = onDismiss'),
+                    ('onSheetDismiss = onDismiss', 'onSheetDismiss = ::requestDismiss'),
                     ('editorMemory.retain("baseline")', 'editorMemory.retain("changed")'),
                 ])
                 self.assertTrue(check('AppDialog(onDismissRequest = onDismiss) {}\n' + source))

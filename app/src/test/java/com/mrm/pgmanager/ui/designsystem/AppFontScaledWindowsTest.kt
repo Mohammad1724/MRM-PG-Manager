@@ -26,6 +26,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import com.mrm.pgmanager.data.model.AppFontScale
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -202,6 +203,37 @@ class AppFontScaledWindowsTest {
             emptyList<AppSheetAccessibilityAction>(),
             appSheetAccessibilityActions(isTall = false, hasHandle = false)
         )
+    }
+
+    @Test fun `programmatic close asks the guard exactly once and never while leaving`() {
+        var asks = 0
+        val veto = { asks++; false }
+        // Guarded close: asked once, veto holds.
+        assertFalse(appSheetShouldStartClose(hiding = false, force = false, confirm = veto))
+        assertEquals(1, asks)
+        // Already leaving: a second tap must not re-ask (it would
+        // re-open the discard dialog over the exit).
+        assertFalse(appSheetShouldStartClose(hiding = true, force = false, confirm = veto))
+        assertEquals(1, asks)
+        // Decision already made (discard confirmed / saved): forced
+        // close never re-asks the dirty guard.
+        assertTrue(appSheetShouldStartClose(hiding = false, force = true, confirm = veto))
+        assertEquals(1, asks)
+        assertFalse(appSheetShouldStartClose(hiding = true, force = true, confirm = veto))
+        assertEquals(1, asks)
+    }
+
+    @OptIn(ExperimentalMaterial3Api::class)
+    @Test fun `sheet state routes request and forced closes to the registered handler`() {
+        val state = AppSheetState(SheetDismissPolicy()) { true }
+        // Not composed: nothing starts, caller fallback decides.
+        assertFalse(state.requestClose())
+        assertFalse(state.closeNow())
+        val calls = mutableListOf<Boolean>()
+        state.closeHandler = { force, _ -> calls += force; true }
+        assertTrue(state.requestClose())
+        assertTrue(state.closeNow())
+        assertEquals(listOf(false, true), calls)
     }
 
     @Test fun `available height excludes status bar top gap and gesture inset`() {

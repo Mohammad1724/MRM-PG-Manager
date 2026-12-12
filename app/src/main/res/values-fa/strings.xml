@@ -205,6 +205,7 @@
     <string name="group_deleted">گروه حذف شد</string>
     <string name="load_failed">بارگذاری ناموفق بود</string>
     <string name="retry">تلاش دوباره</string>
+    <string name="state_loading">در حال بارگذاری…</string>
     <string name="selected_count">%1$s انتخاب‌شده</string>
     <string name="app_settings">تنظیمات</string>
     <!-- مدیریت قالب‌ها -->

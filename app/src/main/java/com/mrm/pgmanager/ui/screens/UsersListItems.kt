@@ -1,6 +1,7 @@
 package com.mrm.pgmanager.ui.screens
 
 import android.content.Context
+import com.mrm.pgmanager.ui.designsystem.dsAnimateColor
 import androidx.compose.animation.core.*
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
@@ -295,7 +296,7 @@ internal fun LuxuryGridCard(
     val theme = LocalThemeState.current
     val progress = user.usageProgress()
     val shape = DsRadius.Lg
-    val cardFill = if (selected) theme.accentPrimary.copy(alpha = 0.12f) else theme.cardSurfaceColor
+    val cardFill = dsAnimateColor(if (selected) theme.accentPrimary.copy(alpha = 0.12f) else theme.cardSurfaceColor, "userSelectionBackground")
     val cardSurface = cardFill.compositeOver(theme.backgroundColor)
     val progressColor = progress.band.colorOn(cardSurface)
 
@@ -305,7 +306,7 @@ internal fun LuxuryGridCard(
             .fillMaxWidth()
             .clip(shape)
             .background(cardFill)
-            .border(BorderStroke(DsBorder.Hairline, if (selected) theme.accentPrimary.copy(alpha = 0.24f) else theme.borderColor), shape)
+            .border(BorderStroke(DsBorder.Hairline, dsAnimateColor(if (selected) theme.accentPrimary.copy(alpha = 0.24f) else theme.borderColor, "userSelectionBorder")), shape)
             .combinedClickable(enabled = rowActionsEnabled, role = Role.Button, onClick = onClick, onLongClick = { onLongClick(user) })
     ) {
         Column(Modifier.padding(DsSpacing.Mid), verticalArrangement = Arrangement.spacedBy(DsSpacing.Md)) {
@@ -358,7 +359,7 @@ internal fun LuxuryGridCard(
                     IconGridAction(AppIcon.More, enabled = rowActionsEnabled, contentDesc = stringResource(R.string.us_more_actions)) { onMore(user) }
                     IconGridAction(AppIcon.Share, enabled = rowActionsEnabled, contentDesc = stringResource(R.string.us_share_subscription, user.username)) { onShareSubscription(user) }
                     Spacer(Modifier.weight(1f))
-                    Box(Modifier.heightIn(min = 24.dp).clip(DsRadius.Sm).background(if (user.isOnline) GlassGreen.copy(0.12f) else theme.mutedColor.copy(0.10f)).border(BorderStroke(DsBorder.Hairline, if (user.isOnline) GlassGreen.copy(0.18f) else theme.mutedColor.copy(0.12f)), DsRadius.Sm).padding(horizontal = DsSpacing.Md), contentAlignment = Alignment.Center) {
+                    Box(Modifier.heightIn(min = 24.dp).clip(DsRadius.Sm).background(dsAnimateColor(if (user.isOnline) GlassGreen.copy(0.12f) else theme.mutedColor.copy(0.10f), "onlineBadgeBackground")).border(BorderStroke(DsBorder.Hairline, dsAnimateColor(if (user.isOnline) GlassGreen.copy(0.18f) else theme.mutedColor.copy(0.12f), "onlineBadgeBorder")), DsRadius.Sm).padding(horizontal = DsSpacing.Md), contentAlignment = Alignment.Center) {
                         OnlineOrLastSeen(user, fontSize = DsFont.Caption, iconSize = 12.dp)
                     }
                 }
@@ -534,7 +535,7 @@ internal fun LuxuryCompactRow(
     val progress = user.usageProgress()
     val traffic = if (user.dataLimit == 0L) "${formatBytes(user.usedTraffic)} / " + stringResource(R.string.unlimited) else "${formatBytes(user.usedTraffic)} / ${formatBytes(user.dataLimit)}"
     val shape = DsRadius.Lg
-    val cardFill = if (selected) theme.accentPrimary.copy(alpha = 0.12f) else theme.cardSurfaceColor
+    val cardFill = dsAnimateColor(if (selected) theme.accentPrimary.copy(alpha = 0.12f) else theme.cardSurfaceColor, "userSelectionBackground")
     val cardSurface = cardFill.compositeOver(theme.backgroundColor)
     val progressColor = progress.band.colorOn(cardSurface)
 
@@ -542,7 +543,7 @@ internal fun LuxuryCompactRow(
         Modifier.fillMaxWidth()
             .clip(shape)
             .background(cardFill)
-            .border(BorderStroke(DsBorder.Hairline, if (selected) theme.accentPrimary.copy(alpha = 0.24f) else theme.borderColor), shape)
+            .border(BorderStroke(DsBorder.Hairline, dsAnimateColor(if (selected) theme.accentPrimary.copy(alpha = 0.24f) else theme.borderColor, "userSelectionBorder")), shape)
             .combinedClickable(enabled = rowActionsEnabled, role = Role.Button, onClick = onClick, onLongClick = { onLongClick(user) })
             .padding(horizontal = DsSpacing.Card, vertical = DsSpacing.Mid)
     ) {
@@ -620,7 +621,7 @@ internal fun LuxuryMicroRow(
     val progress = user.usageProgress()
     val traffic = "${formatBytes(user.usedTraffic)}/${if (user.dataLimit == 0L) "∞" else formatBytes(user.dataLimit)}"
     val shape = DsRadius.Lg
-    val cardFill = if (selected) theme.accentPrimary.copy(alpha = 0.12f) else theme.cardSurfaceColor
+    val cardFill = dsAnimateColor(if (selected) theme.accentPrimary.copy(alpha = 0.12f) else theme.cardSurfaceColor, "userSelectionBackground")
     val cardSurface = cardFill.compositeOver(theme.backgroundColor)
     val progressColor = progress.band.colorOn(cardSurface)
 
@@ -628,7 +629,7 @@ internal fun LuxuryMicroRow(
         Modifier.fillMaxWidth()
             .clip(shape)
             .background(cardFill)
-            .border(BorderStroke(DsBorder.Hairline, if (selected) theme.accentPrimary.copy(alpha = 0.24f) else theme.borderColor), shape)
+            .border(BorderStroke(DsBorder.Hairline, dsAnimateColor(if (selected) theme.accentPrimary.copy(alpha = 0.24f) else theme.borderColor, "userSelectionBorder")), shape)
             .combinedClickable(enabled = rowActionsEnabled, role = Role.Button, onClick = onClick, onLongClick = { onLongClick(user) })
             .padding(horizontal = DsSpacing.Card, vertical = DsSpacing.Card)
     ) {

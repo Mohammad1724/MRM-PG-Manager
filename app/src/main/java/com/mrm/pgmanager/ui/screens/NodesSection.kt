@@ -1,5 +1,6 @@
 package com.mrm.pgmanager.ui.screens
 import androidx.compose.ui.Alignment
+import com.mrm.pgmanager.ui.components.PGProgressBar
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
 import androidx.compose.foundation.layout.padding
@@ -55,6 +56,8 @@ import com.mrm.pgmanager.ui.designsystem.DsFont
 import com.mrm.pgmanager.ui.designsystem.DsRadius
 import com.mrm.pgmanager.ui.designsystem.DsSemantic
 import com.mrm.pgmanager.ui.designsystem.DsSpacing
+import com.mrm.pgmanager.ui.designsystem.dsAnimateItem
+import com.mrm.pgmanager.ui.designsystem.dsStateItem
 import com.mrm.pgmanager.ui.designsystem.listIntro
 import com.mrm.pgmanager.ui.designsystem.rememberListIntro
 import com.mrm.pgmanager.ui.dialogs.ConfirmActionDialog
@@ -406,10 +409,12 @@ private fun NodesSectionContent(session: Session) {
         refreshing = refreshing && !initialLoading,
         onRefresh = if (canRead) ({ scope.launch { load() } }) else null,
         header = {
-        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(DsSpacing.Mid)) {
-            if (canRead) toast?.let { InfraBanner(it, success = true) }
-            if (canRead) banner?.let { InfraBanner(it, success = false) { banner = null } }
-            if (canRead && nodes.isNotEmpty()) loadError?.let { InfraBanner(it, success = false) { loadError = null } }
+        // No column arrangement: each banner carries its gap inside
+        // the animated height, so arrival/departure never steps.
+        Column(Modifier.fillMaxWidth()) {
+            AnimatedInfraBanner(text = if (canRead) toast else null, success = true, bottomSpacing = DsSpacing.Mid)
+            AnimatedInfraBanner(text = if (canRead) banner else null, success = false, bottomSpacing = DsSpacing.Mid) { banner = null }
+            AnimatedInfraBanner(text = if (canRead && nodes.isNotEmpty()) loadError else null, success = false, bottomSpacing = DsSpacing.Mid) { loadError = null }
             val addNode: (() -> Unit)? =
                 if (canCreate && action == null && !bulkBusy) ({ state.open(session, null) }) else null
             if (showControls || addNode != null) InfraSearchRow(
@@ -478,30 +483,30 @@ private fun NodesSectionContent(session: Session) {
         when {
             accessState == com.mrm.pgmanager.data.AdminAccessState.Unknown ||
                 accessState == com.mrm.pgmanager.data.AdminAccessState.Loading -> item(key = "node_access_loading") {
-                InfraSkeletonRows(slots = nodeSlots, readable = readableRows, detailLines = 3)
+                InfraSkeletonRows(slots = nodeSlots, readable = readableRows, detailLines = 3, modifier = dsStateItem())
             }
             !canRead -> item(key = "node_permission") {
-                MrmEmptyState(
+                MrmEmptyState(modifier = dsStateItem(),
                     title = stringResource(if (accessState == com.mrm.pgmanager.data.AdminAccessState.Unavailable) R.string.access_unavailable_title else R.string.node_read_permission),
                     subtitle = stringResource(if (accessState == com.mrm.pgmanager.data.AdminAccessState.Unavailable) R.string.access_unavailable else R.string.node_read_permission_hint),
                     icon = AppIcon.Lock
                 )
             }
             loading && nodes.isEmpty() -> item(key = "node_loading") {
-                InfraSkeletonRows(slots = nodeSlots, readable = readableRows, detailLines = 3)
+                InfraSkeletonRows(slots = nodeSlots, readable = readableRows, detailLines = 3, modifier = dsStateItem())
             }
             loadError != null && nodes.isEmpty() -> item(key = "node_error") {
-                MrmErrorState(onRetry = { scope.launch { loading = true; load() } }, message = loadError)
+                MrmErrorState(modifier = dsStateItem(), onRetry = { scope.launch { loading = true; load() } }, message = loadError)
             }
             filtered.isEmpty() && controlsActive -> item(key = "node_no_results") {
-                MrmEmptyState(title = stringResource(R.string.no_results), subtitle = stringResource(R.string.no_results_hint), icon = AppIcon.Search) {
+                MrmEmptyState(modifier = dsStateItem(), title = stringResource(R.string.no_results), subtitle = stringResource(R.string.no_results_hint), icon = AppIcon.Search) {
                     PGSecondaryButton(stringResource(R.string.clear_filter), onClick = {
                         query = ""; statusFilters = emptySet(); coreFilter = null
                     })
                 }
             }
             nodes.isEmpty() -> item(key = "node_empty") {
-                MrmEmptyState(title = stringResource(R.string.node_empty), subtitle = stringResource(R.string.node_empty_hint), icon = AppIcon.Storage) {
+                MrmEmptyState(modifier = dsStateItem(), title = stringResource(R.string.node_empty), subtitle = stringResource(R.string.node_empty_hint), icon = AppIcon.Storage) {
                     if (canCreate && action == null && !bulkBusy) PGPrimaryButton(
                         stringResource(R.string.node_create_title),
                         onClick = { state.open(session, null) },
@@ -560,7 +565,7 @@ private fun NodesSectionContent(session: Session) {
                     "connecting", "limited" -> DsSemantic.Warning
                     else -> theme.mutedColor
                 }
-                Box(Modifier.animateItem().listIntro(requireNotNull(intro), index).then(dragReorder.itemModifier(node.id))) {
+                Box(dsAnimateItem().listIntro(requireNotNull(intro), index).then(dragReorder.itemModifier(node.id))) {
                     if (readableRows) {
                         InfraReadableRow(
                             name = node.name,
@@ -844,12 +849,12 @@ internal fun NodeUsageBar(node: PanelNode) {
     val progress = userTrafficProgress(used, node.dataLimit)
     val fraction = progress.fraction
     val barColor = progress.band.colorOn(theme.cardSurfaceColor)
-    Box(
-        Modifier.fillMaxWidth().height(4.dp).clip(DsRadius.Full)
-            .background(theme.mutedColor.copy(alpha = 0.18f))
-    ) {
-        Box(Modifier.fillMaxWidth(fraction).height(4.dp).clip(DsRadius.Full).background(barColor))
-    }
+    PGProgressBar(
+        progress = fraction,
+        modifier = Modifier.fillMaxWidth(),
+        track = theme.mutedColor.copy(alpha = 0.18f),
+        fill = barColor
+    )
 }
 
 /** فیلترهای پنل: چیپ‌های وضعیت (چندانتخابی) + انتخابِ کور. */

@@ -1,6 +1,7 @@
 package com.mrm.pgmanager.ui.screens
 
 import androidx.compose.foundation.BorderStroke
+import com.mrm.pgmanager.ui.designsystem.dsAnimateColor
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -1297,7 +1298,7 @@ private fun LabeledField(
                 )
             }
         }
-        if (error != null) InfraFieldError(error)
+        AnimatedInfraFieldError(error)
     }
 }
 
@@ -1374,11 +1375,11 @@ private fun FormatToggleRow(
             .alpha(if (enabled) 1f else DsGlass.DisabledAlpha)
             .clip(DsRadius.Sm)
             .toggleable(value = checked, enabled = enabled, role = Role.Switch) { onChange(it) }
-            .background(if (checked) theme.accentPrimary.copy(DsGlass.CoinFillAlpha) else theme.searchBgColor)
+            .background(dsAnimateColor(if (checked) theme.accentPrimary.copy(DsGlass.CoinFillAlpha) else theme.searchBgColor, "panelCoinBackground"))
             .border(
                 BorderStroke(
                     DsBorder.Hairline,
-                    if (checked) theme.accentPrimary.copy(DsGlass.CoinEdgeAlpha) else theme.borderColor
+                    dsAnimateColor(if (checked) theme.accentPrimary.copy(DsGlass.CoinEdgeAlpha) else theme.borderColor, "panelCoinBorder")
                 ),
                 DsRadius.Sm
             )
@@ -1392,7 +1393,7 @@ private fun FormatToggleRow(
             Modifier.weight(1f),
             fontSize = DsFont.Caption,
             fontWeight = if (checked) FontWeight.SemiBold else FontWeight.Normal,
-            color = if (checked) theme.accentTextColor else theme.mutedColor
+            color = dsAnimateColor(if (checked) theme.accentTextColor else theme.mutedColor, "panelCoinContent")
         )
         if (checked) RoundedAppIcon(
             AppIcon.Check,
@@ -1495,7 +1496,7 @@ private fun DraftFooter(
     val readOnly = stringResource(R.string.ps_readonly)
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(DsSpacing.Sm)) {
         if (!editable) Text(readOnly, fontSize = DsFont.Small, color = theme.mutedColor)
-        error?.let { InfraBanner(text = settingsErrorText(it), success = false) }
+        AnimatedInfraBanner(text = error?.let { settingsErrorText(it) }, success = false)
         if (editable) Row(
             Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md),

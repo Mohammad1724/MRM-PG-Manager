@@ -1,6 +1,9 @@
 package com.mrm.pgmanager.ui.screens
 
 import androidx.compose.foundation.BorderStroke
+import com.mrm.pgmanager.ui.designsystem.DsAccordionContent
+import com.mrm.pgmanager.ui.designsystem.dsChevronRotation
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -72,6 +75,7 @@ import com.mrm.pgmanager.ui.components.PGSecondaryButton
 import com.mrm.pgmanager.ui.components.PGTextButton
 import com.mrm.pgmanager.ui.components.RoundedAppIcon
 import com.mrm.pgmanager.ui.designsystem.DsBorder
+import com.mrm.pgmanager.ui.designsystem.DsStateCrossfade
 import com.mrm.pgmanager.ui.designsystem.DsFont
 import com.mrm.pgmanager.ui.designsystem.DsRadius
 import com.mrm.pgmanager.ui.designsystem.DsSpacing
@@ -141,18 +145,40 @@ internal fun NodeEditorDialog(
                                 .testTag("node_editor_scroll").padding(horizontal = 16.dp, vertical = 12.dp),
                             verticalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
-                            when {
-                                editor.loading -> Box(Modifier.fillMaxWidth().heightIn(min = 120.dp), contentAlignment = Alignment.Center) {
+                            // Loading / retry / fields crossfade; the
+                            // fields branch reads the live draft (never
+                            // a snapshot) and renders nothing once it
+                            // clears, so no stale form fades out.
+                            val nodeEditorBodyState = when {
+                                editor.loading -> 0
+                                draft == null -> 1
+                                else -> 2
+                            }
+                            val loadingDesc = stringResource(R.string.state_loading)
+                            DsStateCrossfade(
+                                state = nodeEditorBodyState,
+                                label = "nodeEditorBody"
+                            ) { bodyState ->
+                            when (bodyState) {
+                                0 -> Box(
+                                    Modifier.fillMaxWidth().heightIn(min = 120.dp)
+                                        .clearAndSetSemantics {
+                                            contentDescription = loadingDesc
+                                            liveRegion = LiveRegionMode.Polite
+                                        },
+                                    contentAlignment = Alignment.Center
+                                ) {
                                     MrmBusyIndicator(color = theme.accentIconColor, size = 32.dp, strokeWidth = 2.dp)
                                 }
-                                draft == null -> PGSecondaryButton(stringResource(R.string.retry), onClick = onRetry)
-                                else -> NodeEditorFields(
+                                1 -> PGSecondaryButton(stringResource(R.string.retry), onClick = onRetry)
+                                else -> if (draft != null) NodeEditorFields(
                                     draft = draft, initial = editor.initial, enabled = !editor.saving && !editor.blocked,
                                     picker = picker, onPickerChange = { picker = it }, onDraftChange = onDraftChange,
                                     coreOptions = coreOptions, onCheckStatus = onCheckStatus,
                                     statusCheckBusy = statusCheckBusy, statusCheckResult = statusCheckResult,
                                     error = validation
                                 )
+                            }
                             }
                         }
                         Spacer(Modifier.height(footerHeight))
@@ -227,9 +253,10 @@ private fun NodeSection(
             }
             Text(title, fontSize = DsFont.Base, fontWeight = FontWeight.SemiBold, color = theme.inkColor)
             Spacer(Modifier.weight(1f))
-            RoundedAppIcon(if (open) AppIcon.ChevronUp else AppIcon.ChevronDown, tint = theme.mutedColor, size = 18.dp)
+            RoundedAppIcon(AppIcon.ChevronDown, tint = theme.mutedColor, size = 18.dp, modifier = Modifier.dsChevronRotation(open))
         }
-        if (open) {
+        DsAccordionContent(expanded = open) {
+        Column {
             Box(
                 Modifier.fillMaxWidth().padding(horizontal = DsSpacing.Lg)
                     .height(DsBorder.Hairline).background(theme.cardBorderColor)
@@ -239,6 +266,7 @@ private fun NodeSection(
                 verticalArrangement = Arrangement.spacedBy(10.dp),
                 content = content
             )
+        }
         }
     }
 }

@@ -1,5 +1,6 @@
 package com.mrm.pgmanager.ui.screens
 import com.mrm.pgmanager.ui.designsystem.MrmBusyIndicator
+import com.mrm.pgmanager.ui.components.PGProgressBar
 import com.mrm.pgmanager.ui.components.PGPrimaryButton
 import com.mrm.pgmanager.data.api.InboundDetail
 import androidx.compose.ui.unit.sp
@@ -47,6 +48,10 @@ import com.mrm.pgmanager.ui.designsystem.DsBorder
 import com.mrm.pgmanager.ui.designsystem.DsFont
 import com.mrm.pgmanager.ui.designsystem.DsRadius
 import com.mrm.pgmanager.ui.designsystem.DsSpacing
+import com.mrm.pgmanager.ui.designsystem.dsAnimateItem
+import com.mrm.pgmanager.ui.designsystem.dsStateItem
+import com.mrm.pgmanager.ui.designsystem.listIntro
+import com.mrm.pgmanager.ui.designsystem.rememberListIntro
 import com.mrm.pgmanager.ui.theme.LocalThemeState
 import com.mrm.pgmanager.utils.ApiErrorKind
 import com.mrm.pgmanager.utils.ApiErrorMapper
@@ -63,6 +68,11 @@ internal fun WireGuardSection(session: Session) {
         searchLabel = stringResource(R.string.wireguard_search), emptyTitle = stringResource(R.string.wireguard_empty),
         permission = "cores.read", allowed = AdminAccess.can("cores", "read"),
         fetch = { PanelApi.wireGuardSubnets(session) },
+        // کلیدِ پایدار: زیرشبکه به‌همراهِ تگ‌های اینترفیسش (زیرشبکهٔ یکسان
+        // روی دو اینترفیس نباید کلیدِ تکراری بسازد و لیست را بترکاند).
+        itemKey = { item: WireGuardSubnet ->
+            item.subnet + "|" + item.interfaceTags.joinToString(",")
+        },
         matches = { item: WireGuardSubnet, query ->
             item.subnet.contains(query, true) || item.interfaceTags.any { it.contains(query, true) } ||
                 item.freeIps.any { it.contains(query, true) }
@@ -80,6 +90,7 @@ private fun <T> InfraReadSection(
     permission: String,
     allowed: Boolean,
     fetch: suspend () -> List<T>,
+    itemKey: (T) -> Any,
     matches: (T, String) -> Boolean,
     tableHeader: (@Composable () -> Unit)? = null,
     row: @Composable (T, String) -> Unit
@@ -133,6 +144,7 @@ private fun <T> InfraReadSection(
     }
     val initialLoading = loading && items.isEmpty()
     val showControls = allowed && (items.isNotEmpty() || query.isNotBlank())
+    val intro = if (filtered.isNotEmpty()) rememberListIntro() else null
     RegisterSectionRefresh(
         refreshing = refreshing && items.isNotEmpty(),
         onRefresh = if (allowed) ({ scope.launch { loading = items.isEmpty(); load() } }) else null
@@ -140,7 +152,7 @@ private fun <T> InfraReadSection(
     InfraScrollableContent(listTag = listTag, refreshing = refreshing && !initialLoading,
         onRefresh = if (allowed) ({ scope.launch { load() } }) else null, header = {
         Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(DsSpacing.Sm)) {
-            if (allowed && items.isNotEmpty()) error?.let { InfraBanner(it, success = false) { error = null } }
+            AnimatedInfraBanner(text = if (allowed && items.isNotEmpty()) error else null, success = false) { error = null }
             if (showControls) InfraSearchRow(
                 query = query, onQueryChange = { query = it }, placeholder = searchLabel
             )
@@ -149,24 +161,28 @@ private fun <T> InfraReadSection(
     }) {
         when {
             !allowed -> item(key = "permission") {
-                MrmEmptyState(title = stringResource(R.string.infra_read_permission),
+                MrmEmptyState(modifier = dsStateItem(), title = stringResource(R.string.infra_read_permission),
                     subtitle = stringResource(R.string.infra_read_permission_hint, permission), icon = AppIcon.Lock)
             }
             loading && items.isEmpty() -> item(key = "loading") {
-                InfraSkeletonRows(readable = true)
+                InfraSkeletonRows(readable = true, modifier = dsStateItem())
             }
             error != null && items.isEmpty() -> item(key = "error") {
-                MrmErrorState(onRetry = { scope.launch { loading = true; load() } }, message = error)
+                MrmErrorState(modifier = dsStateItem(), onRetry = { scope.launch { loading = true; load() } }, message = error)
             }
             filtered.isEmpty() && query.isNotBlank() -> item(key = "no_results") {
-                MrmEmptyState(title = stringResource(R.string.no_results), subtitle = stringResource(R.string.no_results_hint), icon = AppIcon.Search) {
+                MrmEmptyState(modifier = dsStateItem(), title = stringResource(R.string.no_results), subtitle = stringResource(R.string.no_results_hint), icon = AppIcon.Search) {
                     PGSecondaryButton(stringResource(R.string.clear_filter), onClick = { query = "" })
                 }
             }
             items.isEmpty() -> item(key = "empty") {
-                MrmEmptyState(title = emptyTitle, subtitle = stringResource(R.string.infra_read_only_empty_hint), icon = AppIcon.Storage)
+                MrmEmptyState(modifier = dsStateItem(), title = emptyTitle, subtitle = stringResource(R.string.infra_read_only_empty_hint), icon = AppIcon.Storage)
             }
-            else -> itemsIndexed(filtered) { _, item -> row(item, query.trim()) }
+            else -> itemsIndexed(filtered, key = { _, item -> itemKey(item) }) { index, item ->
+                Box(dsAnimateItem().listIntro(requireNotNull(intro), index)) {
+                    row(item, query.trim())
+                }
+            }
         }
     }
 }
@@ -245,13 +261,13 @@ internal fun WireGuardSubnetCard(item: WireGuardSubnet, query: String = "") {
             Text(" / ", fontSize = DsFont.Body, color = theme.mutedColor)
             Text(stringResource(R.string.wg_used_count, item.used.toString()), fontSize = DsFont.Body, color = theme.mutedColor)
         }
-        Box(
-            Modifier.fillMaxWidth().height(8.dp).clip(DsRadius.Full).background(theme.searchBgColor)
-        ) {
-            Box(
-                Modifier.fillMaxWidth(percent.toFloat() / 100f).height(8.dp).clip(DsRadius.Full).background(barColor)
-            )
-        }
+        PGProgressBar(
+            progress = percent.toFloat() / 100f,
+            modifier = Modifier.fillMaxWidth(),
+            height = 8.dp,
+            track = theme.searchBgColor,
+            fill = barColor
+        )
         if (item.freeIps.isEmpty()) {
             Box(
                 Modifier.fillMaxWidth().clip(DsRadius.Lg)

@@ -205,6 +205,7 @@
     <string name="group_deleted">Group deleted</string>
     <string name="load_failed">Loading failed</string>
     <string name="retry">Retry</string>
+    <string name="state_loading">Loading…</string>
     <string name="selected_count">%1$s selected</string>
     <string name="app_settings">Settings</string>
     <!-- Templates management -->

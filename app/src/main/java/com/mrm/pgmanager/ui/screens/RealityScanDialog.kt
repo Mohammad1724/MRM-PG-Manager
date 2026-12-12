@@ -1,6 +1,9 @@
 package com.mrm.pgmanager.ui.screens
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.liveRegion
+import com.mrm.pgmanager.ui.components.DsStateTextSlot
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -43,6 +46,9 @@ import com.mrm.pgmanager.ui.designsystem.SheetRubberOvershootMaxDp
 import com.mrm.pgmanager.ui.designsystem.rememberAppSheetState
 import com.mrm.pgmanager.ui.designsystem.sheetBottomClearance
 import com.mrm.pgmanager.ui.designsystem.DsBorder
+import com.mrm.pgmanager.ui.designsystem.dsLeavingBlock
+import com.mrm.pgmanager.ui.designsystem.DsStateCrossfade
+import com.mrm.pgmanager.ui.designsystem.DsBannerSlot
 import com.mrm.pgmanager.ui.designsystem.DsFont
 import com.mrm.pgmanager.ui.designsystem.DsRadius
 import com.mrm.pgmanager.ui.designsystem.DsSemantic
@@ -106,9 +112,10 @@ internal fun RealityScanDialog(session: Session, onDismiss: () -> Unit) {
         }
     }
 
+    val sheetState = rememberAppSheetState()
     AppModalBottomSheet(
         onDismissRequest = onDismiss,
-        sheetState = rememberAppSheetState(),
+        sheetState = sheetState,
         containerColor = theme.dialogBgColor, contentColor = theme.inkColor,
         tonalElevation = 0.dp, shape = DsRadius.SheetTop,
         dragHandle = { Box(Modifier.fillMaxWidth().padding(top = DsSpacing.Mid, bottom = DsSpacing.Sm), contentAlignment = Alignment.Center) { Box(Modifier.width(36.dp).height(4.dp).clip(DsRadius.Full).background(theme.borderColor)) } },
@@ -121,7 +128,7 @@ internal fun RealityScanDialog(session: Session, onDismiss: () -> Unit) {
         ) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text(stringResource(R.string.rs_title), fontSize = DsFont.Headline, fontWeight = FontWeight.Bold, color = theme.inkColor, modifier = Modifier.weight(1f))
-                PGCloseButton(onClick = onDismiss)
+                PGCloseButton(onClick = { sheetState.requestClose() })
             }
             Text(stringResource(R.string.rs_description), fontSize = DsFont.Body, color = theme.mutedColor)
             PGFormInput(
@@ -138,17 +145,34 @@ internal fun RealityScanDialog(session: Session, onDismiss: () -> Unit) {
                 stringResource(R.string.rs_scan), onClick = { scan() },
                 enabled = targetsText.isNotBlank() && !scanning, loading = scanning, icon = null
             )
-            error?.let { Text(it, fontSize = DsFont.Body, color = theme.dangerTextColor) }
-            if (scanning) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            DsStateTextSlot(
+                visible = error != null,
+                text = error.orEmpty(),
+                color = theme.dangerTextColor,
+                fontSize = DsFont.Body
+            )
+            DsBannerSlot(visible = scanning) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.dsLeavingBlock(!scanning)
+                        .semantics { liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite }
+                ) {
                     MrmBusyIndicator(color = theme.accentIconColor, size = 16.dp, strokeWidth = 2.dp)
                     Text(stringResource(R.string.rs_scanning), fontSize = DsFont.Body, color = theme.mutedColor)
                 }
             }
-            if (!scanning && rows.isEmpty()) {
-                Text(stringResource(R.string.rs_empty), fontSize = DsFont.Body, color = theme.mutedColor)
-            }
-            if (rows.isNotEmpty()) {
+            DsStateTextSlot(
+                visible = !scanning && rows.isEmpty(),
+                text = stringResource(R.string.rs_empty),
+                color = theme.mutedColor,
+                fontSize = DsFont.Body
+            )
+            DsStateCrossfade(
+                state = rows.isNotEmpty(),
+                label = "realityScanResults"
+            ) { hasRows ->
+            if (hasRows) Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 val feasibleCount = rows.count { it is ScanRow.Done && it.result.feasible }
                 Text(
                     stringResource(R.string.rs_summary_fmt, feasibleCount, rows.size),
@@ -162,6 +186,7 @@ internal fun RealityScanDialog(session: Session, onDismiss: () -> Unit) {
                         is ScanRow.Done -> RealityScanResultCard(row.result)
                     }
                 }
+            }
             }
         }
     }

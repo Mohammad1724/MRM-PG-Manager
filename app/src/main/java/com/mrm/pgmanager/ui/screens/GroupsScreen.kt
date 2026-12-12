@@ -1,6 +1,8 @@
 package com.mrm.pgmanager.ui.screens
 
 import androidx.compose.foundation.BorderStroke
+import com.mrm.pgmanager.ui.designsystem.rememberFabScrollVisibility
+import com.mrm.pgmanager.ui.designsystem.dsAnimateColor
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -48,6 +50,8 @@ import com.mrm.pgmanager.ui.designsystem.pressScale
 import com.mrm.pgmanager.ui.designsystem.spinWhile
 import com.mrm.pgmanager.ui.designsystem.DsTransition
 import com.mrm.pgmanager.ui.designsystem.DsRadius
+import com.mrm.pgmanager.ui.designsystem.dsAnimateItem
+import com.mrm.pgmanager.ui.designsystem.dsStateItem
 import com.mrm.pgmanager.ui.designsystem.listIntro
 import com.mrm.pgmanager.ui.designsystem.rememberListIntro
 import com.mrm.pgmanager.ui.designsystem.DsSemantic
@@ -188,12 +192,11 @@ fun GroupsScreen(session: Session, onOpenSettings: () -> Unit = {}) {
     val canUpdate = com.mrm.pgmanager.data.AdminAccess.canFor(session, "groups", "update")
     val canDelete = com.mrm.pgmanager.data.AdminAccess.canFor(session, "groups", "delete")
     val showAdd = canCreate
-    var fabVisible by remember { mutableStateOf(true) }
+    val fabVisibility = rememberFabScrollVisibility()
     val fabScroll = remember {
         object : NestedScrollConnection {
             override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
-                if (consumed.y < -2f) fabVisible = false
-                else if (consumed.y > 2f || available.y > 2f) fabVisible = true
+                fabVisibility.onScrollDelta(consumed.y + available.y.coerceAtLeast(0f))
                 return Offset.Zero
             }
         }
@@ -203,6 +206,9 @@ fun GroupsScreen(session: Session, onOpenSettings: () -> Unit = {}) {
         query.isNotBlank() -> filtered.size
         else -> groups.size
     }
+    // ورودِ پلکانی فقط وقتی داده رسیده باشد ساخته می‌شود (مثلِ نود/هاست)؛
+    // ساختِ بی‌قید در شروعِ صفحه یعنی پنجرهٔ ۹۰۰ms در بارگذاریِ شبکه تمام شود.
+    val intro = if (filtered.isNotEmpty()) rememberListIntro() else null
     Column(Modifier.fillMaxSize().background(theme.backgroundColor).statusBarsPadding()) {
         PGScreenHeader(title = stringResource(R.string.groups_title), subtitle = stringResource(R.string.groups_subtitle), compact = true,
             refreshing = refreshing, onRefresh = { if (!refreshing) scope.launch { load(true) } }, showRefresh = canRead,
@@ -214,40 +220,42 @@ fun GroupsScreen(session: Session, onOpenSettings: () -> Unit = {}) {
             bottomPadding = if (showAdd) 156.dp else DsSpacing.Xl,
             onRefresh = if (canRead) ({ scope.launch { load(true) } }) else null,
             overlay = {
-                if (showAdd) PGFAB(
+                PGFAB(
                     icon = AppIcon.Add, contentDescription = addGroupLabel,
                     modifier = Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(bottom = 96.dp, end = DsSpacing.Mid),
-                    visible = fabVisible, compact = true
+                    visible = fabVisibility.visible && showAdd, compact = true
                 ) { editing = GroupDetail(id = 0, name = "") }
             },
             header = {
-                Column(verticalArrangement = Arrangement.spacedBy(DsSpacing.Mid)) {
-                    toast?.let { InfraBanner(it, success = true) }
-                    banner?.let { InfraBanner(it, success = false) { banner = null } }
+                Column {
+                    AnimatedInfraBanner(text = toast, success = true, bottomSpacing = DsSpacing.Mid)
+                    AnimatedInfraBanner(text = banner, success = false, bottomSpacing = DsSpacing.Mid) { banner = null }
+                    AnimatedInfraBanner(text = if (canRead && groups.isNotEmpty()) loadError else null, success = false, bottomSpacing = DsSpacing.Mid) { loadError = null }
                     if (canRead && groups.isNotEmpty()) {
-                        loadError?.let { InfraBanner(it, success = false) { loadError = null } }
                         PGSearchBar(query, onQueryChange = { query = it }, placeholder = stringResource(R.string.search_groups))
                     }
                 }
             }) {
             when {
-                !canRead -> item("permission") { MrmEmptyState(title = stringResource(R.string.err_forbidden_panel),
+                !canRead -> item("permission") { MrmEmptyState(modifier = dsStateItem(), title = stringResource(R.string.err_forbidden_panel),
                     subtitle = stringResource(R.string.common_forbidden_hint), icon = AppIcon.Lock) }
-                loading && groups.isEmpty() -> item("loading") { InfraSkeletonRows() }
+                loading && groups.isEmpty() -> item("loading") { InfraSkeletonRows(modifier = dsStateItem()) }
                 loadError != null && groups.isEmpty() -> item("error") {
-                    MrmErrorState(onRetry = { scope.launch { load() } }, message = loadError)
+                    MrmErrorState(modifier = dsStateItem(), onRetry = { scope.launch { load() } }, message = loadError)
                 }
-                groups.isEmpty() -> item("empty") { MrmEmptyState(title = stringResource(R.string.no_groups),
+                groups.isEmpty() -> item("empty") { MrmEmptyState(modifier = dsStateItem(), title = stringResource(R.string.no_groups),
                     subtitle = stringResource(R.string.no_groups_hint), icon = AppIcon.Folder) }
-                filtered.isEmpty() -> item("no_results") { MrmEmptyState(title = stringResource(R.string.no_results),
+                filtered.isEmpty() -> item("no_results") { MrmEmptyState(modifier = dsStateItem(), title = stringResource(R.string.no_results),
                     subtitle = stringResource(R.string.no_results_hint), icon = AppIcon.Search) {
                     PGSecondaryButton(stringResource(R.string.clear_filter), onClick = { query = "" })
                 } }
-                else -> itemsIndexed(filtered, key = { _, item -> item.id }) { _, item ->
-                    GroupRow(group = item,
-                        onEdit = { if (deleteBusyId == null) { if (canUpdate) editing = item else detail = item } },
-                        canEdit = canUpdate, busy = deleteBusyId == item.id,
-                        onDelete = if (canDelete && deleteBusyId == null) ({ deleting = item }) else null)
+                else -> itemsIndexed(filtered, key = { _, item -> item.id }) { index, item ->
+                    Box(dsAnimateItem().listIntro(requireNotNull(intro), index)) {
+                        GroupRow(group = item,
+                            onEdit = { if (deleteBusyId == null) { if (canUpdate) editing = item else detail = item } },
+                            canEdit = canUpdate, busy = deleteBusyId == item.id,
+                            onDelete = if (canDelete && deleteBusyId == null) ({ deleting = item }) else null)
+                    }
                 }
             }
         }
@@ -276,8 +284,9 @@ fun GroupsScreen(session: Session, onOpenSettings: () -> Unit = {}) {
                         else PanelApi.modifyGroupSafely(session, target, name, tags, disabled)
                     }.onSuccess {
                         kotlinx.coroutines.currentCoroutineContext().ensureActive()
-                        memory.forget("group-editor:${target.id}")
-                        editing = null
+                        // Null error = saved: the editor plays its exit
+                        // and onDismiss removes it (forgetting the draft).
+                        onResult(null, false)
                         toast = if (isCreate) msgCreated else msgUpdated
                         load(silent = true)
                     }.onFailure { e ->
@@ -445,7 +454,7 @@ internal fun GroupEditorPage(
     existingNames: List<String>,
     inboundError: String? = null,
     onDismiss: () -> Unit,
-    onSave: (String, List<String>, Boolean, (String, Boolean) -> Unit) -> Unit
+    onSave: (String, List<String>, Boolean, (String?, Boolean) -> Unit) -> Unit
 ) {
     val memory: SessionMemory = androidx.lifecycle.viewmodel.compose.viewModel()
     val editorMemory = memory.bucket("group-editor:${initialSeed.id}")
@@ -490,12 +499,6 @@ internal fun GroupEditorPage(
     fun draftSnapshot() = listOf(name, disabled, selectedTags)
     val baseline = editorMemory.retain("baseline") { draftSnapshot() }
     var confirmDiscard by editorMemory.retain("confirmDiscard") { mutableStateOf(false) }
-    fun requestDismiss() {
-        if (saving) return
-        // Read the draft at tap time, even if the header has not recomposed yet.
-        val snapshot = draftSnapshot()
-        if (snapshot != baseline) confirmDiscard = true else onDismiss()
-    }
     val sheetState = com.mrm.pgmanager.ui.designsystem.rememberAppSheetState {
         when {
             saving -> false
@@ -505,6 +508,12 @@ internal fun GroupEditorPage(
             }
             else -> true
         }
+    }
+    fun requestDismiss() {
+        // Guard (saving / dirty -> discard dialog) is asked exactly
+        // once by requestClose; a clean close plays the exit, then
+        // onSheetDismiss removes the editor.
+        sheetState.requestClose()
     }
     EditorPageScaffold(
         title = stringResource(if (isCreate) R.string.create_group else R.string.edit_group),
@@ -519,7 +528,7 @@ internal fun GroupEditorPage(
                             onSave(name.trim(), selectedTags.toList(), disabled) { err, blocked ->
                                 writeBlocked = blocked
                                 saving = false
-                                serverError = err
+                                if (err == null) sheetState.closeNow() else serverError = err
                             }
                         }
 
@@ -527,7 +536,7 @@ internal fun GroupEditorPage(
         error = errorText, onDismissError = { serverError = null; touched = false },
         userFormStyle = true,
         saveIcon = if (isCreate) AppIcon.Add else AppIcon.Check,
-        sheetState = sheetState, onSheetDismiss = ::requestDismiss
+        sheetState = sheetState, onSheetDismiss = onDismiss
     ) {
             // نام گروه
             Column(verticalArrangement = Arrangement.spacedBy(DsSpacing.Sm)) {
@@ -569,9 +578,9 @@ internal fun GroupEditorPage(
                                     touched = true
                                 }
                                 .padding(vertical = DsSpacing.Xs)
-                                .background(if (checked) theme.inkColor.copy(0.06f) else theme.searchBgColor, DsRadius.Md)
+                                .background(dsAnimateColor(if (checked) theme.inkColor.copy(0.06f) else theme.searchBgColor, "groupChoiceBackground"), DsRadius.Md)
                                 .border(BorderStroke(DsBorder.Hairline,
-                                    if (checked) theme.inkColor.copy(0.15f) else theme.borderColor), DsRadius.Md)
+                                    dsAnimateColor(if (checked) theme.inkColor.copy(0.15f) else theme.borderColor, "groupChoiceBorder")), DsRadius.Md)
                                 .padding(horizontal = DsSpacing.Mid),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(DsSpacing.Mid)
@@ -609,6 +618,6 @@ internal fun GroupEditorPage(
         message = stringResource(R.string.ui_discard_changes_message),
         confirmLabel = stringResource(R.string.host_editor_discard), danger = true,
         onDismiss = { confirmDiscard = false },
-        onConfirm = { if (!saving) { confirmDiscard = false; onDismiss() } }
+        onConfirm = { if (!saving) { confirmDiscard = false; sheetState.closeNow() } }
     )
 }

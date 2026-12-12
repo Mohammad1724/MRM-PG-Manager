@@ -1,6 +1,9 @@
 package com.mrm.pgmanager.ui.dialogs
 
 import androidx.compose.ui.res.stringResource
+import com.mrm.pgmanager.ui.designsystem.dsLeavingBlock
+import com.mrm.pgmanager.ui.designsystem.DsAccordionContent
+import com.mrm.pgmanager.ui.designsystem.dsChevronRotation
 
 import com.mrm.pgmanager.R
 
@@ -55,8 +58,9 @@ import com.mrm.pgmanager.ui.components.PGIconButton
 import com.mrm.pgmanager.ui.components.PGStartAlign
 import com.mrm.pgmanager.ui.components.PGWrapRow
 import com.mrm.pgmanager.ui.theme.LocalThemeState
-import com.mrm.pgmanager.ui.theme.primarySurface
 import com.mrm.pgmanager.ui.designsystem.DsAnim
+import com.mrm.pgmanager.ui.designsystem.dsAnimateColor
+import com.mrm.pgmanager.ui.designsystem.rememberSlidingPill
 import com.mrm.pgmanager.ui.designsystem.DsBorder
 import com.mrm.pgmanager.ui.designsystem.pressScale
 import com.mrm.pgmanager.ui.designsystem.pgFieldSurface
@@ -86,28 +90,35 @@ fun tileBorderColor(isDark: Boolean): Color =
 @Composable
 fun PGSwitch(checked: Boolean, enabled: Boolean = true) {
     val theme = LocalThemeState.current
-    val thumbStart by androidx.compose.animation.core.animateDpAsState(
-        targetValue = if (checked) 23.dp else 3.dp,
+    // Thumb travel is a layer translation read in the draw phase,
+    // not animated padding: padding animation relayouts the switch
+    // (and its row) every frame. Start padding stays fixed at 3dp;
+    // translation sign follows layout direction (RTL start = right).
+    val thumbTravel = androidx.compose.animation.core.animateFloatAsState(
+        targetValue = if (checked) 20f else 0f,
         animationSpec = com.mrm.pgmanager.ui.designsystem.DsAnim.fast(),
         label = "pgSwitchThumb"
     )
+    val thumbDirection = if (androidx.compose.ui.platform.LocalLayoutDirection.current ==
+        androidx.compose.ui.unit.LayoutDirection.Rtl) -1f else 1f
     Box(
         Modifier.width(46.dp).height(26.dp)
             .graphicsLayer { alpha = if (enabled) 1f else com.mrm.pgmanager.ui.designsystem.DsGlass.DisabledAlpha }
             .clip(DsRadius.Full)
-            .background(if (checked) theme.accentPrimary else theme.searchBgColor)
+            .background(dsAnimateColor(if (checked) theme.accentPrimary else theme.searchBgColor, "pgSwitchTrack"))
             .border(
                 BorderStroke(
                     DsBorder.Hairline,
-                    if (checked) theme.accentPrimary else theme.controlBorderColor
+                    dsAnimateColor(if (checked) theme.accentPrimary else theme.controlBorderColor, "pgSwitchBorder")
                 ),
                 DsRadius.Full
             )
     ) {
         Box(
-            Modifier.align(Alignment.CenterStart).padding(start = thumbStart)
+            Modifier.align(Alignment.CenterStart).padding(start = 3.dp)
+                .graphicsLayer { translationX = thumbTravel.value.dp.toPx() * thumbDirection }
                 .size(20.dp).clip(androidx.compose.foundation.shape.CircleShape)
-                .background(if (checked) theme.onAccent else theme.mutedColor)
+                .background(dsAnimateColor(if (checked) theme.onAccent else theme.mutedColor, "pgSwitchThumb"))
         )
     }
 }
@@ -332,10 +343,12 @@ fun SegmentedControl(
             theme.accentPrimary.toArgb(), DsAccent.OnAccentInk.toArgb()))
     }
     val segmentShape = DsRadius.concentric(12.dp, DsSpacing.Xs)
+    val (pill, pillFraction) = rememberSlidingPill(selectedIndex, options.size)
     Row(
         Modifier.fillMaxWidth().clip(DsRadius.Lg)
             .background(theme.searchBgColor)
             .border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Lg)
+            .then(pill.containerModifier(theme.accentPrimary, theme.primaryEdge, 12.dp - DsSpacing.Xs, pillFraction))
             .padding(DsSpacing.Xs)
             .selectableGroup()
             .graphicsLayer(alpha = if (active) 1f else com.mrm.pgmanager.ui.designsystem.DsGlass.DisabledAlpha),
@@ -351,15 +364,18 @@ fun SegmentedControl(
             ) {
                 Box(
                     Modifier.fillMaxWidth().padding(vertical = DsSpacing.Xs).heightIn(min = 40.dp)
+                        .then(pill.itemModifier(index))
                         .clip(segmentShape)
-                        .primarySurface(theme, selected, segmentShape, idle = Color.Transparent)
                         .indication(interaction, LocalIndication.current)
                         .padding(horizontal = DsSpacing.Xs, vertical = DsSpacing.Sm),
                     contentAlignment = Alignment.Center
                 ) {
+                    val contentColor = dsAnimateColor(
+                        if (selected) selectedContent else theme.tertiaryColor, "segmentContent"
+                    )
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)) {
-                        if (icons.getOrNull(index) != null) RoundedAppIcon(icons[index], tint = if (selected) selectedContent else theme.tertiaryColor, size = 16.dp)
-                        Text(label, fontSize = DsFont.Body, fontWeight = FontWeight.SemiBold, color = if (selected) selectedContent else theme.tertiaryColor, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        if (icons.getOrNull(index) != null) RoundedAppIcon(icons[index], tint = contentColor, size = 16.dp)
+                        Text(label, fontSize = DsFont.Body, fontWeight = FontWeight.SemiBold, color = contentColor, maxLines = 2, overflow = TextOverflow.Ellipsis)
                     }
                 }
             }
@@ -417,20 +433,32 @@ fun SettingsCard(
             }
             Text(title, fontSize = DsFont.BodyLg, fontWeight = FontWeight.Bold, color = theme.inkColor, modifier = Modifier.semantics { heading() })
             if (collapsible) {
-                if (!expanded && collapsedSummary != null) {
-                    Text(
-                        collapsedSummary, fontSize = DsFont.Caption, color = theme.mutedColor,
-                        maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.End,
-                        modifier = Modifier.weight(1f)
-                    )
+                if (collapsedSummary != null) {
+                    // Summary fades/shrinks out as the section opens
+                    // instead of swapping with a spacer in one frame;
+                    // while leaving it is out of header semantics.
+                    androidx.compose.animation.AnimatedVisibility(
+                        visible = !expanded,
+                        modifier = Modifier.weight(1f),
+                        enter = androidx.compose.animation.fadeIn(DsAnim.enter()) +
+                            androidx.compose.animation.expandHorizontally(DsAnim.enter()),
+                        exit = androidx.compose.animation.fadeOut(DsAnim.exit()) +
+                            androidx.compose.animation.shrinkHorizontally(DsAnim.exit())
+                    ) {
+                        Text(
+                            collapsedSummary, fontSize = DsFont.Caption, color = theme.mutedColor,
+                            maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.End,
+                            modifier = Modifier.fillMaxWidth().dsLeavingBlock(expanded)
+                        )
+                    }
                 } else {
                     Spacer(Modifier.weight(1f))
                 }
-                RoundedAppIcon(if (expanded) AppIcon.ChevronUp else AppIcon.ChevronDown, tint = theme.mutedColor, size = 18.dp)
+                RoundedAppIcon(AppIcon.ChevronDown, tint = theme.mutedColor, size = 18.dp, modifier = Modifier.dsChevronRotation(expanded))
             }
         }
         if (collapsible) {
-            androidx.compose.animation.AnimatedVisibility(visible = expanded) {
+            DsAccordionContent(expanded = expanded) {
                 Column(verticalArrangement = Arrangement.spacedBy(DsSpacing.Md)) { content() }
             }
         } else {
@@ -566,8 +594,14 @@ fun CompactGlassField(
 fun CheckboxGlyph(selected: Boolean, modifier: Modifier = Modifier) {
     val theme = LocalThemeState.current
     val isDark = theme.isDark
-    val bg = if (selected) theme.accentPrimary else if (isDark) DsNeutral.CheckboxBgDark else DsNeutral.SurfaceLight
-    val borderCol = if (selected) theme.accentPrimary else if (isDark) DsNeutral.CheckboxBorderDark else DsNeutral.CheckboxBorderLight
+    val bg = dsAnimateColor(
+        if (selected) theme.accentPrimary else if (isDark) DsNeutral.CheckboxBgDark else DsNeutral.SurfaceLight,
+        "checkboxBackground"
+    )
+    val borderCol = dsAnimateColor(
+        if (selected) theme.accentPrimary else if (isDark) DsNeutral.CheckboxBorderDark else DsNeutral.CheckboxBorderLight,
+        "checkboxBorder"
+    )
     Box(
         modifier = modifier
             .size(18.dp)
@@ -728,11 +762,29 @@ private fun ChipSelectorItem(
     onClick: () -> Unit
 ) {
     val theme = LocalThemeState.current
-    val tint = when {
-        active -> theme.inkColor
-        emphasized -> theme.accentTextColor
-        else -> theme.mutedColor
-    }
+    val tint = dsAnimateColor(
+        when {
+            active -> theme.inkColor
+            emphasized -> theme.accentTextColor
+            else -> theme.mutedColor
+        }, "chipSelectorContent"
+    )
+    val chipBackground = dsAnimateColor(
+        if (active) theme.accentPrimary.copy(0.16f)
+        else if (emphasized) theme.accentPrimary.copy(0.08f)
+        else theme.searchBgColor, "chipSelectorBackground"
+    )
+    val chipBorder = dsAnimateColor(
+        if (active) theme.accentPrimary.copy(0.45f)
+        else if (emphasized) theme.accentPrimary.copy(0.30f)
+        else theme.borderColor, "chipSelectorBorder"
+    )
+    // The check slot is always reserved for options (alpha only), so
+    // selecting a chip never widens it and pushes its neighbours.
+    val checkAlpha by androidx.compose.animation.core.animateFloatAsState(
+        targetValue = if (active && isOption) 1f else 0f,
+        animationSpec = DsAnim.quick(), label = "chipSelectorCheck"
+    )
     Box(
         Modifier.heightIn(min = 48.dp)
             .graphicsLayer { alpha = if (enabled) 1f else com.mrm.pgmanager.ui.designsystem.DsGlass.DisabledAlpha }
@@ -745,30 +797,21 @@ private fun ChipSelectorItem(
                 }
             )
             .then(if (compact) Modifier.padding(vertical = DsSpacing.Sm) else Modifier)
-            .background(
-                if (active) theme.accentPrimary.copy(0.16f)
-                else if (emphasized) theme.accentPrimary.copy(0.08f)
-                else theme.searchBgColor,
-                DsRadius.Sm
-            )
-            .border(
-                BorderStroke(
-                    DsBorder.Hairline,
-                    if (active) theme.accentPrimary.copy(0.45f)
-                    else if (emphasized) theme.accentPrimary.copy(0.30f)
-                    else theme.borderColor
-                ),
-                DsRadius.Sm
-            )
+            .background(chipBackground, DsRadius.Sm)
+            .border(BorderStroke(DsBorder.Hairline, chipBorder), DsRadius.Sm)
             .padding(horizontal = DsSpacing.Mid, vertical = if (compact) DsSpacing.Xs else DsSpacing.Md),
         contentAlignment = Alignment.CenterStart
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DsSpacing.Xs)) {
-            if (active && isOption) RoundedAppIcon(AppIcon.Check, tint = tint, size = 14.dp)
+            if (isOption) RoundedAppIcon(
+                AppIcon.Check, tint = tint, size = 14.dp,
+                modifier = Modifier.graphicsLayer { alpha = checkAlpha }
+            )
             Text(
                 label,
                 fontSize = DsFont.Body,
-                fontWeight = if (active || emphasized) FontWeight.SemiBold else FontWeight.Normal,
+                // Always SemiBold so selection cannot change chip width.
+                fontWeight = FontWeight.SemiBold,
                 color = tint,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,

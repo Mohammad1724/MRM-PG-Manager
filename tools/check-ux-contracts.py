@@ -49,11 +49,21 @@ contracts = {
  'template and key creation lock the whole form during writes': all('LocalFormEnabled provides (!' in read('ui/screens/' + name + '.kt') and 'writeBlocked' in read('ui/screens/' + name + '.kt') for name in ['ClientTemplatesSection', 'ApiKeysScreen']),
  'root navigation and queued panel requests respect editor locks': 'editorPageOpen' in read('MainActivity.kt') and 'selectedTab == TAB_PANEL && panelNavigationLocked' in read('MainActivity.kt') and 'BackHandler(enabled = mainPageActive && selectedSection != null && !navigationLocked)' in read('ui/screens/PanelScreen.kt'),
  'WireGuard has the inventory refresh gesture and busy state': all(token in read('ui/screens/InfraReadSections.kt') for token in ['refreshing = refreshing', 'onRefresh = if (allowed)', 'liveAllowed']),
+ 'every inventory list animates item placement and entrance uniformly': all(
+     'dsAnimateItem().listIntro(' in read(path) for path in [
+         'ui/screens/UsersScreen.kt', 'ui/screens/NodesSection.kt',
+         'ui/screens/HostsSection.kt', 'ui/screens/CoresSection.kt',
+         'ui/screens/ClientTemplatesSection.kt', 'ui/screens/GroupsScreen.kt',
+         'ui/screens/TemplatesScreen.kt', 'ui/screens/AdminsRolesScreen.kt',
+         'ui/screens/ApiKeysScreen.kt', 'ui/screens/NodeLogsScreen.kt',
+         'ui/screens/InfraReadSections.kt', 'ui/dialogs/UserDevicesDialog.kt'])
+     and read('ui/screens/AdminsRolesScreen.kt').count('dsAnimateItem().listIntro(') == 2
+     and 'key = { _, item -> itemKey(item) }' in read('ui/screens/InfraReadSections.kt'),
  'host and core block duplicate uncertain writes': all('current.saving || current.blocked' in read('ui/screens/' + name + '.kt') for name in ['HostEditorState', 'CoreEditorController']),
 
  'Groups and Templates keep shared inventory scrolling': all('InfraScrollableContent(' in read('ui/screens/' + name + '.kt') for name in ['GroupsScreen', 'TemplatesScreen']),
- 'Groups has one permission-gated floating add with scroll clearance': all(token in read('ui/screens/GroupsScreen.kt') for token in ['val showAdd = canCreate', 'if (showAdd) PGFAB(', 'Modifier.nestedScroll(fabScroll)', 'bottomPadding = if (showAdd) 156.dp']) and read('ui/screens/GroupsScreen.kt').count('editing = GroupDetail(id = 0, name = "")') == 1,
- 'Templates has one permission-gated floating add with scroll clearance': all(token in read('ui/screens/TemplatesScreen.kt') for token in ['val showAdd = canCreate', 'if (showAdd) PGFAB(', 'Modifier.nestedScroll(fabScroll)', 'bottomPadding = if (showAdd) 156.dp']) and read('ui/screens/TemplatesScreen.kt').count('editing = UserTemplateItem(id = 0, name = "")') == 1,
+ 'Groups has one permission-gated floating add with scroll clearance': all(token in read('ui/screens/GroupsScreen.kt') for token in ['val showAdd = canCreate', 'visible = fabVisibility.visible && showAdd', 'Modifier.nestedScroll(fabScroll)', 'bottomPadding = if (showAdd) 156.dp']) and read('ui/screens/GroupsScreen.kt').count('editing = GroupDetail(id = 0, name = "")') == 1,
+ 'Templates has one permission-gated floating add with scroll clearance': all(token in read('ui/screens/TemplatesScreen.kt') for token in ['val showAdd = canCreate', 'visible = fabVisibility.visible && showAdd', 'Modifier.nestedScroll(fabScroll)', 'bottomPadding = if (showAdd) 156.dp']) and read('ui/screens/TemplatesScreen.kt').count('editing = UserTemplateItem(id = 0, name = "")') == 1,
  'group and user-template editors retain drafts and guard dirty Back': all(inventory_editor_guard(read('ui/screens/' + name + '.kt'), declaration) for name, declaration in [('GroupsScreen', 'GroupEditorPage'), ('TemplatesScreen', 'UserTemplateEditorPage')]),
  'user bulk confirmations preserve selection until successful completion': bulk_selection_guard(users, state),
  'quota gates every form field and reports permission loss back to the form': 'LocalFormEnabled provides (!busy && !writeBlocked)' in read('ui/screens/ApiKeyQuotaDialog.kt') and 'onError(context.getString(R.string.err_forbidden_panel), false)' in read('ui/screens/ApiKeysScreen.kt'),
@@ -61,10 +71,99 @@ contracts = {
  'long editor errors are bounded and accessible': all('InfraEditorError(' in read('ui/screens/' + name + '.kt') for name in ['AdminEditors', 'NodeEditorDialog', 'CoreEditorDialog', 'HostEditorDialog']) and 'heightIn(max = maxHeight)' in read('ui/screens/InfraComponents.kt'),
  'user editor labels use the common form hierarchy': 'com.mrm.pgmanager.ui.screens.InfraFieldLabel(text)' in editor and 'fontSize = 11.5.sp' not in read('ui/dialogs/BulkApplyTemplateDialog.kt'),
  'settings subtitle follows the section rather than always describing appearance': all('SettingsSection.' + section + ' ->' in read('ui/screens/SettingsScreen.kt') for section in ['CONNECTION', 'APPEARANCE', 'MONITORING', 'USERS', 'DATA', 'SECURITY']),
- 'group and template feedback uses common inventory banners': all('InfraBanner(it, success = true)' in read('ui/screens/' + name + '.kt') and 'InfraBanner(it, success = false)' in read('ui/screens/' + name + '.kt') and 'Text("×"' not in read('ui/screens/' + name + '.kt') for name in ['GroupsScreen', 'TemplatesScreen']),
+ 'group and template feedback uses common inventory banners': all('AnimatedInfraBanner(text = toast, success = true' in read('ui/screens/' + name + '.kt') and 'AnimatedInfraBanner(text = banner, success = false' in read('ui/screens/' + name + '.kt') and 'Text("×"' not in read('ui/screens/' + name + '.kt') for name in ['GroupsScreen', 'TemplatesScreen']),
  'group and template loaders guard generations permissions and cancellation': all('request == loadRequest &&' in read('ui/screens/' + name + '.kt') and 'catch (error: kotlinx.coroutines.CancellationException)' in read('ui/screens/' + name + '.kt') and 'currentCoroutineContext().ensureActive()' in read('ui/screens/' + name + '.kt') for name in ['GroupsScreen', 'TemplatesScreen']),
  'unreadable infrastructure inventories hide header refresh rather than offering a no-op': all('onRefresh = { if (canRead)' not in read('ui/screens/' + name + '.kt') and 'onRefresh = if (canRead)' in read('ui/screens/' + name + '.kt') for name in ['NodesSection', 'HostsSection', 'CoresSection', 'ClientTemplatesSection', 'ApiKeysScreen']),
 
+ 'tabs segments and view mode share the sliding pill': all(
+     'rememberSlidingPill(' in read(path) and 'containerModifier(' in read(path)
+     and 'itemModifier(' in read(path)
+     for path in ['ui/components/PasarGuardComponents.kt',
+                  'ui/dialogs/DialogComponents.kt',
+                  'ui/screens/UsersScreenControls.kt'])
+     and 'primarySurface' not in read('ui/components/PasarGuardComponents.kt')
+     and 'primarySurface' not in read('ui/dialogs/DialogComponents.kt'),
+ 'pager-backed tab bars feed the pill the pager fraction': all(
+     'pagerFraction = { pagerState.currentPage + pagerState.currentPageOffsetFraction }' in read(path)
+     for path in ['ui/screens/SettingsScreen.kt', 'ui/screens/PanelSettingsScreen.kt',
+                  'ui/screens/AdminsRolesScreen.kt']),
+ 'selection chips animate colour without changing width': all(
+     'dsAnimateColor(' in read(path)
+     for path in ['ui/components/PasarGuardComponents.kt', 'ui/dialogs/DialogComponents.kt',
+                  'ui/screens/UsersScreenControls.kt', 'ui/screens/StatisticsScreen.kt',
+                  'ui/screens/NodeLogsScreen.kt'])
+     and 'fontWeight = if (selected)' not in read('ui/components/PasarGuardComponents.kt')
+     and 'fontWeight = if (active' not in read('ui/dialogs/DialogComponents.kt'),
+ 'state crossfade is shared and leaving layers are blocked': all(
+     token in read('ui/designsystem/Motion.kt') for token in [
+         'fun <S> DsStateCrossfade(',
+         'dsLeavingBlock(contentKey(current) != contentKey(state))',
+         'fun LazyItemScope.dsStateItem()'])
+     and all('DsStateCrossfade(' in read(path) for path in [
+         'ui/screens/DashboardScreen.kt', 'ui/screens/StatisticsScreen.kt',
+         'ui/screens/UsersScreen.kt', 'ui/screens/NodeLogsScreen.kt',
+         'ui/screens/PanelSettingsScreen.kt', 'ui/screens/PanelInfraScreen.kt',
+         'ui/screens/OutboundUsageCard.kt', 'ui/dialogs/UserDevicesDialog.kt'])
+     and all('dsStateItem()' in read(path) for path in [
+         'ui/screens/GroupsScreen.kt', 'ui/screens/TemplatesScreen.kt',
+         'ui/screens/NodesSection.kt', 'ui/screens/HostsSection.kt',
+         'ui/screens/CoresSection.kt', 'ui/screens/ClientTemplatesSection.kt',
+         'ui/screens/AdminsRolesScreen.kt', 'ui/screens/ApiKeysScreen.kt',
+         'ui/screens/InfraReadSections.kt']),
+ 'permission and content-to-error state swaps are instant': all(
+     'instantWhen' in read(path) for path in [
+         'ui/screens/DashboardScreen.kt', 'ui/screens/StatisticsScreen.kt',
+         'ui/screens/NodeLogsScreen.kt', 'ui/screens/PanelSettingsScreen.kt',
+         'ui/screens/PanelInfraScreen.kt', 'ui/screens/PanelScreen.kt']),
+ 'accordions rotate one chevron and share expand content': all(
+     token in read('ui/designsystem/Motion.kt') for token in [
+         'fun Modifier.dsChevronRotation(expanded: Boolean)',
+         'fun DsAccordionContent(',
+         'dsLeavingBlock(!expanded)'])
+     and all('dsChevronRotation(' in read(path) for path in [
+         'ui/dialogs/DialogComponents.kt', 'ui/dialogs/UserDetailsDialog.kt',
+         'ui/screens/HostEditorControls.kt', 'ui/screens/CoreVisualEditor.kt',
+         'ui/screens/NodeEditorDialog.kt', 'ui/screens/NodeLogsScreen.kt',
+         'ui/screens/TemplatesScreen.kt', 'ui/screens/SettingsScreen.kt'])
+     and all('ChevronUp else' not in read(path) for path in [
+         'ui/dialogs/DialogComponents.kt', 'ui/dialogs/UserDetailsDialog.kt',
+         'ui/screens/HostEditorControls.kt', 'ui/screens/CoreVisualEditor.kt',
+         'ui/screens/NodeEditorDialog.kt', 'ui/screens/NodeLogsScreen.kt',
+         'ui/screens/TemplatesScreen.kt']),
+ 'fab spring semantics selection and scroll accumulator': all(
+     token in read('ui/components/CommonComponents.kt') for token in [
+         'Animatable(0f)', 'DsAnim.bouncy()', 'dsLeavingBlock(!visible)'])
+     and 'class FabScrollVisibility' in read('ui/designsystem/Motion.kt')
+     and 'visible = fabVisibility.visible && ui.selectedUserIds.isEmpty()' in read('ui/screens/UsersScreen.kt')
+     and all('rememberFabScrollVisibility()' in read(path) for path in [
+         'ui/screens/UsersScreen.kt', 'ui/screens/GroupsScreen.kt',
+         'ui/screens/TemplatesScreen.kt']),
+ 'branch transitions never fade account content out': all(
+     token in read('MainActivity.kt') for token in [
+         'DsBranchEnter(branchKey)',
+         'isAppLockEnabled && !isUnlocked',
+         'notificationAccountRequest',
+         'logoutConfirm'])
+     and 'fun DsBranchEnter(' in read('ui/designsystem/Motion.kt'),
+ 'core editor tabs and snackbar replacement animate': all(
+     token in read('ui/screens/CoreEditorDialog.kt') for token in [
+         'AnimatedContent(', 'label = "coreEditorTabs"',
+         'dsLeavingBlock(tab != coreTabState)'])
+     and all(token in read('ui/components/FeedbackStates.kt') for token in [
+         'label = "snackbarReplacement"',
+         'dsLeavingBlock(sequence != current?.first)']),
+ 'counters and colours animate on dashboard and statistics': all(
+     'animatedBytes(' in read(path) and 'animatedFloatValue(' in read(path)
+     for path in ['ui/screens/DashboardScreen.kt', 'ui/screens/StatisticsScreen.kt'])
+     and 'fun animatedBytes(' in read('ui/designsystem/Motion.kt')
+     and 'rememberCounterStarted()' in read('ui/designsystem/Motion.kt'),
+ 'usage chart morphs range changes in the draw phase': all(
+     token in read('ui/components/UsageChart.kt') for token in [
+         'morphSeries(from.values, to.values, p)',
+         'morphCeiling(from.ceiling, to.ceiling, p)',
+         'alpha = 1f - progress.value',
+         'MotionPrefs.reduceMotion'])
+     and 'resampleSeries' in read('ui/components/ChartScale.kt'),
 }
 for name, ok in contracts.items():
     print(('PASS' if ok else 'FAIL') + ': ' + name)

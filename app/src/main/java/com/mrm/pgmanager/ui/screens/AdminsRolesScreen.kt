@@ -71,6 +71,8 @@ import com.mrm.pgmanager.ui.designsystem.DsFont
 import com.mrm.pgmanager.ui.designsystem.DsRadius
 import com.mrm.pgmanager.ui.designsystem.DsSemantic
 import com.mrm.pgmanager.ui.designsystem.DsSpacing
+import com.mrm.pgmanager.ui.designsystem.dsAnimateItem
+import com.mrm.pgmanager.ui.designsystem.dsStateItem
 import com.mrm.pgmanager.ui.designsystem.listIntro
 import com.mrm.pgmanager.ui.designsystem.pressScale
 import com.mrm.pgmanager.ui.designsystem.rememberListIntro
@@ -466,20 +468,22 @@ fun AdminsRolesScreen(
             compact = true, modifier = Modifier.padding(horizontal = DsSpacing.Screen))
         PGTabBar(labels = tabs.map { stringResource(it) }, selectedIndex = pagerState.currentPage.coerceIn(tabs.indices),
             onSelect = { navigateToTab(it) }, compact = true, singleRow = true,
+            pagerFraction = { pagerState.currentPage + pagerState.currentPageOffsetFraction },
             modifier = Modifier.padding(horizontal = DsSpacing.Screen, vertical = DsSpacing.Mid))
         androidx.compose.foundation.pager.HorizontalPager(state = pagerState,
             modifier = Modifier.fillMaxWidth().weight(1f), beyondViewportPageCount = 1,
             userScrollEnabled = false, key = { it }) { page ->
             Box(Modifier.fillMaxSize()) {
                 if (page == 0) {
-                    val intro = rememberListIntro()
+                    val intro = if (filteredAdmins.isNotEmpty()) rememberListIntro() else null
                     InfraScrollableContent(listTag = "panel_admins_list", refreshing = refreshing,
                         onRefresh = { scope.launch { load() } }, header = {
-                            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(DsSpacing.Mid)) {
-                                notice?.let { InfraBanner(it, success = true) { notice = null } }
-                                if (canReadAdmins && admins.size > 10_000) InfraBanner(
-                                    stringResource(R.string.ar_admins_cap_fmt, admins.size),
-                                    success = false
+                            Column(Modifier.fillMaxWidth()) {
+                                AnimatedInfraBanner(text = notice, success = true, bottomSpacing = DsSpacing.Mid) { notice = null }
+                                AnimatedInfraBanner(
+                                    text = if (canReadAdmins && admins.size > 10_000)
+                                        stringResource(R.string.ar_admins_cap_fmt, admins.size) else null,
+                                    success = false, bottomSpacing = DsSpacing.Mid
                                 )
                                 if ((canReadAdmins && admins.isNotEmpty()) || canCreateAdmins) {
                                     InfraSearchRow(
@@ -489,40 +493,44 @@ fun AdminsRolesScreen(
                                         onAdd = if (canCreateAdmins) ({ creatingAdmin = true }) else null,
                                         addLabel = stringResource(R.string.ar_add_admin)
                                     )
-                                    adminsError?.let { InfraBanner(it, success = false) { adminsError = null } }
                                 }
+                                AnimatedInfraBanner(
+                                    text = if ((canReadAdmins && admins.isNotEmpty()) || canCreateAdmins)
+                                        adminsError else null,
+                                    success = false, topSpacing = DsSpacing.Mid
+                                ) { adminsError = null }
                             }
                         }) {
                         when {
                             accessState == com.mrm.pgmanager.data.AdminAccessState.Unknown ||
                                 accessState == com.mrm.pgmanager.data.AdminAccessState.Loading ->
-                                item("access_loading") { InfraSkeletonRows() }
+                                item("access_loading") { InfraSkeletonRows(modifier = dsStateItem()) }
                             !canReadAdmins -> item("permission") {
-                                MrmEmptyState(title = stringResource(R.string.err_forbidden_panel),
+                                MrmEmptyState(modifier = dsStateItem(), title = stringResource(R.string.err_forbidden_panel),
                                     subtitle = stringResource(R.string.common_forbidden_hint), icon = AppIcon.Lock) {
                                     if (canCreateAdmins) PGPrimaryButton(stringResource(R.string.ar_add_admin),
                                         onClick = { creatingAdmin = true }, icon = AppIcon.Add)
                                 }
                             }
-                            adminsLoading && admins.isEmpty() -> item("loading") { InfraSkeletonRows() }
+                            adminsLoading && admins.isEmpty() -> item("loading") { InfraSkeletonRows(modifier = dsStateItem()) }
                             adminsError != null && admins.isEmpty() -> item("error") {
-                                MrmErrorState(onRetry = { scope.launch { load() } }, message = adminsError)
+                                MrmErrorState(modifier = dsStateItem(), onRetry = { scope.launch { load() } }, message = adminsError)
                             }
                             admins.isEmpty() -> item("empty") {
-                                MrmEmptyState(title = stringResource(R.string.ar_admins_empty),
+                                MrmEmptyState(modifier = dsStateItem(), title = stringResource(R.string.ar_admins_empty),
                                     subtitle = stringResource(R.string.ar_admins_empty_hint), icon = AppIcon.Users) {
                                     if (canCreateAdmins) PGPrimaryButton(stringResource(R.string.ar_add_admin),
                                         onClick = { creatingAdmin = true }, icon = AppIcon.Add)
                                 }
                             }
                             filteredAdmins.isEmpty() -> item("no_results") {
-                                MrmEmptyState(title = stringResource(R.string.no_results),
+                                MrmEmptyState(modifier = dsStateItem(), title = stringResource(R.string.no_results),
                                     subtitle = stringResource(R.string.no_results_hint), icon = AppIcon.Search) {
                                     PGTextButton(stringResource(R.string.clear_search), onClick = { adminQuery = "" })
                                 }
                             }
                             else -> itemsIndexed(filteredAdmins, key = { _, a -> a.id }) { index, admin ->
-                        Box(Modifier.listIntro(intro, index)) {
+                        Box(dsAnimateItem().listIntro(requireNotNull(intro), index)) {
                             AdminRow(
                                 admin = admin,
                                 selected = if (adminSelectable(admin)) admin.id in selectedAdminIds else null,
@@ -586,16 +594,16 @@ fun AdminsRolesScreen(
                 )
             }
                 } else {
-                    val intro = rememberListIntro()
+                    val intro = if (filteredRoles.isNotEmpty()) rememberListIntro() else null
                     InfraScrollableContent(listTag = "panel_roles_list", refreshing = refreshing,
                         onRefresh = { scope.launch { load() } }, header = {
-                            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(DsSpacing.Mid)) {
-                                notice?.let { InfraBanner(it, success = true) { notice = null } }
-                                if (canReadRoles && rolesTotal > roles.size) InfraBanner(
-                                    stringResource(
-                                        R.string.ar_list_truncated_fmt, roles.size, rolesTotal
-                                    ),
-                                    success = false
+                            Column(Modifier.fillMaxWidth()) {
+                                AnimatedInfraBanner(text = notice, success = true, bottomSpacing = DsSpacing.Mid) { notice = null }
+                                AnimatedInfraBanner(
+                                    text = if (canReadRoles && rolesTotal > roles.size)
+                                        stringResource(R.string.ar_list_truncated_fmt, roles.size, rolesTotal)
+                                        else null,
+                                    success = false, bottomSpacing = DsSpacing.Mid
                                 )
                                 if (roles.isNotEmpty()) {
                                     InfraSearchRow(
@@ -604,30 +612,33 @@ fun AdminsRolesScreen(
                                         onAdd = if (canCreateRoles) ({ creatingRole = true }) else null,
                                         addLabel = stringResource(R.string.ar_add_role)
                                     )
-                                    rolesError?.let { InfraBanner(it, success = false) { rolesError = null } }
                                 }
+                                AnimatedInfraBanner(
+                                    text = if (roles.isNotEmpty()) rolesError else null,
+                                    success = false, topSpacing = DsSpacing.Mid
+                                ) { rolesError = null }
                             }
                         }) {
                         when {
-                            rolesLoading && roles.isEmpty() -> item("loading") { InfraSkeletonRows() }
+                            rolesLoading && roles.isEmpty() -> item("loading") { InfraSkeletonRows(modifier = dsStateItem()) }
                             rolesError != null && roles.isEmpty() -> item("error") {
-                                MrmErrorState(onRetry = { scope.launch { load() } }, message = rolesError)
+                                MrmErrorState(modifier = dsStateItem(), onRetry = { scope.launch { load() } }, message = rolesError)
                             }
                             roles.isEmpty() -> item("empty") {
-                                MrmEmptyState(title = stringResource(R.string.ar_roles_empty),
+                                MrmEmptyState(modifier = dsStateItem(), title = stringResource(R.string.ar_roles_empty),
                                     subtitle = stringResource(R.string.ar_roles_empty_hint), icon = AppIcon.Lock) {
                                     if (canCreateRoles) PGPrimaryButton(stringResource(R.string.ar_add_role),
                                         onClick = { creatingRole = true }, icon = AppIcon.Add)
                                 }
                             }
                             filteredRoles.isEmpty() -> item("no_results") {
-                                MrmEmptyState(title = stringResource(R.string.no_results),
+                                MrmEmptyState(modifier = dsStateItem(), title = stringResource(R.string.no_results),
                                     subtitle = stringResource(R.string.no_results_hint), icon = AppIcon.Search) {
                                     PGTextButton(stringResource(R.string.clear_search), onClick = { roleQuery = "" })
                                 }
                             }
                             else -> itemsIndexed(filteredRoles, key = { _, r -> r.id }) { index, role ->
-                        Box(Modifier.listIntro(intro, index)) {
+                        Box(dsAnimateItem().listIntro(requireNotNull(intro), index)) {
                             RoleRow(
                                 role = role,
                                 selected = if (roleSelectable(role)) role.id in selectedRoleIds else null,

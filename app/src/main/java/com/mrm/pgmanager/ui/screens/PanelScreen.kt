@@ -5,11 +5,6 @@ import androidx.compose.foundation.layout.heightIn
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -42,6 +37,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -66,7 +63,8 @@ import com.mrm.pgmanager.ui.designsystem.DsFont
 import com.mrm.pgmanager.ui.designsystem.DsRadius
 import com.mrm.pgmanager.ui.designsystem.DsSemantic
 import com.mrm.pgmanager.ui.designsystem.DsSpacing
-import com.mrm.pgmanager.ui.designsystem.MotionPrefs
+import com.mrm.pgmanager.ui.designsystem.DsTransition
+import com.mrm.pgmanager.ui.designsystem.DsStateCrossfade
 import com.mrm.pgmanager.ui.designsystem.MrmBusyIndicator
 import com.mrm.pgmanager.ui.theme.LocalThemeState
 import com.mrm.pgmanager.utils.formatBytes
@@ -175,42 +173,76 @@ fun PanelScreen(
             .padding(top = DsSpacing.Mid),
         verticalArrangement = Arrangement.spacedBy(DsSpacing.Mid)
     ) {
-        Box(Modifier.fillMaxWidth().padding(horizontal = DsSpacing.Screen)) {
+        // The header travels with the body: it used to swap title/back/
+        // refresh instantly while the section slid underneath, so the two
+        // halves of the same navigation disagreed. Same targetState and
+        // same DsTransition spec as the body AnimatedContent below (the
+        // sign is recomputed from the same inputs, so they stay in sync;
+        // reduce-motion collapses both to an instant swap).
+        val headerIsRtl = androidx.compose.ui.platform.LocalLayoutDirection.current ==
+            androidx.compose.ui.unit.LayoutDirection.Rtl
+        AnimatedContent(
+            targetState = selectedSection,
+            transitionSpec = {
+                DsTransition.hubSwitch(
+                    panelHubSlideSign(headerIsRtl, enteringSection = targetState != null)
+                )
+            },
+            modifier = Modifier.fillMaxWidth().padding(horizontal = DsSpacing.Screen),
+            label = "manage_panel_header_switch"
+        ) { section ->
             // Back-to-hub chevron merged into this header row; no separate
             // back row under it. Settings keeps its discard confirmation:
             // the chevron asks the section instead of dropping drafts.
             PGScreenHeader(
-                title = stringResource(panelSectionTitleRes(selectedSection)),
-                subtitle = if (selectedSection == null) {
+                title = stringResource(panelSectionTitleRes(section)),
+                subtitle = if (section == null) {
                     stringResource(R.string.panel_subtitle)
                 } else "",
                 compact = true,
                 modifier = Modifier.testTag("manage_panel_header"),
                 refreshing = sectionRefresh.action?.refreshing == true,
                 onRefresh = { sectionRefresh.action?.run?.invoke() },
-                showRefresh = selectedSection != null && sectionRefresh.action != null,
+                showRefresh = section != null && sectionRefresh.action != null,
                 refreshEnabled = sectionRefresh.action?.enabled == true,
                 onOpenSettings = { if (!navigationLocked) onOpenSettings() },
                 settingsEnabled = !navigationLocked,
                 settingsLabel = stringResource(R.string.app_settings),
                 refreshLabel = stringResource(R.string.refresh),
-                onBack = if (selectedSection == null) null else ({
-                    if (selectedSection == "settings") settingsBackNonce++
+                onBack = if (section == null) null else ({
+                    if (section == "settings") settingsBackNonce++
                     else if (!navigationLocked) selectedSection = null
                 }),
-                backEnabled = selectedSection == "settings" || !navigationLocked,
+                backEnabled = section == "settings" || !navigationLocked,
                 backLabel = stringResource(R.string.panel_hub_back)
             )
         }
 
         if (sectionIds.isEmpty() && !(navigationLocked && selectedSection != null)) {
             Box(Modifier.fillMaxWidth().weight(1f).padding(horizontal = DsSpacing.Screen)) {
-                if (accessResolved) MrmEmptyState(
-                    title = stringResource(R.string.err_forbidden_panel),
-                    subtitle = stringResource(R.string.common_forbidden_hint),
-                    icon = AppIcon.Lock
-                ) else Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    MrmBusyIndicator(color = theme.accentIconColor, size = DsComponent.SpinnerLarge)
+                // Access loading -> permission crossfade; permission
+                // entry is instant. (Sections arriving leave this
+                // branch entirely and enter via the hub transition.)
+                val loadingDesc = stringResource(R.string.state_loading)
+                DsStateCrossfade(
+                    state = accessResolved,
+                    modifier = Modifier.fillMaxSize(),
+                    label = "panelHubAccess",
+                    instantWhen = { _, to -> to }
+                ) { resolved ->
+                    if (resolved) MrmEmptyState(
+                        title = stringResource(R.string.err_forbidden_panel),
+                        subtitle = stringResource(R.string.common_forbidden_hint),
+                        icon = AppIcon.Lock
+                    ) else Box(
+                        Modifier.fillMaxSize().clearAndSetSemantics {
+                            contentDescription = loadingDesc
+                            liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite
+                        },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        MrmBusyIndicator(color = theme.accentIconColor, size = DsComponent.SpinnerLarge)
+                    }
                 }
             }
             return@Column
@@ -221,18 +253,13 @@ fun PanelScreen(
             androidx.compose.ui.unit.LayoutDirection.Rtl
         AnimatedContent(
             targetState = selectedSection,
+            // ورود به بخش از سمت «بعدی» می‌آید (در RTL آن سمت چپ است) و
+            // برگشت به هاب برعکس؛ اسپک از سیستم حرکت است و در «کاهش
+            // انیمیشن» مدت‌ها صفرند — تعویضِ فوری، بدون fade.
             transitionSpec = {
-                if (MotionPrefs.reduceMotion) fadeIn() togetherWith fadeOut()
-                else if (targetState != null) {
-                    // ورود به بخش: از سمت «بعدی» می‌آید؛ در RTL آن سمت چپ است.
-                    val sign = panelHubSlideSign(isRtl, enteringSection = true)
-                    (slideInHorizontally { sign * it / 4 } + fadeIn()) togetherWith
-                        (slideOutHorizontally { -sign * it / 4 } + fadeOut())
-                } else {
-                    val sign = panelHubSlideSign(isRtl, enteringSection = false)
-                    (slideInHorizontally { sign * it / 4 } + fadeIn()) togetherWith
-                        (slideOutHorizontally { -sign * it / 4 } + fadeOut())
-                }
+                DsTransition.hubSwitch(
+                    panelHubSlideSign(isRtl, enteringSection = targetState != null)
+                )
             },
             modifier = Modifier.fillMaxWidth().weight(1f)
                 .padding(bottom = DsSpacing.NavClearance),

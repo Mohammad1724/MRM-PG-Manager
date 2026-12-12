@@ -1,6 +1,11 @@
 package com.mrm.pgmanager.ui.dialogs
 
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -16,10 +21,11 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -45,11 +51,17 @@ import com.mrm.pgmanager.ui.components.PGSecondaryButton
 import com.mrm.pgmanager.ui.components.RoundedAppIcon
 import com.mrm.pgmanager.ui.components.AppIcon
 import com.mrm.pgmanager.ui.designsystem.DsBorder
+import com.mrm.pgmanager.ui.designsystem.dsLeavingBlock
+import com.mrm.pgmanager.ui.designsystem.DsStateCrossfade
+import com.mrm.pgmanager.ui.designsystem.DsBannerSlot
 import com.mrm.pgmanager.ui.designsystem.DsFont
 import com.mrm.pgmanager.ui.designsystem.DsRadius
 import com.mrm.pgmanager.ui.designsystem.DsSemantic
 import com.mrm.pgmanager.ui.designsystem.DsSpacing
+import com.mrm.pgmanager.ui.designsystem.dsAnimateItem
+import com.mrm.pgmanager.ui.designsystem.listIntro
 import com.mrm.pgmanager.ui.designsystem.pressScale
+import com.mrm.pgmanager.ui.designsystem.rememberListIntro
 import com.mrm.pgmanager.ui.designsystem.MrmBusyIndicator
 import com.mrm.pgmanager.ui.feedback.AppFeedback
 import com.mrm.pgmanager.ui.theme.LocalThemeState
@@ -75,6 +87,14 @@ import kotlinx.coroutines.launch
  *  • هر اکشنِ مخرب پشتِ `hwids.delete` است؛ نسخهٔ قبلی بدونِ بررسیِ مجوز
  *    دکمه‌ها را نشان می‌داد.
  */
+/** User-devices body state for the shared crossfade. */
+private sealed interface UserDevicesBodyState {
+    data object Loading : UserDevicesBodyState
+    data class Error(val message: String?) : UserDevicesBodyState
+    data object Empty : UserDevicesBodyState
+    data object Content : UserDevicesBodyState
+}
+
 @Composable
 fun UserDevicesDialog(
     session: Session,
@@ -168,32 +188,53 @@ fun UserDevicesDialog(
                 )
             }
 
-            banner?.let {
+            var retainedBanner by remember { mutableStateOf(banner) }
+            SideEffect { if (banner != null) retainedBanner = banner }
+            DsBannerSlot(visible = banner != null) {
                 Row(
                     Modifier.fillMaxWidth().clip(DsRadius.Md)
                         .background(DsSemantic.Danger.copy(0.12f))
                         .border(BorderStroke(DsBorder.Hairline, DsSemantic.Danger.copy(0.26f)), DsRadius.Md)
-                        .padding(horizontal = DsSpacing.Mid, vertical = DsSpacing.Md),
+                        .padding(horizontal = DsSpacing.Mid, vertical = DsSpacing.Md)
+                        .dsLeavingBlock(banner == null)
+                        .semantics { liveRegion = LiveRegionMode.Polite },
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Text(it, fontSize = DsFont.Caption, color = theme.dangerTextColor, modifier = Modifier.weight(1f))
+                    Text(retainedBanner.orEmpty(), fontSize = DsFont.Caption, color = theme.dangerTextColor, modifier = Modifier.weight(1f))
                 }
             }
 
             Box(Modifier.weight(1f).fillMaxWidth()) {
-            when {
-                loading -> Box(
-                    Modifier.fillMaxWidth().heightIn(min = 120.dp),
+            val devicesBodyState: UserDevicesBodyState = when {
+                loading -> UserDevicesBodyState.Loading
+                loadError != null -> UserDevicesBodyState.Error(loadError)
+                devices.isEmpty() -> UserDevicesBodyState.Empty
+                else -> UserDevicesBodyState.Content
+            }
+            val loadingDesc = stringResource(R.string.state_loading)
+            DsStateCrossfade(
+                state = devicesBodyState,
+                modifier = Modifier.fillMaxSize(),
+                label = "userDevicesBody",
+                contentKey = { it::class }
+            ) { bodyState ->
+            when (bodyState) {
+                UserDevicesBodyState.Loading -> Box(
+                    Modifier.fillMaxWidth().heightIn(min = 120.dp)
+                        .clearAndSetSemantics {
+                            contentDescription = loadingDesc
+                            liveRegion = LiveRegionMode.Polite
+                        },
                     contentAlignment = Alignment.Center
                 ) { MrmBusyIndicator(color = theme.accentIconColor, size = 40.dp, strokeWidth = 2.5.dp) }
 
-                loadError != null -> Column(
+                is UserDevicesBodyState.Error -> Column(
                     Modifier.fillMaxWidth(),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(DsSpacing.Md)
                 ) {
                     Text(
-                        loadError.orEmpty(), fontSize = DsFont.Caption,
+                        bodyState.message.orEmpty(), fontSize = DsFont.Caption,
                         color = theme.mutedColor, maxLines = 3
                     )
                     PGSecondaryButton(
@@ -202,26 +243,33 @@ fun UserDevicesDialog(
                     )
                 }
 
-                devices.isEmpty() -> Text(
+                UserDevicesBodyState.Empty -> Text(
                     stringResource(R.string.ud_devices_empty),
-                    fontSize = DsFont.Body, color = theme.mutedColor
+                    fontSize = DsFont.Body, color = theme.mutedColor,
+                    modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
                 )
 
-                else -> LazyColumn(
-                    Modifier.fillMaxSize(),
-                    verticalArrangement = Arrangement.spacedBy(DsSpacing.Sm),
-                    contentPadding = PaddingValues(vertical = 2.dp)
-                ) {
-                    items(devices, key = { it.hwid }) { device ->
-                        DeviceRow(
-                            device = device,
-                            busy = busyHwid == device.hwid,
-                            canDelete = canDelete && !resetting && busyHwid == null,
-                            // Single-device delete confirms first, like forget-all.
-                            onForget = { pendingForget = device }
-                        )
+                UserDevicesBodyState.Content -> {
+                    val intro = rememberListIntro()
+                    LazyColumn(
+                        Modifier.fillMaxSize(),
+                        verticalArrangement = Arrangement.spacedBy(DsSpacing.Sm),
+                        contentPadding = PaddingValues(vertical = 2.dp)
+                    ) {
+                        itemsIndexed(devices, key = { _, device -> device.hwid }) { index, device ->
+                            Box(dsAnimateItem().listIntro(intro, index)) {
+                                DeviceRow(
+                                    device = device,
+                                    busy = busyHwid == device.hwid,
+                                    canDelete = canDelete && !resetting && busyHwid == null,
+                                    // Single-device delete confirms first, like forget-all.
+                                    onForget = { pendingForget = device }
+                                )
+                            }
+                        }
                     }
                 }
+            }
             }
 
             }

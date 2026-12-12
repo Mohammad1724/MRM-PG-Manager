@@ -93,7 +93,7 @@ internal fun ApiKeyQuotaDialog(
                 onChange = { deleteOnLimit = it })
           }
             // Error pinned above the footer, outside the scroll area.
-            error?.let { InfraBanner(text = it, success = false) }
+            AnimatedInfraBanner(text = error, success = false)
             InfraEditorFooter(
                 cancelLabel = stringResource(R.string.cancel),
                 saveLabel = stringResource(R.string.ps_save),

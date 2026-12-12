@@ -43,6 +43,8 @@ import com.mrm.pgmanager.ui.components.SelectionBarOverlay
 import com.mrm.pgmanager.ui.designsystem.DsFont
 import com.mrm.pgmanager.ui.designsystem.DsSemantic
 import com.mrm.pgmanager.ui.designsystem.DsSpacing
+import com.mrm.pgmanager.ui.designsystem.dsAnimateItem
+import com.mrm.pgmanager.ui.designsystem.dsStateItem
 import com.mrm.pgmanager.ui.designsystem.listIntro
 import com.mrm.pgmanager.ui.designsystem.rememberListIntro
 import com.mrm.pgmanager.ui.dialogs.ConfirmActionDialog
@@ -286,12 +288,10 @@ internal fun HostsSection(session: Session) {
             refreshing = refreshing && !initialLoading,
             onRefresh = if (canRead) ({ scope.launch { load() } }) else null,
             header = {
-                Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(DsSpacing.Mid)) {
-                    if (canRead && toast != null) InfraBanner(text = toast.orEmpty(), success = true)
-                    if (canRead) banner?.let { InfraBanner(text = it, success = false) { banner = null } }
-                    if (canRead && hosts.isNotEmpty()) loadError?.let {
-                        InfraBanner(text = it, success = false) { loadError = null }
-                    }
+                Column(Modifier.fillMaxWidth()) {
+                    AnimatedInfraBanner(text = if (canRead) toast else null, success = true, bottomSpacing = DsSpacing.Mid)
+                    AnimatedInfraBanner(text = if (canRead) banner else null, success = false, bottomSpacing = DsSpacing.Mid) { banner = null }
+                    AnimatedInfraBanner(text = if (canRead && hosts.isNotEmpty()) loadError else null, success = false, bottomSpacing = DsSpacing.Mid) { loadError = null }
                     val addHost: (() -> Unit)? =
                         if (canCreate && !bulkBusy) ({ editor.open(session, PanelHost(id = 0, remark = "")) }) else null
                     if (showControls || addHost != null) InfraSearchRow(
@@ -359,23 +359,23 @@ internal fun HostsSection(session: Session) {
             when {
                 accessState == com.mrm.pgmanager.data.AdminAccessState.Unknown ||
                     accessState == com.mrm.pgmanager.data.AdminAccessState.Loading -> item(key = "hosts_access_loading") {
-                    InfraSkeletonRows(slots = hostSlots, readable = readableRows)
+                    InfraSkeletonRows(slots = hostSlots, readable = readableRows, modifier = dsStateItem())
                 }
                 !canRead -> item(key = "hosts_permission") {
-                    MrmEmptyState(
+                    MrmEmptyState(modifier = dsStateItem(),
                         title = stringResource(if (accessState == com.mrm.pgmanager.data.AdminAccessState.Unavailable) R.string.access_unavailable_title else R.string.infra_read_permission),
                         subtitle = if (accessState == com.mrm.pgmanager.data.AdminAccessState.Unavailable) stringResource(R.string.access_unavailable) else stringResource(R.string.infra_read_permission_hint, "hosts.read"),
                         icon = AppIcon.Lock
                     )
                 }
                 loading && hosts.isEmpty() -> item(key = "hosts_loading") {
-                    InfraSkeletonRows(slots = hostSlots, readable = readableRows)
+                    InfraSkeletonRows(slots = hostSlots, readable = readableRows, modifier = dsStateItem())
                 }
                 loadError != null && hosts.isEmpty() -> item(key = "hosts_error") {
-                    MrmErrorState(onRetry = { scope.launch { loading = true; load() } }, message = loadError)
+                    MrmErrorState(modifier = dsStateItem(), onRetry = { scope.launch { loading = true; load() } }, message = loadError)
                 }
                 filtered.isEmpty() && controlsActive -> item(key = "hosts_no_results") {
-                    MrmEmptyState(
+                    MrmEmptyState(modifier = dsStateItem(),
                         title = stringResource(R.string.no_results),
                         subtitle = stringResource(R.string.no_results_hint),
                         icon = AppIcon.Search
@@ -387,7 +387,7 @@ internal fun HostsSection(session: Session) {
                     }
                 }
                 hosts.isEmpty() -> item(key = "hosts_empty") {
-                    MrmEmptyState(
+                    MrmEmptyState(modifier = dsStateItem(),
                         title = stringResource(R.string.no_hosts),
                         subtitle = stringResource(R.string.no_hosts_hint),
                         icon = AppIcon.Link
@@ -400,7 +400,7 @@ internal fun HostsSection(session: Session) {
                     }
                 }
                 else -> itemsIndexed(filtered, key = { _, host -> host.id }) { index, host ->
-                    Box(Modifier.animateItem().listIntro(requireNotNull(intro), index).then(dragReorder.itemModifier(host.id))) {
+                    Box(dsAnimateItem().listIntro(requireNotNull(intro), index).then(dragReorder.itemModifier(host.id))) {
                         HostRow(
                             host = host,
                             readable = readableRows,

@@ -1,4 +1,9 @@
 package com.mrm.pgmanager.ui.screens
+
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
 
@@ -45,6 +50,7 @@ import com.mrm.pgmanager.ui.designsystem.DsComponent
 import com.mrm.pgmanager.ui.designsystem.DsFont
 import com.mrm.pgmanager.ui.feedback.AppFeedback
 import com.mrm.pgmanager.ui.designsystem.DsSpacing
+import com.mrm.pgmanager.ui.designsystem.DsStateCrossfade
 import com.mrm.pgmanager.ui.designsystem.MrmBusyIndicator
 import com.mrm.pgmanager.ui.theme.LocalThemeState
 import com.mrm.pgmanager.utils.ApiErrorKind
@@ -53,6 +59,20 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
+
+/**
+ * Panel-settings body state for the shared crossfade. Content carries
+ * no snapshot: the pager tabs save against the live settings as their
+ * base, so the branch reads live state and the leaving layer renders
+ * nothing once settings clear. Entering Forbidden is instant.
+ */
+private sealed interface PanelSettingsBodyState {
+    data object Forbidden : PanelSettingsBodyState
+    data object Loading : PanelSettingsBodyState
+    data class Error(val message: String?) : PanelSettingsBodyState
+    data object Content : PanelSettingsBodyState
+    data object None : PanelSettingsBodyState
+}
 
 /** Server settings are edited as separate drafts, with a fresh read before each write. */
 @Composable
@@ -305,6 +325,7 @@ fun PanelSettingsScreen(
                 }
             },
             compact = true, singleRow = true,
+            pagerFraction = { pagerState.currentPage + pagerState.currentPageOffsetFraction },
             dirtyIndices = tabIds.indices
                 .filter { tabIds[it] in drafts.dirtyTabs }.toSet()
         )
@@ -325,27 +346,53 @@ fun PanelSettingsScreen(
                 Text(stringResource(R.string.ux_saving), fontSize = DsFont.Body, color = theme.mutedColor)
             }
         }
-        banner?.let { InfraBanner(text = it, success = false) { banner = null } }
+        AnimatedInfraBanner(text = banner, success = false) { banner = null }
 
         Box(Modifier.fillMaxWidth().weight(1f)) {
+            val panelSettingsBodyState: PanelSettingsBodyState = when {
+                !canRead -> PanelSettingsBodyState.Forbidden
+                loading && settings == null -> PanelSettingsBodyState.Loading
+                loadError != null && settings == null ->
+                    PanelSettingsBodyState.Error(loadError)
+                settings != null -> PanelSettingsBodyState.Content
+                else -> PanelSettingsBodyState.None
+            }
+            val loadingDesc = stringResource(R.string.state_loading)
+            DsStateCrossfade(
+                state = panelSettingsBodyState,
+                modifier = Modifier.fillMaxSize(),
+                label = "panelSettingsBody",
+                instantWhen = { _, to -> to is PanelSettingsBodyState.Forbidden },
+                contentKey = { it::class }
+            ) { bodyState ->
             val current = settings
-            when {
-                !canRead -> MrmEmptyState(
+            when (bodyState) {
+                PanelSettingsBodyState.Forbidden -> MrmEmptyState(
                     title = stringResource(R.string.err_forbidden_panel),
                     subtitle = stringResource(R.string.common_forbidden_hint),
                     icon = AppIcon.Lock
                 )
-                loading && current == null -> Box(
-                    Modifier.fillMaxWidth().heightIn(min = DsComponent.LoadingBoxMin),
+                PanelSettingsBodyState.Loading -> Box(
+                    Modifier.fillMaxWidth().heightIn(min = DsComponent.LoadingBoxMin)
+                        .clearAndSetSemantics {
+                            contentDescription = loadingDesc
+                            liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite
+                        },
                     contentAlignment = Alignment.Center
                 ) { MrmBusyIndicator(color = theme.accentIconColor, size = DsComponent.SpinnerLarge, strokeWidth = DsBorder.SpinnerStroke) }
 
-                loadError != null && current == null -> MrmErrorState(
+                is PanelSettingsBodyState.Error -> MrmErrorState(
                     onRetry = { scope.launch { loading = true; load() } },
-                    message = loadError
+                    message = bodyState.message
                 )
 
-                current != null -> androidx.compose.runtime.CompositionLocalProvider(
+                PanelSettingsBodyState.None ->
+                    androidx.compose.foundation.layout.Spacer(
+                        Modifier.height(0.dp)
+                    )
+
+                PanelSettingsBodyState.Content -> if (current != null)
+                    androidx.compose.runtime.CompositionLocalProvider(
                     LocalSettingsDrafts provides drafts,
                     com.mrm.pgmanager.ui.components.LocalFormEnabled provides !saving
                 ) {
@@ -446,6 +493,7 @@ fun PanelSettingsScreen(
                         }
                     }
                 }
+            }
             }
         }
     }

@@ -1,6 +1,9 @@
 package com.mrm.pgmanager.ui.components
 
 import androidx.compose.animation.core.animateFloatAsState
+import com.mrm.pgmanager.ui.designsystem.MotionPrefs
+import androidx.compose.runtime.State
+import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -131,18 +134,28 @@ fun RingChart(
 
     // در اولین نمایش، حلقه از صفر تا مقدارش «جارو» می‌شود (فریمِ اول صفر است و
     // بلافاصله به هدف انیمیت می‌شود)؛ رفرش‌های بعدی فقط از مقدارِ قبلی می‌لغزند.
-    var started by remember { mutableStateOf(false) }
+    // Reduce-motion: first frame is already the target, no zero flash.
+    var started by remember { mutableStateOf(MotionPrefs.reduceMotion) }
     LaunchedEffect(Unit) { started = true }
 
     // forEach درون‌خطی است، پس صدا زدنِ animateFloatAsState داخلش مجاز است.
-    val animated = ArrayList<Pair<Float, Color>>(segments.size)
+    // State holders, not values: fraction and band colour are read
+    // inside the Canvas draw block, so a sweeping ring invalidates
+    // only draw — no recomposition per frame. Colour animates too:
+    // crossing a usage band (85/95%) blends instead of snapping.
+    val animated = ArrayList<Pair<State<Float>, State<Color>>>(segments.size)
     segments.forEach { seg ->
-        val f by animateFloatAsState(
+        val f = animateFloatAsState(
             targetValue = if (started) seg.fraction.coerceIn(0f, 1f) else 0f,
             animationSpec = DsAnim.counter(),
             label = "ringSegment"
         )
-        animated.add(f to seg.color)
+        val c = animateColorAsState(
+            targetValue = seg.color,
+            animationSpec = DsAnim.counter(),
+            label = "ringSegmentColor"
+        )
+        animated.add(f to c)
     }
 
     Box(modifier.size(diameter), contentAlignment = Alignment.Center) {
@@ -157,7 +170,9 @@ fun RingChart(
             )
             val multi = animated.size > 1
             var angle = startAngle
-            animated.forEach { (fraction, color) ->
+            animated.forEach { (fractionState, colorState) ->
+                val fraction = fractionState.value
+                val color = colorState.value
                 val raw = fraction.coerceIn(0f, 1f) * 360f
                 if (raw > 0.5f) {
                     val gap = if (multi) gapDegrees else 0f
@@ -226,7 +241,12 @@ fun PGRingStatCard(
     trailing: @Composable (() -> Unit)? = null
 ) {
     val t = LocalThemeState.current
-    val resolved = if (ringColor != Color.Unspecified) ringColor else meterColor(fraction)
+    val resolvedTarget = if (ringColor != Color.Unspecified) ringColor else meterColor(fraction)
+    val resolved by animateColorAsState(
+        targetValue = resolvedTarget,
+        animationSpec = DsAnim.counter(),
+        label = "ringStatColor"
+    )
     val segs = segments ?: listOf(RingSegment(fraction, resolved))
     val shownPercent = if (percent != null) animatedCount(percent) else null
     val isFa = androidx.compose.ui.platform.LocalConfiguration.current.locales[0].language == "fa"

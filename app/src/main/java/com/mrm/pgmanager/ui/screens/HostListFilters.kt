@@ -1,6 +1,8 @@
 package com.mrm.pgmanager.ui.screens
 
 import androidx.compose.foundation.BorderStroke
+import com.mrm.pgmanager.ui.designsystem.dsAnimateColor
+import com.mrm.pgmanager.ui.components.DsStateTextSlot
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -129,8 +131,12 @@ internal fun HostFilterRow(
                             }
                         }
                     }
-                    if (options.isEmpty()) Text(stringResource(R.string.no_results),
-                        fontSize = DsFont.Body, color = LocalThemeState.current.mutedColor)
+                    DsStateTextSlot(
+                        visible = options.isEmpty(),
+                        text = stringResource(R.string.no_results),
+                        color = LocalThemeState.current.mutedColor,
+                        fontSize = DsFont.Body
+                    )
                     if (options.size > limit) PGTextButton(
                         stringResource(R.string.infra_more_options, options.size - limit),
                         onClick = { limit += 6 }, modifier = Modifier.heightIn(min = 48.dp)
@@ -162,11 +168,11 @@ private fun FilterOption(
     ) {
         Box(
             Modifier.heightIn(min = 36.dp).clip(DsRadius.Full)
-                .background(if (selected) theme.accentPrimary else theme.searchBgColor)
+                .background(dsAnimateColor(if (selected) theme.accentPrimary else theme.searchBgColor, "hostFilterBackground"))
                 .border(
                     BorderStroke(
                         DsBorder.Hairline,
-                        if (selected) theme.accentPrimary else theme.borderColor
+                        dsAnimateColor(if (selected) theme.accentPrimary else theme.borderColor, "hostFilterBorder")
                     ),
                     DsRadius.Full
                 )
@@ -176,7 +182,7 @@ private fun FilterOption(
             Text(
                 label, fontSize = DsFont.Body,
                 fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                color = if (selected) theme.onPrimary else theme.mutedColor,
+                color = dsAnimateColor(if (selected) theme.onPrimary else theme.mutedColor, "hostFilterContent"),
                 maxLines = 1, overflow = TextOverflow.Ellipsis
             )
         }

@@ -1,6 +1,8 @@
 package com.mrm.pgmanager.ui.screens
 
 import android.content.Context
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.animation.core.*
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.foundation.BorderStroke
@@ -105,6 +107,7 @@ import com.mrm.pgmanager.ui.designsystem.listIntro
 import com.mrm.pgmanager.ui.designsystem.rememberListIntro
 import com.mrm.pgmanager.ui.designsystem.DsSemantic
 import com.mrm.pgmanager.ui.designsystem.DsSpacing
+import com.mrm.pgmanager.ui.designsystem.DsStateCrossfade
 import com.mrm.pgmanager.ui.designsystem.DsTileRadius
 
 
@@ -315,6 +318,14 @@ private fun InactiveCleanupDialog(ui: UsersUiState, session: Session) {
 }
 
 /** دیالوگ‌های/ورقه‌های صفحهٔ کاربران؛ state از [UsersUiState] می‌آید. */
+/** Bulk-group picker state for the shared crossfade. */
+private sealed interface BulkGroupPickerState {
+    data object Loading : BulkGroupPickerState
+    data class Error(val message: String?) : BulkGroupPickerState
+    data class Empty(val noGroups: Boolean) : BulkGroupPickerState
+    data object Content : BulkGroupPickerState
+}
+
 @Composable
 internal fun UsersScreenDialogs(
     ui: UsersUiState,
@@ -616,25 +627,42 @@ internal fun UsersScreenDialogs(
                 )
                 PGSearchBar(groupQuery, onQueryChange = { groupQuery = it },
                     placeholder = stringResource(R.string.ue_search_groups))
-                when {
-                    ui.groupOptionsLoading && ui.groupOptions.isEmpty() -> Text(
+                val bulkGroupState: BulkGroupPickerState = when {
+                    ui.groupOptionsLoading && ui.groupOptions.isEmpty() ->
+                        BulkGroupPickerState.Loading
+                    ui.groupOptionsError != null && ui.groupOptions.isEmpty() ->
+                        BulkGroupPickerState.Error(ui.groupOptionsError)
+                    visibleGroups.isEmpty() ->
+                        BulkGroupPickerState.Empty(ui.groupOptions.isEmpty())
+                    else -> BulkGroupPickerState.Content
+                }
+                DsStateCrossfade(
+                    state = bulkGroupState,
+                    label = "bulkGroupPicker",
+                    contentKey = { it::class }
+                ) { pickerState ->
+                when (pickerState) {
+                    BulkGroupPickerState.Loading -> Text(
                         stringResource(R.string.bt_loading),
-                        fontSize = DsFont.Caption, color = theme.mutedColor
+                        fontSize = DsFont.Caption, color = theme.mutedColor,
+                        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
                     )
-                    ui.groupOptionsError != null && ui.groupOptions.isEmpty() -> Column(
+                    is BulkGroupPickerState.Error -> Column(
                         verticalArrangement = Arrangement.spacedBy(DsSpacing.Sm)
                     ) {
                         // Load failure / no permission is not "no groups".
-                        Text(ui.groupOptionsError ?: stringResource(R.string.groups_load_failed),
-                            fontSize = DsFont.Caption, color = theme.dangerTextColor)
+                        Text(pickerState.message ?: stringResource(R.string.groups_load_failed),
+                            fontSize = DsFont.Caption, color = theme.dangerTextColor,
+                            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite })
                         PGSecondaryButton(stringResource(R.string.retry),
                             onClick = { ui.loadGroupOptions() })
                     }
-                    visibleGroups.isEmpty() -> Text(
-                        stringResource(if (ui.groupOptions.isEmpty()) R.string.ue_no_groups else R.string.no_results),
-                        fontSize = DsFont.Caption, color = theme.mutedColor
+                    is BulkGroupPickerState.Empty -> Text(
+                        stringResource(if (pickerState.noGroups) R.string.ue_no_groups else R.string.no_results),
+                        fontSize = DsFont.Caption, color = theme.mutedColor,
+                        modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
                     )
-                    else -> Column(
+                    BulkGroupPickerState.Content -> Column(
                         Modifier.fillMaxWidth().heightIn(max = 320.dp)
                             .verticalScroll(rememberScrollState()),
                         verticalArrangement = Arrangement.spacedBy(DsSpacing.Sm)
@@ -661,6 +689,7 @@ internal fun UsersScreenDialogs(
                             }
                         }
                     }
+                }
                 }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md)) {
                     PGSecondaryButton(stringResource(R.string.us_cancel),
@@ -841,7 +870,8 @@ internal fun UsersScreenDialogs(
             templates = templates, periodRecord = store.readPeriodRecord(session.baseUrl, user.id),
             editorSaving = ui.editorSaving, editorError = ui.editorError, editorSaveBlocked = ui.editorWriteUnconfirmed,
             actionsBusy = ui.actionBusy,
-            onDismiss = { if (!ui.editorSaving) { ui.editorError = null; ui.editorWriteUnconfirmed = false; ui.selectedUser = null } },
+            // Pure removal: the sheet guard already vetoed busy/editing.
+            onDismiss = { ui.editorError = null; ui.editorWriteUnconfirmed = false; ui.selectedUser = null },
             onSave = { limitGb, expireShamsi ->
                 ui.saveEditor {
                     val iso = if (limitGb.keepExpire) null else JalaliCalendar.shamsiToIso(expireShamsi)
@@ -940,9 +970,7 @@ internal fun UsersScreenDialogs(
             session = session,
             debtorInfo = dInfo,
             onMarkDebtor = { ui.selectedUser = null; ui.debtorDialogUser = user },
-            onClearDebt = {
-                if (ui.clearDebt(user, dInfo)) ui.selectedUser = null
-            },
+            onClearDebt = { ui.clearDebt(user, dInfo) },
             // دادهٔ تازهٔ ورقه به ردیفِ پشتش هم می‌رسد (فاز ۶.۲: وصلهٔ ردیف، نه رفرشِ کلِ لیست).
             onRefreshed = { fresh ->
                 ui.patchRows(setOf(fresh.id)) { fresh }
@@ -983,7 +1011,7 @@ internal fun UsersScreenDialogs(
             }
         }
     }
-    if (ui.createUser) UserEditorDialog(initial = null, onDismiss = { if (!ui.editorSaving) { ui.editorError = null; ui.editorWriteUnconfirmed = false; ui.createUser = false } }, onSave = { limitGb, expireShamsi ->
+    if (ui.createUser) UserEditorDialog(initial = null, onDismiss = { ui.editorError = null; ui.editorWriteUnconfirmed = false; ui.createUser = false }, saveCommittedVersion = ui.editorCommitVersion, onSave = { limitGb, expireShamsi ->
         ui.saveEditor {
             val iso = JalaliCalendar.shamsiToIso(expireShamsi)
             PanelApi.createUser(

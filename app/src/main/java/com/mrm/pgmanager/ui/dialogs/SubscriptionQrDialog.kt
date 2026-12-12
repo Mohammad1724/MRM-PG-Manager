@@ -203,7 +203,7 @@ fun SubscriptionQrDialog(user: PanelUser, onDismiss: () -> Unit) {
                             enabled = !busy && hasLink,
                             loading = busy
                         )
-                        PGTextButton(text = stringResource(R.string.qr_close), onClick = onDismiss)
+                        PGTextButton(text = stringResource(R.string.qr_close), onClick = { sheetState.requestClose() })
                     }
                 }
             }

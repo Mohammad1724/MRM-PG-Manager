@@ -112,7 +112,8 @@ internal class UsersUiState(
                 if (store.read() != session) return@launch
                 onEditorCommitted(editedUser?.id)
                 editorWriteUnconfirmed = false
-                createUser = false
+                // Create sheet closes itself (animated) on the commit
+                // version bump below; removing it here snapped it shut.
                 // A successful edit returns to this user's quick details, not
                 // the list. The details owner refreshes on the commit version.
                 editorCommitVersion++

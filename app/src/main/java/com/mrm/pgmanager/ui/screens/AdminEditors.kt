@@ -193,7 +193,11 @@ internal fun EditorPageScaffold(
                 footer(Modifier, false)
             } else {
                 val density = LocalDensity.current
-                val floating = WindowInsets.ime.getBottom(density) == 0
+                val floating by remember(density) {
+                    androidx.compose.runtime.derivedStateOf {
+                        WindowInsets.ime.getBottom(density) == 0
+                    }
+                }
                 var footerHeightPx by remember { mutableStateOf(0) }
                 val clearance = with(density) { footerHeightPx.toDp() }
                 Box(Modifier.fillMaxWidth().weight(1f)) {
@@ -563,9 +567,10 @@ fun AdminEditorPage(
                     visualTransformation = PasswordVisualTransformation(),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password)
                 )
-                if ("password" in fieldErrors) {
-                    InfraFieldError(stringResource(R.string.ar_password_too_short))
-                }
+                AnimatedInfraFieldError(
+                    if ("password" in fieldErrors)
+                        stringResource(R.string.ar_password_too_short) else null
+                )
                 MrmText(
                     stringResource(R.string.ar_admin_password_hint),
                     fontSize = DsFont.Caption, color = LocalThemeState.current.mutedColor
@@ -588,9 +593,10 @@ fun AdminEditorPage(
                     visualTransformation = PasswordVisualTransformation(),
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password)
                 )
-                if ("passwordConfirm" in fieldErrors) {
-                    InfraFieldError(stringResource(R.string.ar_password_mismatch))
-                }
+                AnimatedInfraFieldError(
+                    if ("passwordConfirm" in fieldErrors)
+                        stringResource(R.string.ar_password_mismatch) else null
+                )
             }
             // قفل‌های سمتِ پنل (app/operation/admin.py): نقشِ ادمینِ مالک عوض
             // نمی‌شود و نمی‌شود حسابِ خودت را غیرفعال کرد — پنل هر دو را ۴۰۳

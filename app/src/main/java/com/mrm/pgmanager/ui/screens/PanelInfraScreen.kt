@@ -31,6 +31,7 @@ import com.mrm.pgmanager.ui.components.MrmEmptyState
 import com.mrm.pgmanager.ui.components.LocalPageActive
 import com.mrm.pgmanager.ui.components.PGPageHeader
 import com.mrm.pgmanager.ui.designsystem.DsSpacing
+import com.mrm.pgmanager.ui.designsystem.DsStateCrossfade
 import com.mrm.pgmanager.ui.theme.LocalThemeState
 
 /** Server infrastructure, including node management and read-only network inventories.
@@ -38,6 +39,13 @@ import com.mrm.pgmanager.ui.theme.LocalThemeState
  * tab bar, switching sections goes back through the hub. [onBack] is null
  * inside the Manage Panel shell (the shell header carries back-to-hub).
  */
+/** Panel-infra body state for the shared crossfade. */
+private sealed interface PanelInfraBodyState {
+    data object AccessLoading : PanelInfraBodyState
+    data class Permission(val unavailable: Boolean) : PanelInfraBodyState
+    data object Content : PanelInfraBodyState
+}
+
 @Composable
 fun PanelInfraScreen(
     session: Session,
@@ -131,33 +139,50 @@ fun PanelInfraScreen(
         // stays mounted on permission loss. Otherwise an unreadable
         // section shows the permission state instead of cached data.
         val sectionMountable = initialTabId in readableSectionIds || editorOpen
-        if (accessUnknown || !sectionMountable) {
+        // Access skeleton / permission / section crossfade as one
+        // state; entering Permission is instant so a section that
+        // lost read access never fades out over it. The unavailable
+        // variant snapshots in the state for the leaving layer.
+        val infraBodyState: PanelInfraBodyState = when {
+            accessUnknown -> PanelInfraBodyState.AccessLoading
+            !sectionMountable -> PanelInfraBodyState.Permission(
+                accessState == com.mrm.pgmanager.data.AdminAccessState.Unavailable
+            )
+            else -> PanelInfraBodyState.Content
+        }
+        DsStateCrossfade(
+            state = infraBodyState,
+            modifier = Modifier.fillMaxWidth().weight(1f),
+            label = "panelInfraBody",
+            instantWhen = { _, to -> to is PanelInfraBodyState.Permission },
+            contentKey = { it::class }
+        ) { bodyState ->
+        when (bodyState) {
             // No readable section: never a blank page. While permissions are
             // unknown the access skeleton stands in; once resolved with no
             // read granted, an explicit permission empty-state replaces it.
-            Box(
-                Modifier.fillMaxWidth().weight(1f).padding(
+            PanelInfraBodyState.AccessLoading, is PanelInfraBodyState.Permission -> Box(
+                Modifier.fillMaxSize().padding(
                     start = DsSpacing.Screen, end = DsSpacing.Screen, top = DsSpacing.Mid
                 )
             ) {
-                if (accessUnknown) {
+                if (bodyState is PanelInfraBodyState.AccessLoading) {
                     Box(Modifier.testTag("infra_access_loading")) { InfraSkeletonRows(readable = true) }
-                } else {
+                } else if (bodyState is PanelInfraBodyState.Permission) {
                     MrmEmptyState(
                         title = stringResource(
-                            if (accessState == com.mrm.pgmanager.data.AdminAccessState.Unavailable)
+                            if (bodyState.unavailable)
                                 R.string.access_unavailable_title else R.string.infra_read_permission
                         ),
                         subtitle = stringResource(
-                            if (accessState == com.mrm.pgmanager.data.AdminAccessState.Unavailable)
+                            if (bodyState.unavailable)
                                 R.string.access_unavailable else R.string.common_forbidden_hint
                         ),
                         icon = AppIcon.Lock
                     )
                 }
             }
-        } else {
-        Box(Modifier.fillMaxWidth().weight(1f)) {
+            PanelInfraBodyState.Content -> Box(Modifier.fillMaxSize()) {
             CompositionLocalProvider(LocalPageActive provides shellPageActive) {
                 when (initialTabId) {
                     "cores" -> CoresSection(
@@ -171,6 +196,7 @@ fun PanelInfraScreen(
                     else -> NodesSection(session)
                 }
             }
+        }
         }
         }
     }

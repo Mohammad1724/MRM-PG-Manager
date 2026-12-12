@@ -1,6 +1,8 @@
 package com.mrm.pgmanager.ui.screens
 
 import androidx.compose.animation.AnimatedVisibility
+import com.mrm.pgmanager.ui.designsystem.DsAccordionContent
+import com.mrm.pgmanager.ui.designsystem.dsChevronRotation
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -928,14 +930,15 @@ private fun VSectionCard(
                 }
                 if (collapsible) {
                     RoundedAppIcon(
-                        if (expanded) AppIcon.ChevronUp else AppIcon.ChevronDown,
-                        tint = theme.mutedColor, size = 18.dp
+                        AppIcon.ChevronDown,
+                        tint = theme.mutedColor, size = 18.dp,
+                        modifier = Modifier.dsChevronRotation(expanded)
                     )
                 }
             }
         }
         if (collapsible) {
-            AnimatedVisibility(visible = expanded) {
+            DsAccordionContent(expanded = expanded) {
                 Column(verticalArrangement = Arrangement.spacedBy(DsSpacing.Sm)) { content() }
             }
         } else {
@@ -3261,11 +3264,13 @@ private fun RawItemEditor(item: JSONObject, enabled: Boolean, tagPrefix: String,
             enabled = enabled
         )
         RoundedAppIcon(
-            if (showRaw) AppIcon.ChevronUp else AppIcon.ChevronDown,
-            tint = theme.mutedColor, size = 16.dp
+            AppIcon.ChevronDown,
+            tint = theme.mutedColor, size = 16.dp,
+            modifier = Modifier.dsChevronRotation(showRaw)
         )
     }
-    if (showRaw) {
+    DsAccordionContent(expanded = showRaw) {
+    Column(verticalArrangement = Arrangement.spacedBy(DsSpacing.Sm)) {
         HostEditorTextField(
             label = stringResource(R.string.core_visual_raw_item), value = rawText,
             onChange = { rawText = it }, enabled = enabled, singleLine = false,
@@ -3285,6 +3290,7 @@ private fun RawItemEditor(item: JSONObject, enabled: Boolean, tagPrefix: String,
             },
             enabled = enabled && parsed != null
         )
+    }
     }
 }
 

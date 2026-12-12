@@ -1,6 +1,9 @@
 package com.mrm.pgmanager.ui.screens
 
 import androidx.compose.foundation.BorderStroke
+import com.mrm.pgmanager.ui.components.PGProgressBar
+import com.mrm.pgmanager.ui.designsystem.animatedFloatValue
+import com.mrm.pgmanager.ui.designsystem.animatedBytes
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -15,7 +18,6 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
-import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -29,7 +31,9 @@ import com.mrm.pgmanager.ui.designsystem.DsFont
 import com.mrm.pgmanager.ui.designsystem.DsNeutral
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import com.mrm.pgmanager.R
 import androidx.compose.ui.text.font.FontWeight
@@ -51,12 +55,15 @@ import com.mrm.pgmanager.ui.designsystem.DsAccent
 import com.mrm.pgmanager.ui.designsystem.DsBorder
 import com.mrm.pgmanager.ui.designsystem.DsSemantic
 import com.mrm.pgmanager.ui.designsystem.pressScale
+import com.mrm.pgmanager.ui.designsystem.dsAnimateColor
 import com.mrm.pgmanager.ui.designsystem.spinWhile
 import com.mrm.pgmanager.ui.designsystem.DsRadius
 import com.mrm.pgmanager.ui.designsystem.DsSpacing
+import com.mrm.pgmanager.ui.designsystem.DsPullRefreshIndicator
 import com.mrm.pgmanager.ui.designsystem.MrmBusyIndicator
+import com.mrm.pgmanager.ui.designsystem.DsBannerSlot
+import com.mrm.pgmanager.ui.designsystem.DsStateCrossfade
 import com.mrm.pgmanager.ui.theme.LocalThemeState
-import com.mrm.pgmanager.ui.theme.primarySurface
 import com.mrm.pgmanager.utils.formatBytes
 import com.mrm.pgmanager.utils.ApiErrorMapper
 import com.mrm.pgmanager.utils.PanelVersion
@@ -66,6 +73,34 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
+/**
+ * Statistics system-card state for the shared crossfade; the sections
+ * below it do not depend on /api/system and stay outside. Content
+ * carries the stats snapshot, keyed by kind only so refreshes update
+ * in place without replaying a crossfade.
+ */
+private sealed interface StatisticsBodyState {
+    data object Loading : StatisticsBodyState
+    data class Error(val message: String?) : StatisticsBodyState
+    data class Content(val stats: SystemStats) : StatisticsBodyState
+    data object None : StatisticsBodyState
+}
+
+/** Traffic/count chart area state; points snapshot in Content, kind-keyed. */
+private sealed interface StatsChartState {
+    data object Loading : StatsChartState
+    data class Error(val message: String) : StatsChartState
+    data class Content(val points: List<TrafficPoint>, val error: String?) : StatsChartState
+}
+
+/** Node-usage card state; usage snapshot in Content, kind-keyed. */
+private sealed interface NodeUsageState {
+    data object Hidden : NodeUsageState
+    data object Loading : NodeUsageState
+    data class Error(val message: String) : NodeUsageState
+    data class Content(val usage: List<NodeUsage>, val error: String?) : NodeUsageState
+}
+
 @Composable
 fun StatisticsScreen(
     session: Session,
@@ -265,7 +300,7 @@ fun StatisticsScreen(
     }
     val pullState = rememberPullToRefreshState()
     PullToRefreshBox(isRefreshing = refreshing, onRefresh = { refresh() }, state = pullState,
-        indicator = { PullToRefreshDefaults.Indicator(isRefreshing = refreshing, state = pullState, modifier = Modifier.align(Alignment.TopCenter), containerColor = theme.cardSurfaceColor, color = theme.accentTextColor) }) {
+        indicator = { DsPullRefreshIndicator(isRefreshing = refreshing, state = pullState, modifier = Modifier.align(Alignment.TopCenter), containerColor = theme.cardSurfaceColor, color = theme.accentTextColor) }) {
 
         Column(Modifier.fillMaxSize().background(theme.backgroundColor).statusBarsPadding().verticalScroll(rememberScrollState()).padding(start = DsSpacing.Screen, end = DsSpacing.Screen, top = DsSpacing.Mid, bottom = DsSpacing.Mid), verticalArrangement = Arrangement.spacedBy(DsSpacing.Mid)) {
 
@@ -280,8 +315,8 @@ fun StatisticsScreen(
                 refreshLabel = refreshLabel
             )
 
-            resourceError?.let { InfraBanner(it, success = false) { resourceError = null } }
-            if (stats != null) loadError?.let { InfraBanner(it, success = false) { loadError = null } }
+            AnimatedInfraBanner(text = resourceError, success = false) { resourceError = null }
+            AnimatedInfraBanner(text = if (stats != null) loadError else null, success = false) { loadError = null }
 
             // ── Nodes selector
             Column(Modifier.fillMaxWidth().clip(DsRadius.Lg).background(theme.cardSurfaceColor).border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Lg).padding(horizontal = DsSpacing.Card, vertical = DsSpacing.Xs), verticalArrangement = Arrangement.spacedBy(DsSpacing.Sm)) {
@@ -302,20 +337,45 @@ fun StatisticsScreen(
                 }
             }
 
-            if (loading && stats == null) {
+            // Skeleton / error / system card crossfade as one state.
+            // Content -> error is instant (permission loss clearing
+            // the stats must not fade cached cards over the error).
+            val currentStats = stats
+            val statisticsBodyState: StatisticsBodyState = when {
+                currentStats != null -> StatisticsBodyState.Content(currentStats)
+                loading -> StatisticsBodyState.Loading
+                loadError != null -> StatisticsBodyState.Error(loadError)
+                else -> StatisticsBodyState.None
+            }
+            val loadingDesc = stringResource(R.string.state_loading)
+            DsStateCrossfade(
+                state = statisticsBodyState,
+                label = "statisticsBody",
+                instantWhen = { from, to ->
+                    from is StatisticsBodyState.Content && to is StatisticsBodyState.Error
+                },
+                contentKey = { it::class }
+            ) { bodyState ->
+                when (bodyState) {
+                StatisticsBodyState.Loading -> Column(
+                    modifier = Modifier.clearAndSetSemantics {
+                        contentDescription = loadingDesc
+                        liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite
+                    },
+                    verticalArrangement = Arrangement.spacedBy(DsSpacing.Mid)
+                ) {
                 // اسکلت هم‌شکلِ کارت‌های واقعی (همان مؤلفه‌ی صفحه‌ی کاربران/داشبورد) تا
                 // جای فرم‌ها رزرو شود و پرشِ چیدمان هنگام رسیدن داده رخ ندهد.
-                Column(verticalArrangement = Arrangement.spacedBy(DsSpacing.Mid)) {
                     SkeletonCard()
                     SkeletonCard()
                     SkeletonCard()
                 }
-            }
-            if (!loading && stats == null && loadError != null) {
-                MrmErrorState(onRetry = { scope.launch { load() } }, message = loadError)
-            }
+                is StatisticsBodyState.Error ->
+                    MrmErrorState(onRetry = { scope.launch { load() } }, message = bodyState.message)
 
-            stats?.let { s ->
+                is StatisticsBodyState.Content -> Column(verticalArrangement = Arrangement.spacedBy(DsSpacing.Mid)) {
+                    val s = bodyState.stats
+
                 // نسبت‌های سیستم — یک‌بار حساب می‌شوند و به حلقه‌ها می‌روند.
                 val memFraction = if (s.memTotal > 0) (s.memUsed.toFloat() / s.memTotal) else 0f
                 val diskFraction = if (s.diskTotal > 0) (s.diskUsed.toFloat() / s.diskTotal) else 0f
@@ -334,7 +394,7 @@ fun StatisticsScreen(
                     PGRingStatRow(spacing = DsSpacing.Md) {
                         PGRingStatCard(
                             label = stringResource(R.string.cpu_usage),
-                            value = if (s.cpuUsage.isFinite()) com.mrm.pgmanager.utils.localizedPercent(formatPercent(s.cpuUsage), isFa) else "—",
+                            value = if (s.cpuUsage.isFinite()) com.mrm.pgmanager.utils.localizedPercent(formatPercent(animatedFloatValue(s.cpuUsage)), isFa) else "—",
                             icon = AppIcon.Gauge,
                             modifier = Modifier.weight(1f).fillMaxHeight(),
                             fraction = cpuFraction,
@@ -343,7 +403,7 @@ fun StatisticsScreen(
                         )
                         PGRingStatCard(
                             label = stringResource(R.string.ram_usage),
-                            value = formatBytes(s.memUsed),
+                            value = formatBytes(animatedBytes(s.memUsed)),
                             icon = AppIcon.Memory,
                             modifier = Modifier.weight(1f).fillMaxHeight(),
                             fraction = memFraction,
@@ -354,7 +414,7 @@ fun StatisticsScreen(
                     PGRingStatRow(spacing = DsSpacing.Md) {
                         PGRingStatCard(
                             label = stringResource(R.string.disk_usage),
-                            value = formatBytes(s.diskUsed),
+                            value = formatBytes(animatedBytes(s.diskUsed)),
                             icon = AppIcon.Storage,
                             modifier = Modifier.weight(1f).fillMaxHeight(),
                             fraction = diskFraction,
@@ -365,7 +425,7 @@ fun StatisticsScreen(
                         // رنگِ تم نشان می‌دهد.
                         PGRingStatCard(
                             label = stringResource(R.string.total_traffic),
-                            value = formatBytes(totalTraffic),
+                            value = formatBytes(animatedBytes(totalTraffic)),
                             icon = AppIcon.Storage,
                             modifier = Modifier.weight(1f).fillMaxHeight(),
                             segments = listOf(
@@ -381,7 +441,7 @@ fun StatisticsScreen(
                     PGRingStatRow(spacing = DsSpacing.Md) {
                         PGRingStatCard(
                             label = stringResource(R.string.download),
-                            value = formatBytes(s.incomingBandwidth),
+                            value = formatBytes(animatedBytes(s.incomingBandwidth)),
                             icon = AppIcon.Download,
                             modifier = Modifier.weight(1f).fillMaxHeight(),
                             fraction = downShare,
@@ -392,7 +452,7 @@ fun StatisticsScreen(
                         )
                         PGRingStatCard(
                             label = stringResource(R.string.upload),
-                            value = formatBytes(s.outgoingBandwidth),
+                            value = formatBytes(animatedBytes(s.outgoingBandwidth)),
                             icon = AppIcon.Upload,
                             modifier = Modifier.weight(1f).fillMaxHeight(),
                             fraction = upShare,
@@ -407,7 +467,9 @@ fun StatisticsScreen(
                         Column { Text(stringResource(R.string.uptime), fontSize = DsFont.Caption, color = theme.mutedColor); MrmText(com.mrm.pgmanager.utils.uptimeText(s.uptimeSeconds), fontSize = DsFont.Body, fontWeight = FontWeight.Bold) }
                     }
                 }
-
+                }
+                StatisticsBodyState.None -> Spacer(Modifier.height(0.dp))
+                }
             }
             // بخش‌های زیر به /api/system وابسته نیستند؛ خطای آن نباید آمارِ
             // سالمِ ترافیک/تعداد/نودها را پنهان کند.
@@ -465,12 +527,23 @@ fun StatisticsScreen(
                             }
                         )
                     }
-                    if (nodes.isEmpty()) {
-                        // N7: فهرست خالیِ خطازده با «نودی وجود ندارد» فرق دارد.
+                    // N7: فهرست خالیِ خطازده با «نودی وجود ندارد» فرق دارد.
+                    var retainedNodesEmpty by remember { mutableStateOf<Pair<String, Boolean>?>(null) }
+                    val nodesEmptyText = if (nodes.isEmpty()) {
+                        (nodesError ?: stringResource(R.string.st_node_none)) to (nodesError != null)
+                    } else null
+                    SideEffect { if (nodesEmptyText != null) retainedNodesEmpty = nodesEmptyText }
+                    DsBannerSlot(visible = nodes.isEmpty()) {
+                        val (emptyText, emptyIsError) = retainedNodesEmpty ?: ("" to false)
                         Text(
-                            nodesError ?: stringResource(R.string.st_node_none),
+                            emptyText,
                             fontSize = DsFont.Caption,
-                            color = if (nodesError != null) theme.dangerTextColor else theme.mutedColor
+                            color = if (emptyIsError) theme.dangerTextColor else theme.mutedColor,
+                            modifier = if (nodes.isEmpty()) {
+                                Modifier.semantics {
+                                    liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite
+                                }
+                            } else Modifier.clearAndSetSemantics {}
                         )
                     }
                     val nodeActionSurface = theme.cardSurfaceColor
@@ -499,7 +572,7 @@ fun StatisticsScreen(
                             verticalArrangement = Arrangement.spacedBy(DsSpacing.Xxs)
                         ) {
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md)) {
-                                Box(Modifier.size(7.dp).clip(DsRadius.Full).background(statusColor))
+                                Box(Modifier.size(7.dp).clip(DsRadius.Full).background(dsAnimateColor(statusColor, "nodeStatusDot")))
                                 MrmText(n.name, fontSize = 11.5.sp, fontWeight = FontWeight.Bold, maxLines = 1, modifier = Modifier.weight(1f))
                                 Text(statusText, fontSize = DsFont.Caption, fontWeight = FontWeight.SemiBold, color = Color(WcagContrast.forTextOn(statusColor.toArgb(), theme.searchBgColor.toArgb())), maxLines = 1)
                                 // N1: پنل برای reconnect مجوز nodes.reconnect می‌خواهد؛ دکمه فقط برای نقشِ مجاز.
@@ -609,15 +682,40 @@ fun StatisticsScreen(
                         if (trafficPending) MrmBusyIndicator(color = theme.accentIconColor, size = 16.dp, strokeWidth = 2.dp)
                         else MrmText(if (trafficError != null && trafficPoints.isEmpty()) "—" else formatBytes(periodTotal), isTechnical = true, fontSize = DsFont.Body, fontWeight = FontWeight.SemiBold)
                     }
-                    if (trafficPending) {
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
-                            MrmBusyIndicator(color = theme.accentIconColor, size = 20.dp, strokeWidth = 2.dp)
+                    val trafficChartState: StatsChartState = when {
+                        trafficPending -> StatsChartState.Loading
+                        trafficError != null && trafficPoints.isEmpty() ->
+                            StatsChartState.Error(trafficError!!)
+                        else -> StatsChartState.Content(trafficPoints, trafficError)
+                    }
+                    DsStateCrossfade(
+                        state = trafficChartState,
+                        label = "statsTrafficChart",
+                        contentKey = { it::class }
+                    ) { chartState ->
+                        when (chartState) {
+                            StatsChartState.Loading -> Row(
+                                Modifier.fillMaxWidth().clearAndSetSemantics {
+                                    contentDescription = loadingDesc
+                                    liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite
+                                },
+                                horizontalArrangement = Arrangement.Center
+                            ) {
+                                MrmBusyIndicator(color = theme.accentIconColor, size = 20.dp, strokeWidth = 2.dp)
+                            }
+                            is StatsChartState.Error ->
+                                SectionErrorRow(chartState.message) { scope.launch { load(silent = true) } }
+                            is StatsChartState.Content -> Column(
+                                verticalArrangement = Arrangement.spacedBy(DsSpacing.Md)
+                            ) {
+                                UsageChart(points = chartState.points, accent = theme.accentPrimary, themeIsDark = theme.isDark, emptyActionLabel = stringResource(R.string.chart_empty_refresh), onEmptyAction = { scope.launch { load(silent = true) } }, valueFormatter = ::formatBytes)
+                                var retainedTrafficError by remember { mutableStateOf(chartState.error) }
+                                SideEffect { if (chartState.error != null) retainedTrafficError = chartState.error }
+                                DsBannerSlot(visible = chartState.error != null) {
+                                    SectionErrorRow(retainedTrafficError.orEmpty()) { scope.launch { load(silent = true) } }
+                                }
+                            }
                         }
-                    } else if (trafficError != null && trafficPoints.isEmpty()) {
-                        SectionErrorRow(trafficError!!) { scope.launch { load(silent = true) } }
-                    } else {
-                        UsageChart(points = trafficPoints, accent = theme.accentPrimary, themeIsDark = theme.isDark, emptyActionLabel = stringResource(R.string.chart_empty_refresh), onEmptyAction = { scope.launch { load(silent = true) } }, valueFormatter = ::formatBytes)
-                        trafficError?.let { SectionErrorRow(it) { scope.launch { load(silent = true) } } }
                     }
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
                         Box(Modifier.clip(DsRadius.Xs).background(theme.accentPrimary.copy(alpha = 0.12f)).border(BorderStroke(DsBorder.Hairline, theme.accentPrimary.copy(alpha = 0.24f)), DsRadius.Xs).padding(horizontal = DsSpacing.Md, vertical = DsSpacing.Xs)) {
@@ -628,20 +726,51 @@ fun StatisticsScreen(
 
                 // ── Node Traffic (uplink/downlink reported by the nodes themselves)
                 val nodeUsageList = nodeUsage
-                if (canNodeStats && nodeUsageList != null) {
-                    NodeTrafficCard(
-                        usage = nodeUsageList,
-                        nodes = nodes,
-                        range = trafficRange,
-                        scopeLabel = selectedNode?.name ?: stringResource(R.string.all_nodes),
-                        onRefresh = { scope.launch { load(silent = true) } }
-                    )
-                    nodeUsageError?.let { SectionErrorRow(it) { scope.launch { load(silent = true) } } }
-                } else if (canNodeStats && (nodeUsageLoading || nodeUsageError != null)) {
-                    Column(Modifier.fillMaxWidth().clip(DsRadius.Lg).background(theme.cardSurfaceColor).border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Lg).padding(DsSpacing.Card), verticalArrangement = Arrangement.spacedBy(DsSpacing.Md)) {
-                        Text(stringResource(R.string.st_node_traffic), fontSize = DsFont.Body, fontWeight = FontWeight.SemiBold, color = theme.inkColor)
-                        if (nodeUsageLoading) MrmBusyIndicator(color = theme.accentIconColor, size = 18.dp, strokeWidth = 2.dp)
-                        else SectionErrorRow(nodeUsageError!!) { scope.launch { load(silent = true) } }
+                val nodeUsageState: NodeUsageState = when {
+                    canNodeStats && nodeUsageList != null ->
+                        NodeUsageState.Content(nodeUsageList, nodeUsageError)
+                    canNodeStats && nodeUsageLoading -> NodeUsageState.Loading
+                    canNodeStats && nodeUsageError != null ->
+                        NodeUsageState.Error(nodeUsageError!!)
+                    else -> NodeUsageState.Hidden
+                }
+                DsStateCrossfade(
+                    state = nodeUsageState,
+                    label = "statsNodeUsage",
+                    instantWhen = { _, to -> to is NodeUsageState.Hidden },
+                    contentKey = { it::class }
+                ) { usageState ->
+                    when (usageState) {
+                        NodeUsageState.Hidden -> Spacer(Modifier.height(0.dp))
+                        is NodeUsageState.Content -> Column(
+                            verticalArrangement = Arrangement.spacedBy(DsSpacing.Mid)
+                        ) {
+                            NodeTrafficCard(
+                                usage = usageState.usage,
+                                nodes = nodes,
+                                range = trafficRange,
+                                scopeLabel = selectedNode?.name ?: stringResource(R.string.all_nodes),
+                                onRefresh = { scope.launch { load(silent = true) } }
+                            )
+                            var retainedNodeUsageError by remember { mutableStateOf(usageState.error) }
+                            SideEffect { if (usageState.error != null) retainedNodeUsageError = usageState.error }
+                            DsBannerSlot(visible = usageState.error != null) {
+                                SectionErrorRow(retainedNodeUsageError.orEmpty()) { scope.launch { load(silent = true) } }
+                            }
+                        }
+                        else -> Column(Modifier.fillMaxWidth().clip(DsRadius.Lg).background(theme.cardSurfaceColor).border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Lg).padding(DsSpacing.Card), verticalArrangement = Arrangement.spacedBy(DsSpacing.Md)) {
+                            Text(stringResource(R.string.st_node_traffic), fontSize = DsFont.Body, fontWeight = FontWeight.SemiBold, color = theme.inkColor)
+                            if (usageState is NodeUsageState.Loading) {
+                                Box(Modifier.clearAndSetSemantics {
+                                    contentDescription = loadingDesc
+                                    liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite
+                                }) {
+                                    MrmBusyIndicator(color = theme.accentIconColor, size = 18.dp, strokeWidth = 2.dp)
+                                }
+                            } else if (usageState is NodeUsageState.Error) {
+                                SectionErrorRow(usageState.message) { scope.launch { load(silent = true) } }
+                            }
+                        }
                     }
                 }
 
@@ -692,15 +821,40 @@ fun StatisticsScreen(
                             )
                         }
                     }
-                    if (countPending) {
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
-                            MrmBusyIndicator(color = theme.accentIconColor, size = 20.dp, strokeWidth = 2.dp)
+                    val countChartState: StatsChartState = when {
+                        countPending -> StatsChartState.Loading
+                        countError != null && countResult == null ->
+                            StatsChartState.Error(countError!!)
+                        else -> StatsChartState.Content(countPoints, countError)
+                    }
+                    DsStateCrossfade(
+                        state = countChartState,
+                        label = "statsCountChart",
+                        contentKey = { it::class }
+                    ) { chartState ->
+                        when (chartState) {
+                            StatsChartState.Loading -> Row(
+                                Modifier.fillMaxWidth().clearAndSetSemantics {
+                                    contentDescription = loadingDesc
+                                    liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite
+                                },
+                                horizontalArrangement = Arrangement.Center
+                            ) {
+                                MrmBusyIndicator(color = theme.accentIconColor, size = 20.dp, strokeWidth = 2.dp)
+                            }
+                            is StatsChartState.Error ->
+                                SectionErrorRow(chartState.message) { scope.launch { load(silent = true) } }
+                            is StatsChartState.Content -> Column(
+                                verticalArrangement = Arrangement.spacedBy(DsSpacing.Md)
+                            ) {
+                                UsageChart(points = chartState.points, accent = DsSemantic.Warning, themeIsDark = theme.isDark, emptyActionLabel = stringResource(R.string.chart_empty_refresh), onEmptyAction = { scope.launch { load(silent = true) } }, valueFormatter = { com.mrm.pgmanager.utils.localizedCount(it, isFa) })
+                                var retainedCountError by remember { mutableStateOf(chartState.error) }
+                                SideEffect { if (chartState.error != null) retainedCountError = chartState.error }
+                                DsBannerSlot(visible = chartState.error != null) {
+                                    SectionErrorRow(retainedCountError.orEmpty()) { scope.launch { load(silent = true) } }
+                                }
+                            }
                         }
-                    } else if (countError != null && countResult == null) {
-                        SectionErrorRow(countError!!) { scope.launch { load(silent = true) } }
-                    } else {
-                        UsageChart(points = countPoints, accent = DsSemantic.Warning, themeIsDark = theme.isDark, emptyActionLabel = stringResource(R.string.chart_empty_refresh), onEmptyAction = { scope.launch { load(silent = true) } }, valueFormatter = { com.mrm.pgmanager.utils.localizedCount(it, isFa) })
-                        countError?.let { SectionErrorRow(it) { scope.launch { load(silent = true) } } }
                     }
                     Spacer(Modifier.height(DsSpacing.NavClearance))
                 }
@@ -739,9 +893,19 @@ private fun NodeTrafficCard(
             Text("${stringResource(range.labelRes)} · $scopeLabel", fontSize = DsFont.Caption, color = theme.accentTextColor, fontWeight = FontWeight.Medium, maxLines = 1)
         }
         Text(stringResource(R.string.st_node_traffic_desc), fontSize = DsFont.Caption, color = theme.mutedColor, lineHeight = 13.sp)
-        if (usage.isEmpty() || grandTotal == 0L) {
-            Text(stringResource(R.string.st_node_traffic_empty), fontSize = DsFont.Caption, color = theme.mutedColor)
-        } else {
+        DsStateCrossfade(
+            state = usage.isEmpty() || grandTotal == 0L,
+            label = "nodeTrafficEmpty"
+        ) { empty ->
+        if (empty) {
+            Text(
+                stringResource(R.string.st_node_traffic_empty),
+                fontSize = DsFont.Caption, color = theme.mutedColor,
+                modifier = Modifier.semantics {
+                    liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite
+                }
+            )
+        } else Column(verticalArrangement = Arrangement.spacedBy(DsSpacing.Md)) {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(DsSpacing.Screen, Alignment.CenterHorizontally), verticalAlignment = Alignment.CenterVertically) {
                 MrmText(stringResource(R.string.st_node_traffic_down, com.mrm.pgmanager.utils.formatBytesIsolated(totalDown)), fontSize = DsFont.Caption, fontWeight = FontWeight.SemiBold, color = theme.successTextColor)
                 MrmText(stringResource(R.string.st_node_traffic_up, com.mrm.pgmanager.utils.formatBytesIsolated(totalUp)), fontSize = DsFont.Caption, fontWeight = FontWeight.SemiBold, color = theme.accentTextColor)
@@ -760,11 +924,15 @@ private fun NodeTrafficCard(
                             isTechnical = true, fontSize = DsFont.Caption, color = theme.mutedColor, maxLines = 1
                         )
                     }
-                    Box(Modifier.fillMaxWidth().height(4.dp).clip(DsRadius.Full).background(if (theme.isDark) Color.White.copy(0.10f) else DsNeutral.BackgroundAlt)) {
-                        if (share > 0.005f) Box(Modifier.fillMaxWidth(share).fillMaxHeight().background(DsSemantic.Success, DsRadius.Full))
-                    }
+                    PGProgressBar(
+                        progress = share,
+                        modifier = Modifier.fillMaxWidth(),
+                        track = if (theme.isDark) Color.White.copy(0.10f) else DsNeutral.BackgroundAlt,
+                        fill = DsSemantic.Success
+                    )
                 }
             }
+        }
         }
     }
 }
@@ -795,12 +963,14 @@ private fun StatsRangeChip(label: String, selected: Boolean, onClick: () -> Unit
     ) {
         Box(
             Modifier.heightIn(min = 32.dp).clip(shape)
-                .primarySurface(theme, selected, shape, idle = theme.searchBgColor, idleBorder = theme.borderColor)
+                .background(dsAnimateColor(if (selected) theme.accentPrimary else theme.searchBgColor, "statsRangeBackground"))
+                .border(BorderStroke(if (selected) 1.dp else DsBorder.Hairline, dsAnimateColor(if (selected) theme.primaryEdge else theme.borderColor, "statsRangeBorder")), shape)
                 .padding(horizontal = DsSpacing.Mid, vertical = DsSpacing.Xs),
             contentAlignment = Alignment.Center
         ) {
-            Text(label, fontSize = DsFont.Body, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-                color = if (selected) theme.onPrimary else theme.mutedColor)
+            // Always SemiBold: selection must not widen the chip.
+            Text(label, fontSize = DsFont.Body, fontWeight = FontWeight.SemiBold,
+                color = dsAnimateColor(if (selected) theme.onPrimary else theme.mutedColor, "statsRangeContent"))
         }
     }
 }
@@ -829,7 +999,13 @@ private fun StatsRangeChip(label: String, selected: Boolean, onClick: () -> Unit
 @Composable
 private fun SectionErrorRow(message: String, onRetry: () -> Unit) {
     val theme = LocalThemeState.current
-    Column(verticalArrangement = Arrangement.spacedBy(DsSpacing.Xs)) {
+    Column(
+        verticalArrangement = Arrangement.spacedBy(DsSpacing.Xs),
+        // Arrival by crossfade/banner-slot must reach TalkBack.
+        modifier = Modifier.semantics {
+            liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite
+        }
+    ) {
         Text(message, fontSize = DsFont.Caption, color = theme.dangerTextColor)
         Text(
             stringResource(R.string.retry),

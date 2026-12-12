@@ -1,6 +1,8 @@
 package com.mrm.pgmanager.ui.dialogs
 
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.liveRegion
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
@@ -53,6 +55,14 @@ import java.util.Date
 import java.util.Locale
 import java.time.LocalDate
 
+/** Bulk-apply template list state for the shared crossfade. */
+private sealed interface BulkApplyTemplatesState {
+    data object Loading : BulkApplyTemplatesState
+    data object Failed : BulkApplyTemplatesState
+    data object Empty : BulkApplyTemplatesState
+    data class Content(val templates: List<UserTemplateItem>) : BulkApplyTemplatesState
+}
+
 @Composable
 fun BulkApplyTemplateDialog(
     templates: List<UserTemplateItem>,
@@ -99,16 +109,38 @@ fun BulkApplyTemplateDialog(
                 Text(stringResource(R.string.bt_title, selectedCount), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.ExtraBold, color = theme.inkColor)
                 Text(stringResource(R.string.bt_subtitle, selectedCount), color = theme.mutedColor, fontSize = DsFont.BodyLg)
 
-                if (isLoading) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md)) {
-                        MrmBusyIndicator(color = theme.accentIconColor, size = 13.dp, strokeWidth = 2.dp)
-                        Text(stringResource(R.string.bt_loading), fontSize = DsFont.Caption, color = theme.mutedColor)
+                val templatesState: BulkApplyTemplatesState = when {
+                    isLoading -> BulkApplyTemplatesState.Loading
+                    loadFailed -> BulkApplyTemplatesState.Failed
+                    templates.isNotEmpty() -> BulkApplyTemplatesState.Content(templates)
+                    else -> BulkApplyTemplatesState.Empty
+                }
+                DsStateCrossfade(
+                    state = templatesState,
+                    label = "bulkApplyTemplates",
+                    contentKey = { it::class }
+                ) { currentTemplates ->
+                when (currentTemplates) {
+                BulkApplyTemplatesState.Loading -> Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md),
+                    modifier = Modifier.semantics {
+                        liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite
                     }
-                } else if (loadFailed) {
-                    Text(stringResource(R.string.bt_load_failed), fontSize = DsFont.Caption, color = theme.dangerTextColor)
-                } else if (templates.isNotEmpty()) {
+                ) {
+                    MrmBusyIndicator(color = theme.accentIconColor, size = 13.dp, strokeWidth = 2.dp)
+                    Text(stringResource(R.string.bt_loading), fontSize = DsFont.Caption, color = theme.mutedColor)
+                }
+                BulkApplyTemplatesState.Failed -> Text(
+                    stringResource(R.string.bt_load_failed),
+                    fontSize = DsFont.Caption, color = theme.dangerTextColor,
+                    modifier = Modifier.semantics {
+                        liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite
+                    }
+                )
+                is BulkApplyTemplatesState.Content -> {
                     Column(verticalArrangement = Arrangement.spacedBy(DsSpacing.Sm), modifier = Modifier.fillMaxWidth().heightIn(max = 200.dp).verticalScroll(rememberScrollState())) {
-                        templates.forEach { t ->
+                        currentTemplates.templates.forEach { t ->
                             val sel = selectedTemplateId == t.id
                             // ردیف انتخاب تمپلت: انتخاب‌شده = پرکنندهٔ اصلیِ تم + متنِ روی آن، بقیه = کاشی خاکستری.
                             Box(
@@ -124,8 +156,15 @@ fun BulkApplyTemplateDialog(
                             }
                         }
                     }
-                } else {
-                    Text(stringResource(R.string.bt_none), fontSize = DsFont.Caption, color = theme.dangerTextColor)
+                }
+                BulkApplyTemplatesState.Empty -> Text(
+                    stringResource(R.string.bt_none),
+                    fontSize = DsFont.Caption, color = theme.dangerTextColor,
+                    modifier = Modifier.semantics {
+                        liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite
+                    }
+                )
+                }
                 }
 
                 CompactGlassField(value = note, onValueChange = { if (!saving) note = it }, placeholder = stringResource(R.string.bt_note_hint), label = stringResource(R.string.ue_note), leading = "", keyboardType = androidx.compose.ui.text.input.KeyboardType.Text)

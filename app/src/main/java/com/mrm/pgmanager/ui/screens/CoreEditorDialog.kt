@@ -1,6 +1,10 @@
 package com.mrm.pgmanager.ui.screens
 
 import androidx.compose.foundation.background
+import com.mrm.pgmanager.ui.designsystem.dsLeavingBlock
+import com.mrm.pgmanager.ui.designsystem.DsTransition
+import androidx.compose.animation.AnimatedContent
+import com.mrm.pgmanager.ui.components.DsStateTextSlot
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -60,6 +64,7 @@ import com.mrm.pgmanager.ui.designsystem.DsFont
 import org.json.JSONObject
 import com.mrm.pgmanager.ui.designsystem.DsRadius
 import com.mrm.pgmanager.ui.designsystem.DsSpacing
+import com.mrm.pgmanager.ui.designsystem.dsAnimateItem
 import com.mrm.pgmanager.ui.designsystem.DsSemantic
 import com.mrm.pgmanager.ui.designsystem.WcagContrast
 import com.mrm.pgmanager.ui.dialogs.ConfirmActionDialog
@@ -224,7 +229,27 @@ internal fun CoreEditorDialog(
                     ) {
                         // تب‌های ویرایشگر عینِ پنل (Inbounds اول)؛ «اتصال‌ها»
                         // همان انتخابِ تگ‌های مستثنی/فالبکِ پنل است.
-                        if (unsupportedType) {
+                        // 8-tab content transition: directional fade/slide
+                        // + size morph; leaving tab is pointer/semantics
+                        // blocked so its fields cannot be edited mid-exit.
+                        // -2 = unsupported type, -1 = WireGuard mode.
+                        val coreTabState = when {
+                            unsupportedType -> -2
+                            wireGuard -> -1
+                            else -> section
+                        }
+                        AnimatedContent(
+                            targetState = coreTabState,
+                            transitionSpec = {
+                                DsTransition.tabSwitch<Int>(targetState > initialState).invoke(this)
+                            },
+                            label = "coreEditorTabs"
+                        ) { tab ->
+                        Column(
+                            Modifier.dsLeavingBlock(tab != coreTabState),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                        if (tab == -2) {
                             // Panel implements only Xray/WireGuard cores; an
                             // mtproto/singbox core gets an honest limited
                             // editor (name/type + raw JSON), not Xray tabs.
@@ -239,7 +264,7 @@ internal fun CoreEditorDialog(
                                 modifier = Modifier.fillMaxWidth(),
                                 enabled = !saving && !blocked
                             )
-                        } else if (wireGuard) {
+                        } else if (tab == -1) {
                             Text(stringResource(R.string.core_visual_wg_hint), fontSize = DsFont.Body, color = theme.mutedColor)
                             CoreBindingsContent(
                                 draft = draft, saving = saving || blocked, tagsLoading = tagsLoading,
@@ -254,7 +279,7 @@ internal fun CoreEditorDialog(
                                 onOpenJson = { jsonOpen = true }
                             )
                         } else {
-                            when (section) {
+                            when (tab) {
                                 0 -> CoreInboundsTab(
                                     configJson = draft.config, enabled = !saving && !blocked,
                                     onChange = { onDraftChange(draft.copy(config = it)) },
@@ -298,6 +323,8 @@ internal fun CoreEditorDialog(
                                     onOpenJson = { jsonOpen = true }
                                 )
                             }
+                        }
+                        }
                         }
                     }
                     Spacer(Modifier.height(footerHeight))
@@ -491,17 +518,20 @@ internal fun CoreTagSelectorDialog(
                 "core_editor_tag_picker_close", onDismiss)
         }
     ) {
-        if (filtered.isEmpty()) {
-            Text(stringResource(if (tags.isEmpty()) R.string.core_no_tags else R.string.no_results),
-                modifier = Modifier.padding(8.dp), fontSize = DsFont.BodyLg, color = theme.mutedColor)
-        } else {
+        DsStateTextSlot(
+            visible = filtered.isEmpty(),
+            text = stringResource(if (tags.isEmpty()) R.string.core_no_tags else R.string.no_results),
+            color = theme.mutedColor,
+            modifier = Modifier.padding(8.dp)
+        )
+        if (filtered.isNotEmpty()) {
             LazyColumn(Modifier.weight(1f, fill = false).testTag("core_editor_tag_picker_list")) {
                 items(filtered, key = { it }) { tag ->
                     val checked = tag in selected
                     val storable = coreTagCanRoundTrip(tag)
                     val canToggle = storable || checked
                     Row(
-                        Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                        dsAnimateItem().fillMaxWidth().heightIn(min = 48.dp)
                             .toggleable(value = checked, enabled = canToggle, role = Role.Checkbox, onValueChange = { onToggle(tag) })
                             .testTag("core_editor_tag_option_$tag").padding(horizontal = 8.dp, vertical = 8.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -616,15 +646,18 @@ private fun CoreBindingsContent(
     if (draft.hasUnstorableTags()) {
         Text(stringResource(R.string.err_core_tags_storage), fontSize = DsFont.Body, color = theme.mutedColor)
     }
-    if (tagsLoading) {
-        Text(
-            stringResource(R.string.core_tags_loading), fontSize = DsFont.Body, color = theme.mutedColor,
-            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }.testTag("core_editor_tags_loading")
-        )
-    } else if (availableTags == null) {
-        Text(
-            stringResource(R.string.core_tags_unavailable), fontSize = DsFont.Body, color = theme.mutedColor,
-            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }.testTag("core_editor_tags_error")
-        )
-    }
+    DsStateTextSlot(
+        visible = tagsLoading,
+        text = stringResource(R.string.core_tags_loading),
+        color = theme.mutedColor,
+        fontSize = DsFont.Body,
+        modifier = Modifier.testTag("core_editor_tags_loading")
+    )
+    DsStateTextSlot(
+        visible = !tagsLoading && availableTags == null,
+        text = stringResource(R.string.core_tags_unavailable),
+        color = theme.mutedColor,
+        fontSize = DsFont.Body,
+        modifier = Modifier.testTag("core_editor_tags_error")
+    )
 }

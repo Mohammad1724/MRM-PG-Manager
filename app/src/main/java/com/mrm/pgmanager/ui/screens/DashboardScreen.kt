@@ -1,6 +1,8 @@
 package com.mrm.pgmanager.ui.screens
 
 import androidx.compose.foundation.BorderStroke
+import com.mrm.pgmanager.ui.designsystem.animatedFloatValue
+import com.mrm.pgmanager.ui.designsystem.animatedBytes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.border
@@ -11,12 +13,12 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
-import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -49,6 +51,9 @@ import com.mrm.pgmanager.ui.designsystem.DsAccent
 import com.mrm.pgmanager.ui.designsystem.DsBorder
 import com.mrm.pgmanager.ui.designsystem.pressScale
 import com.mrm.pgmanager.ui.designsystem.spinWhile
+import com.mrm.pgmanager.ui.designsystem.DsBannerSlot
+import com.mrm.pgmanager.ui.designsystem.DsStateCrossfade
+import com.mrm.pgmanager.ui.designsystem.DsPullRefreshIndicator
 import com.mrm.pgmanager.ui.designsystem.MrmBusyIndicator
 import com.mrm.pgmanager.ui.designsystem.animatedCount
 import com.mrm.pgmanager.ui.designsystem.DsRadius
@@ -65,6 +70,19 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.isActive
 
 @OptIn(ExperimentalMaterial3Api::class)
+/**
+ * Dashboard body state for the shared crossfade. Content carries the
+ * stats snapshot for the leaving layer; the content key is the kind
+ * only, so a refresh updating stats in place never replays a
+ * whole-dashboard crossfade.
+ */
+private sealed interface DashboardBodyState {
+    data object Loading : DashboardBodyState
+    data class Error(val message: String?) : DashboardBodyState
+    data class Content(val stats: SystemStats) : DashboardBodyState
+    data object None : DashboardBodyState
+}
+
 @Composable
 fun DashboardScreen(
     session: Session,
@@ -317,7 +335,7 @@ fun DashboardScreen(
 
     val pullState = rememberPullToRefreshState()
     PullToRefreshBox(isRefreshing = manualRefreshing, onRefresh = { refreshManually() }, state = pullState, modifier = Modifier.fillMaxSize(),
-        indicator = { PullToRefreshDefaults.Indicator(isRefreshing = manualRefreshing, state = pullState, modifier = Modifier.align(Alignment.TopCenter), containerColor = theme.cardSurfaceColor, color = theme.accentIconColor) }) {
+        indicator = { DsPullRefreshIndicator(isRefreshing = manualRefreshing, state = pullState, modifier = Modifier.align(Alignment.TopCenter), containerColor = theme.cardSurfaceColor, color = theme.accentIconColor) }) {
 
         Column(Modifier.fillMaxSize().background(theme.backgroundColor).statusBarsPadding().verticalScroll(rememberScrollState()).padding(start = DsSpacing.Screen, end = DsSpacing.Screen, top = DsSpacing.Mid, bottom = DsSpacing.Mid), verticalArrangement = Arrangement.spacedBy(DsSpacing.Mid)) {
 
@@ -333,30 +351,26 @@ fun DashboardScreen(
                 refreshLabel = refreshLabel
             )
 
-            // I3: به‌جای اسپینر مرکزی، اسکلتی با همان ریختِ صفحه (دو کارت کاربر،
-            // یک کارت تمام‌عرض و دو ردیف حلقه) تا چیدمان قبل از داده پرش نکند.
-            if (loading && stats == null) Column(verticalArrangement = Arrangement.spacedBy(DsSpacing.Mid)) {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(DsSpacing.CardGap)) {
-                    SkeletonCard(Modifier.weight(1f).height(86.dp))
-                    SkeletonCard(Modifier.weight(1f).height(86.dp))
-                }
-                SkeletonCard(Modifier.fillMaxWidth().height(72.dp))
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(DsSpacing.CardGap)) {
-                    SkeletonCard(Modifier.weight(1f).height(104.dp))
-                    SkeletonCard(Modifier.weight(1f).height(104.dp))
-                }
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(DsSpacing.CardGap)) {
-                    SkeletonCard(Modifier.weight(1f).height(104.dp))
-                    SkeletonCard(Modifier.weight(1f).height(104.dp))
-                }
-                SkeletonCard(Modifier.fillMaxWidth().height(64.dp))
+            // Inline error + offline banner arrive/leave animated
+            // (DsBannerSlot); retained values render the exit after
+            // the state clears, semantics clear while leaving.
+            var retainedError by remember { mutableStateOf(error) }
+            SideEffect { if (error != null) retainedError = error }
+            DsBannerSlot(visible = error != null && stats != null) {
+                Text(
+                    retainedError.orEmpty(), color = theme.dangerTextColor,
+                    fontSize = DsFont.Caption,
+                    modifier = if (error == null) Modifier.clearAndSetSemantics {}
+                    else Modifier.semantics { liveRegion = LiveRegionMode.Polite }
+                )
             }
-            if (error != null && stats == null) {
-                MrmErrorState(onRetry = { scope.launch { load() } }, message = error)
-            } else error?.let { Text(it, color = theme.dangerTextColor, fontSize = DsFont.Caption) }
-            offlineAt?.let { cachedAt ->
+            var retainedOfflineAt by remember { mutableStateOf(offlineAt) }
+            SideEffect { if (offlineAt != null) retainedOfflineAt = offlineAt }
+            DsBannerSlot(visible = offlineAt != null) {
+                val cachedAt = retainedOfflineAt ?: 0L
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm),
-                    modifier = Modifier.fillMaxWidth().clip(DsRadius.Md).background(theme.accentPrimary.copy(alpha = 0.12f)).border(BorderStroke(DsBorder.Hairline, theme.accentPrimary.copy(alpha = 0.24f)), DsRadius.Md).padding(horizontal = DsSpacing.Mid, vertical = DsSpacing.Md)) {
+                    modifier = (if (offlineAt == null) Modifier.clearAndSetSemantics {} else Modifier)
+                        .fillMaxWidth().clip(DsRadius.Md).background(theme.accentPrimary.copy(alpha = 0.12f)).border(BorderStroke(DsBorder.Hairline, theme.accentPrimary.copy(alpha = 0.24f)), DsRadius.Md).padding(horizontal = DsSpacing.Mid, vertical = DsSpacing.Md)) {
                     RoundedAppIcon(AppIcon.Warning, tint = theme.accentIconColor, size = 12.dp)
                     Text(
                         stringResource(R.string.offline_state, java.text.SimpleDateFormat("HH:mm", java.util.Locale.US).format(java.util.Date(cachedAt))),
@@ -400,7 +414,57 @@ fun DashboardScreen(
                 }
             }
 
-            stats?.let { s ->
+            // Skeleton / error / content crossfade as one body state
+            // (banners above stay put; they no longer sit between the
+            // skeleton and the content). Content -> error is instant:
+            // that path is permission loss clearing the stats, and the
+            // cached cards must not fade out over the error.
+            val currentStats = stats
+            val dashboardBodyState: DashboardBodyState = when {
+                currentStats != null -> DashboardBodyState.Content(currentStats)
+                loading -> DashboardBodyState.Loading
+                error != null -> DashboardBodyState.Error(error)
+                else -> DashboardBodyState.None
+            }
+            val loadingDesc = stringResource(R.string.state_loading)
+            DsStateCrossfade(
+                state = dashboardBodyState,
+                label = "dashboardBody",
+                instantWhen = { from, to ->
+                    from is DashboardBodyState.Content && to is DashboardBodyState.Error
+                },
+                contentKey = { it::class }
+            ) { bodyState ->
+                when (bodyState) {
+            // I3: به‌جای اسپینر مرکزی، اسکلتی با همان ریختِ صفحه (دو کارت کاربر،
+            // یک کارت تمام‌عرض و دو ردیف حلقه) تا چیدمان قبل از داده پرش نکند.
+            DashboardBodyState.Loading -> Column(
+                    modifier = Modifier.clearAndSetSemantics {
+                        contentDescription = loadingDesc
+                        liveRegion = LiveRegionMode.Polite
+                    },
+                    verticalArrangement = Arrangement.spacedBy(DsSpacing.Mid)
+                ) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(DsSpacing.CardGap)) {
+                    SkeletonCard(Modifier.weight(1f).height(86.dp))
+                    SkeletonCard(Modifier.weight(1f).height(86.dp))
+                }
+                SkeletonCard(Modifier.fillMaxWidth().height(72.dp))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(DsSpacing.CardGap)) {
+                    SkeletonCard(Modifier.weight(1f).height(104.dp))
+                    SkeletonCard(Modifier.weight(1f).height(104.dp))
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(DsSpacing.CardGap)) {
+                    SkeletonCard(Modifier.weight(1f).height(104.dp))
+                    SkeletonCard(Modifier.weight(1f).height(104.dp))
+                }
+                SkeletonCard(Modifier.fillMaxWidth().height(64.dp))
+            }
+                is DashboardBodyState.Error ->
+                    MrmErrorState(onRetry = { scope.launch { load() } }, message = bodyState.message)
+                is DashboardBodyState.Content -> Column(verticalArrangement = Arrangement.spacedBy(DsSpacing.Mid)) {
+                    val s = bodyState.stats
+
                 // ── کاربران، بالای صفحه (Above the fold)
                 //
                 // مهم‌ترین عددِ عملیاتیِ اپ «آنلاین» است؛ قبلاً بلوکِ کاربران
@@ -428,7 +492,7 @@ fun DashboardScreen(
                         }
                         // این بَج قبلاً عددِ ثابتِ «93.2%» بود و با دادهٔ واقعی جور
                         // درنمی‌آمد؛ حالا از خودِ آمار حساب می‌شود.
-                        PGBadge(percentOf(s.activeUsers, s.totalUsers, isFa))
+                        PGBadge(percentOf(animatedCount(s.activeUsers), animatedCount(s.totalUsers), isFa))
                     }
                 }
                 // Online Users full width
@@ -440,7 +504,7 @@ fun DashboardScreen(
                         }
                         Text(com.mrm.pgmanager.utils.localizedCount(animatedCount(s.onlineUsers), isFa), fontSize = DsFont.Title, fontWeight = FontWeight.Bold, color = theme.inkColor)
                     }
-                    PGBadge(percentOf(s.onlineUsers, s.totalUsers, isFa))
+                    PGBadge(percentOf(animatedCount(s.onlineUsers), animatedCount(s.totalUsers), isFa))
                 }
 
                 // ── معیارهای سیستم، حالا با نمودارِ حلقه‌ای
@@ -466,7 +530,7 @@ fun DashboardScreen(
                 PGRingStatRow(spacing = DsSpacing.CardGap) {
                     PGRingStatCard(
                         label = stringResource(R.string.cpu_usage),
-                        value = if (s.cpuUsage.isFinite()) com.mrm.pgmanager.utils.localizedPercent(formatPercent(s.cpuUsage), isFa) else "—",
+                        value = if (s.cpuUsage.isFinite()) com.mrm.pgmanager.utils.localizedPercent(formatPercent(animatedFloatValue(s.cpuUsage)), isFa) else "—",
                         icon = AppIcon.Gauge,
                         modifier = statsCardModifier,
                         fraction = cpuFraction,
@@ -475,7 +539,7 @@ fun DashboardScreen(
                     )
                     PGRingStatCard(
                         label = stringResource(R.string.ram_usage),
-                        value = formatBytes(s.memUsed),
+                        value = formatBytes(animatedBytes(s.memUsed)),
                         icon = AppIcon.Memory,
                         modifier = statsCardModifier,
                         fraction = memFraction,
@@ -486,7 +550,7 @@ fun DashboardScreen(
                 PGRingStatRow(spacing = DsSpacing.CardGap) {
                     PGRingStatCard(
                         label = stringResource(R.string.disk_usage),
-                        value = formatBytes(s.diskUsed),
+                        value = formatBytes(animatedBytes(s.diskUsed)),
                         icon = AppIcon.Storage,
                         modifier = statsCardModifier,
                         fraction = diskFraction,
@@ -498,7 +562,7 @@ fun DashboardScreen(
                     val (downColor, upColor) = accentPair()
                     PGRingStatCard(
                         label = stringResource(R.string.total_traffic),
-                        value = formatBytes(totalTraffic),
+                        value = formatBytes(animatedBytes(totalTraffic)),
                         icon = AppIcon.Storage,
                         modifier = statsCardModifier,
                         segments = listOf(
@@ -557,7 +621,7 @@ fun DashboardScreen(
                             Row(Modifier.fillMaxWidth().clip(DsRadius.Sm).background(theme.searchBgColor).border(BorderStroke(DsBorder.Hairline, theme.borderSubtle), DsRadius.Sm).padding(horizontal = DsSpacing.Md, vertical = DsSpacing.Sm),
                                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
                                 Row(horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm), verticalAlignment = Alignment.CenterVertically) {
-                                    if (row.dot != Color.Transparent) Box(Modifier.size(7.dp).clip(DsRadius.Full).background(row.dot))
+                                    if (row.dot != Color.Transparent) Box(Modifier.size(7.dp).clip(DsRadius.Full).background(com.mrm.pgmanager.ui.designsystem.dsAnimateColor(row.dot, "dashboardStatusDot")))
                                     else RoundedAppIcon(AppIcon.Users, tint = theme.mutedColor, size = 12.dp)
                                     Text(row.label, fontSize = DsFont.Caption, color = theme.inkColor, fontWeight = FontWeight.Medium)
                                 }
@@ -615,13 +679,29 @@ fun DashboardScreen(
                             emptyActionLabel = stringResource(R.string.chart_empty_refresh),
                             onEmptyAction = { scope.launch { load(silent = true) } }
                         )
-                        if (chartLoading && trafficPoints.isEmpty()) {
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
+                        // Chart sub-states arrive/leave animated like
+                        // banners; retained values render the exit.
+                        DsBannerSlot(visible = chartLoading && trafficPoints.isEmpty()) {
+                            Row(
+                                Modifier.fillMaxWidth()
+                                    .clearAndSetSemantics {
+                                        contentDescription = loadingDesc
+                                        liveRegion = LiveRegionMode.Polite
+                                    },
+                                horizontalArrangement = Arrangement.Center
+                            ) {
                                 MrmBusyIndicator(color = theme.accentIconColor, size = 18.dp, strokeWidth = 2.dp)
                             }
                         }
-                        chartError?.let { message ->
-                            Column(verticalArrangement = Arrangement.spacedBy(DsSpacing.Xs)) {
+                        var retainedChartError by remember { mutableStateOf(chartError) }
+                        SideEffect { if (chartError != null) retainedChartError = chartError }
+                        DsBannerSlot(visible = chartError != null) {
+                            val message = retainedChartError.orEmpty()
+                            Column(
+                                verticalArrangement = Arrangement.spacedBy(DsSpacing.Xs),
+                                modifier = if (chartError == null) Modifier.clearAndSetSemantics {}
+                                else Modifier.semantics { liveRegion = LiveRegionMode.Polite }
+                            ) {
                                 Text(message, fontSize = DsFont.Caption, color = theme.dangerTextColor)
                                 Text(
                                     stringResource(R.string.retry),
@@ -636,12 +716,17 @@ fun DashboardScreen(
                         // While a range loads (or failed), no trend/period
                         // text under the new label; once loaded empty,
                         // "No trend yet" is the honest state.
-                        if (trafficPoints.isNotEmpty() || (!chartLoading && chartError == null)) run {
-                            val totalPeriod = trafficPoints.sumOf { it.totalTraffic }
+                        val trendVisible = trafficPoints.isNotEmpty() || (!chartLoading && chartError == null)
+                        val trendSnapshot = if (trendVisible) {
+                            trafficPoints.sumOf { it.totalTraffic } to trafficTrendPercent(trafficPoints)
+                        } else null
+                        var retainedTrend by remember { mutableStateOf(trendSnapshot) }
+                        SideEffect { if (trendSnapshot != null) retainedTrend = trendSnapshot }
+                        DsBannerSlot(visible = trendVisible) {
+                            val (totalPeriod, trend) = retainedTrend ?: (0L to null)
                             // D1: مقایسهٔ سطل اول/آخر حذف شد (سطل آخر ناقص است و
                             // coerceAtLeast(1) درصد پوچ می‌ساخت)؛ میانگین دو نیمه با
                             // تابع خالصِ تست‌پذیر مقایسه می‌شود.
-                            val trend = trafficTrendPercent(trafficPoints)
                             val trendingText = when {
                                 trend == null -> stringResource(R.string.no_trend)
                                 trend >= 0 -> stringResource(R.string.trending_up, com.mrm.pgmanager.utils.localizedCount(trend, isFa))
@@ -735,6 +820,9 @@ fun DashboardScreen(
                 // Traffic mini chart separated (optional detailed)
                 // keep subtle spacing at bottom for nav bar
                 Spacer(Modifier.height(DsSpacing.NavClearance))
+                }
+                DashboardBodyState.None -> Spacer(Modifier.height(0.dp))
+                }
             }
         }
     }

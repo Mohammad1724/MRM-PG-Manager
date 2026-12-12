@@ -306,4 +306,22 @@ class EditorPageHostTest {
         }
         rule.onNodeWithTag("discard_dialog").assertIsDisplayed()
     }
+
+    @Test fun `editor enter slide sign follows layout direction`() {
+        // Forward side: LTR enters from the right, RTL from the left —
+        // same contract as the Manage Panel hub switch.
+        assertEquals(1, editorPageSlideSign(isRtl = false))
+        assertEquals(-1, editorPageSlideSign(isRtl = true))
+    }
+
+    @Test fun `predictive back transform clamps and honours reduce motion`() {
+        assertEquals(1f, editorPredictiveScale(0f, reduceMotion = false), 0.001f)
+        assertEquals(0.92f, editorPredictiveScale(1f, reduceMotion = false), 0.001f)
+        assertEquals(0.92f, editorPredictiveScale(2f, reduceMotion = false), 0.001f)
+        assertEquals(0.06f, editorPredictiveTranslationFraction(1f, reduceMotion = false), 0.001f)
+        assertEquals(0f, editorPredictiveTranslationFraction(-1f, reduceMotion = false), 0.001f)
+        // Reduce-motion: the page does not move under the gesture at all.
+        assertEquals(1f, editorPredictiveScale(1f, reduceMotion = true), 0.001f)
+        assertEquals(0f, editorPredictiveTranslationFraction(1f, reduceMotion = true), 0.001f)
+    }
 }

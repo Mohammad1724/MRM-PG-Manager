@@ -1,6 +1,9 @@
 package com.mrm.pgmanager.ui.screens
 
 import androidx.compose.foundation.BorderStroke
+import com.mrm.pgmanager.ui.designsystem.dsAnimateColor
+import com.mrm.pgmanager.ui.designsystem.DsAccordionContent
+import com.mrm.pgmanager.ui.designsystem.dsChevronRotation
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -44,12 +47,9 @@ import com.mrm.pgmanager.ui.components.PGPrimaryButton
 import com.mrm.pgmanager.ui.components.NotificationPermissionCard
 import com.mrm.pgmanager.ui.components.rememberNotificationPermissionState
 import com.mrm.pgmanager.ui.components.PGSecondaryButton
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.ui.graphics.graphicsLayer
 import com.mrm.pgmanager.ui.designsystem.DsAnim
 import com.mrm.pgmanager.ui.designsystem.DsBorder
 import com.mrm.pgmanager.ui.designsystem.DsFont
-import com.mrm.pgmanager.ui.designsystem.DsTransition
 import com.mrm.pgmanager.ui.designsystem.pressScale
 import com.mrm.pgmanager.ui.designsystem.DsRadius
 import com.mrm.pgmanager.ui.designsystem.DsSpacing
@@ -194,7 +194,8 @@ fun SettingsScreen(
             // تک‌ردیفهٔ اسکرول‌خور، مثلِ تب‌های تنظیماتِ پنل و زیرساخت؛ در حالتِ
             // wrap شش بخشِ تنظیمات به دو ردیفِ ناهموار می‌شکستند و تبِ انتخابی
             // از بقیه بلندتر دیده می‌شد.
-            compact = true, singleRow = true
+            compact = true, singleRow = true,
+            pagerFraction = { pagerState.currentPage + pagerState.currentPageOffsetFraction }
         )
 
         // ── محتوای بخشِ انتخاب‌شده
@@ -411,22 +412,13 @@ private fun ExpandableSettingsGroup(
                 Text(subtitle, fontSize = DsFont.Caption, color = theme.mutedColor)
             }
             // به‌جای عوض‌کردنِ آیکون (که پرش داشت) خودِ شِوران می‌چرخد.
-            val chevronRotation by animateFloatAsState(
-                targetValue = if (expanded) 180f else 0f,
-                animationSpec = DsAnim.normal(),
-                label = "chevron"
-            )
             RoundedAppIcon(
                 AppIcon.ChevronDown,
                 tint = theme.mutedColor, size = 16.dp,
-                modifier = Modifier.graphicsLayer { rotationZ = chevronRotation }
+                modifier = Modifier.dsChevronRotation(expanded)
             )
         }
-        androidx.compose.animation.AnimatedVisibility(
-            visible = expanded,
-            enter = DsTransition.expandEnter,
-            exit = DsTransition.expandExit
-        ) {
+        DsAccordionContent(expanded = expanded) {
             Column(
                 Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(DsSpacing.SectionGap)
@@ -611,11 +603,11 @@ private fun LampSwatch(
     val theme = LocalThemeState.current
     Row(
         modifier.heightIn(min = 48.dp).clip(DsRadius.Md)
-            .background(if (selected) lamp.primary.copy(.14f) else theme.searchBgColor)
+            .background(dsAnimateColor(if (selected) lamp.primary.copy(.14f) else theme.searchBgColor, "lampSelectionBackground"))
             .border(
                 BorderStroke(
                     if (selected) 1.2.dp else DsBorder.Hairline,
-                    if (selected) lamp.primary.copy(.55f) else theme.borderColor
+                    dsAnimateColor(if (selected) lamp.primary.copy(.55f) else theme.borderColor, "lampSelectionBorder")
                 ),
                 DsRadius.Md
             )
@@ -646,7 +638,7 @@ private fun LampSwatch(
             ),
             fontSize = DsFont.Caption,
             fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-            color = if (selected) theme.inkColor else theme.mutedColor,
+            color = dsAnimateColor(if (selected) theme.inkColor else theme.mutedColor, "lampSelectionContent"),
             maxLines = 1
         )
     }

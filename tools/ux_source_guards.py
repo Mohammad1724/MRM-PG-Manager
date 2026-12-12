@@ -15,7 +15,8 @@ def user_editor_guard(source):
     return all(token in text for token in (
         'funrequestExit(closeSheet:Boolean){if(saving)returnif(isDirty()){discardClosesSheet=closeSheetdiscardConfirm=true}elsefinishDismiss(closeSheet)}',
         'detailsExit?.requestReturn={currentRequestDismiss()}',
-        'saving->false', 'isDirty()->{requestExit(closeSheet=false);false}',
+        'saving->false', 'isDirty()->{discardClosesSheet=false;discardConfirm=true;false}',
+        'sheetState.closeNow()',
         'requestExit(closeSheet=true)', 'finishDismiss(discardClosesSheet)',
         'onClose=requestDismiss', 'closeEnabled=!saving', 'page=detailsExit!=null',
     ))
@@ -27,7 +28,8 @@ def covered_page_guard(source):
         'alpha=if(covered)0felse1f',
         'translationX=if(covered)COVERED_OFFSCREEN_PXelse0f',
         'if(covered)Modifier.semantics{invisibleToUser()}',
-        'BackHandler(enabled=covered){registry.back()}',
+        'PredictiveBackHandler(enabled=covered){events->',
+        'registry.back()',
         'valtop=entries.lastOrNull()?:return',
         'top.back.value.invoke()',
     ))
@@ -40,16 +42,19 @@ def inventory_editor_guard(source, declaration):
         return False
     text = compact(parts[1])
     baseline = 'editorMemory.retain("baseline"){draftSnapshot()}'
-    live_snapshot = (
-        'funrequestDismiss(){if(saving)returnvalsnapshot=draftSnapshot()'
-        in compact(re.sub(r"//[^\n]*", "", parts[1]))
-    )
-    return live_snapshot and all(token in text for token in (
+    # Animated close wiring: the sheet guard reads the live draft at
+    # tap time (saving veto, dirty -> discard dialog), X/Cancel route
+    # through requestClose so the guard is asked exactly once, and
+    # onSheetDismiss is pure caller removal after the exit. Discard
+    # confirm and save success close via closeNow (no guard re-ask).
+    return all(token in text for token in (
         baseline,
-        'funrequestDismiss(){if(saving)return',
-        'if(snapshot!=baseline)confirmDiscard=trueelseonDismiss()',
+        'saving->false',
+        'draftSnapshot()!=baseline->{confirmDiscard=true',
+        'funrequestDismiss(){', 'sheetState.requestClose()',
         'EditorPageScaffold(', 'onBack=::requestDismiss',
-    )) and 'AppDialog(' not in text
+        'onSheetDismiss=onDismiss',
+    )) and text.count('sheetState.closeNow()') >= 2 and 'AppDialog(' not in text
 
 
 def bulk_selection_guard(users, state):

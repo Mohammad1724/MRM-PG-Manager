@@ -3,6 +3,7 @@ package com.mrm.pgmanager.ui.dialogs
 import androidx.compose.ui.res.stringResource
 
 import com.mrm.pgmanager.ui.designsystem.AppDialog
+import com.mrm.pgmanager.ui.designsystem.dsAnimateColor
 import com.mrm.pgmanager.R
 import com.mrm.pgmanager.ui.designsystem.DsFont
 import com.mrm.pgmanager.ui.dialogs.paneTitle
@@ -93,7 +94,7 @@ internal fun ExpiryPresetSelector(days: String, onSelect: (Int) -> Unit) {
                 Modifier.weight(1f).heightIn(min = 48.dp).clip(DsRadius.Sm)
                     .selectable(selected = selected, role = Role.RadioButton, onClick = { onSelect(value) })
                     .background(theme.searchBgColor)
-                    .border(BorderStroke(if (selected) DsBorder.Focus else DsBorder.Hairline, if (selected) theme.accentTextColor else theme.controlBorderColor), DsRadius.Sm)
+                    .border(BorderStroke(if (selected) DsBorder.Focus else DsBorder.Hairline, dsAnimateColor(if (selected) theme.accentTextColor else theme.controlBorderColor, "expiryPresetBorder")), DsRadius.Sm)
                     .padding(DsSpacing.Xs),
                 contentAlignment = Alignment.Center
             ) {

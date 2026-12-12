@@ -128,27 +128,27 @@ fun QuickActionSheet(
                             Box(Modifier.clip(DsRadius.Md).background(c.copy(.14f)).padding(horizontal = DsSpacing.Mid, vertical = DsSpacing.Sm)) { Text(label, fontSize = DsFont.Caption, fontWeight = FontWeight.Bold, color = c) }
                         }
                         Spacer(Modifier.width(DsSpacing.Sm))
-                        PGCloseButton(onClick = onDismiss)
+                        PGCloseButton(onClick = { sheetState.requestClose() })
                     }
                     
                     Column(verticalArrangement = Arrangement.spacedBy(DsSpacing.Mid)) {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(DsSpacing.Mid)) {
-                            if (canEdit) QuickActionRow(AppIcon.Template, stringResource(R.string.qa_template), theme.inkColor, Modifier.weight(1f), enabled = !busy) { onUseTemplate(); onDismiss() }
-                            if (canEdit) QuickActionRow(AppIcon.Edit, stringResource(R.string.qa_edit), theme.accentPrimary, Modifier.weight(1f), enabled = !busy) { onEdit(); onDismiss() }
+                            if (canEdit) QuickActionRow(AppIcon.Template, stringResource(R.string.qa_template), theme.inkColor, Modifier.weight(1f), enabled = !busy) { sheetState.requestClose { onUseTemplate() } }
+                            if (canEdit) QuickActionRow(AppIcon.Edit, stringResource(R.string.qa_edit), theme.accentPrimary, Modifier.weight(1f), enabled = !busy) { sheetState.requestClose { onEdit() } }
                         }
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(DsSpacing.Mid)) {
-                            if (canResetUsage) QuickActionRow(AppIcon.Reset, stringResource(R.string.qa_reset_data), theme.inkColor, Modifier.weight(1f), enabled = !busy) { onResetUsage(); onDismiss() }
-                            if (canEdit) QuickActionRow(AppIcon.Calendar, stringResource(R.string.qa_reset_time), theme.inkColor, Modifier.weight(1f), enabled = !busy) { onResetExpiry(); onDismiss() }
+                            if (canResetUsage) QuickActionRow(AppIcon.Reset, stringResource(R.string.qa_reset_data), theme.inkColor, Modifier.weight(1f), enabled = !busy) { sheetState.requestClose { onResetUsage() } }
+                            if (canEdit) QuickActionRow(AppIcon.Calendar, stringResource(R.string.qa_reset_time), theme.inkColor, Modifier.weight(1f), enabled = !busy) { sheetState.requestClose { onResetExpiry() } }
                         }
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(DsSpacing.Mid)) {
-                            QuickActionRow(AppIcon.Copy, stringResource(R.string.qa_copy_link), theme.inkColor, Modifier.weight(1f)) { onCopySub(); onDismiss() }
-                            QuickActionRow(AppIcon.Qr, stringResource(R.string.qa_show_qr), theme.inkColor, Modifier.weight(1f)) { onQr(); onDismiss() }
+                            QuickActionRow(AppIcon.Copy, stringResource(R.string.qa_copy_link), theme.inkColor, Modifier.weight(1f)) { sheetState.requestClose { onCopySub() } }
+                            QuickActionRow(AppIcon.Qr, stringResource(R.string.qa_show_qr), theme.inkColor, Modifier.weight(1f)) { sheetState.requestClose { onQr() } }
                         }
                         // دستگاه‌ها (HWID): دیدنِ همه و حذفِ یکی — کاربرِ عوض‌کرده‌گوشی
                         // وقتی سقف پر است همین‌جا آزاد می‌شود.
                         if (onDevices != null) {
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(DsSpacing.Mid)) {
-                                QuickActionRow(AppIcon.Device, stringResource(R.string.qa_devices), theme.inkColor, Modifier.fillMaxWidth()) { onDevices(); onDismiss() }
+                                QuickActionRow(AppIcon.Device, stringResource(R.string.qa_devices), theme.inkColor, Modifier.fillMaxWidth()) { sheetState.requestClose { onDevices() } }
                             }
                         }
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(DsSpacing.Mid)) {
@@ -156,18 +156,18 @@ fun QuickActionSheet(
                             // می‌نشیند؛ بدونِ مجوز/هندلر، فاصله‌گذار می‌ماند تا کاشیِ
                             // بدهکار دقیقاً همان اندازه و جایِ قبلی‌اش را نگه دارد.
                             if (canRevoke && onRevoke != null) {
-                                QuickActionRow(AppIcon.Reset, stringResource(R.string.ud_revoke), GlassAmber, Modifier.weight(1f), enabled = !busy) { onRevoke(); onDismiss() }
+                                QuickActionRow(AppIcon.Reset, stringResource(R.string.ud_revoke), GlassAmber, Modifier.weight(1f), enabled = !busy) { sheetState.requestClose { onRevoke() } }
                             } else {
                                 Spacer(Modifier.weight(1f))
                             }
                             QuickActionRow(if (isDebtor) AppIcon.CheckCircle else AppIcon.Warning, stringResource(if (isDebtor) R.string.qa_settle_debt else R.string.qa_debtor), GlassRed, Modifier.weight(1f), enabled = !busy) {
-                                if (onDebtor != null) { onDebtor(); onDismiss() } else { onDismiss() }
+                                if (onDebtor != null) { sheetState.requestClose { onDebtor() } } else { sheetState.requestClose() }
                             }
                         }
                         if (canToggle || canDelete) {
                             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(DsSpacing.Mid)) {
-                                if (canToggle) QuickActionRow(if (user.status == "disabled") AppIcon.CheckCircle else AppIcon.StatusDisabled, stringResource(if (user.status == "disabled") R.string.qa_enable else R.string.qa_disable), if (user.status == "disabled") GlassGreen else GlassAmber, Modifier.weight(1f), enabled = !busy) { onToggle(); onDismiss() }
-                                if (canDelete) QuickActionRow(AppIcon.Delete, stringResource(R.string.qa_delete), GlassRed, Modifier.weight(1f), enabled = !busy) { onDelete(); onDismiss() }
+                                if (canToggle) QuickActionRow(if (user.status == "disabled") AppIcon.CheckCircle else AppIcon.StatusDisabled, stringResource(if (user.status == "disabled") R.string.qa_enable else R.string.qa_disable), if (user.status == "disabled") GlassGreen else GlassAmber, Modifier.weight(1f), enabled = !busy) { sheetState.requestClose { onToggle() } }
+                                if (canDelete) QuickActionRow(AppIcon.Delete, stringResource(R.string.qa_delete), GlassRed, Modifier.weight(1f), enabled = !busy) { sheetState.requestClose { onDelete() } }
                             }
                         }
                     }

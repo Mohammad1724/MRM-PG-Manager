@@ -1,6 +1,7 @@
 package com.mrm.pgmanager.ui.dialogs
 
 import androidx.compose.ui.semantics.Role
+import com.mrm.pgmanager.ui.components.DsStateTextSlot
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -41,6 +42,7 @@ import com.mrm.pgmanager.ui.theme.primarySurface
 import com.mrm.pgmanager.ui.designsystem.DsBorder
 import com.mrm.pgmanager.ui.designsystem.DsRadius
 import com.mrm.pgmanager.ui.designsystem.MrmBusyIndicator
+import com.mrm.pgmanager.ui.designsystem.DsStateCrossfade
 import com.mrm.pgmanager.ui.screens.reconciledTemplateSelection
 import com.mrm.pgmanager.ui.screens.templateSelectionUsable
 import kotlinx.coroutines.Job
@@ -209,17 +211,24 @@ fun BulkCreateUsersDialog(
                             selectedIndex = if (useTemplate) 0 else 1,
                             enabled = templates.isNotEmpty() || !useTemplate
                         ) { useTemplate = it == 0 }
-                        if (templatesLoading) {
-                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md)) {
-                                MrmBusyIndicator(color = theme.accentIconColor, size = 13.dp, strokeWidth = 2.dp)
-                                Text(stringResource(R.string.bc_loading_templates), fontSize = DsFont.Caption, color = theme.mutedColor)
-                            }
-                        } else if (templatesFailed) {
-                            Text(stringResource(R.string.bc_templates_load_failed), fontSize = DsFont.Caption, color = theme.dangerTextColor)
-                        } else if (useTemplate && templates.isEmpty()) {
-                            Text(stringResource(R.string.bc_no_templates), fontSize = DsFont.Caption, color = theme.dangerTextColor)
-                        }
-                        if (useTemplate && templates.isNotEmpty()) {
+                        DsStateTextSlot(
+                            visible = templatesLoading || templatesFailed ||
+                                (useTemplate && templates.isEmpty()),
+                            text = stringResource(
+                                when {
+                                    templatesLoading -> R.string.bc_loading_templates
+                                    templatesFailed -> R.string.bc_templates_load_failed
+                                    else -> R.string.bc_no_templates
+                                }
+                            ),
+                            color = if (templatesLoading) theme.mutedColor else theme.dangerTextColor,
+                            fontSize = DsFont.Caption
+                        )
+                        DsStateCrossfade(
+                            state = useTemplate && templates.isNotEmpty(),
+                            label = "bulkCreateTemplateChips"
+                        ) { showChips ->
+                        if (showChips) {
                             // نامِ تمپلیت‌ها معمولاً فارسیِ کش‌دار است و تعدادشان هم
                             // ثابت نیست؛ همان دلیلی که چیپ‌ها را از اسکرولِ افقی درآوردیم.
                             PGWrapRow(modifier = Modifier.fillMaxWidth(), horizontalGap = DsSpacing.Sm, verticalGap = 0.dp) {
@@ -230,6 +239,7 @@ fun BulkCreateUsersDialog(
                                     }
                                 }
                             }
+                        }
                         }
                         if (!useTemplate) {
                             SettingsSwitchRow(stringResource(R.string.us_filter_no_expire), checked = days.isBlank() || com.mrm.pgmanager.utils.normalizePersianDigits(days).toIntOrNull() == 0) { unlimited -> days = if (unlimited) "" else "30" }

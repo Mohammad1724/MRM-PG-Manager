@@ -1,5 +1,8 @@
 package com.mrm.pgmanager.ui.screens
 import androidx.compose.ui.unit.dp
+import androidx.compose.animation.animateContentSize
+import com.mrm.pgmanager.ui.designsystem.dsChevronRotation
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
 
@@ -45,6 +48,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
@@ -78,7 +83,10 @@ import com.mrm.pgmanager.ui.designsystem.DsFont
 import com.mrm.pgmanager.ui.designsystem.DsRadius
 import com.mrm.pgmanager.ui.designsystem.DsSemantic
 import com.mrm.pgmanager.ui.designsystem.DsSpacing
+import com.mrm.pgmanager.ui.designsystem.DsStateCrossfade
 import com.mrm.pgmanager.ui.designsystem.MrmBusyIndicator
+import com.mrm.pgmanager.ui.designsystem.dsAnimateItem
+import com.mrm.pgmanager.ui.designsystem.dsAnimateColor
 import com.mrm.pgmanager.ui.designsystem.listIntro
 import com.mrm.pgmanager.ui.designsystem.rememberListIntro
 import com.mrm.pgmanager.ui.dialogs.ChipSelector
@@ -476,6 +484,24 @@ fun NodeLogsScreen(
  * وضعیت و شمارش در یک ردیف، اکشن‌ها قاب‌دار و هم‌وزن با سوییچِ زمان کنارشان —
  * تا خودِ لاگ بیشترِ صفحه را بگیرد، نه پشتهٔ فیلترها.
  */
+/** Node-logs body state for the shared crossfade (error snapshot inside). */
+private sealed interface NodeLogsBodyState {
+    data object NoPermission : NodeLogsBodyState
+    data object Loading : NodeLogsBodyState
+    data class Error(val message: String?) : NodeLogsBodyState
+    data object NeedListPermission : NodeLogsBodyState
+    data object NoNode : NodeLogsBodyState
+    data object Content : NodeLogsBodyState
+}
+
+/** Log-lines area state; filtered counts snapshot inside. */
+private sealed interface NodeLogLinesState {
+    data object Waiting : NodeLogLinesState
+    data object Empty : NodeLogLinesState
+    data class Filtered(val hidden: Int, val total: Int) : NodeLogLinesState
+    data object Content : NodeLogLinesState
+}
+
 @Composable
 internal fun NodeLogsContent(
     nodes: List<PanelNode>,
@@ -548,36 +574,63 @@ internal fun NodeLogsContent(
 
         // A failed stream reports its error once, in the status row below
         // (next to Reconnect); the banner is for transient/retrying errors.
-        if (stream != NodeLogStream.Failed) streamError?.let {
-            InfraBanner(text = it, success = false) { onDismissError() }
-        }
-        if (nodes.isNotEmpty()) nodesError?.let {
-            InfraBanner(text = it, success = false) { onDismissNodesError() }
-        }
+        AnimatedInfraBanner(
+            text = if (stream != NodeLogStream.Failed) streamError else null, success = false
+        ) { onDismissError() }
+        AnimatedInfraBanner(
+            text = if (nodes.isNotEmpty()) nodesError else null, success = false
+        ) { onDismissNodesError() }
 
-        when {
+        // Permission / loading / error / empty / content crossfade as
+        // one body state; entering a permission state is instant so
+        // log content never fades out over it.
+        val nodeLogsBodyState: NodeLogsBodyState = when {
+            !canLogs -> NodeLogsBodyState.NoPermission
+            nodes.isEmpty() && nodesLoading -> NodeLogsBodyState.Loading
+            nodes.isEmpty() && nodesError != null -> NodeLogsBodyState.Error(nodesError)
+            nodes.isEmpty() && !canListNodes && selectedNode == null ->
+                NodeLogsBodyState.NeedListPermission
+            nodes.isEmpty() -> NodeLogsBodyState.NoNode
+            else -> NodeLogsBodyState.Content
+        }
+        val loadingDesc = stringResource(R.string.state_loading)
+        DsStateCrossfade(
+            state = nodeLogsBodyState,
+            modifier = Modifier.fillMaxWidth().weight(1f),
+            label = "nodeLogsBody",
+            instantWhen = { _, to ->
+                to is NodeLogsBodyState.NoPermission ||
+                    to is NodeLogsBodyState.NeedListPermission
+            },
+            contentKey = { it::class }
+        ) { bodyState ->
+        when (bodyState) {
             // نقشِ بدونِ `nodes.logs`: درخواست ۴۰۳ می‌گرفت و پیامِ پنل برای
             // کاربرِ گوشی خوانا نیست؛ اینجا صریح گفته می‌شود.
-            !canLogs -> MrmEmptyState(
+            NodeLogsBodyState.NoPermission -> MrmEmptyState(
                 title = stringResource(R.string.nl_need_permission),
                 subtitle = stringResource(R.string.nl_need_permission_hint),
                 icon = AppIcon.Lock
             )
 
-            nodes.isEmpty() && nodesLoading -> Box(
-                Modifier.fillMaxWidth().heightIn(min = DsComponent.LoadingBoxMin),
+            NodeLogsBodyState.Loading -> Box(
+                Modifier.fillMaxWidth().heightIn(min = DsComponent.LoadingBoxMin)
+                    .clearAndSetSemantics {
+                        contentDescription = loadingDesc
+                        liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite
+                    },
                 contentAlignment = Alignment.Center
             ) { MrmBusyIndicator(color = theme.accentIconColor, size = DsComponent.SpinnerLarge, strokeWidth = DsBorder.SpinnerStroke) }
 
-            nodes.isEmpty() && nodesError != null -> MrmErrorState(onRetry = onRefresh, message = nodesError)
+            is NodeLogsBodyState.Error -> MrmErrorState(onRetry = onRefresh, message = bodyState.message)
 
-            nodes.isEmpty() && !canListNodes && selectedNode == null -> MrmEmptyState(
+            NodeLogsBodyState.NeedListPermission -> MrmEmptyState(
                 title = stringResource(R.string.nl_need_list_permission),
                 subtitle = stringResource(R.string.nl_need_list_permission_hint),
                 icon = AppIcon.Lock
             )
 
-            nodes.isEmpty() -> MrmEmptyState(
+            NodeLogsBodyState.NoNode -> MrmEmptyState(
                 title = stringResource(R.string.nl_no_node),
                 subtitle = stringResource(R.string.nl_no_node_hint),
                 icon = AppIcon.Wifi
@@ -588,9 +641,9 @@ internal fun NodeLogsContent(
                 )
             }
 
-            else -> {
+            NodeLogsBodyState.Content -> {
                 Column(
-                    Modifier.fillMaxWidth().weight(1f),
+                    Modifier.fillMaxSize(),
                     verticalArrangement = Arrangement.spacedBy(DsSpacing.Mid)
                 ) {
                     // ── انتخابِ نود: فیلدِ انتخاب‌گرِ استاندارد، نه ردیفِ چیپ
@@ -799,35 +852,52 @@ internal fun NodeLogsContent(
                             if (follow && visible.isNotEmpty()) listState.scrollToItem(visible.lastIndex)
                         }
                         TechnicalContainer(modifier = Modifier.fillMaxSize()) {
-                            when {
-                                visible.isEmpty() -> Box(
+                            // Waiting / empty / filtered-empty / lines
+                            // crossfade; filtered counts are snapshotted
+                            // in the state for the leaving layer.
+                            val linesState: NodeLogLinesState = when {
+                                visible.isNotEmpty() -> NodeLogLinesState.Content
+                                total == 0 && (stream == NodeLogStream.Connecting ||
+                                    stream == NodeLogStream.Retrying) -> NodeLogLinesState.Waiting
+                                total == 0 -> NodeLogLinesState.Empty
+                                else -> NodeLogLinesState.Filtered(hidden, total)
+                            }
+                            DsStateCrossfade(
+                                state = linesState,
+                                modifier = Modifier.fillMaxSize(),
+                                label = "nodeLogLines",
+                                contentKey = { it::class }
+                            ) { currentLines ->
+                            when (currentLines) {
+                                NodeLogLinesState.Waiting, NodeLogLinesState.Empty,
+                                is NodeLogLinesState.Filtered -> Box(
                                     Modifier.fillMaxSize().padding(DsSpacing.Mid),
                                     contentAlignment = Alignment.Center
                                 ) {
-                                    when {
-                                        total == 0 && (stream == NodeLogStream.Connecting ||
-                                            stream == NodeLogStream.Retrying) -> MrmEmptyState(
+                                    when (currentLines) {
+                                        NodeLogLinesState.Waiting -> MrmEmptyState(
                                             title = stringResource(R.string.nl_waiting),
                                             subtitle = stringResource(R.string.nl_waiting_hint),
                                             icon = AppIcon.Terminal
                                         )
-                                        total == 0 -> MrmEmptyState(
+                                        NodeLogLinesState.Empty -> MrmEmptyState(
                                             title = stringResource(R.string.nl_empty),
                                             subtitle = stringResource(R.string.nl_empty_hint),
                                             icon = AppIcon.Terminal
                                         )
-                                        else -> MrmEmptyState(
+                                        is NodeLogLinesState.Filtered -> MrmEmptyState(
                                             title = stringResource(R.string.nl_filtered_empty),
                                             subtitle = stringResource(
                                                 R.string.nl_filtered_count,
-                                                hidden.toString(), total.toString()
+                                                currentLines.hidden.toString(),
+                                                currentLines.total.toString()
                                             ),
                                             icon = AppIcon.Search
                                         )
                                     }
                                 }
 
-                                else -> {
+                                NodeLogLinesState.Content -> Box(Modifier.fillMaxSize()) {
                                     val intro = rememberListIntro()
                                     var expandedId by remember { mutableStateOf<Long?>(null) }
                                     LazyColumn(
@@ -837,7 +907,7 @@ internal fun NodeLogsContent(
                                         contentPadding = PaddingValues(bottom = DsSpacing.Xl)
                                     ) {
                                         itemsIndexed(visible, key = { _, line -> line.id }) { index, line ->
-                                            Box(Modifier.listIntro(intro, index)) {
+                                            Box(dsAnimateItem().listIntro(intro, index)) {
                                                 NodeLogRow(
                                                     line = line,
                                                     expanded = expandedId == line.id,
@@ -874,10 +944,12 @@ internal fun NodeLogsContent(
                                     }
                                 }
                             }
+                            }
                         }
                     }
                 }
             }
+        }
         }
     }
 
@@ -915,6 +987,9 @@ private fun NodeLogRow(line: NodeLogLine, expanded: Boolean, onClick: () -> Unit
     val expansionLabel = stringResource(if (expanded) R.string.nl_line_expanded else R.string.nl_line_collapsed)
     Column(
         Modifier.fillMaxWidth().heightIn(min = DsComponent.MinTouchTarget).clip(DsRadius.Sm).background(theme.searchBgColor)
+            // Expanding a log line animates the row height instead of
+            // jumping the list; reduce-motion spec is zero-duration.
+            .animateContentSize(com.mrm.pgmanager.ui.designsystem.DsAnim.normal())
             .semantics { stateDescription = expansionLabel }
             .clickable(role = Role.Button, onClick = onClick)
             .padding(horizontal = DsSpacing.Mid, vertical = DsSpacing.Sm),
@@ -932,8 +1007,9 @@ private fun NodeLogRow(line: NodeLogLine, expanded: Boolean, onClick: () -> Unit
                 modifier = Modifier.weight(1f)
             ) else Box(Modifier.weight(1f))
             RoundedAppIcon(
-                if (expanded) AppIcon.ChevronUp else AppIcon.ChevronDown,
-                tint = theme.mutedColor, size = DsComponent.IconXs
+                AppIcon.ChevronDown,
+                tint = theme.mutedColor, size = DsComponent.IconXs,
+                modifier = Modifier.dsChevronRotation(expanded)
             )
         }
         MrmText(
@@ -1004,11 +1080,17 @@ private fun NodeLogActionButton(
 @Composable
 private fun NodeLogFilterChip(label: String, selected: Boolean, accent: Color, onClick: () -> Unit) {
     val theme = LocalThemeState.current
+    // Check slot always reserved (alpha only) and weight fixed, so
+    // toggling a filter never widens the chip or pushes neighbours.
+    val checkAlpha by androidx.compose.animation.core.animateFloatAsState(
+        targetValue = if (selected) 1f else 0f,
+        animationSpec = com.mrm.pgmanager.ui.designsystem.DsAnim.quick(), label = "nodeLogCheck"
+    )
     Box(
         Modifier.heightIn(min = DsComponent.MinTouchTarget).clip(DsRadius.Sm)
-            .background(if (selected) accent.copy(0.16f) else theme.searchBgColor)
+            .background(dsAnimateColor(if (selected) accent.copy(0.16f) else theme.searchBgColor, "nodeLogChipBackground"))
             .border(
-                BorderStroke(DsBorder.Hairline, if (selected) accent.copy(0.45f) else theme.borderColor),
+                BorderStroke(DsBorder.Hairline, dsAnimateColor(if (selected) accent.copy(0.45f) else theme.borderColor, "nodeLogChipBorder")),
                 DsRadius.Sm
             )
             .toggleable(value = selected, role = Role.Checkbox, onValueChange = { onClick() })
@@ -1016,11 +1098,14 @@ private fun NodeLogFilterChip(label: String, selected: Boolean, accent: Color, o
         contentAlignment = Alignment.CenterStart
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DsSpacing.Xs)) {
-            if (selected) RoundedAppIcon(AppIcon.Check, tint = theme.inkColor, size = DsComponent.IconXs)
+            RoundedAppIcon(
+                AppIcon.Check, tint = theme.inkColor, size = DsComponent.IconXs,
+                modifier = Modifier.graphicsLayer { alpha = checkAlpha }
+            )
             Text(
                 label, fontSize = DsFont.Body,
-                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                color = if (selected) theme.inkColor else theme.mutedColor,
+                fontWeight = FontWeight.SemiBold,
+                color = dsAnimateColor(if (selected) theme.inkColor else theme.mutedColor, "nodeLogChipContent"),
                 maxLines = 2, overflow = TextOverflow.Ellipsis
             )
         }

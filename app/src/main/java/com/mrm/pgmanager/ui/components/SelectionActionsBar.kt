@@ -38,6 +38,7 @@ import com.mrm.pgmanager.ui.designsystem.AppDropdownMenu
 import com.mrm.pgmanager.ui.designsystem.DsFont
 import com.mrm.pgmanager.ui.designsystem.DsRadius
 import com.mrm.pgmanager.ui.designsystem.DsSpacing
+import com.mrm.pgmanager.ui.designsystem.DsAnim
 import com.mrm.pgmanager.ui.designsystem.DsTransition
 import com.mrm.pgmanager.ui.designsystem.MrmBusyIndicator
 import com.mrm.pgmanager.ui.theme.LocalThemeState
@@ -120,7 +121,7 @@ internal fun SelectionActionsBar(
         val barMaxWidth = maxWidth
         Box {
             Row(
-                Modifier.widthIn(max = barMaxWidth).animateContentSize()
+                Modifier.widthIn(max = barMaxWidth).animateContentSize(DsAnim.normal())
                     .shadow(8.dp, DsRadius.Full)
                     .clip(DsRadius.Full)
                     .background(theme.cardSurfaceColor)

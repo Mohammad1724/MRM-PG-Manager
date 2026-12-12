@@ -1,5 +1,6 @@
 package com.mrm.pgmanager.ui.screens
 import androidx.compose.ui.draw.shadow
+import com.mrm.pgmanager.ui.designsystem.dsAnimateColor
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
 
@@ -45,11 +46,11 @@ import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
-import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.mutableStateOf
@@ -87,6 +88,9 @@ import com.mrm.pgmanager.ui.components.PGTextButton
 import com.mrm.pgmanager.ui.components.PGBadge
 import com.mrm.pgmanager.ui.components.RoundedAppIcon
 import com.mrm.pgmanager.ui.designsystem.DsBorder
+import com.mrm.pgmanager.ui.designsystem.DsBannerSlot
+import com.mrm.pgmanager.ui.designsystem.DsTransition
+import com.mrm.pgmanager.ui.designsystem.DsPullRefreshIndicator
 import com.mrm.pgmanager.ui.designsystem.MrmBusyIndicator
 import com.mrm.pgmanager.ui.designsystem.DsRadius
 import com.mrm.pgmanager.ui.designsystem.DsSemantic
@@ -187,7 +191,7 @@ internal fun InfraScrollableContent(
                 isRefreshing = refreshing, onRefresh = onRefresh, state = pullState,
                 modifier = Modifier.fillMaxSize(),
                 indicator = {
-                    PullToRefreshDefaults.Indicator(
+                    DsPullRefreshIndicator(
                         isRefreshing = refreshing, state = pullState,
                         modifier = Modifier.align(Alignment.TopCenter),
                         containerColor = theme.cardSurfaceColor, color = theme.accentIconColor
@@ -563,12 +567,36 @@ internal fun InfraFieldLabel(text: String, color: Color? = null) {
 
 /** متنِ خطای زیرِ فیلد — جفتِ برچسبِ قرمز در اعتبارسنجیِ هر فیلد. */
 @Composable
-internal fun InfraFieldError(text: String) {
+internal fun InfraFieldError(text: String, modifier: Modifier = Modifier) {
     Text(
         text, fontSize = DsFont.Caption, fontWeight = FontWeight.SemiBold,
         color = LocalThemeState.current.dangerTextColor,
-        modifier = Modifier.semantics { liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite }
+        modifier = modifier.semantics { liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite }
     )
+}
+
+/**
+ * Field error with animated arrival/departure: expand/fade in when
+ * validation fails, shrink/fade out when it is fixed, instead of
+ * the form jumping by one line in a single frame. The leaving text
+ * is retained for the exit; semantics clear while leaving so
+ * TalkBack does not re-announce a fixed error. Reduce-motion
+ * collapses both to instant (DsTransition durations are zero).
+ */
+@Composable
+internal fun AnimatedInfraFieldError(text: String?) {
+    var retained by remember { mutableStateOf(text) }
+    SideEffect { if (text != null) retained = text }
+    DsBannerSlot(
+        visible = text != null,
+        enter = DsTransition.expandEnter,
+        exit = DsTransition.expandExit
+    ) {
+        InfraFieldError(
+            text ?: retained.orEmpty(),
+            modifier = if (text == null) Modifier.clearAndSetSemantics {} else Modifier
+        )
+    }
 }
 
 /**
@@ -576,7 +604,13 @@ internal fun InfraFieldError(text: String) {
  * ندارند. `onClose` فقط برای خطا معنا دارد تا کاربر بتواند ببنددش.
  */
 @Composable
-internal fun InfraBanner(text: String, success: Boolean, onClose: (() -> Unit)? = null) {
+internal fun InfraBanner(
+    text: String,
+    success: Boolean,
+    modifier: Modifier = Modifier,
+    closeEnabled: Boolean = true,
+    onClose: (() -> Unit)? = null
+) {
     val theme = LocalThemeState.current
     // برچسب باید بیرون از `semantics {}` خوانده شود؛ آن لامبدا @Composable نیست.
     val closeLabel = stringResource(R.string.cd_close)
@@ -586,7 +620,7 @@ internal fun InfraBanner(text: String, success: Boolean, onClose: (() -> Unit)? 
     val bannerBg = color.copy(0.12f).compositeOver(theme.backgroundColor)
     val textColor = Color(WcagContrast.forTextOn(color.toArgb(), bannerBg.toArgb()))
     Row(
-        Modifier.fillMaxWidth().clip(DsRadius.Md).background(color.copy(0.12f))
+        modifier.fillMaxWidth().clip(DsRadius.Md).background(color.copy(0.12f))
             .border(BorderStroke(DsBorder.Hairline, color.copy(0.26f)), DsRadius.Md)
             .padding(horizontal = DsSpacing.Mid, vertical = DsSpacing.Md),
         verticalAlignment = Alignment.CenterVertically,
@@ -599,13 +633,65 @@ internal fun InfraBanner(text: String, success: Boolean, onClose: (() -> Unit)? 
         Text(
             text, fontSize = DsFont.Caption, fontWeight = FontWeight.SemiBold,
             color = textColor,
-            maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f)
+            maxLines = 3, overflow = TextOverflow.Ellipsis,
+            // Announced when it arrives (toast/error), without merging
+            // the close button into the text semantics.
+            modifier = Modifier.weight(1f).semantics {
+                liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite
+            }
         )
         if (onClose != null) Box(
-            Modifier.size(48.dp).clip(DsRadius.Md).clickable(role = Role.Button) { onClose() }
+            Modifier.size(48.dp).clip(DsRadius.Md)
+                .clickable(enabled = closeEnabled, role = Role.Button) { onClose() }
                 .semantics { contentDescription = closeLabel },
             contentAlignment = Alignment.Center
         ) { RoundedAppIcon(AppIcon.Close, tint = color, size = 16.dp) }
+    }
+}
+
+/**
+ * [InfraBanner] with animated arrival/departure for a nullable
+ * message: expand/fade/slide in, shrink/fade out (instant under
+ * reduce-motion), including the auto-dismissed toasts that used to
+ * vanish in one frame after 2.2s. The leaving text/tone are
+ * retained for the exit, the close button disables and semantics
+ * clear while leaving, and the slot leaves composition after the
+ * exit so no phantom spacing remains in the parent column.
+ *
+ * [topSpacing]/[bottomSpacing] ride inside the animated height for
+ * headers whose column arrangement was removed so the gap itself
+ * grows/shrinks with the banner instead of stepping.
+ */
+@Composable
+internal fun AnimatedInfraBanner(
+    text: String?,
+    success: Boolean,
+    modifier: Modifier = Modifier,
+    topSpacing: Dp = 0.dp,
+    bottomSpacing: Dp = 0.dp,
+    onClose: (() -> Unit)? = null
+) {
+    var retainedText by remember { mutableStateOf(text) }
+    var retainedSuccess by remember { mutableStateOf(success) }
+    SideEffect {
+        if (text != null) {
+            retainedText = text
+            retainedSuccess = success
+        }
+    }
+    val currentOnClose by rememberUpdatedState(onClose)
+    DsBannerSlot(visible = text != null, modifier = modifier) {
+        Column {
+            if (topSpacing > 0.dp) Spacer(Modifier.height(topSpacing))
+            InfraBanner(
+                text = text ?: retainedText.orEmpty(),
+                success = if (text != null) success else retainedSuccess,
+                modifier = if (text == null) Modifier.clearAndSetSemantics {} else Modifier,
+                closeEnabled = text != null,
+                onClose = if (onClose != null) ({ currentOnClose?.invoke() }) else null
+            )
+            if (bottomSpacing > 0.dp) Spacer(Modifier.height(bottomSpacing))
+        }
     }
 }
 
@@ -733,7 +819,7 @@ private fun InfraLeadingCells(
             ),
             contentAlignment = Alignment.Center
         ) {
-            if (dot != null) Box(Modifier.size(7.dp).clip(DsRadius.Full).background(dot))
+            if (dot != null) Box(Modifier.size(7.dp).clip(DsRadius.Full).background(dsAnimateColor(dot, "infraStatusDot")))
         }
     }
 }
@@ -744,13 +830,14 @@ private fun InfraLeadingCells(
  * چیدمان را نپراند؛ با «کاهشِ حرکت» ساکن می‌ماند.
  */
 @Composable
-internal fun InfraSkeletonRows(count: Int = 5, slots: InfraSlots = InfraSlots(), readable: Boolean = false, detailLines: Int = 3) {
+internal fun InfraSkeletonRows(count: Int = 5, slots: InfraSlots = InfraSlots(), readable: Boolean = false, detailLines: Int = 3, modifier: Modifier = Modifier) {
     val theme = LocalThemeState.current
-    val infinite = androidx.compose.animation.core.rememberInfiniteTransition(label = "infraSkeleton")
+    // The infinite transition is only built when the shimmer will
+    // actually run; under reduce-motion no clock is left running.
     val shimmerAlpha = if (com.mrm.pgmanager.ui.designsystem.MotionPrefs.reduceMotion) {
         androidx.compose.runtime.remember { androidx.compose.runtime.mutableFloatStateOf(0.5f) }
     } else {
-        infinite.animateFloat(
+        androidx.compose.animation.core.rememberInfiniteTransition(label = "infraSkeleton").animateFloat(
             initialValue = 0.35f, targetValue = 0.65f,
             animationSpec = androidx.compose.animation.core.infiniteRepeatable(
                 androidx.compose.animation.core.tween(com.mrm.pgmanager.ui.designsystem.DsDuration.Shimmer),
@@ -786,7 +873,14 @@ internal fun InfraSkeletonRows(count: Int = 5, slots: InfraSlots = InfraSlots(),
             }
         }
     }
-    Column(verticalArrangement = Arrangement.spacedBy(DsSpacing.Xs)) {
+    val loadingDesc = stringResource(R.string.state_loading)
+    Column(
+        modifier = modifier.clearAndSetSemantics {
+            contentDescription = loadingDesc
+            liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite
+        },
+        verticalArrangement = Arrangement.spacedBy(DsSpacing.Xs)
+    ) {
         repeat(count) {
             if (readable) {
                 // InfraReadableRow(fullWidthDetails) geometry: Xs/Sm card
@@ -877,7 +971,7 @@ internal fun InfraTableRow(
     )
     Column(
         modifier.fillMaxWidth().clip(DsRadius.Lg)
-            .background(if (selected == true) theme.accentPrimary.copy(alpha = 0.12f) else theme.cardSurfaceColor)
+            .background(dsAnimateColor(if (selected == true) theme.accentPrimary.copy(alpha = 0.12f) else theme.cardSurfaceColor, "infraSelectionBackground"))
             .border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Lg)
             .then(if (onEdit != null) Modifier.clickable(role = Role.Button) { onEdit() } else Modifier)
             .padding(horizontal = DsSpacing.Card, vertical = DsSpacing.Xxs)
@@ -970,7 +1064,7 @@ internal fun InfraReadableRow(
         Modifier.fillMaxWidth()
             .then(if (rowTag != null) Modifier.testTag(rowTag) else Modifier)
             .clip(DsRadius.Lg)
-            .background(if (selected == true) theme.accentPrimary.copy(alpha = 0.12f) else theme.cardSurfaceColor)
+            .background(dsAnimateColor(if (selected == true) theme.accentPrimary.copy(alpha = 0.12f) else theme.cardSurfaceColor, "infraSelectionBackground"))
             .border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Lg)
             .then(if (onEdit != null) Modifier.clickable(role = Role.Button) { onEdit() } else Modifier)
             .padding(start = DsSpacing.Card, end = DsSpacing.Card, top = if (fullWidthDetails) DsSpacing.Xs else DsSpacing.Xxs,

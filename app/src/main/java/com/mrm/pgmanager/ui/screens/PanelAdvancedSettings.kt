@@ -167,8 +167,8 @@ private fun CleanupToolsCard(
     val nameSeparator = if (locale.language == "fa") "، " else ", "
     SettingsCard(title = stringResource(R.string.ps_cleanup_tools), icon = AppIcon.Delete,
         collapsible = true, collapsedSummary = cleanupTargetLabel(target)) {
-        notice?.let { InfraBanner(text = it, success = true) { notice = null } }
-        failure?.let { InfraBanner(text = it, success = false) { failure = null } }
+        AnimatedInfraBanner(text = notice, success = true) { notice = null }
+        AnimatedInfraBanner(text = failure, success = false) { failure = null }
         if (canDeleteUsers) {
             HostEditorPickerField(
                 label = stringResource(R.string.ps_cleanup_delete_label),
@@ -496,7 +496,7 @@ private fun AdvancedFooter(
     TrackSettingsDraft(dirty && editable, tab)
     val theme = LocalThemeState.current
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(DsSpacing.Sm)) {
-        if (error) InfraBanner(text = stringResource(errorRes), success = false)
+        AnimatedInfraBanner(text = if (error) stringResource(errorRes) else null, success = false)
         if (!editable) Text(stringResource(R.string.ps_readonly), fontSize = DsFont.Small, color = theme.mutedColor)
         if (editable) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md),
             verticalAlignment = Alignment.CenterVertically) {

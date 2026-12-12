@@ -39,6 +39,7 @@ import com.mrm.pgmanager.ui.designsystem.AppDialog
 import com.mrm.pgmanager.ui.designsystem.DsBorder
 import com.mrm.pgmanager.ui.designsystem.DsFont
 import com.mrm.pgmanager.ui.designsystem.DsRadius
+import com.mrm.pgmanager.ui.designsystem.dsAnimateItem
 import com.mrm.pgmanager.ui.theme.LiquidGlassTheme
 import com.mrm.pgmanager.ui.theme.LocalThemeState
 
@@ -123,13 +124,17 @@ internal fun PGSingleChoiceDialog(
     var query by rememberSaveable(title) { mutableStateOf("") }
     val filtered = filterChoiceOptions(choices, query)
     PGChoiceDialogFrame(title, searchLabel, query, { query = it }, onDismiss, tag) {
-        if (filtered.isEmpty()) {
-            Text(stringResource(R.string.no_results), fontSize = DsFont.BodyLg, color = theme.mutedColor, modifier = Modifier.padding(8.dp))
-        } else {
+        DsStateTextSlot(
+            visible = filtered.isEmpty(),
+            text = stringResource(R.string.no_results),
+            color = theme.mutedColor,
+            modifier = Modifier.padding(8.dp)
+        )
+        if (filtered.isNotEmpty()) {
             LazyColumn(Modifier.weight(1f, fill = false).selectableGroup().testTag("${tag}_list")) {
                 items(filtered, key = { it.value }) { choice ->
                     Row(
-                        Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                        dsAnimateItem().fillMaxWidth().heightIn(min = 48.dp)
                             .selectable(selected = choice.value == selected, role = Role.RadioButton) { onSelect(choice.value) }
                             .testTag("${tag}_option_${choice.value}")
                             .padding(horizontal = 8.dp, vertical = 8.dp),

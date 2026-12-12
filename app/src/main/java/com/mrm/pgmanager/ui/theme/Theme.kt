@@ -1,6 +1,9 @@
 package com.mrm.pgmanager.ui.theme
 
 import android.app.Activity
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.composed
 import androidx.compose.foundation.background
 import com.mrm.pgmanager.ui.designsystem.DsBorder
 import androidx.compose.ui.unit.dp
@@ -286,12 +289,39 @@ fun Modifier.primarySurface(
     idle: Color,
     idleBorder: Color? = null,
     idleBorderWidth: Dp = DsBorder.Hairline
-): Modifier =
-    if (selected) {
-        this.background(theme.primaryBrush, shape).border(BorderStroke(1.dp, theme.primaryEdge), shape)
-    } else {
-        this.background(idle, shape).let { if (idleBorder != null) it.border(BorderStroke(idleBorderWidth, idleBorder), shape) else it }
-    }
+): Modifier = this.composed {
+    // Selection crossfades: idle surface stays underneath and the
+    // primary gradient fades over it (alpha read in draw phase),
+    // border colour/width glide with it. Reduce-motion specs are
+    // zero-duration, so the swap is instant there.
+    val selectedAlpha = androidx.compose.animation.core.animateFloatAsState(
+        targetValue = if (selected) 1f else 0f,
+        animationSpec = com.mrm.pgmanager.ui.designsystem.DsAnim.quick(),
+        label = "primarySurfaceAlpha"
+    )
+    val borderColor = com.mrm.pgmanager.ui.designsystem.dsAnimateColor(
+        if (selected) theme.primaryEdge else idleBorder ?: Color.Transparent,
+        "primarySurfaceBorder"
+    )
+    val borderWidth by androidx.compose.animation.core.animateDpAsState(
+        targetValue = if (selected) 1.dp else idleBorderWidth,
+        animationSpec = com.mrm.pgmanager.ui.designsystem.DsAnim.quick(),
+        label = "primarySurfaceBorderWidth"
+    )
+    Modifier
+        .background(idle, shape)
+        .drawBehind {
+            val alpha = selectedAlpha.value
+            if (alpha > 0f) {
+                drawOutline(
+                    outline = shape.createOutline(this.size, layoutDirection, this),
+                    brush = theme.primaryBrush,
+                    alpha = alpha
+                )
+            }
+        }
+        .border(BorderStroke(borderWidth, borderColor), shape)
+}
 
 val GlassGreen = DsSemantic.Success
 val GlassAmber = DsSemantic.Warning
@@ -423,8 +453,21 @@ fun LiquidGlassTheme(
     val isRtl = com.mrm.pgmanager.utils.LocaleHelper.isRtl(savedLang, systemLocale)
     val layoutDirection = if (isRtl) LayoutDirection.Rtl else LayoutDirection.Ltr
 
+    // Accent (lamp/custom colour) change blends instead of snapping:
+    // while the animated accent differs from the target, provide a
+    // copy carrying it; at rest the exact original state is provided
+    // again, so derived lamp colours are never permanently altered.
+    // Dark/light palette itself is boolean-derived and stays instant
+    // (a whole-UI snapshot crossfade would fight sheets/dialogs).
+    val animatedAccent by androidx.compose.animation.animateColorAsState(
+        targetValue = themeState.accentPrimary,
+        animationSpec = com.mrm.pgmanager.ui.designsystem.DsAnim.normal(),
+        label = "themeAccent"
+    )
+    val providedTheme = if (animatedAccent == themeState.accentPrimary) themeState
+        else themeState.copy(customColor = animatedAccent)
     androidx.compose.runtime.CompositionLocalProvider(
-        LocalThemeState provides themeState,
+        LocalThemeState provides providedTheme,
         LocalLayoutDirection provides layoutDirection
     ) {
         MaterialTheme(colorScheme = colors) {
