@@ -27,7 +27,8 @@ import org.robolectric.annotation.Config
  *  • خلاصهٔ حالتِ بسته (`collapsedSummary`) فقط وقتی کارت بسته است دیده می‌شود
  *    و با بازشدن جایش را به محتوا می‌دهد؛ بدونِ خلاصه هم کارت مثل قبل کار می‌کند.
  *  • سربرگِ تاشو دست‌کم ۴۸dp قدِ لمسی دارد (قبلاً ~۳۲dp بود): کارتِ بسته =
- *    پدینگِ کارت (۱۲+۱۲) + سربرگ (۴۸) ≈ ۷۲dp، نه ۶۴dp قبلی.
+ *    پدینگِ کارت (۸+۸، بعد از فشرده‌سازیِ ارتفاع‌ها) + سربرگ (۴۸) = ۶۴dp.
+ *    آستانهٔ ۶۳٫۵ هنوز سربرگِ زیر ۴۸ را می‌گیرد (۴۴+۱۶=۶۰ رد می‌شود).
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34], qualifiers = "w360dp-h800dp")
@@ -55,7 +56,7 @@ class SettingsCardTest {
         val collapsedHeight = rule.onRoot().fetchSemanticsNode().boundsInRoot.height
         assertTrue(
             "قد کارت بسته ($collapsedHeight) باید سربرگ ۴۸dp را نشان دهد",
-            collapsedHeight >= 67.5f
+            collapsedHeight >= 63.5f
         )
         rule.onNodeWithText("Section").performClick()
         rule.waitForIdle()

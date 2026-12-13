@@ -163,9 +163,16 @@ class WcagContrastTest {
         for (r in 0..255 step 51) for (g in 0..255 step 51) for (b in 0..255 step 51) {
             val accent = argb(r, g, b)
             val content = WcagContrast.contentOnAccent(accent, navyInk)
+            // The painted pair is content on accentSurfaceForContent
+            // (ThemeState.primaryFill): when neither navy nor white
+            // reaches AA on the raw accent, the surface darkens until
+            // white does — black content read as a hole in the pill.
+            // Asserting against the raw accent would demand the black
+            // content this design deliberately removed.
+            val surface = WcagContrast.accentSurfaceForContent(accent, navyInk)
             assertTrue(
-                "Accent $r,$g,$b has insufficient content contrast: ${WcagContrast.ratio(content, accent)}",
-                WcagContrast.ratio(content, accent) >= WcagContrast.AA_TEXT
+                "Accent $r,$g,$b has insufficient content contrast: ${WcagContrast.ratio(content, surface)}",
+                WcagContrast.ratio(content, surface) >= WcagContrast.AA_TEXT
             )
         }
     }

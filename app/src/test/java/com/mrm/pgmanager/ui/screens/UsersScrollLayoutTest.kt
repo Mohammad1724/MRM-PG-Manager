@@ -213,8 +213,12 @@ class UsersScrollLayoutTest {
 
     @Test fun `pulling down on the header can still request refresh`() {
         render()
+        // The pull continues past the header's bottom edge, like a
+        // real finger: PullToRefresh applies a 0.5 drag multiplier to
+        // its 80dp threshold, so a swipe confined to the (now
+        // compacted) header height no longer travels far enough.
         rule.onNodeWithTag("header").performTouchInput {
-            swipeDown(startY = 4.dp.toPx(), endY = bottom - 4.dp.toPx(), durationMillis = 600)
+            swipeDown(startY = 4.dp.toPx(), endY = bottom + 80.dp.toPx(), durationMillis = 600)
         }
         rule.runOnIdle { assertEquals(1, refreshes) }
     }
@@ -224,8 +228,9 @@ class UsersScrollLayoutTest {
         rule.runOnIdle { showList = false }
         rule.onNodeWithTag("header_action").performTouchInput { click(center) }
         rule.runOnIdle { assertEquals(1, headerClicks) }
+        // Past the header edge, as in the refresh test above.
         rule.onNodeWithTag("header").performTouchInput {
-            swipeDown(startY = 4.dp.toPx(), endY = bottom - 4.dp.toPx(), durationMillis = 600)
+            swipeDown(startY = 4.dp.toPx(), endY = bottom + 80.dp.toPx(), durationMillis = 600)
         }
         rule.runOnIdle { assertEquals(1, refreshes) }
     }

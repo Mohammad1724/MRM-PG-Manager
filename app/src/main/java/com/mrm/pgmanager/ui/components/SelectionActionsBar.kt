@@ -194,7 +194,9 @@ internal fun SelectionActionsBar(
                     .zIndex(1f)
                     .shadow(4.dp, DsRadius.Full)
                     .clip(DsRadius.Full)
-                    .background(theme.accentPrimary)
+                    // primaryFill, not the raw accent: onAccent is only
+                    // guaranteed AA on the (possibly darkened) fill.
+                    .background(theme.primaryFill)
                     .padding(horizontal = DsSpacing.Md, vertical = DsSpacing.Xxs)
                     // Plain semantics, not clearAndSetSemantics: clearing
                     // the badge would erase the busy spinner's semantics

@@ -128,7 +128,10 @@ object WcagContrast {
             l -= 0.02f
             if (l <= 0.02f) return fromHsl(h, s, 0.02f, alphaOf(background))
             val candidate = fromHsl(h, s, l, alphaOf(background))
-            if (ratio(white, candidate) >= AA_TEXT) return candidate
+            // Small margin over AA: the first step that merely crosses
+            // 4.5 can land at 4.501, where one channel of float
+            // rounding in the HSL round-trip would dip it back under.
+            if (ratio(white, candidate) >= AA_TEXT + 0.1) return candidate
         }
         return background
     }

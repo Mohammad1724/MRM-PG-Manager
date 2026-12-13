@@ -1130,44 +1130,59 @@ fun rememberAnimatedUsageFraction(progress: Float, introKey: String? = null): An
     // row identity: a row first composed under reduce motion keeps its
     // claim, and turning reduce motion off while the row is still
     // composed (settings toggle over a live list) must still play the
-    // fill-in. Keying only on introKey cached "no intro" for the whole
-    // composition and the claim was never taken. Under reduce motion
-    // the claim is not consumed; the first non-reduce composition
-    // claims it exactly once.
-    val animateIntroState = remember(introKey, reduceMotion) {
-        mutableStateOf(
-            !reduceMotion &&
-                (introKey == null || UsageProgressIntroRegistry.claim(introKey))
-        )
-    }
-    val animateIntro = animateIntroState.value
-    val animatable = remember(introKey) { Animatable(target) }
-    // introRunning flips only after the value has actually snapped to
-    // zero, so the presented fraction can gate on it synchronously:
-    // from the composition that claims the intro until the snap lands,
-    // readers see 0, never the pre-intro value.
+    // fill-in. The claim itself is taken in the effect below, never
+    // during composition: a composition can be discarded/restarted
+    // after its remember calculations ran, and a claim consumed by a
+    // discarded composition left the applied one believing the intro
+    // was already taken (value presented at target, no fill). Reading
+    // isClaimed here is side-effect free; the reduce-motion toggle
+    // recomposes this row, so the gate below sees the fresh claim
+    // state exactly when it matters.
+    val claimedIntroState = remember(introKey) { mutableStateOf(false) }
     val introRunningState = remember(introKey) { mutableStateOf(false) }
     val introDoneState = remember(introKey) { mutableStateOf(false) }
-    LaunchedEffect(introKey, animateIntro, reduceMotion, target) {
+    val animateIntro = claimedIntroState.value ||
+        (!reduceMotion && !introDoneState.value &&
+            (introKey == null || !UsageProgressIntroRegistry.isClaimed(introKey)))
+    val animatable = remember(introKey) { Animatable(target) }
+    LaunchedEffect(introKey, reduceMotion, target) {
         when {
             reduceMotion -> {
                 introRunningState.value = false
                 animatable.snapTo(target)
             }
-            animateIntro && !introDoneState.value -> {
-                if (!introRunningState.value) {
-                    animatable.snapTo(0f)
-                    introRunningState.value = true
+            !introDoneState.value -> {
+                // Claim exactly once, from applied composition only.
+                // A recycled row whose claim was already taken (by an
+                // earlier composition of the same identity) just
+                // slides from its current value.
+                val claimed = claimedIntroState.value || introKey == null ||
+                    UsageProgressIntroRegistry.claim(introKey)
+                if (claimed) {
+                    claimedIntroState.value = true
+                    if (!introRunningState.value) {
+                        animatable.snapTo(0f)
+                        introRunningState.value = true
+                    }
+                    animatable.animateTo(target, DsAnim.counter())
+                    introDoneState.value = true
+                    introRunningState.value = false
+                } else {
+                    animatable.animateTo(target, DsAnim.counter())
                 }
-                animatable.animateTo(target, DsAnim.counter())
-                introDoneState.value = true
             }
             else -> animatable.animateTo(target, DsAnim.counter())
         }
     }
-    val presented = remember(animatable, animateIntroState) {
+    // introRunning flips only after the value has actually snapped to
+    // zero, so the presented fraction can gate on it synchronously:
+    // from the composition that may claim the intro until the snap
+    // lands, readers see 0, never the pre-intro value.
+    val presented = remember(animatable, claimedIntroState, introKey) {
         derivedStateOf {
-            if (animateIntroState.value && !introRunningState.value &&
+            val mayClaim = claimedIntroState.value ||
+                (introKey == null || !UsageProgressIntroRegistry.isClaimed(introKey))
+            if (mayClaim && !introRunningState.value &&
                 !introDoneState.value && !MotionPrefs.reduceMotion
             ) {
                 0f

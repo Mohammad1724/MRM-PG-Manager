@@ -183,7 +183,13 @@ class SharedHeaderControlsTest {
         val normalTabs = rule.onNodeWithTag("normal_tabs").fetchSemanticsNode().boundsInRoot.height
         val compactTabs = rule.onNodeWithTag("compact_tabs").fetchSemanticsNode().boundsInRoot.height
         assertTrue("Compact header should use less vertical space", compactHeader < normalHeader)
-        assertTrue("Compact tabs should use less vertical space", compactTabs < normalTabs)
+        // Height compaction brought the standard tab bar from 56dp to
+        // the same 48dp as compact (40dp pill inside the 48dp target),
+        // so compact no longer wins vertically — both must be exactly
+        // the touch-target height, neither taller nor shorter.
+        assertTrue("Compact tabs should not exceed standard tabs", compactTabs <= normalTabs)
+        rule.onNodeWithTag("normal_tabs").assertHeightIsEqualTo(48.dp)
+        rule.onNodeWithTag("compact_tabs").assertHeightIsEqualTo(48.dp)
         val backButtons = rule.onAllNodesWithContentDescription(str(R.string.cd_back))
         backButtons[0].assertWidthIsEqualTo(48.dp).assertHeightIsEqualTo(48.dp)
         backButtons[1].assertWidthIsEqualTo(48.dp).assertHeightIsEqualTo(48.dp)

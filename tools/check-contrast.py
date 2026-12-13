@@ -145,7 +145,8 @@ def accent_surface(bg: int, navy: int) -> int:
         if l <= 0.02:
             return _from_hsl(h, sat, 0.02)
         cand = _from_hsl(h, sat, l)
-        if ratio(0xFFFFFFFF, cand) >= AA_TEXT:
+        # +0.1 margin mirrors the Kotlin side (float-rounding headroom).
+        if ratio(0xFFFFFFFF, cand) >= AA_TEXT + 0.1:
             return cand
     return bg
 
