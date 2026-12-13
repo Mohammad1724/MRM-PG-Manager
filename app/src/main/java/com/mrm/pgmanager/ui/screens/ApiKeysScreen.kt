@@ -614,6 +614,14 @@ internal fun ApiKeyRevealContent(fresh: CreatedApiKey, onDismiss: () -> Unit) {
                 stringResource(R.string.ak_quota_not_confirmed) else null,
             success = false
         )
+        // Inheritance is never silent: a fresh/rotated key that carries
+        // every admin permission says so at reveal time too.
+        if (fresh.item.inheritPermissions) {
+            Text(
+                stringResource(R.string.ak_reveal_inherit_warning),
+                fontSize = DsFont.Caption, color = theme.dangerTextColor
+            )
+        }
         // Full key, wrapped (never ellipsised), with show/hide and a
         // sensitive-marked copy: this is the only time it exists.
         var shown by remember(fresh.key) { mutableStateOf(true) }
@@ -738,6 +746,15 @@ private fun ApiKeyRow(
             // only here (not duplicated in the expiry row below).
             if (busy || rowActions.isNotEmpty()) InfraRowActions(busy = busy, actions = rowActions)
         }
+        // Permission scope is always visible: inherited keys carry every
+        // admin permission; custom keys were scoped in the web panel.
+        Text(
+            stringResource(
+                if (key.inheritPermissions) R.string.ak_full_access else R.string.ak_custom_access
+            ),
+            fontSize = DsFont.BodyLg,
+            color = if (key.inheritPermissions) theme.dangerTextColor else theme.mutedColor
+        )
         if (!key.note.isNullOrBlank()) Text(
             key.note.orEmpty(), fontSize = DsFont.BodyLg, color = theme.mutedColor, maxLines = 2
         )
@@ -822,6 +839,13 @@ private fun CreateApiKeyDialog(
                         .padding(horizontal = DsSpacing.Dialog, vertical = DsSpacing.Lg),
                     verticalArrangement = Arrangement.spacedBy(DsSpacing.Md)
                 ) {
+                    // Declared before creation, not discovered after: this
+                    // key inherits all admin permissions and scoped keys
+                    // are unsupported in the app (web panel only).
+                    Text(
+                        stringResource(R.string.ak_inherit_warning),
+                        fontSize = DsFont.Body, color = theme.dangerTextColor
+                    )
                     InfraFieldLabel(stringResource(R.string.ak_name))
                     CompactGlassField(
                         value = name,

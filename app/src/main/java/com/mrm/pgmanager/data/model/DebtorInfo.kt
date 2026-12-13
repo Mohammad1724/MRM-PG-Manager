@@ -1,5 +1,18 @@
 package com.mrm.pgmanager.data.model
 
+/**
+ * Debt totals grouped by currency. Amounts in different currencies must
+ * never be summed under one label; blank legacy currencies fall back to
+ * [fallbackCurrency]. Largest total first, currency name breaks ties.
+ */
+internal fun debtorTotalsByCurrency(
+    debtors: Collection<DebtorInfo>,
+    fallbackCurrency: String
+): List<Pair<String, Long>> =
+    debtors.groupBy { it.currency.ifBlank { fallbackCurrency } }
+        .map { (currency, rows) -> currency to rows.sumOf { it.amount } }
+        .sortedWith(compareByDescending<Pair<String, Long>> { it.second }.thenBy { it.first })
+
 data class DebtorInfo(
     val username: String,
     val baseUrl: String,

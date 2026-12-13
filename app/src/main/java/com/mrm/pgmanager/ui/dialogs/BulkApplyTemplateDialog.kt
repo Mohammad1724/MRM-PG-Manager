@@ -108,11 +108,25 @@ fun BulkApplyTemplateDialog(
             Column(verticalArrangement = Arrangement.spacedBy(DsSpacing.Screen)) {
                 Text(stringResource(R.string.bt_title, selectedCount), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.ExtraBold, color = theme.inkColor)
                 Text(stringResource(R.string.bt_subtitle, selectedCount), color = theme.mutedColor, fontSize = DsFont.BodyLg)
+                // Overwrite disclosure naming the picked template: this
+                // replaces limits/expiry/groups/etc., it does not add to
+                // them. Shown before Apply, not after.
+                templates.firstOrNull { it.id == selectedTemplateId && it.isDisabled != true }?.let { picked ->
+                    Text(
+                        stringResource(R.string.bt_overwrite_warning, picked.name),
+                        color = theme.warningTextColor,
+                        fontSize = DsFont.Caption,
+                        fontWeight = FontWeight.Medium
+                    )
+                }
 
                 val templatesState: BulkApplyTemplatesState = when {
                     isLoading -> BulkApplyTemplatesState.Loading
                     loadFailed -> BulkApplyTemplatesState.Failed
-                    templates.isNotEmpty() -> BulkApplyTemplatesState.Content(templates)
+                    // Disabled templates cannot be applied (panel rejects
+                    // them); simple read_simple entries have no flag and pass.
+                    templates.any { it.isDisabled != true } ->
+                        BulkApplyTemplatesState.Content(templates.filter { it.isDisabled != true })
                     else -> BulkApplyTemplatesState.Empty
                 }
                 DsStateCrossfade(

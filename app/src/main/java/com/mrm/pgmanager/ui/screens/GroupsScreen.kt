@@ -110,18 +110,46 @@ fun GroupsScreen(session: Session, onOpenSettings: () -> Unit = {}) {
     var editing by sectionMemory.retain("editing") { mutableStateOf<GroupDetail?>(null) }
     var deleting by sectionMemory.retain("deleting") { mutableStateOf<GroupDetail?>(null) }
     var deleteBusyId by sectionMemory.retain("deleteBusyId") { mutableStateOf<Int?>(null) }
+    var selectedIds by sectionMemory.retain("selectedIds") { mutableStateOf<Set<Int>>(emptySet()) }
+    var bulkBusy by sectionMemory.retain("bulkBusy") { mutableStateOf(false) }
+    var bulkConfirm by sectionMemory.retain("bulkConfirm") { mutableStateOf<String?>(null) }
+    var actionBusyId by sectionMemory.retain("actionBusyId") { mutableStateOf<Int?>(null) }
     var detail by sectionMemory.retain("detail") { mutableStateOf<GroupDetail?>(null) }
     // Optional inbound choices: failure is stored for the editor (where it
     // is relevant), never bannered permanently over the list.
     var inboundError by sectionMemory.retain("inboundError") { mutableStateOf<String?>(null) }
+    // True only after a successful inbound-tags fetch: distinguishes a
+    // deleted tag from choices that never loaded.
+    var inboundsLoaded by sectionMemory.retain("inboundsLoaded") { mutableStateOf(false) }
 
     var loadRequest by sectionMemory.retain("loadRequest") { mutableStateOf(0L) }
     suspend fun load(silent: Boolean = false) {
         val request = ++loadRequest
         if (!com.mrm.pgmanager.data.AdminAccess.canFor(session, "groups", "read")) {
-            groups = emptyList(); availableInbounds = emptyList()
-            loading = false; refreshing = false; loadError = null
+            // Create-only role: no list, but inbound choices are still
+            // needed to create (panel requires at least one tag; the tags
+            // endpoint itself needs system.read, so failure is stored for
+            // the editor's manual-entry fallback).
+            groups = emptyList()
+            loading = false; loadError = null
             PanelCache.invalidate(groupsKey)
+            refreshing = true
+            try {
+                val choices = PanelApi.inboundTagsStrict(session)
+                kotlinx.coroutines.currentCoroutineContext().ensureActive()
+                if (request == loadRequest) {
+                    availableInbounds = choices; inboundError = null; inboundsLoaded = true
+                    PanelCache.put(inboundsKey, choices)
+                }
+            } catch (error: kotlinx.coroutines.CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                if (request == loadRequest) {
+                    inboundError = com.mrm.pgmanager.utils.ApiErrorMapper.friendly(context, error)
+                }
+            } finally {
+                if (request == loadRequest) refreshing = false
+            }
             return
         }
         if (!silent && groups.isEmpty()) loading = true
@@ -137,7 +165,7 @@ fun GroupsScreen(session: Session, onOpenSettings: () -> Unit = {}) {
                     val choices = PanelApi.inboundTagsStrict(session)
                     kotlinx.coroutines.currentCoroutineContext().ensureActive()
                     if (request == loadRequest && com.mrm.pgmanager.data.AdminAccess.canFor(session, "groups", "read")) {
-                        availableInbounds = choices; inboundError = null; PanelCache.put(inboundsKey, choices)
+                        availableInbounds = choices; inboundError = null; inboundsLoaded = true; PanelCache.put(inboundsKey, choices)
                     }
                 } catch (error: kotlinx.coroutines.CancellationException) {
                     throw error
@@ -191,6 +219,133 @@ fun GroupsScreen(session: Session, onOpenSettings: () -> Unit = {}) {
     val canCreate = com.mrm.pgmanager.data.AdminAccess.canFor(session, "groups", "create")
     val canUpdate = com.mrm.pgmanager.data.AdminAccess.canFor(session, "groups", "update")
     val canDelete = com.mrm.pgmanager.data.AdminAccess.canFor(session, "groups", "delete")
+    // Selection exists only for a bulk action the role may run
+    // (delete→groups.delete, enable/disable→groups.update on the panel).
+    val canSelect = canRead && (canDelete || canUpdate)
+    // Prune against the full list, not the search-filtered one.
+    LaunchedEffect(groups, canSelect) {
+        selectedIds = if (canSelect) selectedIds intersect groups.map { it.id }.toSet() else emptySet()
+    }
+    val selectedGroups = groups.filter { it.id in selectedIds }
+    val enableEligible = selectedGroups.filter { it.isDisabled }
+    val disableEligible = selectedGroups.filter { !it.isDisabled }
+
+    fun runBulk(action: String) {
+        val eligible = when (action) {
+            "enable" -> enableEligible
+            "disable" -> disableEligible
+            else -> selectedGroups
+        }
+        val permitted = if (action == "delete") canDelete else canUpdate
+        if (bulkBusy || eligible.isEmpty() || !permitted) return
+        val ids = eligible.map { it.id }
+        bulkBusy = true
+        scope.launch {
+            try {
+                val stillAllowed = com.mrm.pgmanager.data.AdminAccess.canFor(session, "groups", "read") &&
+                    com.mrm.pgmanager.data.AdminAccess.canFor(
+                        session, "groups", if (action == "delete") "delete" else "update"
+                    )
+                if (!stillAllowed) {
+                    banner = context.getString(R.string.err_forbidden_panel)
+                    return@launch
+                }
+                val count = PanelApi.bulkGroups(session, action, ids)
+                kotlinx.coroutines.currentCoroutineContext().ensureActive()
+                toast = context.getString(
+                    when (action) {
+                        "enable" -> R.string.group_bulk_enabled_fmt
+                        "disable" -> R.string.group_bulk_disabled_fmt
+                        else -> R.string.group_bulk_deleted_fmt
+                    }, count
+                )
+                // Panel counts only changed groups; keep the selection
+                // unless every eligible id is accounted for.
+                if (count >= ids.size) selectedIds = selectedIds - ids.toSet()
+                load(silent = true)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                kotlinx.coroutines.currentCoroutineContext().ensureActive()
+                banner = com.mrm.pgmanager.utils.ApiErrorMapper.friendly(context, e)
+                load(silent = true)
+            } finally {
+                bulkBusy = false
+            }
+        }
+    }
+
+    // Row toggle goes through the panel bulk endpoint with one id: only
+    // is_disabled changes server-side (the web UI's full modify resends
+    // stale name/tags). Count 0 means it already had that state.
+    fun toggleGroup(group: GroupDetail) {
+        if (actionBusyId != null || bulkBusy || !canUpdate) return
+        actionBusyId = group.id
+        val action = if (group.isDisabled) "enable" else "disable"
+        scope.launch {
+            try {
+                if (!com.mrm.pgmanager.data.AdminAccess.canFor(session, "groups", "read") ||
+                    !com.mrm.pgmanager.data.AdminAccess.canFor(session, "groups", "update")) {
+                    banner = context.getString(R.string.err_forbidden_panel)
+                    return@launch
+                }
+                val count = PanelApi.bulkGroups(session, action, listOf(group.id))
+                kotlinx.coroutines.currentCoroutineContext().ensureActive()
+                if (count > 0) {
+                    toast = context.getString(
+                        if (action == "enable") R.string.group_enabled_msg else R.string.group_disabled_msg,
+                        group.name
+                    )
+                } else {
+                    banner = context.getString(
+                        if (action == "enable") R.string.group_already_enabled else R.string.group_already_disabled,
+                        group.name
+                    )
+                }
+                load(silent = true)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                kotlinx.coroutines.currentCoroutineContext().ensureActive()
+                banner = com.mrm.pgmanager.utils.ApiErrorMapper.friendly(context, e)
+            } finally {
+                actionBusyId = null
+            }
+        }
+    }
+
+    fun duplicateGroup(group: GroupDetail) {
+        if (actionBusyId != null || bulkBusy || !canCreate) return
+        if (group.inboundTags.isEmpty()) {
+            banner = context.getString(R.string.group_duplicate_no_inbounds)
+            return
+        }
+        actionBusyId = group.id
+        scope.launch {
+            try {
+                if (!com.mrm.pgmanager.data.AdminAccess.canFor(session, "groups", "read") ||
+                    !com.mrm.pgmanager.data.AdminAccess.canFor(session, "groups", "create")) {
+                    banner = context.getString(R.string.err_forbidden_panel)
+                    return@launch
+                }
+                val copyName = PanelApi.duplicateGroup(session, group, groups.map { it.name })
+                kotlinx.coroutines.currentCoroutineContext().ensureActive()
+                toast = context.getString(R.string.group_duplicate_success, copyName)
+                load(silent = true)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: IllegalArgumentException) {
+                // Fresh copy lost its last inbound tag since the list read.
+                kotlinx.coroutines.currentCoroutineContext().ensureActive()
+                banner = context.getString(R.string.group_duplicate_no_inbounds)
+            } catch (e: Exception) {
+                kotlinx.coroutines.currentCoroutineContext().ensureActive()
+                banner = com.mrm.pgmanager.utils.ApiErrorMapper.friendly(context, e)
+            } finally {
+                actionBusyId = null
+            }
+        }
+    }
     val showAdd = canCreate
     val fabVisibility = rememberFabScrollVisibility()
     val fabScroll = remember {
@@ -223,8 +378,42 @@ fun GroupsScreen(session: Session, onOpenSettings: () -> Unit = {}) {
                 PGFAB(
                     icon = AppIcon.Add, contentDescription = addGroupLabel,
                     modifier = Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(bottom = 96.dp, end = DsSpacing.Mid),
-                    visible = fabVisibility.visible && showAdd, compact = true
+                    visible = fabVisibility.visible && showAdd && selectedIds.isEmpty(), compact = true
                 ) { editing = GroupDetail(id = 0, name = "") }
+                SelectionBarOverlay(visible = canSelect && selectedIds.isNotEmpty()) {
+                    InfraBulkBar(
+                        count = selectedIds.size,
+                        busy = bulkBusy,
+                        allSelected = filtered.isNotEmpty() && filtered.all { it.id in selectedIds },
+                        onSelectAllToggle = {
+                            val visible = filtered.map { it.id }.toSet()
+                            selectedIds = if (visible.isNotEmpty() && visible.all { it in selectedIds }) {
+                                selectedIds - visible
+                            } else selectedIds + visible
+                        },
+                        onClose = { selectedIds = emptySet() },
+                        actions = buildList {
+                            if (canUpdate && enableEligible.isNotEmpty()) add(
+                                InfraBulkAction(
+                                    stringResource(R.string.cc_enable), AppIcon.Check,
+                                    stringResource(R.string.cc_enable)
+                                ) { bulkConfirm = "enable" }
+                            )
+                            if (canUpdate && disableEligible.isNotEmpty()) add(
+                                InfraBulkAction(
+                                    stringResource(R.string.cc_disable), AppIcon.Pause,
+                                    stringResource(R.string.cc_disable)
+                                ) { bulkConfirm = "disable" }
+                            )
+                            if (canDelete) add(
+                                InfraBulkAction(
+                                    stringResource(R.string.cc_delete), AppIcon.Delete,
+                                    stringResource(R.string.cc_delete), danger = true
+                                ) { bulkConfirm = "delete" }
+                            )
+                        }
+                    )
+                }
             },
             header = {
                 Column {
@@ -238,7 +427,13 @@ fun GroupsScreen(session: Session, onOpenSettings: () -> Unit = {}) {
             }) {
             when {
                 !canRead -> item("permission") { MrmEmptyState(modifier = dsStateItem(), title = stringResource(R.string.err_forbidden_panel),
-                    subtitle = stringResource(R.string.common_forbidden_hint), icon = AppIcon.Lock) }
+                    subtitle = stringResource(if (canCreate) R.string.group_create_only_hint else R.string.common_forbidden_hint), icon = AppIcon.Lock) {
+                    if (canCreate) PGPrimaryButton(
+                        stringResource(R.string.create_group),
+                        onClick = { editing = GroupDetail(id = 0, name = "") },
+                        icon = AppIcon.Add
+                    )
+                } }
                 loading && groups.isEmpty() -> item("loading") { InfraSkeletonRows(modifier = dsStateItem()) }
                 loadError != null && groups.isEmpty() -> item("error") {
                     MrmErrorState(modifier = dsStateItem(), onRetry = { scope.launch { load() } }, message = loadError)
@@ -252,9 +447,16 @@ fun GroupsScreen(session: Session, onOpenSettings: () -> Unit = {}) {
                 else -> itemsIndexed(filtered, key = { _, item -> item.id }) { index, item ->
                     Box(dsAnimateItem().listIntro(requireNotNull(intro), index)) {
                         GroupRow(group = item,
-                            onEdit = { if (deleteBusyId == null) { if (canUpdate) editing = item else detail = item } },
-                            canEdit = canUpdate, busy = deleteBusyId == item.id,
-                            onDelete = if (canDelete && deleteBusyId == null) ({ deleting = item }) else null)
+                            onEdit = { if (deleteBusyId == null && actionBusyId == null && !bulkBusy) { if (canUpdate) editing = item else detail = item } },
+                            canEdit = canUpdate, busy = deleteBusyId == item.id || actionBusyId == item.id,
+                            selected = if (canSelect) item.id in selectedIds else null,
+                            selectionEnabled = !bulkBusy && actionBusyId == null && deleteBusyId == null,
+                            onToggleSelect = {
+                                selectedIds = if (item.id in selectedIds) selectedIds - item.id else selectedIds + item.id
+                            },
+                            onToggle = if (canUpdate && actionBusyId == null && !bulkBusy) ({ toggleGroup(item) }) else null,
+                            onDuplicate = if (canCreate && actionBusyId == null && !bulkBusy) ({ duplicateGroup(item) }) else null,
+                            onDelete = if (canDelete && deleteBusyId == null && !bulkBusy) ({ deleting = item }) else null)
                     }
                 }
             }
@@ -269,6 +471,7 @@ fun GroupsScreen(session: Session, onOpenSettings: () -> Unit = {}) {
             initialSeed = target,
             availableInbounds = availableInbounds,
             inboundError = inboundError,
+            inboundsKnown = inboundsLoaded,
             existingNames = groups.filter { it.id != target.id }.map { it.name },
             onDismiss = { memory.forget("group-editor:${target.id}"); editing = null },
             onSave = { name, tags, disabled, onResult ->
@@ -339,6 +542,44 @@ fun GroupsScreen(session: Session, onOpenSettings: () -> Unit = {}) {
         )
     }
 
+    bulkConfirm?.let { action ->
+        val eligible = when (action) {
+            "enable" -> enableEligible
+            "disable" -> disableEligible
+            else -> selectedGroups
+        }
+        if (eligible.isNotEmpty()) ConfirmActionDialog(
+            title = stringResource(
+                when (action) {
+                    "enable" -> R.string.group_bulk_enable_title
+                    "disable" -> R.string.group_bulk_disable_title
+                    else -> R.string.group_bulk_delete_title
+                }
+            ),
+            message = stringResource(
+                when (action) {
+                    "enable" -> R.string.group_bulk_enable_confirm
+                    "disable" -> R.string.group_bulk_disable_confirm
+                    else -> R.string.group_bulk_delete_confirm
+                }, eligible.size
+            ) + infraBulkPreview(eligible.map { it.name }),
+            confirmLabel = stringResource(
+                when (action) {
+                    "enable" -> R.string.cc_enable
+                    "disable" -> R.string.cc_disable
+                    else -> R.string.cc_delete
+                }
+            ),
+            danger = action == "delete",
+            busy = bulkBusy,
+            onDismiss = { if (!bulkBusy) bulkConfirm = null },
+            onConfirm = {
+                bulkConfirm = null
+                runBulk(action)
+            }
+        )
+    }
+
     detail?.let { target ->
         GroupDetailsDialog(group = target, onDismiss = { detail = null })
     }
@@ -375,18 +616,42 @@ private fun GroupDetailsDialog(group: GroupDetail, onDismiss: () -> Unit) {
 
 /** یک ردیفِ گروه در فهرست. */
 @Composable
-private fun GroupRow(group: GroupDetail, onEdit: () -> Unit, canEdit: Boolean, busy: Boolean = false, onDelete: (() -> Unit)?) {
+private fun GroupRow(
+    group: GroupDetail, onEdit: () -> Unit, canEdit: Boolean, busy: Boolean = false,
+    selected: Boolean? = null, selectionEnabled: Boolean = true,
+    onToggleSelect: () -> Unit = {},
+    onToggle: (() -> Unit)? = null, onDuplicate: (() -> Unit)? = null,
+    onDelete: (() -> Unit)?
+) {
     val theme = LocalThemeState.current
-    val deleteGroupLabel = stringResource(R.string.delete_group_cd)
+    val selectLabel = stringResource(R.string.group_select_cd_fmt, group.name)
+    val disabledLabel = stringResource(R.string.group_disabled)
+    val usersLabel = stringResource(R.string.group_users_count, group.totalUsers)
+    val rowDescription = listOfNotNull(
+        group.name,
+        if (group.isDisabled) disabledLabel else null,
+        usersLabel,
+        group.inboundTags.joinToString(", ").takeIf { it.isNotEmpty() }
+    ).joinToString(", ")
     Row(
         Modifier.fillMaxWidth().clip(DsRadius.Lg).background(theme.cardSurfaceColor)
             .border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Lg)
-            .clickable(enabled = !busy, role = Role.Button) { onEdit() }
+            .clickable(enabled = !busy, onClickLabel = rowDescription, role = Role.Button) { onEdit() }
             .heightIn(min = 48.dp)
             .padding(horizontal = DsSpacing.Card, vertical = DsSpacing.Mid),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(DsSpacing.Mid)
     ) {
+        // Checkbox square beside the item, tapped to select (no Select mode).
+        if (selected != null) Box(
+            Modifier.size(48.dp).clip(DsRadius.Sm)
+                .toggleable(
+                    value = selected, enabled = selectionEnabled && !busy, role = Role.Checkbox,
+                    onValueChange = { onToggleSelect() }
+                )
+                .semantics { contentDescription = selectLabel },
+            contentAlignment = Alignment.Center
+        ) { CheckboxGlyph(selected = selected) }
         // آیکون گروه با رنگِ وضعیت
         Box(
             Modifier.size(36.dp).clip(DsRadius.Md)
@@ -400,7 +665,10 @@ private fun GroupRow(group: GroupDetail, onEdit: () -> Unit, canEdit: Boolean, b
             )
         }
 
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(DsSpacing.Xs)) {
+        Column(
+            Modifier.weight(1f).semantics(mergeDescendants = true) { contentDescription = rowDescription },
+            verticalArrangement = Arrangement.spacedBy(DsSpacing.Xs)
+        ) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)) {
                 Text(
                     group.name, fontSize = DsFont.BodyLg, fontWeight = FontWeight.Bold,
@@ -426,18 +694,17 @@ private fun GroupRow(group: GroupDetail, onEdit: () -> Unit, canEdit: Boolean, b
             }
         }
 
-        if (busy) MrmBusyIndicator(color = theme.accentIconColor, size = 15.dp, strokeWidth = 2.dp)
-        else if (!canEdit) RoundedAppIcon(AppIcon.Next, tint = theme.mutedColor, size = 15.dp)
-        if (onDelete != null) Box(
-            Modifier.size(48.dp).clip(DsRadius.Sm).clickable(role = Role.Button) { onDelete() }
-                .semantics { contentDescription = deleteGroupLabel },
-            contentAlignment = Alignment.Center
-        ) {
-            Box(Modifier.size(28.dp).clip(DsRadius.Sm).background(theme.searchBgColor),
-                contentAlignment = Alignment.Center) {
-                RoundedAppIcon(AppIcon.Delete, tint = metaTextOn(DsSemantic.Danger,
-                    theme.searchBgColor.compositeOver(theme.cardSurfaceColor).compositeOver(theme.backgroundColor)), size = 15.dp)
-            }
+        val rowActions = buildList {
+            if (onToggle != null) add(
+                InfraRowAction(if (group.isDisabled) R.string.cc_enable else R.string.cc_disable) { onToggle() }
+            )
+            if (onDuplicate != null) add(InfraRowAction(R.string.group_duplicate) { onDuplicate() })
+            if (onDelete != null) add(InfraRowAction(R.string.cc_delete, danger = true) { onDelete() })
+        }
+        if (rowActions.isNotEmpty() || busy) {
+            InfraRowActions(busy = busy, actions = rowActions)
+        } else if (!canEdit) {
+            RoundedAppIcon(AppIcon.Next, tint = theme.mutedColor, size = 15.dp)
         }
     }
 }
@@ -453,6 +720,7 @@ internal fun GroupEditorPage(
     availableInbounds: List<String>,
     existingNames: List<String>,
     inboundError: String? = null,
+    inboundsKnown: Boolean = false,
     onDismiss: () -> Unit,
     onSave: (String, List<String>, Boolean, (String?, Boolean) -> Unit) -> Unit
 ) {
@@ -466,15 +734,25 @@ internal fun GroupEditorPage(
 
     var name by editorMemory.retain("name") { mutableStateOf(initial.name) }
     var disabled by editorMemory.retain("disabled") { mutableStateOf(initial.isDisabled) }
-    var selectedTags by editorMemory.retain("selectedTags") { mutableStateOf(initial.inboundTags.toSet()) }
+    // Tags missing from a successfully loaded inbound list were deleted
+    // on the panel: the panel rejects unknown tags on save, so keeping
+    // one checked locked every edit (even a rename). Exclude + warn.
+    // When choices never loaded, keep the selection untouched.
+    val staleTags = if (inboundsKnown) initial.inboundTags.filter { it !in availableInbounds }
+        else emptyList()
+    var selectedTags by editorMemory.retain("selectedTags") {
+        mutableStateOf(initial.inboundTags.toSet() - staleTags.toSet())
+    }
+    var manualTag by editorMemory.retain("manualTag") { mutableStateOf("") }
     var saving by editorMemory.retain("saving") { mutableStateOf(false) }
     var touched by editorMemory.retain("touched") { mutableStateOf(false) }
     // خطای برگشتی از سرور (مثلاً نام تکراری که پنل رد می‌کند)
     var serverError by editorMemory.retain("serverError") { mutableStateOf<String?>(null) }
 
-    // اگر گروه تگی دارد که دیگر روی پنل نیست، باز هم نشانش می‌دهیم تا سهواً حذف نشود.
-    val allTags = remember(availableInbounds, initial.inboundTags) {
-        (availableInbounds + initial.inboundTags).distinct()
+    // Unknown-but-unverified tags stay listed (choices may have failed to
+    // load); verified-deleted ones are excluded above and only warned about.
+    val allTags = remember(availableInbounds, initial.inboundTags, staleTags) {
+        (availableInbounds + initial.inboundTags.filter { it !in staleTags }).distinct()
     }
 
     val errorKey = GroupValidation.validate(name, selectedTags.toList(), isCreate)
@@ -483,17 +761,18 @@ internal fun GroupEditorPage(
     val nameShort = stringResource(R.string.err_name_short)
     val nameLong = stringResource(R.string.err_name_long)
     val noInbound = stringResource(R.string.err_no_inbound)
-    val nameTaken = stringResource(R.string.err_name_taken)
+    val duplicateHint = stringResource(R.string.group_duplicate_name_hint)
     val errorText = when {
         serverError != null -> serverError
         !touched -> null
         errorKey == GroupValidation.ERR_NAME_SHORT -> nameShort
         errorKey == GroupValidation.ERR_NAME_LONG -> nameLong
         errorKey == GroupValidation.ERR_NO_INBOUND -> noInbound
-        duplicate -> nameTaken
         else -> null
     }
-    val canSave = errorKey == null && !duplicate && !saving
+    // Duplicate names are allowed by the panel (group name has no unique
+    // constraint); warn, never block.
+    val canSave = errorKey == null && !saving
 
     var writeBlocked by editorMemory.retain("writeBlocked") { mutableStateOf(false) }
     fun draftSnapshot() = listOf(name, disabled, selectedTags)
@@ -520,6 +799,7 @@ internal fun GroupEditorPage(
         subtitle = "", icon = AppIcon.Folder, onBack = ::requestDismiss,
         saving = saving, blocked = writeBlocked,
         saveLabel = stringResource(if (isCreate) R.string.create_group else R.string.save_changes),
+        saveEnabled = isCreate || draftSnapshot() != baseline,
         onSave = { if (!saving && !writeBlocked) {
                         touched = true
                         if (canSave) {
@@ -549,6 +829,9 @@ internal fun GroupEditorPage(
                     leadingAppIcon = AppIcon.Folder,
                     focusRequester = nameFocus
                 )
+                if (duplicate) Text(
+                    duplicateHint, fontSize = DsFont.Caption, color = theme.mutedColor
+                )
             }
 
             // انتخاب inbound tags
@@ -556,6 +839,12 @@ internal fun GroupEditorPage(
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
                     InfraFieldLabel(stringResource(R.string.inbound_tags))
                     if (selectedTags.isNotEmpty()) PGBadge(stringResource(R.string.selected_count, com.mrm.pgmanager.utils.localizedCount(selectedTags.size, com.mrm.pgmanager.utils.rememberIsFa())))
+                }
+                if (staleTags.isNotEmpty()) {
+                    Text(
+                        stringResource(R.string.group_stale_inbounds, staleTags.joinToString(", ")),
+                        fontSize = DsFont.Caption, color = theme.dangerTextColor
+                    )
                 }
                 if (allTags.isEmpty()) {
                     // Relevant here (unlike the list): say why no tags can be
@@ -570,6 +859,7 @@ internal fun GroupEditorPage(
                         val checked = tag in selectedTags
                         Row(
                             Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(DsRadius.Md)
+                                .semantics(mergeDescendants = true) {}
                                 .toggleable(
                                     value = checked, enabled = !saving && !writeBlocked,
                                     role = Role.Checkbox
@@ -597,9 +887,42 @@ internal fun GroupEditorPage(
                 }
             }
 
+            // No readable inbound choices (create-only role without
+            // system.read): manual tag entry keeps creation possible;
+            // the panel validates the tag on save.
+            if (inboundError != null) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(Modifier.weight(1f)) {
+                        CompactGlassField(
+                            value = manualTag,
+                            onValueChange = { manualTag = it; touched = true },
+                            placeholder = stringResource(R.string.group_manual_inbound_tag),
+                            keyboardType = KeyboardType.Text
+                        )
+                    }
+                    PGSecondaryButton(stringResource(R.string.manual_add), onClick = {
+                        manualTag.trim().takeIf { it.isNotEmpty() }?.let { tag ->
+                            selectedTags = selectedTags + tag
+                            manualTag = ""
+                            touched = true
+                        }
+                    })
+                }
+                if (selectedTags.isNotEmpty()) {
+                    Text(
+                        selectedTags.sorted().joinToString(", "),
+                        fontSize = DsFont.Caption, color = theme.mutedColor
+                    )
+                }
+            }
+
             // غیرفعال‌سازی گروه
             Row(
                 Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(DsRadius.Md)
+                    .semantics(mergeDescendants = true) {}
                     .toggleable(
                         value = disabled, enabled = !saving && !writeBlocked,
                         role = Role.Checkbox

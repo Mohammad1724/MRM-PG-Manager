@@ -14,6 +14,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -30,6 +31,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
@@ -136,6 +138,8 @@ fun PGIconButton(
     val theme = LocalThemeState.current
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
+    // Keyboard/D-pad focus must be visible, not only touch press.
+    val isFocused by interactionSource.collectIsFocusedAsState()
     val scale by animateFloatAsState(
         targetValue = if (isPressed && enabled) 0.90f else 1.0f,
         animationSpec = DsAnim.snappy(),
@@ -154,7 +158,11 @@ fun PGIconButton(
             )
             .clip(shape)
             .background(if (isRed) GlassRed.copy(0.14f) else theme.searchBgColor)
-            .border(BorderStroke(DsBorder.Hairline, if (isRed) GlassRed else theme.controlBorderColor), shape)
+            .border(
+                if (isFocused && enabled) BorderStroke(DsBorder.Focus, theme.accentTextColor)
+                else BorderStroke(DsBorder.Hairline, if (isRed) GlassRed else theme.controlBorderColor),
+                shape
+            )
             .semantics { if (contentDescription != null) this.contentDescription = contentDescription }
             .clickable(interactionSource = interactionSource, indication = ripple(bounded = true, radius = size), enabled = enabled, onClick = onClick),
         contentAlignment = Alignment.Center
@@ -174,6 +182,7 @@ fun MrmFab(
     val theme = LocalThemeState.current
     val interaction = remember { MutableInteractionSource() }
     val pressed by interaction.collectIsPressedAsState()
+    val fabFocused by interaction.collectIsFocusedAsState()
     val pressFactor by animateFloatAsState(
         targetValue = if (pressed) 0.92f else 1f,
         animationSpec = DsAnim.snappy(),
@@ -218,7 +227,11 @@ fun MrmFab(
                 Modifier.size(44.dp).testTag("compact_fab_visual")
                     .shadow(elevation = if (pressed) 1.dp else 3.dp, shape = CircleShape, clip = false)
                     .clip(CircleShape).background(theme.primaryFill)
-                    .border(BorderStroke(1.dp, theme.primaryEdge), CircleShape),
+                    .border(
+                        if (fabFocused) BorderStroke(DsBorder.Focus, theme.accentTextColor)
+                        else BorderStroke(1.dp, theme.primaryEdge),
+                        CircleShape
+                    ),
                 contentAlignment = Alignment.Center
             ) {
                 RoundedAppIcon(icon, tint = theme.onPrimary, size = 20.dp, modifier = Modifier.testTag("compact_fab_icon"))
@@ -229,7 +242,11 @@ fun MrmFab(
             animatedModifier
                 .shadow(elevation = if (pressed) 1.dp else 3.dp, shape = CircleShape, clip = false)
                 .clip(CircleShape).background(theme.primaryFill)
-                .border(BorderStroke(1.dp, theme.primaryEdge), CircleShape)
+                .border(
+                    if (fabFocused) BorderStroke(DsBorder.Focus, theme.accentTextColor)
+                    else BorderStroke(1.dp, theme.primaryEdge),
+                    CircleShape
+                )
                 .semantics { this.contentDescription = contentDescription }
                 .clickable(enabled = visible, interactionSource = interaction, indication = null, role = Role.Button, onClick = onClick),
             contentAlignment = Alignment.Center
@@ -266,6 +283,7 @@ fun MrmButton(
     val theme = LocalThemeState.current
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
+    val isFocused by interactionSource.collectIsFocusedAsState()
     val active = enabled && !loading
 
     val scale by animateFloatAsState(
@@ -317,14 +335,25 @@ fun MrmButton(
     // و شورون — آن زبان برای اکشن‌های اصلی/ناوبری است؛ روی دکمهٔ فرم، سکهٔ تیک
     // معنای غلط می‌داد و متن را از مرکزِ اپتیکال دور می‌کرد (ممیزیِ مرحلهٔ ۲).
     val showCoin = isPrimary && adorned && (icon != null || loading)
+    val loadingLabel = stringResource(R.string.state_loading)
     Box(
         modifier = modifier
             .graphicsLayer(scaleX = scale, scaleY = scale)
             .heightIn(min = height)
             .clip(shape)
             .background(backgroundBrush)
-            .border(borderStroke, shape)
-            .then(if (interactive) Modifier.clickable(interactionSource = interactionSource, indication = ripple(color = contentColor.copy(DsGlass.RippleContentAlpha), bounded = true), enabled = active, onClick = onClick) else Modifier)
+            .border(
+                if (isFocused && active && interactive) {
+                    BorderStroke(DsBorder.Focus, theme.accentTextColor)
+                } else borderStroke,
+                shape
+            )
+            // Role.Button: without it TalkBack announced a plain
+            // clickable, not a button. While loading the button is
+            // disabled and carries the loading state; the label stays
+            // composed below so the button never loses its name.
+            .then(if (interactive) Modifier.clickable(interactionSource = interactionSource, indication = ripple(color = contentColor.copy(DsGlass.RippleContentAlpha), bounded = true), enabled = active, role = Role.Button, onClick = onClick) else Modifier)
+            .then(if (loading) Modifier.semantics { stateDescription = loadingLabel } else Modifier)
             .padding(
                 horizontal = if (showCoin) DsSpacing.Sm else if (compact) DsSpacing.Screen else DsSpacing.Xxl,
                 vertical = DsSpacing.Sm
@@ -370,21 +399,20 @@ fun MrmButton(
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center) {
                 if (loading) {
                     MrmBusyIndicator(color = contentColor, size = DsComponent.IconMd, strokeWidth = 2.5.dp)
-                } else {
-                    if (icon != null) {
-                        RoundedAppIcon(icon, tint = contentColor, size = if (compact) DsComponent.IconSm else DsComponent.IconMd)
-                        Spacer(Modifier.width(DsSpacing.Md))
-                    }
-                    Text(
-                        text = text,
-                        color = contentColor,
-                        fontWeight = DsFont.Bold,
-                        fontSize = if (compact) 12.sp else 14.sp,
-                        maxLines = 2,
-                        textAlign = TextAlign.Center,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                    Spacer(Modifier.width(DsSpacing.Md))
+                } else if (icon != null) {
+                    RoundedAppIcon(icon, tint = contentColor, size = if (compact) DsComponent.IconSm else DsComponent.IconMd)
+                    Spacer(Modifier.width(DsSpacing.Md))
                 }
+                Text(
+                    text = text,
+                    color = contentColor,
+                    fontWeight = DsFont.Bold,
+                    fontSize = if (compact) 12.sp else 14.sp,
+                    maxLines = 2,
+                    textAlign = TextAlign.Center,
+                    overflow = TextOverflow.Ellipsis
+                )
             }
         }
     }
@@ -504,18 +532,3 @@ fun BulkActionsBar(
     )
 }
 
-@Composable
-private fun BulkActionChip(label: String, icon: AppIcon, color: Color, onClick: () -> Unit) {
-    Box(
-        Modifier
-            .heightIn(min = 48.dp)
-            .clip(DsRadius.Sm)
-            .background(color.copy(alpha = 0.10f))
-            .border(BorderStroke(DsBorder.Hairline, color.copy(alpha = 0.26f)), DsRadius.Sm)
-            .clickable(onClick = onClick)
-            .padding(horizontal = DsSpacing.Lg),
-        contentAlignment = Alignment.Center
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)) { RoundedAppIcon(icon, tint = color, size = 14.dp); Text(label, fontSize = DsFont.Caption, fontWeight = FontWeight.SemiBold, color = color) }
-    }
-}

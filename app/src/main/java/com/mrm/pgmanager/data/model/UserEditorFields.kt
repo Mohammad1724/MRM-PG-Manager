@@ -18,7 +18,7 @@ internal object UserEditorFields {
 
     /** Null means invalid; an empty field explicitly means unlimited. */
     fun parseDataLimit(text: String): Long? {
-        val value = text.trim()
+        val value = com.mrm.pgmanager.utils.normalizeDecimalInput(text).trim()
         if (value.isEmpty()) return 0L
         if (value.length > 64) return null
         val gigabytes = value.toBigDecimalOrNull() ?: return null
@@ -31,8 +31,18 @@ internal object UserEditorFields {
         }
     }
 
+    /**
+     * Auto-delete offset: blank inherits the panel default and any
+     * negative value disables cleanup (panel semantics, stated in the
+     * hint) — but the magnitude is bounded like every other duration
+     * so a stray extra digit cannot schedule deletion millennia out.
+     */
+    fun validAutoDeleteDays(text: String): Boolean =
+        text.isBlank() || text.trim().toIntOrNull()
+            ?.let { it in -com.mrm.pgmanager.utils.FormDuration.MAX_DAYS..com.mrm.pgmanager.utils.FormDuration.MAX_DAYS } == true
+
     fun validHwidLimit(text: String): Boolean =
-        text.isBlank() || text.toIntOrNull()?.let { it >= 0 } == true
+        text.isBlank() || text.trim().toIntOrNull()?.let { it >= 0 } == true
 
     /** Null is invalid; an empty field means a zero timeout. */
     fun timeoutSeconds(days: String): Long? {

@@ -5,7 +5,7 @@ import kotlin.math.abs
 
 /** اعتبارسنجیِ مستقل از پاک‌سازیِ حین تایپ؛ ورودی نامعتبر هیچ‌وقت به عددِ اشباع‌شده تبدیل نشود. */
 internal fun parseBulkUserAmount(raw: String, kind: String): Double? {
-    val text = normalizePersianDigits(raw).trim()
+    val text = com.mrm.pgmanager.utils.normalizeDecimalInput(raw).trim()
     if (kind == "days") {
         val days = text.toIntOrNull() ?: return null
         return days.takeIf { it != 0 && it != Int.MIN_VALUE }?.toDouble()

@@ -35,6 +35,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
@@ -147,18 +148,51 @@ fun TemplatesScreen(session: Session, onOpenSettings: () -> Unit = {}) {
     var editing by sectionMemory.retain("editing") { mutableStateOf<UserTemplateItem?>(null) }
     var deleting by sectionMemory.retain("deleting") { mutableStateOf<UserTemplateItem?>(null) }
     var deleteBusyId by sectionMemory.retain("deleteBusyId") { mutableStateOf<Int?>(null) }
+    var selectedIds by sectionMemory.retain("selectedIds") { mutableStateOf<Set<Int>>(emptySet()) }
+    var bulkBusy by sectionMemory.retain("bulkBusy") { mutableStateOf(false) }
+    var bulkConfirm by sectionMemory.retain("bulkConfirm") { mutableStateOf<String?>(null) }
+    var actionBusyId by sectionMemory.retain("actionBusyId") { mutableStateOf<Int?>(null) }
     var detail by sectionMemory.retain("detail") { mutableStateOf<UserTemplateItem?>(null) }
     // Optional group choices: failure is stored for the editor (where it is
     // relevant), never bannered permanently over the list.
     var groupsError by sectionMemory.retain("groupsError") { mutableStateOf<String?>(null) }
+    // True only after a successful group-choices fetch: distinguishes
+    // "selected group was deleted" from "choices never loaded".
+    var groupsLoaded by sectionMemory.retain("groupsLoaded") { mutableStateOf(false) }
 
     var loadRequest by sectionMemory.retain("loadRequest") { mutableStateOf(0L) }
     suspend fun load(silent: Boolean = false) {
         val request = ++loadRequest
         if (!com.mrm.pgmanager.data.AdminAccess.canFor(session, "templates", "read")) {
-            templates = emptyList(); availableGroups = emptyList()
-            loading = false; refreshing = false; loadError = null
+            // Create-only role: no list, but group choices are still needed
+            // to create (the panel requires at least one group), so load
+            // them instead of leaving the create form a dead end.
+            templates = emptyList()
+            loading = false; loadError = null
             PanelCache.invalidate(templatesKey)
+            if (canReadGroupChoices(session)) {
+                refreshing = true
+                try {
+                    val choices = PanelApi.groups(session)
+                    kotlinx.coroutines.currentCoroutineContext().ensureActive()
+                    if (request == loadRequest && canReadGroupChoices(session)) {
+                        availableGroups = choices; groupsError = null; groupsLoaded = true
+                        PanelCache.put(templateGroupsKey, choices)
+                    }
+                } catch (error: kotlinx.coroutines.CancellationException) {
+                    throw error
+                } catch (error: Exception) {
+                    if (request == loadRequest) {
+                        groupsError = com.mrm.pgmanager.utils.ApiErrorMapper.friendly(context, error)
+                    }
+                } finally {
+                    if (request == loadRequest) refreshing = false
+                }
+            } else {
+                availableGroups = emptyList(); groupsLoaded = false
+                groupsError = context.getString(R.string.ar_groups_no_permission)
+                refreshing = false
+            }
             return
         }
         if (!silent && templates.isEmpty()) loading = true
@@ -174,7 +208,7 @@ fun TemplatesScreen(session: Session, onOpenSettings: () -> Unit = {}) {
                     val choices = PanelApi.groups(session)
                     kotlinx.coroutines.currentCoroutineContext().ensureActive()
                     if (request == loadRequest && canReadGroupChoices(session)) {
-                        availableGroups = choices; groupsError = null; PanelCache.put(templateGroupsKey, choices)
+                        availableGroups = choices; groupsError = null; groupsLoaded = true; PanelCache.put(templateGroupsKey, choices)
                     }
                 } catch (error: kotlinx.coroutines.CancellationException) {
                     throw error
@@ -184,7 +218,7 @@ fun TemplatesScreen(session: Session, onOpenSettings: () -> Unit = {}) {
                     }
                 }
             } else {
-                availableGroups = emptyList()
+                availableGroups = emptyList(); groupsLoaded = false
                 groupsError = context.getString(R.string.ar_groups_no_permission)
             }
         } catch (error: kotlinx.coroutines.CancellationException) {
@@ -226,6 +260,128 @@ fun TemplatesScreen(session: Session, onOpenSettings: () -> Unit = {}) {
     val canCreate = com.mrm.pgmanager.data.AdminAccess.canFor(session, "templates", "create")
     val canUpdate = com.mrm.pgmanager.data.AdminAccess.canFor(session, "templates", "update")
     val canDelete = com.mrm.pgmanager.data.AdminAccess.canFor(session, "templates", "delete")
+    // Selection exists only for a bulk action the role may run
+    // (delete→templates.delete, enable/disable→templates.update).
+    val canSelect = canRead && (canDelete || canUpdate)
+    LaunchedEffect(templates, canSelect) {
+        selectedIds = if (canSelect) selectedIds intersect templates.map { it.id }.toSet() else emptySet()
+    }
+    val selectedTemplates = templates.filter { it.id in selectedIds }
+    val enableEligible = selectedTemplates.filter { it.isDisabled == true }
+    val disableEligible = selectedTemplates.filter { it.isDisabled != true }
+
+    fun runBulk(action: String) {
+        val eligible = when (action) {
+            "enable" -> enableEligible
+            "disable" -> disableEligible
+            else -> selectedTemplates
+        }
+        val permitted = if (action == "delete") canDelete else canUpdate
+        if (bulkBusy || eligible.isEmpty() || !permitted) return
+        val ids = eligible.map { it.id }
+        bulkBusy = true
+        scope.launch {
+            try {
+                val stillAllowed = com.mrm.pgmanager.data.AdminAccess.canFor(session, "templates", "read") &&
+                    com.mrm.pgmanager.data.AdminAccess.canFor(
+                        session, "templates", if (action == "delete") "delete" else "update"
+                    )
+                if (!stillAllowed) {
+                    banner = context.getString(R.string.err_forbidden_panel)
+                    return@launch
+                }
+                val count = PanelApi.bulkUserTemplates(session, action, ids)
+                kotlinx.coroutines.currentCoroutineContext().ensureActive()
+                toast = context.getString(
+                    when (action) {
+                        "enable" -> R.string.tpl_bulk_enabled_fmt
+                        "disable" -> R.string.tpl_bulk_disabled_fmt
+                        else -> R.string.tpl_bulk_deleted_fmt
+                    }, count
+                )
+                if (count >= ids.size) selectedIds = selectedIds - ids.toSet()
+                load(silent = true)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                kotlinx.coroutines.currentCoroutineContext().ensureActive()
+                banner = com.mrm.pgmanager.utils.ApiErrorMapper.friendly(context, e)
+                load(silent = true)
+            } finally {
+                bulkBusy = false
+            }
+        }
+    }
+
+    // Row toggle via the panel bulk endpoint with one id: only
+    // is_disabled changes server-side. Count 0 = already that state.
+    fun toggleTemplate(template: UserTemplateItem) {
+        if (actionBusyId != null || bulkBusy || !canUpdate) return
+        actionBusyId = template.id
+        val action = if (template.isDisabled == true) "enable" else "disable"
+        scope.launch {
+            try {
+                if (!com.mrm.pgmanager.data.AdminAccess.canFor(session, "templates", "read") ||
+                    !com.mrm.pgmanager.data.AdminAccess.canFor(session, "templates", "update")) {
+                    banner = context.getString(R.string.err_forbidden_panel)
+                    return@launch
+                }
+                val count = PanelApi.bulkUserTemplates(session, action, listOf(template.id))
+                kotlinx.coroutines.currentCoroutineContext().ensureActive()
+                if (count > 0) {
+                    toast = context.getString(
+                        if (action == "enable") R.string.tpl_enabled_msg else R.string.tpl_disabled_msg,
+                        template.name
+                    )
+                } else {
+                    banner = context.getString(
+                        if (action == "enable") R.string.tpl_already_enabled else R.string.tpl_already_disabled,
+                        template.name
+                    )
+                }
+                load(silent = true)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                kotlinx.coroutines.currentCoroutineContext().ensureActive()
+                banner = com.mrm.pgmanager.utils.ApiErrorMapper.friendly(context, e)
+            } finally {
+                actionBusyId = null
+            }
+        }
+    }
+
+    fun duplicateTemplate(template: UserTemplateItem) {
+        if (actionBusyId != null || bulkBusy || !canCreate) return
+        if (template.groupIds.isEmpty()) {
+            banner = context.getString(R.string.tpl_duplicate_no_groups)
+            return
+        }
+        actionBusyId = template.id
+        scope.launch {
+            try {
+                if (!com.mrm.pgmanager.data.AdminAccess.canFor(session, "templates", "read") ||
+                    !com.mrm.pgmanager.data.AdminAccess.canFor(session, "templates", "create")) {
+                    banner = context.getString(R.string.err_forbidden_panel)
+                    return@launch
+                }
+                val copyName = PanelApi.duplicateUserTemplate(session, template, templates.map { it.name })
+                kotlinx.coroutines.currentCoroutineContext().ensureActive()
+                toast = context.getString(R.string.tpl_duplicate_success, copyName)
+                load(silent = true)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: IllegalArgumentException) {
+                kotlinx.coroutines.currentCoroutineContext().ensureActive()
+                banner = context.getString(R.string.tpl_duplicate_no_groups)
+            } catch (e: Exception) {
+                kotlinx.coroutines.currentCoroutineContext().ensureActive()
+                banner = com.mrm.pgmanager.utils.ApiErrorMapper.friendly(context, e)
+            } finally {
+                actionBusyId = null
+            }
+        }
+    }
     val showAdd = canCreate
     val fabVisibility = rememberFabScrollVisibility()
     val fabScroll = remember {
@@ -256,8 +412,42 @@ fun TemplatesScreen(session: Session, onOpenSettings: () -> Unit = {}) {
                 PGFAB(
                     icon = AppIcon.Add, contentDescription = addTemplateLabel,
                     modifier = Modifier.align(Alignment.BottomEnd).navigationBarsPadding().padding(bottom = 96.dp, end = DsSpacing.Mid),
-                    visible = fabVisibility.visible && showAdd, compact = true
+                    visible = fabVisibility.visible && showAdd && selectedIds.isEmpty(), compact = true
                 ) { editing = UserTemplateItem(id = 0, name = "") }
+                SelectionBarOverlay(visible = canSelect && selectedIds.isNotEmpty()) {
+                    InfraBulkBar(
+                        count = selectedIds.size,
+                        busy = bulkBusy,
+                        allSelected = filtered.isNotEmpty() && filtered.all { it.id in selectedIds },
+                        onSelectAllToggle = {
+                            val visible = filtered.map { it.id }.toSet()
+                            selectedIds = if (visible.isNotEmpty() && visible.all { it in selectedIds }) {
+                                selectedIds - visible
+                            } else selectedIds + visible
+                        },
+                        onClose = { selectedIds = emptySet() },
+                        actions = buildList {
+                            if (canUpdate && enableEligible.isNotEmpty()) add(
+                                InfraBulkAction(
+                                    stringResource(R.string.cc_enable), AppIcon.Check,
+                                    stringResource(R.string.cc_enable)
+                                ) { bulkConfirm = "enable" }
+                            )
+                            if (canUpdate && disableEligible.isNotEmpty()) add(
+                                InfraBulkAction(
+                                    stringResource(R.string.cc_disable), AppIcon.Pause,
+                                    stringResource(R.string.cc_disable)
+                                ) { bulkConfirm = "disable" }
+                            )
+                            if (canDelete) add(
+                                InfraBulkAction(
+                                    stringResource(R.string.cc_delete), AppIcon.Delete,
+                                    stringResource(R.string.cc_delete), danger = true
+                                ) { bulkConfirm = "delete" }
+                            )
+                        }
+                    )
+                }
             },
             header = {
                 Column {
@@ -271,7 +461,13 @@ fun TemplatesScreen(session: Session, onOpenSettings: () -> Unit = {}) {
             }) {
             when {
                 !canRead -> item("permission") { MrmEmptyState(modifier = dsStateItem(), title = stringResource(R.string.err_forbidden_panel),
-                    subtitle = stringResource(R.string.common_forbidden_hint), icon = AppIcon.Lock) }
+                    subtitle = stringResource(if (canCreate) R.string.tpl_create_only_hint else R.string.common_forbidden_hint), icon = AppIcon.Lock) {
+                    if (canCreate) PGPrimaryButton(
+                        stringResource(R.string.create_template),
+                        onClick = { editing = UserTemplateItem(id = 0, name = "") },
+                        icon = AppIcon.Add
+                    )
+                } }
                 loading && templates.isEmpty() -> item("loading") { InfraSkeletonRows(modifier = dsStateItem()) }
                 loadError != null && templates.isEmpty() -> item("error") {
                     MrmErrorState(modifier = dsStateItem(), onRetry = { scope.launch { load() } }, message = loadError)
@@ -285,9 +481,16 @@ fun TemplatesScreen(session: Session, onOpenSettings: () -> Unit = {}) {
                 else -> itemsIndexed(filtered, key = { _, item -> item.id }) { index, item ->
                     Box(dsAnimateItem().listIntro(requireNotNull(intro), index)) {
                         TemplateRow(template = item, groups = availableGroups,
-                            onEdit = { if (deleteBusyId == null) { if (canUpdate) editing = item else detail = item } },
-                            canEdit = canUpdate, busy = deleteBusyId == item.id,
-                            onDelete = if (canDelete && deleteBusyId == null) ({ deleting = item }) else null)
+                            onEdit = { if (deleteBusyId == null && actionBusyId == null && !bulkBusy) { if (canUpdate) editing = item else detail = item } },
+                            canEdit = canUpdate, busy = deleteBusyId == item.id || actionBusyId == item.id,
+                            selected = if (canSelect) item.id in selectedIds else null,
+                            selectionEnabled = !bulkBusy && actionBusyId == null && deleteBusyId == null,
+                            onToggleSelect = {
+                                selectedIds = if (item.id in selectedIds) selectedIds - item.id else selectedIds + item.id
+                            },
+                            onToggle = if (canUpdate && actionBusyId == null && !bulkBusy) ({ toggleTemplate(item) }) else null,
+                            onDuplicate = if (canCreate && actionBusyId == null && !bulkBusy) ({ duplicateTemplate(item) }) else null,
+                            onDelete = if (canDelete && deleteBusyId == null && !bulkBusy) ({ deleting = item }) else null)
                     }
                 }
             }
@@ -302,6 +505,7 @@ fun TemplatesScreen(session: Session, onOpenSettings: () -> Unit = {}) {
             initialSeed = target,
             availableGroups = availableGroups,
             groupsError = groupsError,
+            groupsKnown = groupsLoaded,
             onRetryGroups = { scope.launch { load(silent = true) } },
             onDismiss = { memory.forget("user-template-editor:${target.id}"); editing = null },
             onSave = { draft, onResult ->
@@ -368,6 +572,44 @@ fun TemplatesScreen(session: Session, onOpenSettings: () -> Unit = {}) {
         )
     }
 
+    bulkConfirm?.let { action ->
+        val eligible = when (action) {
+            "enable" -> enableEligible
+            "disable" -> disableEligible
+            else -> selectedTemplates
+        }
+        if (eligible.isNotEmpty()) ConfirmActionDialog(
+            title = stringResource(
+                when (action) {
+                    "enable" -> R.string.tpl_bulk_enable_title
+                    "disable" -> R.string.tpl_bulk_disable_title
+                    else -> R.string.tpl_bulk_delete_title
+                }
+            ),
+            message = stringResource(
+                when (action) {
+                    "enable" -> R.string.tpl_bulk_enable_confirm
+                    "disable" -> R.string.tpl_bulk_disable_confirm
+                    else -> R.string.tpl_bulk_delete_confirm
+                }, eligible.size
+            ) + infraBulkPreview(eligible.map { it.name }),
+            confirmLabel = stringResource(
+                when (action) {
+                    "enable" -> R.string.cc_enable
+                    "disable" -> R.string.cc_disable
+                    else -> R.string.cc_delete
+                }
+            ),
+            danger = action == "delete",
+            busy = bulkBusy,
+            onDismiss = { if (!bulkBusy) bulkConfirm = null },
+            onConfirm = {
+                bulkConfirm = null
+                runBulk(action)
+            }
+        )
+    }
+
     detail?.let { target ->
         TemplateDetailsDialog(template = target, groups = availableGroups, onDismiss = { detail = null })
     }
@@ -406,6 +648,12 @@ private fun TemplateDetailsDialog(template: UserTemplateItem, groups: List<Group
                     }
                 )
             }
+            if (template.isDisabled == true) {
+                SettingsInfoRow(
+                    stringResource(R.string.tpl_disabled),
+                    stringResource(R.string.infra_value_yes)
+                )
+            }
             SettingsInfoRow(
                 stringResource(R.string.tpl_initial_status),
                 stringResource(
@@ -427,9 +675,16 @@ private fun TemplateRow(
     onEdit: () -> Unit,
     canEdit: Boolean,
     busy: Boolean = false,
+    selected: Boolean? = null,
+    selectionEnabled: Boolean = true,
+    onToggleSelect: () -> Unit = {},
+    onToggle: (() -> Unit)? = null,
+    onDuplicate: (() -> Unit)? = null,
     onDelete: (() -> Unit)?
 ) {
-    val deleteTemplateLabel = stringResource(R.string.delete_template_cd)
+    val selectLabel = stringResource(R.string.tpl_select_cd_fmt, template.name)
+    val disabledLabel = stringResource(R.string.tpl_disabled)
+    val onHoldLabel = stringResource(R.string.tpl_status_on_hold)
     val theme = LocalThemeState.current
     val unlimited = stringResource(R.string.tpl_unlimited)
     // GB/TB stay Latin and LTR-isolated; small limits show as MB/KB, never 0.
@@ -444,15 +699,33 @@ private fun TemplateRow(
         parts.joinToString(" • ")
     }
 
+    val rowDescription = listOfNotNull(
+        template.name,
+        if (template.isDisabled == true) disabledLabel else null,
+        if (template.status == TemplateOptions.STATUS_ON_HOLD) onHoldLabel else null,
+        summary
+    ).joinToString(", ")
     Row(
         Modifier.fillMaxWidth().clip(DsRadius.Lg).background(theme.cardSurfaceColor)
             .border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Lg)
-            .clickable(enabled = !busy, role = Role.Button) { onEdit() }
+            // TalkBack: the row action is labelled with name/status/summary;
+            // the delete action inside keeps its own labelled stop.
+            .clickable(enabled = !busy, onClickLabel = rowDescription, role = Role.Button) { onEdit() }
             .heightIn(min = 48.dp)
             .padding(horizontal = DsSpacing.Card, vertical = DsSpacing.Mid),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(DsSpacing.Mid)
     ) {
+        // Checkbox square beside the item, tapped to select (no Select mode).
+        if (selected != null) Box(
+            Modifier.size(48.dp).clip(DsRadius.Sm)
+                .toggleable(
+                    value = selected, enabled = selectionEnabled && !busy, role = Role.Checkbox,
+                    onValueChange = { onToggleSelect() }
+                )
+                .semantics { contentDescription = selectLabel },
+            contentAlignment = Alignment.Center
+        ) { CheckboxGlyph(selected = selected) }
         Box(
             Modifier.size(36.dp).clip(DsRadius.Md).background(theme.accentPrimary.copy(0.14f)),
             contentAlignment = Alignment.Center
@@ -460,7 +733,10 @@ private fun TemplateRow(
             RoundedAppIcon(AppIcon.Template, tint = theme.accentIconColor, size = 17.dp)
         }
 
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(DsSpacing.Xs)) {
+        Column(
+            Modifier.weight(1f).semantics(mergeDescendants = true) { contentDescription = rowDescription },
+            verticalArrangement = Arrangement.spacedBy(DsSpacing.Xs)
+        ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)
@@ -470,6 +746,9 @@ private fun TemplateRow(
                     color = theme.inkColor, maxLines = 1, overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.weight(1f, fill = false)
                 )
+                if (template.isDisabled == true) {
+                    PGBadge(stringResource(R.string.tpl_disabled), DsSemantic.DangerSoft)
+                }
                 if (template.status == TemplateOptions.STATUS_ON_HOLD) {
                     PGBadge(stringResource(R.string.tpl_status_on_hold))
                 }
@@ -480,18 +759,19 @@ private fun TemplateRow(
             )
         }
 
-        if (busy) MrmBusyIndicator(color = theme.accentIconColor, size = 15.dp, strokeWidth = 2.dp)
-        else if (!canEdit) RoundedAppIcon(AppIcon.Next, tint = theme.mutedColor, size = 15.dp)
-        if (onDelete != null) Box(
-            Modifier.size(48.dp).clip(DsRadius.Sm).clickable(role = Role.Button) { onDelete() }
-                .semantics { contentDescription = deleteTemplateLabel },
-            contentAlignment = Alignment.Center
-        ) {
-            Box(Modifier.size(28.dp).clip(DsRadius.Sm).background(theme.searchBgColor),
-                contentAlignment = Alignment.Center) {
-                RoundedAppIcon(AppIcon.Delete, tint = metaTextOn(DsSemantic.Danger,
-                    theme.searchBgColor.compositeOver(theme.cardSurfaceColor).compositeOver(theme.backgroundColor)), size = 15.dp)
-            }
+        val rowActions = buildList {
+            if (onToggle != null) add(
+                InfraRowAction(
+                    if (template.isDisabled == true) R.string.cc_enable else R.string.cc_disable
+                ) { onToggle() }
+            )
+            if (onDuplicate != null) add(InfraRowAction(R.string.tpl_duplicate) { onDuplicate() })
+            if (onDelete != null) add(InfraRowAction(R.string.cc_delete, danger = true) { onDelete() })
+        }
+        if (rowActions.isNotEmpty() || busy) {
+            InfraRowActions(busy = busy, actions = rowActions)
+        } else if (!canEdit) {
+            RoundedAppIcon(AppIcon.Next, tint = theme.mutedColor, size = 15.dp)
         }
     }
 }
@@ -516,6 +796,7 @@ internal fun UserTemplateEditorPage(
     initialSeed: UserTemplateItem,
     availableGroups: List<Group>,
     groupsError: String? = null,
+    groupsKnown: Boolean = false,
     onRetryGroups: (() -> Unit)? = null,
     onDismiss: () -> Unit,
     onSave: (UserTemplateItem, (String?, Boolean) -> Unit) -> Unit
@@ -539,7 +820,17 @@ internal fun UserTemplateEditorPage(
         mutableStateOf(initial.expireDuration?.takeIf { it > 0 }?.let { TemplateFormFields.formatDays(it) } ?: "")
     }
     var hwid by editorMemory.retain("hwid") { mutableStateOf(initial.hwidLimit?.toString() ?: "") }
-    var selectedGroups by editorMemory.retain("selectedGroups") { mutableStateOf(initial.groupIds.toSet()) }
+    // Selected groups missing from a successfully loaded list were deleted
+    // on the panel: keeping them would save group_ids the panel silently
+    // drops (possibly leaving zero groups). Exclude + warn instead. When
+    // choices never loaded (no permission), keep them untouched.
+    val staleGroupIds = if (groupsKnown) {
+        initial.groupIds.filter { id -> availableGroups.none { it.id == id } }
+    } else emptyList()
+    var selectedGroups by editorMemory.retain("selectedGroups") {
+        mutableStateOf(initial.groupIds.toSet() - staleGroupIds.toSet())
+    }
+    var manualGroupId by editorMemory.retain("manualGroupId") { mutableStateOf("") }
     var prefix by editorMemory.retain("prefix") { mutableStateOf(initial.usernamePrefix.orEmpty()) }
     var suffix by editorMemory.retain("suffix") { mutableStateOf(initial.usernameSuffix.orEmpty()) }
     var status by editorMemory.retain("status") { mutableStateOf(initial.status ?: TemplateOptions.STATUS_ACTIVE) }
@@ -577,7 +868,9 @@ internal fun UserTemplateEditorPage(
             suffix = suffix,
             dataLimit = dataBytes,
             expireSeconds = expireSeconds,
-            requireGroup = isCreate
+            // Edit too: the panel cannot clear all groups (see templateBody).
+            requireGroup = true,
+            status = status
         )
 
     val errNameEmpty = stringResource(R.string.tpl_name_empty)
@@ -591,6 +884,7 @@ internal fun UserTemplateEditorPage(
     val errInvalidNumber = stringResource(R.string.tpl_invalid_number)
     val errDataRange = stringResource(R.string.tpl_data_range)
     val errOnHoldRange = stringResource(R.string.tpl_on_hold_range)
+    val errOnHoldNoDuration = stringResource(R.string.tpl_on_hold_no_duration)
 
     val errorText = when {
         serverError != null -> serverError
@@ -606,10 +900,13 @@ internal fun UserTemplateEditorPage(
         errorKey == TemplateFormFields.ERR_INVALID_NUMBER -> errInvalidNumber
         errorKey == TemplateFormFields.ERR_DATA_RANGE -> errDataRange
         errorKey == TemplateFormFields.ERR_ON_HOLD_RANGE -> errOnHoldRange
+        errorKey == TemplateValidation.ERR_ON_HOLD_NO_DURATION -> errOnHoldNoDuration
         else -> null
     }
     val canSave = errorKey == null && !saving
 
+    val expandedLabel = stringResource(R.string.a11y_expanded)
+    val collapsedLabel = stringResource(R.string.a11y_collapsed)
     val statusLabels = listOf(
         stringResource(R.string.tpl_status_active),
         stringResource(R.string.tpl_status_on_hold)
@@ -645,19 +942,23 @@ internal fun UserTemplateEditorPage(
         subtitle = "", icon = AppIcon.Template, onBack = ::requestDismiss,
         saving = saving, blocked = writeBlocked,
         saveLabel = stringResource(if (isCreate) R.string.create_template else R.string.save_changes),
+        saveEnabled = isCreate || draftSnapshot() != baseline,
         onSave = {
             touched = true
             if (canSave && !writeBlocked) {
                 saving = true
                 serverError = null
                 val draft = UserTemplateItem(
-                    id = initial.id, name = name.trim(), dataLimit = dataBytes,
-                    expireDuration = expireSeconds,
+                    id = initial.id, name = name.trim(),
+                    dataLimit = dataBytes?.takeIf { it > 0 },
+                    expireDuration = expireSeconds?.takeIf { it > 0 },
                     hwidLimit = parsedHwid.value?.toInt(),
                     usernamePrefix = prefix.trim().takeIf { it.isNotEmpty() },
                     usernameSuffix = suffix.trim().takeIf { it.isNotEmpty() },
                     groupIds = selectedGroups.toList(), status = status,
-                    dataLimitResetStrategy = resetStrategy, onHoldTimeout = onHoldSeconds,
+                    dataLimitResetStrategy = resetStrategy,
+                    onHoldTimeout = if (status == TemplateOptions.STATUS_ON_HOLD)
+                        onHoldSeconds?.takeIf { it > 0 } else null,
                     resetUsages = resetUsages, isDisabled = isDisabled, ssMethod = ssMethod
                 )
                 onSave(draft) { message, blocked ->
@@ -724,6 +1025,15 @@ internal fun UserTemplateEditorPage(
                     // Selected groups that are not in the loaded list (no
                     // groups.read, load failed, or deleted) stay visible
                     // and removable instead of silently riding along.
+                    if (staleGroupIds.isNotEmpty()) {
+                        Text(
+                            stringResource(
+                                R.string.tpl_stale_groups,
+                                staleGroupIds.joinToString(", ") { "#$it" }
+                            ),
+                            fontSize = DsFont.Caption, color = theme.dangerTextColor
+                        )
+                    }
                     val invisibleSelected = (selectedGroups - availableGroups.map { it.id }.toSet()).sorted()
                     if (availableGroups.isEmpty() && invisibleSelected.isEmpty()) {
                         Text(
@@ -753,11 +1063,39 @@ internal fun UserTemplateEditorPage(
                             }
                         }
                     }
+                    // No readable group choices (create-only role without
+                    // groups.read_simple): manual ID entry keeps creation
+                    // possible; the panel validates the ID on save.
+                    if (groupsError != null) {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Box(Modifier.weight(1f)) {
+                                CompactGlassField(
+                                    value = manualGroupId,
+                                    onValueChange = { manualGroupId = it; touched = true },
+                                    placeholder = stringResource(R.string.tpl_manual_group_id),
+                                    keyboardType = KeyboardType.Number
+                                )
+                            }
+                            PGSecondaryButton(stringResource(R.string.manual_add), onClick = {
+                                manualGroupId.trim().toIntOrNull()?.takeIf { it > 0 }?.let { id ->
+                                    selectedGroups = selectedGroups + id
+                                    manualGroupId = ""
+                                    touched = true
+                                }
+                            })
+                        }
+                    }
                 }
 
                 // ── تنظیمات پیشرفته (جمع‌شونده)
                 Row(
                     Modifier.fillMaxWidth().clip(DsRadius.Md)
+                        .semantics(mergeDescendants = true) {
+                            stateDescription = if (showAdvanced) expandedLabel else collapsedLabel
+                        }
                         // Viewable while write-blocked: expanding is read-only.
                         .clickable(enabled = !saving, role = Role.Button) { showAdvanced = !showAdvanced }
                         .heightIn(min = 48.dp)
@@ -869,6 +1207,7 @@ internal fun UserTemplateEditorPage(
                     // سوییچ‌ها
                     Row(
                         Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(DsRadius.Md)
+                            .semantics(mergeDescendants = true) {}
                             .toggleable(
                                 value = resetUsages, enabled = !saving && !writeBlocked,
                                 role = Role.Checkbox
@@ -881,6 +1220,7 @@ internal fun UserTemplateEditorPage(
                     }
                     Row(
                         Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(DsRadius.Md)
+                            .semantics(mergeDescendants = true) {}
                             .toggleable(
                                 value = isDisabled, enabled = !saving && !writeBlocked,
                                 role = Role.Checkbox
@@ -909,6 +1249,7 @@ private fun TemplateGroupChoice(label: String, checked: Boolean, enabled: Boolea
     val theme = LocalThemeState.current
     Row(
         Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(DsRadius.Md)
+            .semantics(mergeDescendants = true) {}
             .toggleable(value = checked, enabled = enabled, role = Role.Checkbox, onValueChange = onToggle)
             .padding(vertical = DsSpacing.Xs)
             .background(dsAnimateColor(if (checked) theme.inkColor.copy(0.06f) else theme.searchBgColor, "templateChoiceBackground"), DsRadius.Md)

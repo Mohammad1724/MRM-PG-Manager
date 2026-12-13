@@ -34,7 +34,7 @@ class NotificationActionReceiver : BroadcastReceiver() {
         Thread {
             try {
                 val store = SessionStore(appContext)
-                store.saveMonitoringSettings(muter(store.readMonitoringSettings()))
+                store.updateMonitoringSettings(muter)
                 // اعلانِ فعلی هم از سایه برود؛ وگرنه تا وقتی کاربر آن را نپاکاند،
                 // به نظر می‌رسد «بی‌صدا کردن» چیزی را عوض نکرده است.
                 if (notifId >= 0) NotificationManagerCompat.from(appContext).cancel(notifId)

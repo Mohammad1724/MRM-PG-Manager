@@ -188,8 +188,8 @@ fun SubscriptionQrDialog(user: PanelUser, onDismiss: () -> Unit) {
                                     com.mrm.pgmanager.ui.feedback.AppFeedback.error(context.getString(R.string.ud_sub_empty))
                                     return@PGSecondaryButton
                                 }
-                                val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
-                                clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Sub", user.subUrl))
+                                // Subscription link is a credential: sensitive clip.
+                                com.mrm.pgmanager.utils.copySensitiveText(context, "Sub", user.subUrl)
                                 com.mrm.pgmanager.ui.feedback.AppFeedback.success(context.getString(R.string.qr_copied))
                             }, modifier = Modifier.weight(1f))
                             PGSecondaryButton(stringResource(R.string.qr_only), enabled = hasLink, onClick = ::shareQr, modifier = Modifier.weight(1f))

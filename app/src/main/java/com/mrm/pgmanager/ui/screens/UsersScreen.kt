@@ -216,11 +216,50 @@ internal fun UsersScreen(
 
     val exportCsvLauncher = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.CreateDocument("text/csv")) { ui.writeExport(it) }
     val exportJsonLauncher = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.CreateDocument("application/json")) { ui.writeExport(it) }
+    var exportPreparing by remember { mutableStateOf(false) }
     fun beginExport(format: String) {
+        if (exportPreparing) return
         val chosen = ui.selectedUsers()
         if (chosen.isEmpty()) { com.mrm.pgmanager.ui.feedback.AppFeedback.info(context.getString(R.string.us_select_first)); return }
-        ui.exportPending = format to chosen
-        if (format == "json") exportJsonLauncher.launch(ui.exportFileName("json")) else exportCsvLauncher.launch(ui.exportFileName("csv"))
+        if (format != "json") {
+            ui.exportPending = format to chosen
+            exportCsvLauncher.launch(ui.exportFileName("csv"))
+            return
+        }
+        // List rows carry no subscription URL, but the JSON warning says
+        // the file contains them. Fetch the links first and only open
+        // the file picker once every chosen user really has one.
+        exportPreparing = true
+        com.mrm.pgmanager.ui.feedback.AppFeedback.info(context.getString(R.string.us_export_preparing))
+        ui.scope.launch {
+            try {
+                val fetched = PanelApi.users(session, loadSub = true)
+                if (store.read() != session) return@launch
+                val merged = com.mrm.pgmanager.utils.mergeExportSubscriptionUrls(chosen, fetched)
+                if (merged == null) {
+                    val missing = chosen.count { user ->
+                        fetched.firstOrNull { it.id == user.id }?.subUrl.isNullOrBlank()
+                    }
+                    com.mrm.pgmanager.ui.feedback.AppFeedback.error(
+                        context.getString(R.string.us_export_sub_missing, missing)
+                    )
+                    return@launch
+                }
+                ui.exportPending = format to merged
+                exportJsonLauncher.launch(ui.exportFileName("json"))
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (store.read() == session) {
+                    com.mrm.pgmanager.ui.feedback.AppFeedback.error(
+                        com.mrm.pgmanager.utils.ApiErrorMapper.friendly(context, e)
+                    )
+                    if (PanelApi.isUnauthorized(e)) onSessionExpired()
+                }
+            } finally {
+                exportPreparing = false
+            }
+        }
     }
     // فاز ۲.۵ — نشانهٔ یک‌بارهٔ long-press: نخستین باری که کارتی در فهرست هست، یک‌بار نمایش داده می‌شود.
     val longPressHint = stringResource(R.string.us_hint_long_press)
@@ -373,10 +412,19 @@ internal fun UsersScreen(
             ui.removeFromSelection(ui.selectedUserIds - ui.users.map { it.id }.toSet())
         }
     }
+    // Scroll positions are retained with the rest of the users state:
+    // switching tabs disposes this page, and returning used to land at
+    // the top of a long list with filters still applied.
     val loadingGridState = rememberLazyGridState()
-    val gridState = rememberLazyGridState()
-    val compactListState = rememberLazyListState()
-    val microListState = rememberLazyListState()
+    val gridState = retained.retain("gridState") {
+        androidx.compose.foundation.lazy.grid.LazyGridState()
+    }
+    val compactListState = retained.retain("compactListState") {
+        androidx.compose.foundation.lazy.LazyListState()
+    }
+    val microListState = retained.retain("microListState") {
+        androidx.compose.foundation.lazy.LazyListState()
+    }
     val activeList: ScrollableState? = when {
         ui.loading -> loadingGridState
         ui.error != null || processedUsers.isEmpty() -> null
@@ -384,10 +432,9 @@ internal fun UsersScreen(
         ui.viewMode == ViewMode.COMPACT_LIST -> compactListState
         else -> microListState
     }
-    // Fresh composition (first entry, language recreate): the list
-    // states above start at their top, so a retained collapse offset
-    // from SessionMemory would hide the stats cards over a blank gap.
-    remember { ui.scrollOffset.value = 0f }
+    // List states are retained too, so the collapse offset and the
+    // scroll position agree after a tab switch; the sync below still
+    // resets the header when the active list sits at its top.
     // Same sync when the active list identity changes (view-mode switch,
     // loading finishing, empty<->list): if that list sits at its top and
     // no gesture is running, the header belongs fully expanded.
@@ -663,11 +710,11 @@ internal fun UsersScreen(
                                     onExport = { ui.exportChooserOpen = true },
                                     onDelete = { val ids = ui.selectedUserIds.toSet(); val deletedUsers = ui.selectedUsers(); ui.pendingBulk = PendingBulk(title = context.getString(R.string.us_bulk_delete_title, ids.size), message = context.getString(R.string.us_bulk_delete_msg) + bulkDeletePreviewText(context, ui.selectedUsers()), confirmLabel = context.getString(R.string.us_delete), danger = true, confirmWord = if (ids.size >= 5) context.getString(R.string.us_confirm_delete_word) else null, action = {
                                         // Keep rows until server reconciliation; deletion has no safe optimistic inverse.
-                                        ui.runAction(selectionToClear = ids, bulk = true, notification = context.getString(R.string.us_n_bulk_delete) to context.getString(R.string.us_n_bulk_delete_body, ids.size)) { PanelApi.bulkDeleteUsers(session, ids); ui.removeDebtorsFor(deletedUsers) }
+                                        ui.runAction(selectionToClear = ids, bulk = true, resultMessage = bulkResultMessage(context, R.string.us_n_bulk_delete, R.string.us_n_bulk_delete_body)) { val affected = PanelApi.bulkDeleteUsers(session, ids); ui.removeDebtorsFor(deletedUsers); affected }
                                     }) },
-                                    onResetUsage = { val ids = ui.selectedUserIds.toSet(); ui.pendingBulk = PendingBulk(title = context.getString(R.string.us_bulk_reset_title, ids.size), message = context.getString(R.string.us_bulk_reset_msg) + bulkResetPreviewText(context, ui.selectedUsers()), confirmLabel = context.getString(R.string.us_confirm), action = { ui.runOptimistic(ids = ids, bulk = true, notification = context.getString(R.string.us_n_bulk_reset) to context.getString(R.string.us_n_bulk_reset_body, ids.size), patch = { row -> row.copy(usedTraffic = 0L) }) { PanelApi.bulkResetUsersUsage(session, ids) } }) },
-                                    onDisable = { val ids = ui.selectedUserIds.toSet(); ui.pendingBulk = PendingBulk(title = context.getString(R.string.us_bulk_disable_title, ids.size), message = context.getString(R.string.us_bulk_disable_msg) + bulkDisablePreviewText(context, ui.selectedUsers()), confirmLabel = context.getString(R.string.us_confirm), action = { ui.runOptimistic(ids = ids, bulk = true, notification = context.getString(R.string.us_n_bulk_disable) to context.getString(R.string.us_n_bulk_disable_body, ids.size), undo = null, patch = { row -> row.copy(status = "disabled") }) { PanelApi.bulkDisableUsers(session, ids) } }) },
-                                    onEnable = { val ids = ui.selectedUserIds.toSet(); ui.pendingBulk = PendingBulk(title = context.getString(R.string.us_bulk_enable_title, ids.size), message = context.getString(R.string.us_bulk_enable_msg) + bulkEnablePreviewText(context, ui.selectedUsers()), confirmLabel = context.getString(R.string.us_confirm), action = { ui.runOptimistic(ids = ids, bulk = true, notification = context.getString(R.string.us_n_bulk_enable) to context.getString(R.string.us_n_bulk_enable_body, ids.size), undo = null, patch = { row -> row.copy(status = optimisticEnabledStatus(row)) }) { PanelApi.bulkEnableUsers(session, ids) } }) },
+                                    onResetUsage = { val ids = ui.selectedUserIds.toSet(); ui.pendingBulk = PendingBulk(title = context.getString(R.string.us_bulk_reset_title, ids.size), message = context.getString(R.string.us_bulk_reset_msg) + bulkResetPreviewText(context, ui.selectedUsers()), confirmLabel = context.getString(R.string.us_confirm), action = { ui.runOptimistic(ids = ids, bulk = true, resultMessage = bulkResultMessage(context, R.string.us_n_bulk_reset, R.string.us_n_bulk_reset_body), patch = { row -> row.copy(usedTraffic = 0L) }) { PanelApi.bulkResetUsersUsage(session, ids) } }) },
+                                    onDisable = { val ids = ui.selectedUserIds.toSet(); ui.pendingBulk = PendingBulk(title = context.getString(R.string.us_bulk_disable_title, ids.size), message = context.getString(R.string.us_bulk_disable_msg) + bulkDisablePreviewText(context, ui.selectedUsers()), confirmLabel = context.getString(R.string.us_confirm), action = { ui.runOptimistic(ids = ids, bulk = true, resultMessage = bulkResultMessage(context, R.string.us_n_bulk_disable, R.string.us_n_bulk_disable_body), undo = null, patch = { row -> row.copy(status = "disabled") }) { PanelApi.bulkDisableUsers(session, ids) } }) },
+                                    onEnable = { val ids = ui.selectedUserIds.toSet(); ui.pendingBulk = PendingBulk(title = context.getString(R.string.us_bulk_enable_title, ids.size), message = context.getString(R.string.us_bulk_enable_msg) + bulkEnablePreviewText(context, ui.selectedUsers()), confirmLabel = context.getString(R.string.us_confirm), action = { ui.runOptimistic(ids = ids, bulk = true, resultMessage = bulkResultMessage(context, R.string.us_n_bulk_enable, R.string.us_n_bulk_enable_body), undo = null, patch = { row -> row.copy(status = optimisticEnabledStatus(row)) }) { PanelApi.bulkEnableUsers(session, ids) } }) },
                                     onApplyTemplate = {
                                         ui.showBulkTemplateDialog = true
                                     },
@@ -776,8 +823,22 @@ internal fun UsersScreen(
                     // از پنل می‌گیریم تا کاربر ببیند چه کسانی حذف می‌شوند.
                     // `/api/users/expired` در پنل فقط با دامنهٔ «همهٔ کاربران» مجاز است (require_scope_all).
                     if (ui.currentFilter == UserFilter.EXPIRED && com.mrm.pgmanager.data.AdminAccess.scopeAll("users", "read") && com.mrm.pgmanager.data.AdminAccess.scopeAll("users", "delete")) {
+                        // Cleanup targets the WHOLE panel. With a search /
+                        // group / owner filter active it would silently
+                        // delete far beyond what is on screen, so it is
+                        // unavailable until those filters are cleared.
+                        val cleanupScopeFiltered = ui.query.isNotBlank() ||
+                            ui.groupFilterId != null || ui.ownerFilter != null
+                        if (cleanupScopeFiltered) {
+                            Text(
+                                stringResource(R.string.us_cleanup_scope_filtered),
+                                fontSize = DsFont.Caption,
+                                color = themeState.warningTextColor,
+                                modifier = Modifier.padding(top = DsSpacing.Md, start = DsSpacing.Xxs)
+                            )
+                        }
                         Row(
-                            Modifier.heightIn(min = 48.dp).fillMaxWidth().padding(top = DsSpacing.Md).clip(DsRadius.Sm).clickable(role = Role.Button) {
+                            Modifier.heightIn(min = 48.dp).fillMaxWidth().padding(top = DsSpacing.Md).clip(DsRadius.Sm).clickable(enabled = !cleanupScopeFiltered, role = Role.Button) {
                                     scope.launch {
                                         runCatching { PanelApi.cleanupPreview(session) }
                                             .onSuccess { preview ->
@@ -814,7 +875,7 @@ internal fun UsersScreen(
                         if (com.mrm.pgmanager.data.PanelSupport.supportsInactiveCleanup) {
                             Row(
                                 Modifier.heightIn(min = 48.dp).fillMaxWidth().padding(top = DsSpacing.Sm).clip(DsRadius.Sm)
-                                    .clickable(role = Role.Button) { ui.inactiveCleanupOpen = true }
+                                    .clickable(enabled = !cleanupScopeFiltered, role = Role.Button) { ui.inactiveCleanupOpen = true }
                                     .background(GlassAmber.copy(0.10f))
                                     .border(BorderStroke(DsBorder.Hairline, GlassAmber.copy(0.26f)), DsRadius.Sm)
                                     .pressScale(0.98f)
@@ -835,7 +896,7 @@ internal fun UsersScreen(
                         ) {
                             RoundedAppIcon(AppIcon.Warning, tint = themeState.warningTextColor, size = 14.dp)
                             Text(
-                                stringResource(R.string.offline_data, java.text.SimpleDateFormat("HH:mm", java.util.Locale.US).format(java.util.Date(cachedAt))),
+                                stringResource(R.string.offline_data, com.mrm.pgmanager.utils.JalaliCalendar.formatEpochDateTime(cachedAt, com.mrm.pgmanager.utils.rememberIsFa())),
                                 fontSize = DsFont.Caption, fontWeight = FontWeight.Bold,
                                 color = LocalThemeState.current.warningTextColor, maxLines = 1,
                                 // ظهورِ این بنر یعنی «دادهٔ زنده نیست» — باید اعلام شود.
@@ -892,7 +953,10 @@ internal fun UsersScreen(
                 ui.reloadDebtors()
                 ui.patchRows(setOf(d.userId)) { it.copy(status = "disabled") }
                 if (monitoringSettings.notificationsEnabled && monitoringSettings.notifyDebtorOverdue) {
-                    NotificationHelper.post(context, com.mrm.pgmanager.utils.NotificationIds.debtorOverdue(d.username), NotificationHelper.CHANNEL_EVENTS, context.getString(R.string.us_n_auto_disable), context.getString(R.string.us_n_auto_disable_body, d.username, monitoringSettings.debtorAutoDisableAfterHours, d.amount.toString(), d.currency), targetUsername = d.username, targetSession = session, targetUserId = d.userId, kind = "debtor_overdue")
+                    val delivered = NotificationHelper.post(context, com.mrm.pgmanager.utils.NotificationIds.debtorOverdue(d.username), NotificationHelper.CHANNEL_EVENTS, context.getString(R.string.us_n_auto_disable), context.getString(R.string.us_n_auto_disable_body, d.username, monitoringSettings.debtorAutoDisableAfterHours, d.amount.toString(), d.currency), targetUsername = d.username, targetSession = session, targetUserId = d.userId, kind = "debtor_overdue")
+                    // Dropped: the worker retries from this pending flag
+                    // instead of the alert dying with autoDisabled.
+                    if (!delivered) store.saveAlertFlag(session, "debtor_pending:${d.username}", true)
                 }
             }.onFailure { if (it is kotlinx.coroutines.CancellationException) throw it }
         }
@@ -943,4 +1007,19 @@ private fun bulkDeletePreviewText(context: android.content.Context, sel: List<Pa
     }
     out.append(bulkNamesPreviewText(context, sel))
     return out.toString()
+}
+
+/**
+ * Success message from the panel's actual affected count. When the
+ * panel reports no count, the body stays generic — claiming every
+ * selected user changed would be a guess (already-disabled users,
+ * unlimited quotas, …).
+ */
+internal fun bulkResultMessage(
+    context: android.content.Context, titleRes: Int, bodyRes: Int
+): (Any?) -> Pair<String, String> = { result ->
+    val count = result as? Int
+    context.getString(titleRes) to
+        if (count != null) context.getString(bodyRes, count)
+        else context.getString(R.string.action_done)
 }

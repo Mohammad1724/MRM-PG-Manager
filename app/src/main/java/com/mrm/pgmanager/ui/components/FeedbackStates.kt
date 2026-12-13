@@ -1,6 +1,7 @@
 package com.mrm.pgmanager.ui.components
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterExitState
 import com.mrm.pgmanager.ui.designsystem.dsLeavingBlock
 import com.mrm.pgmanager.ui.designsystem.dsAnimateColor
 import com.mrm.pgmanager.ui.designsystem.DsTransition
@@ -122,9 +123,10 @@ fun AppFeedbackHost(
         visible = false
     }
 
+    val shown = visible && current != null && AppFeedback.topWindow == windowToken
     Box(modifier) {
         AnimatedVisibility(
-            visible = visible && current != null && AppFeedback.topWindow == windowToken,
+            visible = shown,
             enter = slideInVertically(com.mrm.pgmanager.ui.designsystem.DsAnim.enter()) { it / 2 } + fadeIn(com.mrm.pgmanager.ui.designsystem.DsAnim.enter()),
             exit = slideOutVertically(com.mrm.pgmanager.ui.designsystem.DsAnim.exit()) { it / 2 } + fadeOut(com.mrm.pgmanager.ui.designsystem.DsAnim.exit()),
             modifier = Modifier
@@ -136,13 +138,19 @@ fun AppFeedbackHost(
             // swapping text in one frame. The leaving message is
             // pointer/semantics blocked, so its action/dismiss and
             // live region cannot fire or announce after replacement.
+            // TalkBack must not hear or focus the snackbar before it
+            // is actually on screen: semantics (and with them the
+            // polite live region) stay blocked through the enter
+            // animation, and block again the moment it starts leaving
+            // or another window takes over the feedback surface.
+            val announce = shown && transition.currentState == EnterExitState.Visible
             AnimatedContent(
                 targetState = current,
                 transitionSpec = { DsTransition.stateCrossfade() },
                 label = "snackbarReplacement"
             ) { keyed ->
                 keyed?.let { (sequence, event) ->
-                    Box(Modifier.dsLeavingBlock(sequence != current?.first)) {
+                    Box(Modifier.dsLeavingBlock(!announce || sequence != current?.first)) {
                         AppSnackbarSurface(
                             event = event,
                             onDismiss = { visible = false },

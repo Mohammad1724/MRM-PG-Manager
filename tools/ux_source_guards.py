@@ -13,12 +13,12 @@ def compact(source):
 def user_editor_guard(source):
     text = compact(source)
     return all(token in text for token in (
-        'funrequestExit(closeSheet:Boolean){if(saving)returnif(isDirty()){discardClosesSheet=closeSheetdiscardConfirm=true}elsefinishDismiss(closeSheet)}',
+        'funrequestExit(closeSheet:Boolean){if(saving||revokeBusy)returnif(isDirty()){discardClosesSheet=closeSheetdiscardConfirm=true}elsefinishDismiss(closeSheet)}',
         'detailsExit?.requestReturn={currentRequestDismiss()}',
-        'saving->false', 'isDirty()->{discardClosesSheet=false;discardConfirm=true;false}',
+        'saving||revokeBusy->false', 'isDirty()->{discardClosesSheet=false;discardConfirm=true;false}',
         'sheetState.closeNow()',
         'requestExit(closeSheet=true)', 'finishDismiss(discardClosesSheet)',
-        'onClose=requestDismiss', 'closeEnabled=!saving', 'page=detailsExit!=null',
+        'onClose=requestDismiss', 'closeEnabled=!saving&&!revokeBusy', 'page=detailsExit!=null',
     ))
 
 
@@ -66,7 +66,8 @@ def bulk_selection_guard(users, state):
         and 'selectedUserIds=selectedUserIds-ids' in text
         and 'selectedRows=selectedRows-ids' in text
         and re.search(
-            r'\}\.onSuccess\{if\(store.read\(\)!=session\)return@launch'
+            r'\}\.onSuccess\{result->if\(store.read\(\)!=session\)return@launch'
+            r'valresultNotification=resultMessage\?\.invoke\(result\)'
             r'removeFromSelection\(selectionToClear\)', text
         ) is not None
     )

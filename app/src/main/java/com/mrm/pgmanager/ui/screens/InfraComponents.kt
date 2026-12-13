@@ -300,7 +300,7 @@ internal fun InfraOverflowButton(actions: List<InfraRowAction>, busy: Boolean = 
                             fontSize = DsFont.Body,
                             color = when {
                                 !action.enabled -> theme.mutedColor.copy(alpha = 0.5f)
-                                action.danger -> DsSemantic.Danger
+                                action.danger -> theme.dangerTextColor
                                 else -> theme.inkColor
                             }
                         )
@@ -450,7 +450,7 @@ internal fun InfraUtilityButton(
         )
         Text(
             label, fontSize = DsFont.Body, fontWeight = FontWeight.SemiBold,
-            color = if (enabled) theme.accentPrimary else theme.mutedColor.copy(alpha = 0.5f),
+            color = if (enabled) theme.accentTextColor else theme.mutedColor.copy(alpha = 0.5f),
             maxLines = 1, overflow = TextOverflow.Ellipsis
         )
     }
@@ -628,7 +628,7 @@ internal fun InfraBanner(
     ) {
         RoundedAppIcon(
             if (success) AppIcon.CheckCircle else AppIcon.Warning,
-            tint = color, size = 14.dp
+            tint = textColor, size = 14.dp
         )
         Text(
             text, fontSize = DsFont.Caption, fontWeight = FontWeight.SemiBold,
@@ -645,7 +645,7 @@ internal fun InfraBanner(
                 .clickable(enabled = closeEnabled, role = Role.Button) { onClose() }
                 .semantics { contentDescription = closeLabel },
             contentAlignment = Alignment.Center
-        ) { RoundedAppIcon(AppIcon.Close, tint = color, size = 16.dp) }
+        ) { RoundedAppIcon(AppIcon.Close, tint = textColor, size = 16.dp) }
     }
 }
 

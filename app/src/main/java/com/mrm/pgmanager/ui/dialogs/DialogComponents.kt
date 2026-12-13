@@ -105,11 +105,11 @@ fun PGSwitch(checked: Boolean, enabled: Boolean = true) {
         Modifier.width(46.dp).height(26.dp)
             .graphicsLayer { alpha = if (enabled) 1f else com.mrm.pgmanager.ui.designsystem.DsGlass.DisabledAlpha }
             .clip(DsRadius.Full)
-            .background(dsAnimateColor(if (checked) theme.accentPrimary else theme.searchBgColor, "pgSwitchTrack"))
+            .background(dsAnimateColor(if (checked) theme.primaryFill else theme.searchBgColor, "pgSwitchTrack"))
             .border(
                 BorderStroke(
                     DsBorder.Hairline,
-                    dsAnimateColor(if (checked) theme.accentPrimary else theme.controlBorderColor, "pgSwitchBorder")
+                    dsAnimateColor(if (checked) theme.primaryEdge else theme.controlBorderColor, "pgSwitchBorder")
                 ),
                 DsRadius.Full
             )
@@ -118,10 +118,10 @@ fun PGSwitch(checked: Boolean, enabled: Boolean = true) {
             Modifier.align(Alignment.CenterStart).padding(start = 3.dp)
                 .graphicsLayer { translationX = thumbTravel.value.dp.toPx() * thumbDirection }
                 .size(20.dp).clip(androidx.compose.foundation.shape.CircleShape)
-                // Thumb is a non-text part (3:1), so it stays white on
-                // every accent — the navy/black content colour read as a
-                // hole in the track, and inverted the on/off brightness.
-                .background(dsAnimateColor(if (checked) Color.White else theme.mutedColor, "pgSwitchThumb"))
+                // Thumb is a non-text part (3:1): white on the raw gold
+                // track was 1.53, so the checked thumb takes the same
+                // AA content colour as text on the primary fill.
+                .background(dsAnimateColor(if (checked) theme.onPrimary else theme.mutedColor, "pgSwitchThumb"))
                 .border(BorderStroke(DsBorder.Hairline, Color.Black.copy(alpha = 0.14f)), androidx.compose.foundation.shape.CircleShape)
         )
     }
@@ -625,11 +625,11 @@ fun CheckboxGlyph(selected: Boolean, modifier: Modifier = Modifier) {
     val theme = LocalThemeState.current
     val isDark = theme.isDark
     val bg = dsAnimateColor(
-        if (selected) theme.accentPrimary else if (isDark) DsNeutral.CheckboxBgDark else DsNeutral.SurfaceLight,
+        if (selected) theme.primaryFill else if (isDark) DsNeutral.CheckboxBgDark else DsNeutral.SurfaceLight,
         "checkboxBackground"
     )
     val borderCol = dsAnimateColor(
-        if (selected) theme.accentPrimary else if (isDark) DsNeutral.CheckboxBorderDark else DsNeutral.CheckboxBorderLight,
+        if (selected) theme.primaryEdge else if (isDark) DsNeutral.CheckboxBorderDark else DsNeutral.CheckboxBorderLight,
         "checkboxBorder"
     )
     Box(

@@ -96,16 +96,19 @@ fun accentPair(): Pair<Color, Color> {
 }
 
 /**
- * سهمِ دانلود و آپلود از کلِ ترافیک (۰..۱).
+ * سهمِ دانلود و آپلود از کلِ ترافیک (۰..۱)، از دیدِ کاربر: دانلود همان
+ * downlink نود است که در آمارِ سیستم `outgoing_bandwidth` نام دارد و
+ * آپلود همان uplink که `incoming_bandwidth` است؛ فراخوانِ آمارِ سیستم
+ * نباید incoming را دانلود جا بزند.
  *
  * وقتی هیچ ترافیکی رد نشده، هر دو سهم **صفر**ند (نه آپلودِ ۱۰۰٪): حلقه فقط
  * شیارِ پس‌زمینه را نشان می‌دهد چون درصدی برای نمایش وجود ندارد. خالص است تا
  * در تستِ JVM بدون چارچوب UI سنجیده شود.
  */
-fun trafficShares(incoming: Long, outgoing: Long): Pair<Float, Float> {
-    val total = incoming + outgoing
+fun trafficShares(download: Long, upload: Long): Pair<Float, Float> {
+    val total = download + upload
     if (total <= 0L) return 0f to 0f
-    val down = incoming.toFloat() / total
+    val down = download.toFloat() / total
     return down to (1f - down)
 }
 

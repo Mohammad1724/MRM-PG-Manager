@@ -222,7 +222,14 @@ internal fun HostsSection(session: Session) {
                 } catch (e: kotlinx.coroutines.CancellationException) {
                     throw e
                 } catch (e: Exception) {
-                    banner = com.mrm.pgmanager.utils.ApiErrorMapper.friendly(context, e)
+                    // A host added/removed on the panel mid-reorder aborts
+                    // the save (its priority would interleave); say so and
+                    // show the refreshed list instead of a generic error.
+                    banner = if (e is com.mrm.pgmanager.data.api.StaleEditException) {
+                        context.getString(R.string.host_order_stale)
+                    } else {
+                        com.mrm.pgmanager.utils.ApiErrorMapper.friendly(context, e)
+                    }
                 } finally {
                     PanelCache.invalidate(hostsKey)
                     load()

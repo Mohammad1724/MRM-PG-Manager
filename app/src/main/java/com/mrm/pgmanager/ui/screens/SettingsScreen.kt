@@ -795,7 +795,7 @@ private fun ThemePreviewCard(themeState: ThemeState) {
                 Text(stringResource(R.string.set_preview_desc), fontSize = DsFont.Caption, color = theme.mutedColor)
             }
             Box(
-                Modifier.weight(1f).height(48.dp).clip(DsRadius.Md).background(theme.searchBgColor)
+                Modifier.weight(1f).heightIn(min = 48.dp).clip(DsRadius.Md).background(theme.searchBgColor)
                     .border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Md),
                 contentAlignment = Alignment.Center
             ) {

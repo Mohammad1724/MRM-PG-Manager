@@ -101,7 +101,9 @@ private fun <T> InfraReadSection(
     var items by remember(session) { mutableStateOf(emptyList<T>()) }
     var loading by remember(session) { mutableStateOf(true) }
     var error by remember(session) { mutableStateOf<String?>(null) }
-    var query by remember(session) { mutableStateOf("") }
+    // Search text survives leaving the section, per list.
+    var query by androidx.lifecycle.viewmodel.compose.viewModel<SessionMemory>()
+        .bucket("infraRead").retain("query-$listTag") { mutableStateOf("") }
     var request by remember(session) { mutableStateOf(0L) }
     var refreshing by remember(session) { mutableStateOf(false) }
 
@@ -212,7 +214,7 @@ internal fun WireGuardSubnetCard(item: WireGuardSubnet, query: String = "") {
     } else 0.0
     val percentLabel = when {
         percent > 0 && percent < 1 -> "<1%"
-        else -> "${percent.toInt()}%"
+        else -> "${kotlin.math.round(percent).toInt()}%"
     }
     // همان قانونِ یکدستِ باندِ مصرف: ۵۰ نارنجی، ۸۰ نارنجی تیره، ۱۰۰ قرمز.
     val barColor = when {

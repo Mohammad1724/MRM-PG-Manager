@@ -52,10 +52,14 @@ class BackupPasswordFieldTest {
 
     @Test fun `long backup password is masked and stored only on explicit save`() {
         val password = "a".repeat(70) + "-suffix"
+        var pendingAuth: (() -> Unit)? = null
         rule.setContent {
             val scope = rememberCoroutineScope()
             Column(Modifier.verticalScroll(rememberScrollState())) {
-                BackupSection(store = store, scope = scope, appVersion = "test", onRequestRestore = {})
+                BackupSection(
+                    store = store, scope = scope, appVersion = "test", onRequestRestore = {},
+                    onAuthenticatePasswordChange = { pendingAuth = it }
+                )
             }
         }
         val label = RuntimeEnvironment.getApplication().getString(R.string.set_bk_password)
@@ -82,6 +86,39 @@ class BackupPasswordFieldTest {
         rule.onNodeWithContentDescription(confirmLabel).performScrollTo().performTextInput(password)
         rule.onNodeWithText(saveLabel).performScrollTo().assertIsEnabled()
         rule.onNodeWithText(saveLabel).performClick()
+        // Save is gated on authentication: nothing is stored until the
+        // prompt succeeds.
+        rule.runOnIdle {
+            assertEquals("", store.readBackupPassword())
+            pendingAuth?.invoke()
+        }
         rule.runOnIdle { assertEquals(password, store.readBackupPassword()) }
+        // The field clears after saving: the stored password is never
+        // shown back, and removing it is gated the same way.
+        val cleared = rule.onNodeWithContentDescription(label).performScrollTo()
+            .fetchSemanticsNode().config[SemanticsProperties.EditableText].text
+        assertEquals("", cleared)
+        val removeLabel = RuntimeEnvironment.getApplication().getString(R.string.set_bk_password_remove)
+        rule.onNodeWithText(removeLabel).performScrollTo().performClick()
+        rule.runOnIdle { assertEquals(password, store.readBackupPassword()) }
+        rule.runOnIdle { pendingAuth?.invoke() }
+        rule.runOnIdle { assertEquals("", store.readBackupPassword()) }
+    }
+
+    @Test fun `saved backup password is never prefilled into the field`() {
+        store.saveBackupPassword("already-saved-secret")
+        rule.setContent {
+            val scope = rememberCoroutineScope()
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                BackupSection(
+                    store = store, scope = scope, appVersion = "test", onRequestRestore = {},
+                    onAuthenticatePasswordChange = { }
+                )
+            }
+        }
+        val label = RuntimeEnvironment.getApplication().getString(R.string.set_bk_password)
+        val displayed = rule.onNodeWithContentDescription(label).performScrollTo()
+            .fetchSemanticsNode().config[SemanticsProperties.EditableText].text
+        assertEquals("", displayed)
     }
 }

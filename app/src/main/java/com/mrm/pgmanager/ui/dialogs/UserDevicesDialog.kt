@@ -292,7 +292,7 @@ fun UserDevicesDialog(
     pendingForget?.let { device ->
         ConfirmActionDialog(
             title = stringResource(R.string.ud_device_forget_title),
-            message = stringResource(R.string.ud_device_forget_msg),
+            message = stringResource(R.string.ud_device_forget_msg) + "\n\n" + user.username,
             confirmLabel = stringResource(R.string.ud_device_forget),
             danger = true,
             onDismiss = { pendingForget = null },
@@ -302,7 +302,7 @@ fun UserDevicesDialog(
     if (resetConfirm) {
         ConfirmActionDialog(
             title = stringResource(R.string.ud_devices_reset_title),
-            message = stringResource(R.string.ud_devices_reset_msg),
+            message = stringResource(R.string.ud_devices_reset_msg) + "\n\n" + user.username,
             confirmLabel = stringResource(R.string.ud_devices_reset),
             danger = true,
             onDismiss = { resetConfirm = false },

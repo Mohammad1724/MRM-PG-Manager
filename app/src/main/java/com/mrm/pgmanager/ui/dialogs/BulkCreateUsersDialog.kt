@@ -81,6 +81,10 @@ fun BulkCreateUsersDialog(
     var successCount by drafts.retain("successCount") { mutableStateOf(0) }
     val errors = drafts.retain("errors") { mutableStateListOf<String>() }
     var job by drafts.retain("job") { mutableStateOf<Job?>(null) }
+    // Stop is a request, not an instant result: the in-flight request
+    // may still land on the panel, so done/running only settle when
+    // the job actually finishes.
+    var stopping by drafts.retain("stopping") { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
         if (running || done) return@LaunchedEffect
@@ -88,8 +92,8 @@ fun BulkCreateUsersDialog(
         templatesFailed = false
         // A load error is not "no templates": keep them distinct so the
         // admin knows template creation is unavailable, not empty.
-        val result = runCatching { PanelApi.userTemplates(session) }
-        templates = result.getOrDefault(emptyList())
+        val result = runCatching { PanelApi.userTemplatesForPicker(session) }
+        templates = result.getOrDefault(emptyList()).filter { it.isDisabled != true }
         templatesFailed = result.isFailure
         if (templates.isEmpty()) useTemplate = false
         // Retained selection may name a deleted template; reconcile it
@@ -114,30 +118,51 @@ fun BulkCreateUsersDialog(
     fun start() {
         if (running || !canStart) return
         store.saveUsernamePattern(pattern)
-        running = true; done = false; progress = 0; successCount = 0; errors.clear()
+        running = true; done = false; stopping = false
+        progress = 0; successCount = 0; errors.clear()
+        val startPattern = pattern
+        val total = count
+        val batch = useTemplate && selectedTemplate != null
         job = scope.launch {
             val normalizedDays = com.mrm.pgmanager.utils.normalizePersianDigits(days)
             val normalizedLimit = com.mrm.pgmanager.utils.normalizePersianDigits(limitGb)
             val isoExpire = if (!useTemplate) normalizedDays.toIntOrNull()?.takeIf { it > 0 }?.let { LocalDate.now().plusDays(it.toLong()).toString() } ?: "" else ""
 
-            val names = List(count) { index ->
-                if (pattern.sequential) pattern.sequentialName(index) else pattern.randomName()
+            val names = List(total) { index ->
+                if (startPattern.sequential) startPattern.sequentialName(index) else startPattern.randomName()
             }
+            // Name(s) a batch request covers, for error reporting: the
+            // sequential range is known, server-random names are not.
+            val batchLabel = if (startPattern.sequential && names.isNotEmpty()) {
+                if (names.size == 1) names.first() else "${names.first()} … ${names.last()}"
+            } else {
+                templates.firstOrNull { it.id == selectedTemplate }?.name ?: "×$total"
+            }
+            // Sequential names are reserved the moment a request carrying
+            // them is sent — including one stopped mid-flight — so the
+            // counter never reissues a name the panel may have created.
+            var reserved = 0
+            var inFlightLabel: String? = null
+            var counterAdvanced = false
             try {
                 successCount = runUserCreation(
-                    count = count,
-                    createBatch = if (useTemplate && selectedTemplate != null) {
+                    count = total,
+                    createBatch = if (batch) {
                         suspend {
+                            reserved = total
+                            inFlightLabel = batchLabel
                             PanelApi.bulkCreateUsersFromTemplate(
-                                session = session, templateId = selectedTemplate!!, count = count,
-                                sequential = pattern.sequential,
-                                username = if (pattern.sequential) pattern.effectivePrefix else null,
-                                startNumber = if (pattern.sequential) pattern.sequentialStart else null,
+                                session = session, templateId = selectedTemplate!!, count = total,
+                                sequential = startPattern.sequential,
+                                username = if (startPattern.sequential) startPattern.effectivePrefix else null,
+                                startNumber = if (startPattern.sequential) startPattern.sequentialStart else null,
                                 note = note
                             ).created
                         }
                     } else null,
                     createOne = { index ->
+                        reserved = maxOf(reserved, index + 1)
+                        inFlightLabel = names[index]
                         PanelApi.createUser(session, names[index], normalizedLimit.toDoubleOrNull() ?: 0.0,
                             isoExpire, note, null, emptyList())
                     },
@@ -146,15 +171,45 @@ fun BulkCreateUsersDialog(
                     onProgress = { attempted, created, error ->
                         progress = attempted
                         successCount = created
-                        if (error != null) errors += friendlyError(error)
+                        inFlightLabel = null
+                        if (error != null) {
+                            // Name the user(s) the error belongs to; a
+                            // bare "name already taken" is unactionable.
+                            val label = if (batch) batchLabel
+                                else names.getOrNull(attempted - 1) ?: "×$attempted"
+                            errors += context.getString(
+                                R.string.bc_error_named, label, friendlyError(error)
+                            )
+                        } else if (batch && created < total) {
+                            errors += context.getString(
+                                R.string.bc_batch_partial, created, total, batchLabel
+                            )
+                        }
                     }
                 )
-                if (pattern.sequential && progress > 0 && store.read() == session) {
-                    // نام‌های تلاش‌شده هم رزرو می‌شوند تا خطای میانی شمارنده را عقب نبرد.
-                    store.saveUsernamePattern(pattern.copy(sequentialStart = pattern.sequentialStart + progress))
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                // Stopped: the in-flight request may still have been
+                // applied. Say which name is unconfirmed instead of
+                // presenting the run as cleanly finished.
+                val label = inFlightLabel
+                if (label != null) {
+                    errors += context.getString(R.string.bc_stopped_unconfirmed, label)
+                } else {
+                    errors += context.getString(R.string.bc_stopped_after, progress, total)
                 }
             } finally {
+                if (startPattern.sequential && reserved > 0 && !counterAdvanced &&
+                    store.read() == session
+                ) {
+                    counterAdvanced = true
+                    val advanced = startPattern.copy(
+                        sequentialStart = startPattern.sequentialStart + reserved
+                    )
+                    store.saveUsernamePattern(advanced)
+                    pattern = advanced
+                }
                 running = false
+                stopping = false
                 done = true
             }
         }
@@ -245,7 +300,9 @@ fun BulkCreateUsersDialog(
                             SettingsSwitchRow(stringResource(R.string.us_filter_no_expire), checked = days.isBlank() || com.mrm.pgmanager.utils.normalizePersianDigits(days).toIntOrNull() == 0) { unlimited -> days = if (unlimited) "" else "30" }
                             Row(horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md)) {
                                 CompactGlassField(limitGb, { raw ->
-                                    val n = com.mrm.pgmanager.utils.normalizePersianDigits(raw)
+                                    // «1,5» is 1.5 GB, not 15: the decimal
+                                    // comma becomes a dot, never dropped.
+                                    val n = com.mrm.pgmanager.utils.normalizeDecimalInput(raw)
                                     limitGb = n.filter { c -> c.isDigit() || c == '.' }
                                 }, stringResource(R.string.bc_data_gb), Modifier.weight(1f), KeyboardType.Decimal, fieldHeight = 38.dp)
                                 CompactGlassField(days, { raw ->
@@ -260,7 +317,7 @@ fun BulkCreateUsersDialog(
                     // تعداد + یادداشت
                     SettingsCard(stringResource(R.string.bc_count_and_note), AppIcon.Tune) {
                         SettingsStepper(stringResource(R.string.bc_count), count, stringResource(R.string.bc_number), 1..100) { count = it }
-                        CompactGlassField(note, { note = it.take(200) }, stringResource(R.string.bc_note_hint), label = stringResource(R.string.ue_note), leadingAppIcon = AppIcon.Note, keyboardType = KeyboardType.Text, fieldHeight = 38.dp)
+                        CompactGlassField(note, { note = it.take(500) }, stringResource(R.string.bc_note_hint), label = stringResource(R.string.ue_note), leadingAppIcon = AppIcon.Note, keyboardType = KeyboardType.Text, fieldHeight = 38.dp)
                     }
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md)) {
                         PGSecondaryButton(stringResource(R.string.bc_cancel), onClick = { finish() }, modifier = Modifier.weight(.38f))
@@ -290,7 +347,15 @@ fun BulkCreateUsersDialog(
                         }
                     }
                     if (!done) {
-                        PGDangerButton(stringResource(R.string.bc_stop), onClick = { job?.cancel(); errors += context.getString(R.string.bc_result_unconfirmed); running = false; done = true }, modifier = Modifier.fillMaxWidth())
+                        // Only request the stop; the job settles running/
+                        // done and reports the unconfirmed in-flight name
+                        // when it actually finishes.
+                        PGDangerButton(
+                            stringResource(if (stopping) R.string.bc_stopping else R.string.bc_stop),
+                            onClick = { if (!stopping) { stopping = true; job?.cancel() } },
+                            enabled = !stopping,
+                            modifier = Modifier.fillMaxWidth()
+                        )
                     } else {
                         PGPrimaryButton(stringResource(R.string.bc_close), onClick = { finish() }, modifier = Modifier.fillMaxWidth(), icon = null)
                     }

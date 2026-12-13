@@ -1,5 +1,4 @@
 <resources>
-    <string name="app_name">MRM PG Manager</string>
     <string name="panel_address">Full panel address</string>
     <string name="panel_hint">https://panel.example.com:1234/dashboard</string>
     <string name="username">Username</string>
@@ -15,8 +14,6 @@
     <string name="login_err_timeout">The server did not respond.</string>
     <string name="login_err_auth">Wrong username or password.</string>
     <string name="login_err_not_found">Panel address or path is wrong (404).</string>
-    <string name="login_err_generic">Connection failed: %1$s</string>
-    <string name="login_err_unknown">Unknown error</string>
     <string name="login_field_required">This field is required</string>
     <string name="login_mode_password">Username &amp; password</string>
     <string name="login_mode_api_key">API key</string>
@@ -33,11 +30,9 @@
     <string name="refresh">Refresh</string>
     <string name="logout">Log out</string>
     <string name="cd_close">Close</string>
-    <string name="limit">Limit</string>
     <string name="expired">Expired</string>
     <string name="limited">Limited</string>
     <string name="unlimited">Unlimited</string>
-    <string name="status">Status</string>
     <string name="widget_description">Panel status at a glance: online users and CPU usage of your PasarGuard panel</string>
     <string name="widget_name">Panel status</string>
     <string name="widget_refresh">Refresh</string>
@@ -85,16 +80,14 @@
     <string name="nodes_desc">Select a node to view detailed statistics</string>
     <string name="traffic_usage">Traffic Usage</string>
     <string name="traffic_usage_desc">Total traffic usage across all servers</string>
+    <string name="traffic_usage_desc_node">Traffic usage on %1$s</string>
+    <string name="st_node_filter_no_stats">Without the node-stats permission this filter only scopes traffic usage; live node stats, node traffic and outbound usage are unavailable.</string>
     <string name="user_count">User Count</string>
     <string name="user_count_desc">Online, expired, and limited user activity counts over time</string>
     <string name="status_history_note">Status changes can skew history. Usage resets clear chart history only if chart-data cleanup is enabled.</string>
     <string name="count_during_period">Count During Period</string>
 
     <!-- Drawer -->
-    <string name="platform">Platform</string>
-    <string name="support_us">Support Us</string>
-    <string name="star_count">★ Star  2,484</string>
-    <string name="up_to_date">Up to date</string>
 
     <!-- Users -->
     <string name="control_users_desc">Control, Update, and Arrange User Accounts</string>
@@ -111,9 +104,7 @@
     <string name="traffic_usage_label">Traffic usage</string>
     <string name="remaining_credit">Remaining credit</string>
     <string name="online">Online</string>
-    <string name="offline">Offline</string>
     <string name="cancel">Cancel</string>
-    <string name="disable">Disable</string>
     <string name="filter">Filter</string>
     <string name="sort">Sort</string>
     <string name="no_user_found">No user found</string>
@@ -125,7 +116,6 @@
 
     <!-- Language -->
     <string name="language">Language</string>
-    <string name="language_desc">Choose app language</string>
     <string name="language_system">System default</string>
     <string name="language_fa">فارسی</string>
     <string name="language_en">English</string>
@@ -136,26 +126,17 @@
     <string name="appearance">Appearance</string>
     <string name="set_font_size_title">Text size</string>
     <string name="set_font_size_value">Size</string>
-    <string name="set_font_size_description">Default follows your device font setting.</string>
     <string name="set_font_size_reset">Use app default</string>
     <string name="set_font_size_sample">Sample: users, traffic and expiry at a glance.</string>
-    <string name="monitoring_title">Monitoring</string>
-    <string name="notifications_title">Notifications</string>
-    <string name="connection_title">Connection</string>
     <string name="set_tab_connection">Connection &amp; accounts</string>
     <string name="set_tab_monitoring">Notifications &amp; monitoring</string>
-    <string name="users_title">Users</string>
     <string name="backup_title">Backup</string>
-    <string name="security_title">Security</string>
-    <string name="advanced_conn_desc">Current panel, saved accounts, connection test</string>
-    <string name="advanced_users_desc">Username pattern, debtors, bulk create, export</string>
     <string name="advanced_backup_desc">Folder, schedule, encryption and restore</string>
     <string name="cd_expand">Expand section</string>
     <string name="cd_collapse">Collapse section</string>
     <string name="a11y_expanded">Expanded</string>
     <string name="a11y_collapsed">Collapsed</string>
     <string name="a11y_copy_value">Copy %1$s</string>
-    <string name="appearance_desc">Personalization, monitoring and account security</string>
     <string name="groups_title">Groups</string>
     <string name="templates_title">Templates</string>
     <string name="save_changes">Save Changes</string>
@@ -185,10 +166,10 @@
     <string name="edit_group">Edit group</string>
     <string name="delete_group">Delete group</string>
     <string name="delete_group_confirm">Are you sure you want to delete the group \"%1$s\"?</string>
-    <string name="delete_group_warning">This group is assigned to %1$d user(s). They will lose access to its inbounds.</string>
+    <string name="delete_group_warning">Users assigned to this group: %1$d. They will lose access to its inbounds.</string>
     <string name="group_disabled">Disabled</string>
     <string name="group_is_disabled_label">Disable this group</string>
-    <string name="group_users_count">%1$d users</string>
+    <string name="group_users_count">Users: %1$d</string>
     <string name="no_groups">No groups yet</string>
     <string name="no_groups_hint">Create your first group to organise inbounds</string>
     <string name="no_inbounds_available">No inbounds available on the panel</string>
@@ -199,10 +180,26 @@
     <string name="err_name_short">Name must be at least 3 characters</string>
     <string name="err_name_long">Name must be at most 64 characters</string>
     <string name="err_no_inbound">Select at least one inbound</string>
-    <string name="err_name_taken">A group with this name already exists</string>
     <string name="group_created">Group created</string>
     <string name="group_updated">Group updated</string>
     <string name="group_deleted">Group deleted</string>
+    <string name="group_duplicate">Duplicate</string>
+    <string name="group_duplicate_success">Group duplicated as \"%1$s\"</string>
+    <string name="group_duplicate_no_inbounds">This group has no inbound tags, and the panel requires at least one to create a group — so it cannot be duplicated. Add an inbound tag first, or create the copy manually.</string>
+    <string name="group_enabled_msg">Group \"%1$s\" enabled</string>
+    <string name="group_disabled_msg">Group \"%1$s\" disabled</string>
+    <string name="group_already_enabled">Group \"%1$s\" was already enabled on the panel; the list was refreshed.</string>
+    <string name="group_already_disabled">Group \"%1$s\" was already disabled on the panel; the list was refreshed.</string>
+    <string name="group_bulk_delete_title">Delete selected groups</string>
+    <string name="group_bulk_enable_title">Enable selected groups</string>
+    <string name="group_bulk_disable_title">Disable selected groups</string>
+    <string name="group_bulk_delete_confirm">Delete selected groups (%1$d)? Users in them lose these inbounds. This cannot be undone.</string>
+    <string name="group_bulk_enable_confirm">Enable selected groups (%1$d)?</string>
+    <string name="group_bulk_disable_confirm">Disable selected groups (%1$d)? Their users lose these inbounds until re-enabled.</string>
+    <string name="group_bulk_deleted_fmt">Deleted groups: %1$d</string>
+    <string name="group_bulk_enabled_fmt">Enabled groups: %1$d</string>
+    <string name="group_bulk_disabled_fmt">Disabled groups: %1$d</string>
+    <string name="group_select_cd_fmt">Select group %1$s</string>
     <string name="load_failed">Loading failed</string>
     <string name="retry">Retry</string>
     <string name="state_loading">Loading…</string>
@@ -219,6 +216,23 @@
     <string name="template_created">Template created</string>
     <string name="template_updated">Template updated</string>
     <string name="template_deleted">Template deleted</string>
+    <string name="tpl_duplicate">Duplicate</string>
+    <string name="tpl_duplicate_success">Template duplicated as \"%1$s\"</string>
+    <string name="tpl_duplicate_no_groups">This template has no groups, and the panel requires at least one group to create a template — so it cannot be duplicated. Add a group first, or create the copy manually.</string>
+    <string name="tpl_enabled_msg">Template \"%1$s\" enabled</string>
+    <string name="tpl_disabled_msg">Template \"%1$s\" disabled</string>
+    <string name="tpl_already_enabled">Template \"%1$s\" was already enabled on the panel; the list was refreshed.</string>
+    <string name="tpl_already_disabled">Template \"%1$s\" was already disabled on the panel; the list was refreshed.</string>
+    <string name="tpl_bulk_delete_title">Delete selected templates</string>
+    <string name="tpl_bulk_enable_title">Enable selected templates</string>
+    <string name="tpl_bulk_disable_title">Disable selected templates</string>
+    <string name="tpl_bulk_delete_confirm">Delete selected templates (%1$d)? This cannot be undone.</string>
+    <string name="tpl_bulk_enable_confirm">Enable selected templates (%1$d)?</string>
+    <string name="tpl_bulk_disable_confirm">Disable selected templates (%1$d)? Disabled templates cannot be used to create or renew users.</string>
+    <string name="tpl_bulk_deleted_fmt">Deleted templates: %1$d</string>
+    <string name="tpl_bulk_enabled_fmt">Enabled templates: %1$d</string>
+    <string name="tpl_bulk_disabled_fmt">Disabled templates: %1$d</string>
+    <string name="tpl_select_cd_fmt">Select template %1$s</string>
     <string name="no_templates">No templates yet</string>
     <string name="no_templates_hint">Create a template to speed up adding users</string>
     <string name="search_templates">Search templates</string>
@@ -232,7 +246,7 @@
     <string name="tpl_reset_strategy">Data reset cycle</string>
     <string name="tpl_on_hold_timeout">Activation deadline</string>
     <string name="tpl_reset_usages">Reset usage when applied</string>
-    <string name="tpl_is_disabled">Create users as disabled</string>
+    <string name="tpl_is_disabled">Disable this template (cannot be used to create users)</string>
     <string name="tpl_ss_method">Shadowsocks method</string>
     <string name="tpl_advanced">Advanced options</string>
     <string name="tpl_unlimited">Unlimited</string>
@@ -249,7 +263,7 @@
     <string name="tpl_no_groups_available">No groups available. Create a group first.</string>
     <string name="tpl_name_empty">Name cannot be empty</string>
     <string name="tpl_name_long">Name must be at most 64 characters</string>
-    <string name="tpl_no_group">Select at least one group</string>
+    <string name="tpl_no_group">Select at least one group — the panel cannot clear all groups</string>
     <string name="tpl_affix_long">Prefix/suffix must be at most 20 characters</string>
     <string name="tpl_affix_chars">Only letters, digits and - _ @ . are allowed</string>
     <string name="tpl_affix_consecutive">Two special characters cannot be adjacent</string>
@@ -262,11 +276,21 @@
     <string name="tpl_minutes">minutes</string>
     <string name="tpl_seconds">seconds</string>
     <string name="groups_load_failed">Could not load groups</string>
+    <string name="tpl_disabled">Disabled</string>
+    <string name="tpl_on_hold_no_duration">On Hold needs a validity period — set one above</string>
+    <string name="tpl_create_only_hint">You cannot view the template list, but you can still create a template.</string>
+    <string name="group_create_only_hint">You cannot view the group list, but you can still create a group.</string>
+    <string name="tpl_manual_group_id">Group ID (manual entry)</string>
+    <string name="group_manual_inbound_tag">Inbound tag (manual entry)</string>
+    <string name="manual_add">Add</string>
+    <string name="tpl_stale_groups">Some selected groups no longer exist on the panel and will be removed on save: %1$s</string>
+    <string name="group_stale_inbounds">These inbound tags no longer exist on the panel and will be removed on save: %1$s</string>
+    <string name="group_duplicate_name_hint">Another group already uses this name. The panel allows duplicate group names.</string>
+    <string name="ct_invalid_ua">Content must be a JSON object with a non-empty \"list\" of User-Agent strings</string>
     <string name="set_display_mode">Display mode</string>
     <string name="set_mode_light">Light</string>
     <string name="set_mode_dark">Dark</string>
     <string name="set_mode_auto">Auto</string>
-    <string name="set_mode_desc">In \'Auto\' mode the app follows the system light/dark theme.</string>
     <string name="set_primary_color">Primary color</string>
     <string name="set_custom_color">Custom color</string>
     <string name="set_custom_active">Custom color is active</string>
@@ -281,12 +305,11 @@
     <string name="set_sample_card">Sample card</string>
     <string name="set_preview_desc">Live preview of color and dark/light mode</string>
     <string name="set_preview_hint">Changing the color above applies here instantly. The buttons are samples only.</string>
-    <string name="set_amoled">Pure black (AMOLED)</string>
     <string name="set_amoled_switch">Pure black background</string>
     <string name="set_amoled_desc">Applies in dark mode: the background turns fully black and saves battery on AMOLED screens. You can set it now — it takes effect whenever dark mode is on.</string>
     <string name="set_auto_monitor">Auto monitoring</string>
-    <string name="set_auto_refresh">Auto-refresh dashboard</string>
-    <string name="set_auto_refresh_desc">Re-fetch dashboard stats (and users in Dashboard + Users scope). Background alert checks still run ~every 15 min.</string>
+    <string name="set_auto_refresh">Auto-refresh dashboard &amp; statistics</string>
+    <string name="set_auto_refresh_desc">Re-fetch dashboard and statistics (and users in Dashboard + Users scope). Background alert checks still run ~every 15 min.</string>
     <string name="set_interval">Refresh interval</string>
     <string name="set_unit_seconds">s</string>
     <string name="set_scope">Monitoring scope</string>
@@ -294,7 +317,6 @@
     <string name="set_scope_app">Dashboard + users</string>
     <string name="set_offline_cache">Offline mode (cache)</string>
     <string name="set_offline_desc">Show last fetched data offline. Turning off clears the cache and widget data.</string>
-    <string name="set_reset">Reset</string>
     <string name="set_reset_defaults">Reset to defaults</string>
     <string name="set_reset_desc">Monitoring and notification settings return to their defaults; debtor auto-disable and currency are kept</string>
     <string name="set_reset_confirm_title">Reset monitoring and notifications?</string>
@@ -317,7 +339,6 @@
     <string name="set_notif_debtor_overdue_desc">When auto-disable after the grace period succeeds.</string>
     <string name="set_notif_debtor_desc">Only when you newly mark a debtor in this app.</string>
     <string name="set_notif_debtor_overdue">Debtor auto-disabled</string>
-    <string name="set_debtor_desc">Auto-disable itself is set under User defaults; these switches only control notifications.</string>
     <string name="set_health">System health &amp; connectivity</string>
     <string name="set_notif_health">System health alert</string>
     <string name="set_notif_health_desc">Unusual CPU, RAM or disk usage on the panel</string>
@@ -341,7 +362,6 @@
     <string name="set_timeout_5m">5 min</string>
     <string name="set_timeout_15m">15 min</string>
     <string name="set_lock_timeout_hint">Within this window you can return to the app without re-authenticating.</string>
-    <string name="set_account">Account</string>
     <string name="set_logout">Log out</string>
     <string name="set_logout_desc">Clears the session and removes this account from the saved list</string>
     <string name="set_logout_confirm_title">Log out?</string>
@@ -380,16 +400,12 @@
     <string name="set_conn_delete_account_msg">Remove %1$s (%2$s) from the saved accounts? Its saved token will be deleted and you will need to sign in again to use it.</string>
     <string name="set_conn_add">Add new account</string>
     <string name="set_conn_add_desc">Sign in to another panel without removing saved accounts</string>
-    <string name="set_conn_note">Note: if the panel restarts, sessions expire and you must sign in again when connecting.</string>
     <string name="set_conn_test">Connection test</string>
-    <string name="set_conn_test_desc">Contact the panel and fetch system stats to confirm access is healthy.</string>
     <string name="set_conn_test_btn">Test panel connection</string>
     <string name="set_conn_testing">Checking connection…</string>
     <string name="set_conn_ok">Connected · uptime %1$s days and %2$s hours</string>
     <string name="set_conn_fail">Connection error: %1$s</string>
-    <string name="set_conn_unreachable">Panel is unreachable</string>
     <string name="set_usr_pattern">Auto name pattern</string>
-    <string name="set_usr_pattern_desc">New users (single or bulk) get names generated with this pattern.</string>
     <string name="set_usr_mode">Generation mode</string>
     <string name="set_usr_random">Random</string>
     <string name="set_usr_sequential">Sequential</string>
@@ -400,18 +416,15 @@
     <string name="set_usr_unit_digit">digits</string>
     <string name="set_usr_sample">Sample: %1$s</string>
     <string name="set_usr_debtor_cut">Debtors — auto-disable</string>
-    <string name="set_usr_debtor_desc">Once a user is marked as a debtor they are disabled automatically after the set delay. Settling the debt re-enables them.</string>
     <string name="set_usr_debtor_switch">Auto-disable debtors</string>
     <string name="set_usr_debtor_switch_desc">Enable automatic disabling after a user becomes a debtor</string>
     <string name="set_usr_debtor_delay">Disable delay after debt</string>
     <string name="set_usr_unit_hours">hours</string>
     <string name="set_usr_debtor_example">Example: set 24 hours and a debtor is disabled 24 hours later. Settling from the debtor dialog re-enables them automatically.</string>
     <string name="set_usr_debtor_count">%1$s debtor users are currently registered on this panel.</string>
-    <string name="set_usr_bulk">Bulk create</string>
     <string name="set_usr_bulk_action">Bulk create users</string>
     <string name="set_usr_bulk_desc">Several users at once with the name pattern, from a template or manual data/time</string>
     <string name="set_usr_export">Export users</string>
-    <string name="set_usr_export_desc">Save the full panel user list as a CSV or JSON file.</string>
     <string name="set_usr_export_json_warning">JSON includes every user subscription URL — anyone with the file can use those subscriptions. Save it somewhere private.</string>
     <string name="set_usr_preparing">Preparing…</string>
     <string name="set_usr_export_csv">Export CSV</string>
@@ -422,11 +435,9 @@
     <string name="set_usr_export_error">Error saving file</string>
     <string name="set_usr_export_failed">Could not fetch the user list</string>
     <string name="set_bk_folder">Storage folder</string>
-    <string name="set_bk_folder_desc">Backups are stored in the folder you pick on this device.</string>
     <string name="set_bk_pick_folder">Choose folder…</string>
     <string name="set_bk_clear_folder">Clear folder selection</string>
     <string name="set_bk_auto">Automatic backup</string>
-    <string name="set_bk_auto_desc">Writes settings and accounts to the selected folder at the chosen interval.</string>
     <string name="set_bk_auto_switch">Enable automatic backup</string>
     <string name="set_bk_interval">Interval</string>
     <string name="set_bk_int_6h">6 hours</string>
@@ -440,11 +451,14 @@
     <string name="set_bk_keep_7">7 copies</string>
     <string name="set_bk_keep_14">14 copies</string>
     <string name="set_bk_keep_30">30 copies</string>
-    <string name="set_bk_keep_desc">Older copies are deleted automatically after manual and automatic backups.</string>
     <string name="set_bk_encryption">Encryption</string>
     <string name="set_bk_enc_desc">AES-256 encryption; empty means a plain backup.</string>
     <string name="set_bk_password">Backup password (optional)</string>
     <string name="set_bk_password_save">Save password</string>
+    <string name="set_bk_password_remove">Remove password</string>
+    <string name="bio_backup_password_title">Confirm backup password change</string>
+    <string name="bio_backup_password_subtitle">Confirm your fingerprint to change the backup password</string>
+    <string name="bio_backup_password_failed">The backup password change was cancelled or failed</string>
     <string name="set_bk_password_confirm">Repeat backup password</string>
     <string name="set_bk_password_mismatch">Passwords do not match</string>
     <string name="set_bk_enc_active">Encryption active</string>
@@ -455,7 +469,6 @@
     <string name="set_bk_ops">Operations</string>
     <string name="set_bk_manual">Manual backup</string>
     <string name="set_bk_restore_file">Restore from file</string>
-    <string name="set_bk_last">Last backup: %1$s</string>
     <string name="set_bk_pick_first">Choose a storage folder first</string>
     <string name="set_bk_cant_create">Could not create the file</string>
     <string name="set_bk_cant_open">Could not open the file</string>
@@ -482,7 +495,7 @@
     <string name="set_rs_restore">Restore</string>
     <string name="set_rs_pick_one">Select at least one section</string>
     <string name="set_rs_confirm_title">Restore this backup?</string>
-    <string name="set_rs_confirm_msg">Selected sections replace the current data. This backup contains %1$s account(s) and %2$s debtor(s); an empty section clears the current accounts/debtors. This cannot be undone.</string>
+    <string name="set_rs_confirm_msg">Selected sections replace the current data. This backup contains accounts: %1$s, debtors: %2$s; an empty section clears the current accounts/debtors. This cannot be undone.</string>
     <string name="set_rs_confirm_msg_unknown">Selected sections replace the current data, including accounts and debtors; an empty section in the file clears the current ones. This cannot be undone.</string>
     <string name="set_rs_done">%1$s\nPlease close and reopen the app once.</string>
     <string name="set_rs_ok_toast">Restore successful</string>
@@ -493,9 +506,7 @@
     <string name="ud_usage_summary_unlimited">%1$s used, unlimited data</string>
     <string name="ud_remaining_time">Time left</string>
     <string name="ud_expire_date">Expire Date</string>
-    <string name="ud_note">Note</string>
     <string name="ud_copy">Copy</string>
-    <string name="ud_qr">QR code</string>
     <string name="ud_copied">Subscription link copied</string>
     <string name="ud_sub_failed">Could not fetch the subscription link</string>
     <string name="ud_edit">Edit user</string>
@@ -505,17 +516,11 @@
     <string name="ud_enable">Enable</string>
     <string name="ud_disable">Disable</string>
     <string name="ud_delete">Delete</string>
-    <string name="ud_financial">Billing</string>
     <string name="ud_debt_of">Debt %1$s %2$s</string>
     <string name="ud_debt_clear_title">Clear this debt?</string>
     <string name="ud_debt_clear_msg">The debt of %1$s will be cleared.</string>
     <string name="ud_debt_clear_msg_reenable">The debt of %1$s will be cleared. This user was disabled because of the debt, so they will be enabled again.</string>
     <string name="ud_debt_clear_action">Settle</string>
-    <string name="ud_marked_at">Marked %1$s</string>
-    <string name="ud_auto_disabled">Automatically disabled because of overdue debt</string>
-    <string name="ud_clear_debt">Settle debt</string>
-    <string name="ud_edit_debt">Edit debt</string>
-    <string name="ud_mark_debtor">Mark as debtor</string>
     <string name="ud_close">Close</string>
     <string name="ud_unlimited">Unlimited</string>
     <string name="ud_reset_data_title">Reset used data?</string>
@@ -551,8 +556,6 @@
     <string name="ue_hwid_help">Empty uses the panel default policy. 0 means no device limit.</string>
     <string name="ue_note">Internal note</string>
     <string name="ue_note_hint">Only admins can see this</string>
-    <string name="ue_proxy">Proxy settings</string>
-    <string name="ue_proxy_hint">Managed by the panel</string>
     <string name="ue_access">Access</string>
     <string name="ue_groups">Groups</string>
     <string name="ue_templates">Templates</string>
@@ -580,9 +583,6 @@
     <string name="us_cancel">Cancel</string>
     <string name="us_confirm">Confirm</string>
     <string name="us_delete">Delete</string>
-    <string name="us_retry">Try again</string>
-    <string name="us_error">Something went wrong</string>
-    <string name="us_error_fmt">Error: %1$s</string>
     <string name="us_session_expired">Session expired, please sign in again</string>
     <string name="us_file_saved">File saved</string>
     <string name="us_file_save_failed">Could not save the file</string>
@@ -612,29 +612,31 @@
     <string name="us_create_single_desc">One user with the full form</string>
     <string name="us_create_bulk">Bulk create</string>
     <string name="us_create_bulk_desc">Several users at once, from a pattern or a template</string>
-    <string name="us_export_title">Export %1$d users</string>
+    <string name="us_export_title">Export users (%1$d)</string>
     <string name="us_export_desc">Pick a format, then choose where to save it.</string>
     <string name="us_export_csv">CSV file</string>
     <string name="us_export_csv_desc">Good for spreadsheets and reports</string>
     <string name="us_export_json">JSON file</string>
     <string name="us_export_json_desc">Good for scripts and backups</string>
+    <string name="us_export_sub_missing">Users without a subscription link from the panel: %1$d, so the JSON file was not created.</string>
+    <string name="us_export_preparing">Fetching subscription links for the JSON export…</string>
     <!-- حذف تکی -->
     <string name="us_delete_user_title">Delete %1$s?</string>
     <string name="us_delete_user_msg">This cannot be undone</string>
     <!-- عملیات گروهی -->
-    <string name="us_bulk_delete_title">Delete %1$d users?</string>
+    <string name="us_bulk_delete_title">Delete selected users (%1$d)?</string>
     <string name="us_bulk_delete_msg">These users are removed permanently and cannot be restored.</string>
-    <string name="us_bulk_preview_disable">Of %1$d users, %2$d will be disabled; %3$d are already disabled.</string>
-    <string name="us_bulk_preview_enable">Of %1$d users, %2$d will be enabled; %3$d are not currently disabled.</string>
-    <string name="us_bulk_preview_reset">Of %1$d users, %2$d have usage to reset (%3$s in total); %4$d are already at zero.</string>
+    <string name="us_bulk_preview_disable">Selected: %1$d; to disable: %2$d; already disabled: %3$d.</string>
+    <string name="us_bulk_preview_enable">Selected: %1$d; to enable: %2$d; not currently disabled: %3$d.</string>
+    <string name="us_bulk_preview_reset">Selected: %1$d; with usage to reset: %2$d (%3$s in total); already at zero: %4$d.</string>
     <string name="us_bulk_preview_delete_active">%1$d of them are currently active.</string>
     <string name="us_bulk_preview_names">Users: %1$s</string>
     <string name="us_bulk_preview_more"> … and %1$d more</string>
-    <string name="us_bulk_reset_title">Reset data for %1$d users?</string>
+    <string name="us_bulk_reset_title">Reset data for selected users (%1$d)?</string>
     <string name="us_bulk_reset_msg">Their usage will be set to zero.</string>
-    <string name="us_bulk_disable_title">Disable %1$d users?</string>
+    <string name="us_bulk_disable_title">Disable selected users (%1$d)?</string>
     <string name="us_bulk_disable_msg">They will be disabled and disconnected.</string>
-    <string name="us_bulk_enable_title">Enable %1$d users?</string>
+    <string name="us_bulk_enable_title">Enable selected users (%1$d)?</string>
     <string name="us_bulk_enable_msg">These users will be enabled.</string>
     <!-- اعلان‌ها -->
     <string name="us_n_limited">User limited</string>
@@ -650,22 +652,19 @@
     <string name="us_n_reset_usage">Data reset</string>
     <string name="us_n_reset_usage_body">Usage of %1$s is now zero</string>
     <string name="us_n_reset_time">Time reset</string>
-    <string name="us_n_reset_time_body">%1$s now expires in %2$d days</string>
-    <string name="us_n_created">New user</string>
-    <string name="us_n_created_body">%1$s created</string>
-    <string name="us_n_created_tpl_body">%1$s created from a template</string>
+    <string name="us_n_reset_time_body">%1$s — days until expiry: %2$d</string>
     <string name="us_n_deleted">User deleted</string>
     <string name="us_n_deleted_body">%1$s deleted</string>
     <string name="us_n_bulk_delete">Bulk delete</string>
-    <string name="us_n_bulk_delete_body">%1$d users deleted</string>
+    <string name="us_n_bulk_delete_body">Deleted users: %1$d</string>
     <string name="us_n_bulk_reset">Bulk data reset</string>
-    <string name="us_n_bulk_reset_body">Usage of %1$d users is now zero</string>
+    <string name="us_n_bulk_reset_body">Usage reset to zero for users: %1$d</string>
     <string name="us_n_bulk_disable">Bulk disable</string>
-    <string name="us_n_bulk_disable_body">%1$d users disabled</string>
+    <string name="us_n_bulk_disable_body">Disabled users: %1$d</string>
     <string name="us_n_bulk_enable">Bulk enable</string>
-    <string name="us_n_bulk_enable_body">%1$d users enabled</string>
+    <string name="us_n_bulk_enable_body">Enabled users: %1$d</string>
     <string name="us_n_auto_disable">Debtor disabled automatically</string>
-    <string name="us_n_auto_disable_body">%1$s was disabled after %2$d hours of debt (%3$s %4$s)</string>
+    <string name="us_n_auto_disable_body">%1$s was disabled after debt hours: %2$d (%3$s %4$s)</string>
     <string name="us_n_debtor">Debtor marked</string>
     <string name="us_n_debtor_body">%1$s was marked as a debtor (%2$s %3$s)</string>
     <!-- فاکتور — مشترک بین دیالوگ و خروجیِ PDF -->
@@ -693,13 +692,13 @@
     <string name="bc_count">How many users</string>
     <string name="bc_note_hint">Optional note for all of them</string>
     <string name="bc_cancel">Cancel</string>
-    <string name="bc_create_n">Create %1$d users</string>
+    <string name="bc_create_n">Create users (%1$d)</string>
     <string name="bc_incomplete">Form is incomplete</string>
     <string name="bc_result">Result</string>
     <string name="bc_creating">Creating…</string>
     <string name="bc_progress">%1$d of %2$d</string>
     <string name="bc_result_unconfirmed">The result could not be confirmed. Creation has stopped; refresh the users list before trying again.</string>
-    <string name="bc_confirmed_created_n">%1$d users confirmed created; other results may be unknown</string>
+    <string name="bc_confirmed_created_n">Confirmed created: %1$d; other results may be unknown</string>
     <string name="us_action_already_waiting">Another action is already waiting for a connection. Cancel it or wait for it to finish.</string>
     <string name="us_action_busy">Another action is still running. Wait for it to finish before starting a new one.</string>
     <string name="ud_details_stale">Could not refresh this user, so the details below may be out of date. Actions are paused until the refresh succeeds.</string>
@@ -714,14 +713,18 @@
     <string name="ud_sub_empty">No subscription link is available for this user yet.</string>
     <string name="us_action_wait_expired">The offline action expired without being sent. Try again when connected.</string>
     <string name="us_debt_legacy_identity">This older debt is not linked to a verified user ID. Automatic disconnect/reconnect is disabled. Save again only after confirming that the debt belongs to this user.</string>
-    <string name="bc_created_n">%1$d users created</string>
-    <string name="bc_errors_n">%1$d errors:</string>
+    <string name="bc_created_n">Created users: %1$d</string>
+    <string name="bc_errors_n">Errors: %1$d</string>
     <string name="bc_stop">Cancel and stop</string>
+    <string name="bc_stopping">Stopping…</string>
+    <string name="bc_error_named">%1$s: %2$s</string>
+    <string name="bc_batch_partial">Confirmed created: %1$d of %2$d (%3$s).</string>
+    <string name="bc_stopped_unconfirmed">Stopped while creating %1$s — that result could not be confirmed. Refresh the users list before trying again.</string>
+    <string name="bc_stopped_after">Stopped after %1$d of %2$d.</string>
     <string name="bc_close">Close</string>
     <string name="bc_err_duplicate">Name already taken</string>
     <string name="bc_err_invalid">Invalid data</string>
     <string name="bc_err_session">Session expired</string>
-    <string name="bc_err_unknown">Unknown error</string>
     <!-- پایش پس‌زمینه -->
     <string name="mw_node_offline">Node went offline</string>
     <string name="mw_node_offline_body">Node %1$d is unreachable</string>
@@ -752,7 +755,6 @@
     <string name="qa_enable">Enable</string>
     <string name="qa_disable">Disable</string>
     <string name="qa_delete">Delete user</string>
-    <string name="qa_close">Close</string>
     <!-- بارکد اشتراک -->
     <string name="qr_failed">Could not create the QR code</string>
     <string name="qr_subscription">Subscription</string>
@@ -766,7 +768,7 @@
     <string name="qr_only">QR only</string>
     <string name="qr_close">Close</string>
     <!-- اعمال تمپلت گروهی -->
-    <string name="bt_title">Apply a template to %1$d users</string>
+    <string name="bt_title">Apply a template to selected users (%1$d)</string>
     <string name="bt_subtitle">Pick a template and its settings are applied to all %1$d selected users.</string>
     <string name="bt_loading">Loading templates…</string>
     <string name="bt_load_failed">Could not load templates. Try again.</string>
@@ -775,21 +777,18 @@
     <string name="bt_note_hint">Optional note…</string>
     <string name="bt_cancel">Cancel</string>
     <string name="bt_apply">Apply template</string>
+    <string name="bt_overwrite_warning">Applying “%1$s” replaces each user’s data limit and expiry, plus the template’s groups, device limit, status and reset strategy. Usage is reset if the template says so, and a note entered here replaces the current note.</string>
     <string name="bt_pick_first">Please pick a template</string>
     <!-- پایان لوکالایزیشن: داشبورد، بکاپ، بیومتریک، ویجت و اجزای مشترک -->
     <string name="db_error_stats">Could not load the dashboard stats</string>
     <string name="db_debtor_count">Debtors</string>
     <string name="db_debtor_people">%1$s people</string>
     <string name="db_debt_total">Total debt</string>
-    <string name="bk_corrupt">The backup file is damaged</string>
     <string name="bk_too_large">The backup exceeds the 8 MiB size limit. Use a smaller file.</string>
     <string name="bk_auth_failed">The password is incorrect, or the backup is damaged or has been modified.</string>
     <string name="bk_unsupported">This backup format is not supported. Update the app and try again.</string>
     <string name="bk_ok">Backup complete</string>
-    <string name="bk_encrypted_short">This backup is encrypted, enter the password.</string>
-    <string name="bk_encrypted_long">This backup file is encrypted. Please enter the password.</string>
     <string name="bk_invalid">The backup file is not valid</string>
-    <string name="bk_no_data">No data</string>
     <string name="bk_need_password">Enter the backup password.</string>
     <string name="bk_restored">Restore complete. %1$d sections were restored.</string>
     <string name="bk_auto_ok">Automatic backup complete</string>
@@ -806,33 +805,28 @@
     <string name="bio_cancel">Cancel</string>
     <string name="cc_hide_password">Hide password</string>
     <string name="cc_show_password">Show password</string>
-    <string name="cc_n_users">%1$d users</string>
     <string name="cc_enable">Enable</string>
     <string name="cc_disable">Disable</string>
     <string name="cc_reset_data">Reset data</string>
     <string name="cc_apply_template">Apply template</string>
     <string name="cc_export">Export</string>
     <string name="cc_select_shown">Select shown</string>
-    <string name="cc_select_none">None</string>
     <string name="cc_unselect_shown">Unselect shown</string>
     <string name="cc_delete">Delete</string>
     <string name="cc_more">More</string>
     <string name="re_title">Reset subscription time</string>
     <string name="re_subtitle">Enter the real length of the subscription. Expiry is recalculated from today.</string>
     <string name="re_days_label">Subscription length (days)</string>
-    <string name="re_days_value">%1$d days</string>
+    <string name="re_days_value">Days: %1$d</string>
     <string name="re_cancel">Cancel</string>
     <string name="re_apply">Apply</string>
     <string name="re_invalid">Enter a valid number of days (greater than zero).</string>
-    <string name="wg_debtors">%1$d debtors</string>
-    <string name="wg_no_debt">No debt</string>
-    <string name="wg_cores">%1$d cores</string>
+    <string name="wg_cores">Cores: %1$d</string>
     <string name="wg_updated">Updated %1$s</string>
     <string name="wg_rel_now">just now</string>
     <string name="wg_rel_minutes">%1$d min ago</string>
     <string name="wg_rel_hours">%1$d h ago</string>
     <string name="wg_no_data">No data</string>
-    <string name="wg_open_once">Open the app once</string>
     <string name="wg_active">Active: %1$d</string>
     <string name="wg_total_users">Total: %1$d</string>
     <string name="wg_cpu">CPU</string>
@@ -841,17 +835,7 @@
     <string name="wg_traffic">Traffic</string>
     <string name="wg_offline">Offline</string>
     <string name="wg_no_session">No session</string>
-    <string name="wg_uptime">Uptime %1$s</string>
-    <string name="wg_expired">Exp %1$d</string>
-    <string name="wg_limited">Lim %1$d</string>
-    <string name="wg_on_hold">Hold %1$d</string>
-    <string name="wg_disabled">Dis %1$d</string>
-    <string name="wg_traffic_total">↓ %1$s ↑ %2$s</string>
     <string name="wg_host_unknown">Unknown panel</string>
-    <string name="wg_open_users">Open users</string>
-    <string name="wg_open_dashboard">Open dashboard</string>
-    <string name="wg_tap_refresh">Tap to refresh</string>
-    <string name="widget_preview_desc">Shows online users, resource usage and debtor count from your PasarGuard panel. Data from /api/system and local cache.</string>
     <string name="sc_qr_unavailable">QR not available</string>
     <string name="sc_unlimited">Unlimited</string>
     <string name="sc_data">Data</string>
@@ -867,9 +851,7 @@
     <string name="nc_system">System health</string>
     <string name="nc_system_desc">CPU, RAM, disk and panel connection alerts</string>
     <string name="add_template">Add template</string>
-    <string name="delete_template_cd">Delete template</string>
     <string name="add_group">Add group</string>
-    <string name="delete_group_cd">Delete group</string>
     <string name="copied">Copied</string>
     <string name="cd_unselect">Unselect</string>
     <string name="cd_select">Select</string>
@@ -896,7 +878,6 @@
     <string name="err_offline_queued">You’re offline — this will run automatically when the connection returns.</string>
     <string name="err_retry">Retry</string>
     <string name="chart_empty_refresh">Refresh</string>
-    <string name="chart_empty_range">Change range</string>
     <string name="chart_range_selector">Chart range, currently %1$s</string>
     <string name="chart_range_1h">1h</string>
     <string name="chart_range_6h">6h</string>
@@ -929,10 +910,10 @@
     <string name="dl_expired">Expired</string>
     <string name="dl_today">Today</string>
     <string name="dl_one_day">1 day</string>
-    <string name="dl_days">%1$d days</string>
+    <string name="dl_days">Days: %1$d</string>
     <string name="dl_days_of_total">%1$s / %2$s days</string>
     <string name="dl_expired_of_total">Expired · %1$s days total</string>
-    <string name="dl_on_hold_days">%1$d days after first connection</string>
+    <string name="dl_on_hold_days">Days after first connection: %1$d</string>
     <string name="dl_days_short">%1$sd</string>
     <string name="dl_days_short_of_total">%1$s/%2$sd</string>
     <string name="up_days_hours">%1$sd %2$sh</string>
@@ -949,6 +930,7 @@
         <item>Mehr</item><item>Aban</item><item>Azar</item>
         <item>Dey</item><item>Bahman</item><item>Esfand</item>
     </string-array>
+    <string-array name="jalali_weekdays"><item>Sat</item><item>Sun</item><item>Mon</item><item>Tue</item><item>Wed</item><item>Thu</item><item>Fri</item></string-array>
     <string name="login_err_https">Only https is supported. Use an https address.</string>
     <string name="db_admins">Admins</string>
     <string name="db_admins_desc">Accounts that manage this panel</string>
@@ -961,6 +943,7 @@
     <string name="ud_revoke">Revoke Subscription</string>
     <string name="ud_revoke_title">Issue a new subscription link?</string>
     <string name="ud_revoke_msg">The current link stops working immediately. Anyone using it — including the user — has to receive the new one.</string>
+    <string name="ue_revoke_discard_msg">You also have unsaved edits in this form. Revoking closes the editor and discards them.</string>
     <string name="ud_revoked">A new subscription link was issued</string>
     <string name="on_hold">On Hold</string>
     <string name="us_group_filter">Group</string>
@@ -974,10 +957,10 @@
     <string name="us_sort_last_online">Last online</string>
     <string name="us_bulk_group_add">Add to group</string>
     <string name="us_bulk_group_remove">Remove from group</string>
-    <string name="us_bulk_group_title">%1$d users</string>
+    <string name="us_bulk_group_title">Selected users: %1$d</string>
     <string name="us_bulk_group_pick">Pick a group</string>
-    <string name="us_bulk_group_added">Group added to %1$d users</string>
-    <string name="us_bulk_group_removed">Group removed from %1$d users</string>
+    <string name="us_bulk_group_added">Group added — users: %1$d</string>
+    <string name="us_bulk_group_removed">Group removed — users: %1$d</string>
     <string name="us_loading_more">Loading more…</string>
     <string name="us_more_actions">More actions</string>
     <string name="us_showing_count">%1$d of %2$d</string>
@@ -1027,9 +1010,6 @@
     <string name="ud_devices_manage">Manage</string>
     <string name="ud_devices_more">%1$d more — open Manage to see all</string>
     <string name="ud_next_plan">Next plan</string>
-    <string name="ud_next_plan_template">From template %1$s</string>
-    <string name="ud_next_plan_manual">%1$s · %2$d days</string>
-    <string name="ud_next_plan_carry">Carries the leftover traffic</string>
     <string name="ud_next_plan_activate">Activate now</string>
     <string name="ud_next_plan_activate_title">Activate the next plan now?</string>
     <string name="ud_next_plan_activate_msg">The queued plan replaces the current one immediately instead of waiting for the data or the days to run out.</string>
@@ -1038,6 +1018,10 @@
     <string name="ue_next_plan_none">None</string>
     <string name="ue_next_plan_custom">Current custom plan</string>
     <string name="ue_next_plan_carry">Carry over leftover traffic</string>
+    <string name="ue_next_plan_templates_unavailable">Templates could not be loaded. The current next plan is still shown and can be removed; retry to pick another.</string>
+    <string name="ue_next_plan_no_templates">No templates are available. The current next plan is still shown and can be removed.</string>
+    <string name="ue_template_overwrite_warning">Saving with “%1$s” replaces the data limit and expiry, plus the template’s groups, device limit, status and reset strategy. Usage is reset if the template says so.</string>
+    <string name="ud_next_plan_verify">Check again</string>
     <string name="us_bulk_days">Add days</string>
     <string name="us_bulk_data">Add data</string>
     <string name="us_bulk_revoke">Revoke Selected Users Subscription</string>
@@ -1050,14 +1034,14 @@
     <string name="us_cleanup_none">Nothing to clean up</string>
     <string name="us_cleanup_title">Delete %1$d expired users?</string>
     <string name="us_cleanup_msg">These accounts are past their expiry date. Deleting them cannot be undone.</string>
-    <string name="us_cleanup_done">%1$d users deleted</string>
+    <string name="us_cleanup_done">Deleted users: %1$d</string>
+    <string name="us_cleanup_scope_all">This covers every matching user on the whole panel — not only the visible page.</string>
+    <string name="us_cleanup_scope_filtered">Cleanup covers the whole panel, so it is unavailable while search, group or owner filters are active. Clear them first.</string>
+    <string name="us_cleanup_partial">Deleted: %1$d of %2$d. The rest were not deleted — preview again before retrying. %3$s</string>
     <string name="ue_reset_strategy">Traffic reset</string>
     <string name="ue_auto_delete">Auto delete after expiry (days)</string>
     <string name="ue_auto_delete_hint">Empty uses the panel default; a negative value disables automatic deletion, and zero uses no delay.</string>
     <string name="ud_more">More details</string>
-    <string name="ud_note_empty">No note</string>
-    <string name="ud_note_add">Add note</string>
-    <string name="ud_note_view_full">View full note</string>
     <string name="ud_note_sheet_title">Note</string>
     <string name="ud_note_copy">Copy note</string>
     <string name="ud_note_edit">Edit note</string>
@@ -1104,7 +1088,7 @@
     <string name="us_cleanup_inactive_invalid">Enter a number of days greater than zero.</string>
     <string name="us_cleanup_inactive_apply">Show users</string>
     <string name="us_cleanup_inactive_confirm_title">Delete %1$d inactive users?</string>
-    <string name="us_cleanup_inactive_confirm_msg">No activity for at least %1$d days. Deleting these accounts cannot be undone.</string>
+    <string name="us_cleanup_inactive_confirm_msg">Inactive for at least (days): %1$d. Deleting these accounts cannot be undone.</string>
     <string name="st_node_order">Order</string>
     <string name="st_node_order_title">Node display order</string>
     <string name="st_node_order_desc">The order is saved in the panel (nodes.update) and used by the dashboard and generated subscriptions.</string>
@@ -1124,23 +1108,23 @@
     <string name="infra_tab_hosts">Hosts</string>
     <string name="infra_tab_cores">Core Configs</string>
     <string name="infra_tab_templates">Client Templates</string>
-    <string name="infra_settings_entry_title">Nodes</string>
-    <string name="infra_settings_entry_desc">Nodes, Core Configs, WireGuard, Hosts and Client Templates — what subscription links are built from</string>
 
     <!-- تنظیماتِ پنل (فاز ۵) -->
     <string name="panel_settings_title">Settings</string>
     <string name="panel_settings_subtitle">Server-wide defaults, subscription, devices and notifications</string>
     <string name="panel_settings_entry_title">Settings</string>
-    <string name="panel_settings_entry_desc">Defaults, subscription, device limits and notification channels</string>
 
     <!-- کلیدهای API (فاز ۵.۲) -->
     <string name="ak_entry_title">API Keys</string>
-    <string name="ak_entry_desc">Long-lived keys for background monitoring and the widget</string>
     <string name="ak_title">API Keys</string>
     <string name="ak_subtitle">Expired or request-limited keys can interrupt background monitoring</string>
     <string name="ak_create">Create API Key</string>
     <string name="ak_create_action">Create API Key</string>
     <string name="ak_create_hint">The full key is shown once, right after it is created.</string>
+    <string name="ak_inherit_warning">This key will inherit ALL of your admin permissions — anyone holding it can do everything you can on this panel. Scoped/custom key permissions cannot be set in this app; create a scoped key in the web panel instead.</string>
+    <string name="ak_full_access">Full admin access (inherited)</string>
+    <string name="ak_custom_access">Custom permissions</string>
+    <string name="ak_reveal_inherit_warning">This key has all of your admin permissions. Treat it like your password.</string>
     <string name="ak_name">Name</string>
     <string name="ak_note">Note</string>
     <string name="ak_expiry">Expires</string>
@@ -1276,11 +1260,10 @@
     <string name="ar_invalid_number">Invalid number in one of the fields.</string>
     <string name="ar_stat_traffic_of">of %1$s</string>
     <string name="ar_role_actions">%1$d permissions</string>
-    <string name="ar_role_max_users">max %1$d users</string>
+    <string name="ar_role_max_users">max users: %1$d</string>
     <string name="ar_role_no_perms">This role grants no permission.</string>
     <string name="ar_scope_own">Own</string>
     <string name="ar_entry_title">Admins</string>
-    <string name="ar_entry_desc">Who has which permission on this panel</string>
     <string name="ar_res_users">Users</string>
     <string name="ar_res_admins">Admins</string>
     <string name="ar_res_nodes">Nodes</string>
@@ -1310,23 +1293,25 @@
     <string name="ar_act_logs">View logs</string>
     <string name="ar_act_stats">View statistics</string>
     <string name="ar_username_required">A username is required.</string>
+    <string name="ar_username_invalid">3–128 characters: letters, digits, - _ @ . with no two specials in a row.</string>
+    <string name="ar_url_invalid">Enter a valid http(s) URL, or leave it empty.</string>
+    <string name="ar_domain_invalid">Enter a valid domain (no scheme or path), or leave it empty.</string>
     <string name="ar_password_too_short">Password must be at least 12 characters.</string>
     <string name="ar_bulk_delete_admins_msg">Are you sure you want to delete %1$d selected admins? This action cannot be undone.</string>
     <string name="ar_bulk_enable_admins_msg">Are you sure you want to enable %1$d selected admins?</string>
     <string name="ar_bulk_disable_admins_msg">Are you sure you want to disable %1$d selected admins?</string>
     <string name="ar_bulk_reset_admins_msg">Are you sure you want to reset usage for %1$d selected admins?</string>
-    <string name="ar_bulk_admins_deleted">%1$d admins deleted successfully.</string>
-    <string name="ar_bulk_admins_enabled">%1$d admins enabled successfully.</string>
-    <string name="ar_bulk_admins_disabled">%1$d admins disabled successfully.</string>
-    <string name="ar_bulk_admins_reset">Usage reset for %1$d admins.</string>
+    <string name="ar_bulk_admins_deleted">Deleted admins: %1$d.</string>
+    <string name="ar_bulk_admins_enabled">Enabled admins: %1$d.</string>
+    <string name="ar_bulk_admins_disabled">Disabled admins: %1$d.</string>
+    <string name="ar_bulk_admins_reset">Usage reset — admins: %1$d.</string>
     <string name="ar_bulk_delete_roles_msg">%1$d selected roles will be deleted. This action cannot be undone.</string>
-    <string name="ar_bulk_roles_deleted">%1$d roles deleted successfully.</string>
+    <string name="ar_bulk_roles_deleted">Deleted roles: %1$d.</string>
     <string name="nl_select_node">Select node</string>
     <string name="nl_waiting_hint">The stream is open; lines will appear here as the node writes them.</string>
     <string name="nl_empty_hint">Nothing has arrived from this node yet.</string>
     <!-- ── node logs (phase 7) ─────────────────────────────────────────── -->
     <string name="nl_entry_title">Logs</string>
-    <string name="nl_entry_desc">Live log stream of each node, straight from the panel</string>
     <string name="nl_title">Logs</string>
     <string name="nl_subtitle">Live stream from the panel — open only while this screen is visible</string>
     <string name="nl_search">Search logs</string>
@@ -1531,10 +1516,10 @@
     <string name="ps_cleanup_target_disabled">Disabled</string>
     <string name="ps_cleanup_target_inactive">Inactive</string>
     <string name="ps_cleanup_preview">Preview</string>
-    <string name="ps_cleanup_preview_result">%1$d users match.</string>
+    <string name="ps_cleanup_preview_result">Matching users: %1$d.</string>
     <string name="ps_cleanup_delete">Delete</string>
-    <string name="ps_cleanup_delete_confirm">Delete %1$d users with the status “%2$s”? This cannot be undone.</string>
-    <string name="ps_cleanup_deleted_result">%1$d users deleted.</string>
+    <string name="ps_cleanup_delete_confirm">Delete users with the status “%2$s” (%1$d)? This cannot be undone.</string>
+    <string name="ps_cleanup_deleted_result">Deleted users: %1$d.</string>
     <string name="ps_cleanup_reset_all">Reset all users usage</string>
     <string name="ps_cleanup_reset_confirm">Reset the data usage of every user? The panel also restarts all nodes.</string>
     <string name="ps_cleanup_reset_done">All users usage was reset.</string>
@@ -1547,6 +1532,10 @@
     <string name="ps_save">Save</string>
     <string name="ps_revert">Revert</string>
     <string name="ps_saved">Panel settings saved</string>
+    <string name="ps_partial_saved_fmt">Only part was saved: %1$s saved, but the rest failed. %2$s</string>
+    <string name="ps_section_runtime">Runtime</string>
+    <string name="ps_section_variables">Custom variables</string>
+    <string name="ps_section_notification_enable">Notification events</string>
     <string name="ps_refresh_dirty_hint">Refresh is off while you have unsaved changes</string>
     <string name="common_forbidden_hint">Ask an owner to grant your role access, then refresh.</string>
     <string name="ak_bulk_delete_confirm">Delete %1$d selected keys? Anything using them stops working.</string>
@@ -1554,9 +1543,9 @@
     <string name="ak_list_truncated_fmt">Showing %1$d of %2$d API keys. The rest are not loaded in the app.</string>
     <string name="ak_load_more">Load more</string>
     <string name="ak_loading_more">Loading…</string>
-    <string name="ar_list_truncated_fmt">Showing %1$d of %2$d roles. The rest are not loaded in the app.</string>
-    <string name="ar_admins_cap_fmt">Showing the first %1$d admins; more may exist on the panel.</string>
-    <string name="ar_bulk_roles_partial_fmt">%1$d of %2$d roles were deleted. %3$s</string>
+    <string name="ar_list_truncated_fmt">Showing %1$d of %2$d. The rest are not loaded in the app.</string>
+    <string name="ar_admins_cap_fmt">Showing %1$d of %2$d. The rest are not loaded in the app.</string>
+    <string name="ar_bulk_roles_partial_fmt">Deleted: %1$d of %2$d. %3$s</string>
     <string name="ps_readonly">Your role can read these settings but not change them.</string>
     <string name="settings_err_var_key">Variable keys use A-Z, 0-9 and _ and must start with a letter.</string>
     <string name="settings_err_var_dup">Two variables share the same key.</string>
@@ -1570,7 +1559,6 @@
     <string name="settings_err_limits">The minimum limit cannot exceed the maximum.</string>
     <string name="settings_err_retries">Retry attempts must be at least 2.</string>
 
-    <string name="hosts_title">Hosts</string>
     <string name="hosts_subtitle">Addresses and security behind subscription links</string>
     <string name="hosts_vars_hint">Addresses containing {…} are panel variables — the panel replaces them per user (such as expiry date or data limit) when a subscription is generated.</string>
     <string name="add_host">Create Host</string>
@@ -1581,12 +1569,11 @@
     <string name="host_created">Host created</string>
     <string name="host_updated">Host updated</string>
     <string name="host_deleted">Host deleted</string>
-    <string name="host_enabled_fmt">%1$d host(s) enabled</string>
-    <string name="host_disabled_fmt">%1$d host(s) disabled</string>
+    <string name="host_enabled_fmt">Enabled hosts: %1$d</string>
+    <string name="host_disabled_fmt">Disabled hosts: %1$d</string>
     <string name="host_remark">Remark</string>
     <string name="host_remark_hint">e.g. Germany — TLS</string>
     <string name="host_address">Addresses</string>
-    <string name="host_address_hint">Separate with commas</string>
     <string name="host_port">Port</string>
     <string name="host_port_hint">Empty = inbound default</string>
     <string name="host_inbound">Inbound tag</string>
@@ -1601,14 +1588,12 @@
     <string name="col_sort">Order</string>
     <string name="col_flags">Flags</string>
     <string name="act_more">More actions</string>
-    <string name="host_inbound_auto">Auto (from inbound)</string>
     <string name="host_security">Security</string>
     <string name="host_security_inbound_default">Inbound default</string>
     <string name="host_security_none">None</string>
     <string name="host_security_tls">TLS</string>
     <string name="host_enabled_badge">Enabled</string>
     <string name="host_disabled_badge">Disabled</string>
-    <string name="host_priority_fmt">Priority %1$d</string>
     <string name="host_no_inbounds">No inbound tags found — the panel may have no cores yet</string>
     <string name="delete_host">Remove Host</string>
     <string name="delete_host_confirm">Delete “%1$s”? Subscription links using it stop working.</string>
@@ -1618,9 +1603,7 @@
     <string name="search_hosts">Search hosts</string>
     <string name="host_toggle_enable">Enable host</string>
     <string name="host_toggle_disable">Disable host</string>
-    <string name="host_raw_note">Advanced fields (transport, mux, fragment, ECH) are kept as they are.</string>
 
-    <string name="cores_title">Core Configs</string>
     <string name="cores_subtitle">Configs the nodes run</string>
     <string name="no_cores">No cores available</string>
     <string name="no_cores_hint">Create the first core here — start from the built-in template, or duplicate an existing core and adjust its JSON config.</string>
@@ -1643,9 +1626,6 @@
     <string name="core_create_title">Create Core Configuration</string>
     <string name="core_duplicate">Duplicate</string>
     <string name="core_duplicate_name">%1$s copy</string>
-    <string name="core_config_label">Configuration (JSON)</string>
-    <string name="core_config_hint">The full core configuration as JSON. It is validated by the panel when saved.</string>
-    <string name="core_config_summary">%1$d inbounds · %2$d outbounds · %3$d routing rules</string>
     <string name="core_config_invalid">The configuration is not valid JSON.</string>
     <string name="core_config_empty">The configuration cannot be empty.</string>
     <string name="core_restarted">Nodes restarted</string>
@@ -1655,7 +1635,6 @@
     <string name="delete_core">Remove Core Config</string>
     <string name="delete_core_confirm">Delete “%1$s”? Assigned nodes will lose this core assignment and will be restarted.</string>
     <string name="err_core_name">Name cannot be empty</string>
-    <string name="core_sort_fmt">Order %1$d</string>
     <string name="core_tags_fmt">%1$d tags</string>
     <string name="err_core_name_length">Name must be at most 256 characters</string>
     <string name="err_core_tags_length">Each inbound tag selection must fit within 2048 characters</string>
@@ -1664,7 +1643,6 @@
     <string name="core_whitespace_tag">(Whitespace-only tag)</string>
     <string name="core_empty_tag">(Empty tag)</string>
     <string name="core_type_conversion_hint">Changing the type does not convert the configuration. Use the web panel when changing backend.</string>
-    <string name="core_wg_tags_hint">WireGuard cores do not support excluded or fallback tags. Remove any selected tags before saving.</string>
     <string name="err_core_wg_tags">Remove excluded and fallback tags before saving a WireGuard core.</string>
     <string name="err_core_duplicate_tag">Duplicate tag: %1$s. Inbound, outbound and balancer tags must be unique.</string>
     <string name="core_unsupported_type_hint">The panel only implements Xray and WireGuard cores. This %1$s core can only be renamed or edited as raw JSON here; saving may be rejected by the panel.</string>
@@ -1679,7 +1657,6 @@
     <string name="core_edit_conflict">This core changed on the server in a field you edited, or its available inbound tags changed. Your edits are still here; close the editor, refresh the list and reopen the core.</string>
     <string name="search_cores">Search cores</string>
 
-    <string name="ct_title">Client Templates</string>
     <string name="ct_subtitle">Subscription output for each client</string>
     <string name="ct_create">Create Client Template</string>
     <string name="ct_edit">Edit Client Template</string>
@@ -1698,9 +1675,7 @@
     <string name="ct_default">Set as default</string>
     <string name="ct_default_badge">Default</string>
     <string name="ct_default_unset_hint">The default template cannot be unset directly. Set another template of this type as default instead.</string>
-    <string name="ct_last_of_type_hint">The last template of this type cannot be deleted.</string>
     <string name="ct_system_badge">System</string>
-    <string name="ct_system_no_delete">System templates cannot be deleted</string>
     <string name="ct_created">Template created</string>
     <string name="ct_updated">Template updated</string>
     <string name="ct_deleted">Template deleted</string>
@@ -1718,8 +1693,6 @@
     <string name="set_tab_users">User defaults</string>
     <string name="set_tab_data">Data &amp; backup</string>
     <string name="set_tab_security">App lock</string>
-    <string name="panel_title">My panel</string>
-    <string name="panel_entries_label">Panel management</string>
     <string name="panel_subtitle">Infrastructure, panel settings and access</string>
     <string name="acct_open_panel">Manage panel</string>
 
@@ -1840,7 +1813,6 @@
 
     <!-- Host editor help and advanced settings -->
     <string name="host_editor_help_for">Help for %1$s</string>
-    <string name="host_editor_variables_hint">Use these built-in variables to make this field dynamic. Tap a variable to copy it.</string>
     <string name="host_editor_copy_variable">Copy %1$s: %2$s</string>
     <string name="host_editor_variable_copied">Copied %1$s</string>
     <string name="host_variable_username">User name</string>
@@ -1969,25 +1941,10 @@
 
     <!-- Node administration and read-only infrastructure inventories. -->
     <string name="infra_tab_nodes">Nodes</string>
-    <string name="infra_tab_inbounds">Inbounds</string>
     <string name="infra_tab_wireguard">WireGuard</string>
     <string name="infra_read_permission">Permission required</string>
     <string name="infra_read_permission_hint">This view requires %1$s.</string>
     <string name="infra_read_only_empty_hint">The panel returned no entries.</string>
-    <string name="inbounds_title">Inbounds</string>
-    <string name="inbounds_subtitle">Read-only tags, protocols, and networks reported by the panel.</string>
-    <string name="inbounds_search">Search inbounds</string>
-    <string name="inbounds_empty">No inbounds</string>
-    <string name="inbound_tag">Tag</string>
-    <string name="inbound_protocol">Protocol</string>
-    <string name="inbound_network">Network</string>
-    <string name="inbound_port">Port</string>
-    <string name="inbound_security">Security</string>
-    <string name="inbound_fingerprint">Fingerprint</string>
-    <string name="inbound_open_in_core">Open in core editor</string>
-    <string name="inbound_details_hint">Inbounds are edited inside their core configuration.</string>
-    <string name="wireguard_title">WireGuard</string>
-    <string name="wireguard_subtitle">Peer IP pools for WireGuard cores — usage, free addresses, and interface tags</string>
     <string name="wireguard_search">Search subnets, tags or IPs</string>
     <string name="wireguard_empty">No WireGuard subnets yet. Create a WireGuard core with an interface address to start allocating peer IPs.</string>
     <string name="wg_used">Used</string>
@@ -2001,14 +1958,10 @@
     <string name="wg_hide_preview">Hide preview</string>
     <string name="wg_no_free">No free IPs available</string>
     <string name="wg_no_tags">No interface tags</string>
-    <string name="wireguard_counts">Used: %1$s · Free: %2$s · Capacity: %3$s</string>
-    <string name="wireguard_tags">Interface tags: %1$s</string>
-    <string name="wireguard_free_ips">First available IPs</string>
     <string name="wireguard_ip_page">Showing %1$d–%2$d of %3$d listed IPs.</string>
     <string name="wireguard_previous_ips">Previous IPs</string>
     <string name="wireguard_next_ips">Next IPs</string>
     <string name="nl_invalid_stream">The server returned a response that is not a log stream. Check the panel and proxy.</string>
-    <string name="node_management_hint">Create and manage nodes; user sync is separate from software updates.</string>
     <string name="node_create_title">Create Node</string>
     <string name="node_edit_title">Modify Node</string>
     <string name="node_sec_basic">Basic</string>
@@ -2073,8 +2026,6 @@
     <string name="node_unit_minutes">Minutes</string>
     <string name="node_unit_hours">Hours</string>
     <string name="node_filter_all_cores">All cores</string>
-    <string name="node_select">Select</string>
-    <string name="node_selected_fmt">%1$d selected</string>
     <string name="infra_bulk_affected_fmt">Affected: %1$s</string>
     <string name="infra_bulk_more_fmt"> … and %1$d more</string>
     <string name="infra_filter_host_state">Host state</string>
@@ -2092,22 +2043,19 @@
     <string name="node_stats_ip_title">IP Addresses for %1$s</string>
     <string name="node_stats_connections">%1$d connections</string>
     <string name="node_stats_back">Back to Stats</string>
-    <string name="node_stats_error">Error loading user stats</string>
     <string name="node_stats_ips_error">Error loading user IP addresses</string>
     <string name="ct_invalid_json">Invalid JSON</string>
     <string name="ct_bulk_title">Delete Selected Client Templates</string>
     <string name="ct_bulk_confirm">Are you sure you want to delete %1$d selected client templates? This action cannot be undone.</string>
     <string name="ct_bulk_deleted_fmt">%1$d client templates deleted successfully.</string>
-    <string name="host_order_title">Host display order</string>
-    <string name="host_order_desc">This order is saved on the panel as host priorities and used everywhere hosts are listed.</string>
+    <string name="ct_last_of_type">The panel will not delete the last template of a type, so one template of each type stays unselected. Deselect another template of that type first if you want to delete this one instead.</string>
     <string name="host_order_saved">Host order saved</string>
+    <string name="host_order_stale">The host list changed on the panel (a host was added or removed), so the new order was not saved. The list was refreshed — reorder again.</string>
     <string name="host_bulk_confirm">This action will be applied to %1$d selected hosts.</string>
-    <string name="host_bulk_deleted_fmt">%1$d hosts deleted successfully.</string>
-    <string name="core_order_title">Core display order</string>
-    <string name="core_order_desc">This order is saved on the panel and used everywhere cores are listed.</string>
+    <string name="host_bulk_deleted_fmt">Deleted hosts: %1$d</string>
     <string name="core_order_saved">Core order saved</string>
-    <string name="core_bulk_confirm">The selected %1$d cores will be deleted and their nodes restarted.</string>
-    <string name="core_bulk_deleted_fmt">%1$d cores deleted successfully.</string>
+    <string name="core_bulk_confirm">Selected cores (%1$d) will be deleted and their nodes restarted.</string>
+    <string name="core_bulk_deleted_fmt">Deleted cores: %1$d.</string>
     <string name="core_reality_scan">Reality Scan</string>
     <string name="rs_title">Scan Reality target</string>
     <string name="rs_description">Probe one or more targets to check they work as REALITY decoys. REALITY needs HTTP/2 and TLS 1.3.</string>
@@ -2130,18 +2078,11 @@
     <string name="rs_server_names">Certificate server names (valid SNIs)</string>
     <string name="rs_failed">Failed</string>
     <string name="rs_empty">Enter one or more targets and run the scan.</string>
-    <string name="core_editor_visual">Visual</string>
-    <string name="core_config_card_title">Configuration</string>
-    <string name="core_open_visual">Visual editor</string>
     <string name="core_open_json">JSON editor</string>
-    <string name="core_visual_title">Visual editor</string>
     <string name="core_json_title">JSON editor</string>
     <string name="core_json_valid">Valid JSON</string>
     <string name="core_json_invalid">Invalid JSON</string>
     <string name="core_json_format">Format</string>
-    <string name="core_visual_inbounds">Inbounds</string>
-    <string name="core_visual_outbounds">Outbounds</string>
-    <string name="core_visual_routing">Routing</string>
     <string name="core_visual_add">Add</string>
     <string name="core_visual_tag">Tag</string>
     <string name="core_visual_protocol">Protocol</string>
@@ -2426,10 +2367,8 @@
     <string name="core_visual_reality_xver">Xver</string>
     <string name="core_visual_reality_mldsa65_verify">ML-DSA-65 verify</string>
     <string name="core_visual_reality_mldsa65_seed">ML-DSA-65 seed</string>
-    <string name="core_visual_ph_reality_server_names">One allowed SNI per line</string>
     <string name="core_visual_ph_reality_private_key">REALITY X25519 private key (base64)</string>
     <string name="core_visual_ph_reality_public_key">REALITY X25519 public key (base64)</string>
-    <string name="core_visual_ph_reality_short_ids">One 8-hex shortId per line</string>
     <string name="core_visual_ph_reality_spider_x">First HTTP request path (often /)</string>
     <string name="core_visual_ph_reality_max_time_diff">Max client time skew in ms (0 = do not check)</string>
     <string name="core_visual_ph_reality_xver">REALITY xver: 0 or 1</string>
@@ -2620,7 +2559,6 @@
     <string name="settings_err_integer">Enter a whole number.</string>
     <string name="ps_clients_limit">Stored subscription clients</string>
     <string name="ps_clients_limit_hint">Zero or less keeps all recorded client updates.</string>
-    <string name="ps_advanced_unavailable">These settings were not reported by the panel. They require a compatible panel such as PasarGuard 5.6.</string>
     <string name="ps_runtime_usage">Usage recording</string>
     <string name="ps_record_node_usage">Record node usage</string>
     <string name="ps_record_node_stats">Record node system statistics</string>
@@ -2662,7 +2600,6 @@
     <string name="ak_quota_hint">The limit is the total number of requests, not the remaining number. Blank means unlimited.</string>
     <string name="ak_quota_invalid">Enter a whole number from 1 to 2,147,483,647, or leave the limit blank.</string>
     <string name="ak_delete_on_limit_hint">The key is permanently deleted when its limit is reached; this has no effect without a limit.</string>
-    <string name="ak_quota_capability_hint">Request-limit controls appear after the panel reports them for an existing key. Refresh the list after a compatible key exists.</string>
     <string name="ak_quota_confirm">A limit at or below the current count can stop this key immediately. Automatic deletion is permanent. Removing the limit allows unlimited requests. The request count is not reset. Continue?</string>
     <string name="st_outbound_traffic">Outbound traffic</string>
     <string name="st_outbound_desc">Node-reported traffic by outbound tag for the selected period and node. Recording must be enabled in panel settings.</string>
@@ -2698,7 +2635,7 @@
     <string name="ce_api_title">API Services</string>
     <string name="ce_api_hint">gRPC API services exposed by this core. The node always enables the required services; enable optional ones as needed.</string>
     <string name="ce_api_always">always on</string>
-    <string name="ce_api_unknown">Unrecognized API service(s): %1$s. Fix them in the Advanced tab.</string>
+    <string name="ce_api_unknown">Unrecognized API services: %1$s. Fix them in the Advanced tab.</string>
     <string name="ce_api_off">The API is not configured in this core.</string>
     <string name="ce_api_enable">Enable API</string>
     <string name="ce_log_level">Log level</string>
@@ -2719,7 +2656,6 @@
     <string name="ux_backup_not_ready">Automatic backup is not ready: select a folder with persistent write access.</string>
     <string name="ux_backup_never">No backup result has been recorded yet.</string>
     <string name="ux_backup_last_success">Last successful backup: %1$s</string>
-    <string name="ux_plan_applied_refresh_failed">The plan was activated, but refreshing the user failed. Review the current server state before another activation.</string>
     <string name="ux_saving">Saving… Editing is temporarily paused.</string>
     <string name="node_bulk_update_confirm">This action will be applied to %1$d connected selected nodes. %2$d disconnected nodes will be skipped.</string>
     <string name="settings_err_hwid_limit">HWID limits must be whole numbers of up to 4 digits, or empty.</string>
@@ -2794,7 +2730,6 @@
     <string name="host_bulk_enable_title">Enable Selected Hosts</string>
     <string name="host_bulk_disable_title">Disable Selected Hosts</string>
     <string name="infra_modify">Modify</string>
-    <string name="infra_inventory_count">Total: %1$d</string>
     <string name="node_traffic_used">Traffic used</string>
     <string name="node_filter_all_statuses">All Statuses</string>
     <string name="node_filter_core_label">Core: %1$s</string>
@@ -2810,7 +2745,6 @@
     <string name="infra_more_options">Show %1$d more</string>
     <string name="editor_saved_refresh_failed">Saved successfully, but the updated details could not be loaded. Close and reopen details to refresh; do not save again.</string>
     <string name="cd_clear_selection">Clear selection</string>
-    <string name="infra_filters_expanded">Hide filters (%1$d)</string>
     <string name="settings_connection_hint">Panel connection and saved accounts</string>
     <string name="settings_monitoring_hint">Notifications and monitoring preferences</string>
     <string name="settings_users_hint">User form defaults and management preferences</string>
@@ -2825,7 +2759,7 @@
     <string name="panel_hub_panel_access">Panel &amp; Access</string>
     <string name="panel_hub_online">Panel online</string>
     <string name="panel_hub_nodes_sub">Nodes and their status</string>
-    <string name="panel_hub_wireguard_sub">WireGuard peers</string>
+    <string name="panel_hub_wireguard_sub">WireGuard subnets and free IPs</string>
     <string name="panel_hub_templates_sub">Subscription client templates</string>
     <string name="panel_hub_settings_sub">Panel settings</string>
     <string name="panel_hub_api_sub">Access keys</string>
@@ -2835,4 +2769,10 @@
     <string name="panel_hub_status_unknown">Panel status</string>
     <string name="panel_hub_count_fmt">%1$s items</string>
     <string name="tab_unsaved_changes">unsaved changes</string>
+    <string name="notif_public_title">MRM Manager</string>
+    <string name="notif_public_body">You have a new panel notification.</string>
+    <string name="set_bk_plain_confirm_title">Create an unencrypted backup?</string>
+    <string name="set_bk_plain_confirm_msg">This backup is not encrypted and contains panel login tokens in plain text. Anyone with the file can sign in to your panels. Set a backup password to encrypt it.</string>
+    <string name="set_bk_plain_confirm_action">Create anyway</string>
+    <string name="set_rs_file_changed">The backup file changed after it was previewed. Pick it again and check the preview before restoring.</string>
 </resources>

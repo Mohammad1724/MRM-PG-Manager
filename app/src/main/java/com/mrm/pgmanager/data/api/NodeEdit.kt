@@ -83,6 +83,26 @@ internal enum class NodeDraftError {
 }
 
 private val nodeUuidPattern = Regex("^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")
+private val nodeHostnamePattern =
+    Regex("^[a-zA-Z0-9]([a-zA-Z0-9-]*[a-zA-Z0-9])?(\\.[a-zA-Z0-9]([a-zA-Z0-9-]*[a-zA-Z0-9])?)*$")
+private val nodeIpv6Pattern = Regex("^[0-9a-fA-F:]+$")
+
+/** Hostname, IPv4 or bare IPv6 — no scheme, port, path or spaces. */
+internal fun isValidNodeAddress(raw: String): Boolean {
+    val address = raw.trim()
+    if (address.isEmpty() || address.length > 256 || address.any { it.isWhitespace() }) return false
+    if (address.contains("://") || address.contains('/') || address.contains('@')) return false
+    if (address.contains(':')) {
+        // Bare IPv6 only; host:port belongs in the port field.
+        return nodeIpv6Pattern.matches(address) && address.count { it == ':' } >= 2
+    }
+    if (address.all { it.isDigit() || it == '.' }) {
+        val parts = address.split('.')
+        return parts.size == 4 && parts.all { it.toIntOrNull() in 0..255 && it.length <= 3 }
+    }
+    return nodeHostnamePattern.matches(address)
+}
+
 private val nodeProxyPattern = Regex("^(http|https|socks4|socks5)://([^\\s:@]+:[^\\s:@]+@)?[a-zA-Z0-9.\\-]+:\\d{1,5}$")
 private val nodeCertificatePattern = Regex("-----BEGIN CERTIFICATE-----[\\s\\S]*?-----END CERTIFICATE-----")
 private val nodePrivateKeyPattern = Regex("-----BEGIN [^-]*PRIVATE KEY-----")
@@ -100,7 +120,11 @@ private fun isNodeCertificate(value: String): Boolean {
 internal fun NodeDraft.validationError(isNew: Boolean, initial: NodeSnapshot? = null): NodeDraftError? {
     val trimmedName = name.trim()
     if (trimmedName.isEmpty() || trimmedName.codePointCount(0, trimmedName.length) > 256) return NodeDraftError.NAME
-    if (address.isBlank() || address.trim().length > 256) return NodeDraftError.ADDRESS
+    // A legacy stored address the stricter check rejects must not block
+    // unrelated edits; only a changed/new address is validated.
+    if (!isValidNodeAddress(address) && address.trim() != initial?.address?.trim()) {
+        return NodeDraftError.ADDRESS
+    }
     if (port.toIntOrNull() !in 1..65535) return NodeDraftError.PORT
     if (apiPort.toIntOrNull() !in 1..65535) return NodeDraftError.API_PORT
     if (coefficient.toDoubleOrNull()?.let { it.isFinite() && it >= 0.0 } != true) return NodeDraftError.COEFFICIENT

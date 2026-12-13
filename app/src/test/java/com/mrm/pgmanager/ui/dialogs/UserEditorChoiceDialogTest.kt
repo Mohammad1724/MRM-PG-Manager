@@ -204,6 +204,25 @@ class UserEditorChoiceDialogTest {
         rule.runOnIdle { assertNull(saved?.nextPlan) }
     }
 
+    @Test fun `next plan stays visible and removable with no templates loaded`() {
+        // No session => templates never load (empty). The queued plan
+        // must still be shown and clearable, not hidden with the list.
+        render(user.copy(nextPlan = NextPlan(templateId = 99, addRemainingTraffic = true)))
+        rule.onNodeWithText(str(R.string.ue_next_plan_no_templates)).performScrollTo()
+            .assertIsDisplayed()
+        openNextPlan()
+        rule.onNodeWithTag("user_editor_next_plan_dialog_option_99").assertIsSelected()
+        rule.onNodeWithTag("user_editor_next_plan_dialog_option_").performClick()
+        save()
+        // Cleared: no template/limit/duration is sent (carry alone is
+        // dropped by the panel body builder).
+        rule.runOnIdle {
+            assertNull(saved?.nextPlan?.templateId)
+            assertNull(saved?.nextPlan?.dataLimit)
+            assertNull(saved?.nextPlan?.expireSeconds)
+        }
+    }
+
     @Test fun `custom plan stays intact unless the user explicitly clears it`() {
         val originalPlan = NextPlan(dataLimit = 123L, expireSeconds = 456L)
         render(user.copy(nextPlan = originalPlan), withTemplates = true)

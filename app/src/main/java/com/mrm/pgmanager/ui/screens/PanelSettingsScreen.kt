@@ -238,10 +238,15 @@ fun PanelSettingsScreen(
         saving = true
         focusManager.clearFocus()
         scope.launch {
+            // Sections save sequentially and the panel has no multi-section
+            // transaction: track what actually landed so a later failure
+            // reports partial success instead of implying nothing saved.
+            val savedSections = mutableListOf<String>()
             try {
                 for ((section, call) in calls) {
                     val fresh = call()
                     currentCoroutineContext().ensureActive()
+                    savedSections += section
                     if (AdminAccess.canFor(session, "settings", "read")) {
                         settings = settings?.withSavedSection(fresh, section) ?: fresh
                         PanelCache.put(cacheKey, fresh)
@@ -256,13 +261,36 @@ fun PanelSettingsScreen(
             } catch (error: Exception) {
                 currentCoroutineContext().ensureActive()
                 if (AdminAccess.canFor(session, "settings", "read")) {
-                    AppFeedback.error(when (error) {
+                    val failure = when (error) {
                         is SettingsEditConflictException -> context.getString(R.string.ps_edit_conflict)
                         is SettingsMaskedSecretException -> context.getString(R.string.ps_masked_secret)
                         is SettingsUnavailableException -> context.getString(R.string.ps_section_unavailable)
                         is SettingsWriteUnconfirmedException -> context.getString(R.string.ps_write_unconfirmed)
                         else -> ApiErrorMapper.friendly(context, error)
-                    })
+                    }
+                    AppFeedback.error(
+                        if (savedSections.isEmpty()) failure
+                        else context.getString(
+                            R.string.ps_partial_saved_fmt,
+                            savedSections.joinToString(", ") { section ->
+                                context.getString(
+                                    when (section) {
+                                        "general" -> R.string.panel_settings_tab_general
+                                        "runtime" -> R.string.ps_section_runtime
+                                        "subscription" -> R.string.panel_settings_tab_subscription
+                                        "variables" -> R.string.ps_section_variables
+                                        "hwid" -> R.string.panel_settings_tab_hwid
+                                        "notifications" -> R.string.panel_settings_tab_notifications
+                                        "notificationEnable" -> R.string.ps_section_notification_enable
+                                        "telegramBot" -> R.string.panel_settings_tab_telegram
+                                        "webhook" -> R.string.panel_settings_tab_webhook
+                                        else -> R.string.panel_settings_tab_cleanup
+                                    }
+                                )
+                            },
+                            failure
+                        )
+                    )
                 }
             } finally {
                 saving = false

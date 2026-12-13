@@ -61,15 +61,18 @@ object BackupManager {
         val json = JSONObject()
 
         // === حساب‌ها (پنل‌های متصل) ===
+        // One snapshot: accounts and active must agree even if a
+        // logout/switch lands mid-backup.
+        val (accountsSnapshot, activeSnapshot) = store.accountsSnapshot()
         json.put("accounts", JSONArray().apply {
-            store.readAccounts().forEach { acc ->
+            accountsSnapshot.forEach { acc ->
                 put(JSONObject()
                     .put("base", acc.baseUrl)
                     .put("token", if (includeTokens) acc.token else "")
                     .put("username", acc.username))
             }
         })
-        val active = store.read()
+        val active = activeSnapshot
         if (active != null) {
             json.put("active_base", active.baseUrl)
             json.put("active_username", active.username)
@@ -187,8 +190,41 @@ object BackupManager {
     // ============ Create backup ============
 
     fun generateFileName(timestamp: Long = System.currentTimeMillis()): String {
-        val sdf = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US)
+        // Millis suffix: two backups in the same second (manual + auto)
+        // used to collide, and the provider's " (1)" duplicate then fell
+        // outside the prune pattern while the fresh file could be pruned.
+        val sdf = SimpleDateFormat("yyyyMMdd-HHmmss-SSS", Locale.US)
         return FILE_PREFIX + sdf.format(Date(timestamp)) + FILE_EXT
+    }
+
+    /** Names this app itself generates (current and pre-millis formats). */
+    internal val AUTO_BACKUP_NAME = Regex("^mrm-backup-[0-9]{8}-[0-9]{6}(-[0-9]{3})?[.]mbak$")
+
+    internal data class PruneEntry(val name: String, val docId: String, val lastModified: Long)
+
+    /**
+     * Which entries prune may delete. Only app-generated names are
+     * candidates: a manual file the user copied into the folder
+     * (mrm-backup-manual.mbak, a " (1)" duplicate, ...) is neither
+     * counted nor deleted. Oldest by modification time goes first -- a
+     * just-copied manual backup with an old name timestamp is fresh,
+     * not old. [protectDocId] (the file just created) is never deleted,
+     * even if clock skew makes it look oldest; the next-oldest goes
+     * instead so the total still lands on [keep].
+     */
+    internal fun pruneSelection(
+        entries: List<PruneEntry>,
+        keep: Int,
+        protectDocId: String? = null
+    ): List<PruneEntry> {
+        val candidates = entries.filter { AUTO_BACKUP_NAME.matches(it.name) }
+        if (candidates.size <= keep) return emptyList()
+        val sorted = candidates.sortedWith(
+            compareBy<PruneEntry> { it.lastModified }.thenBy { it.name }
+        )
+        return sorted
+            .filter { it.docId != protectDocId }
+            .take(candidates.size - keep)
     }
 
     fun createBackup(
@@ -261,21 +297,157 @@ object BackupManager {
         return DecodedBackup(container, encrypted = true)
     }
 
+    // ---- Strict field readers -------------------------------------------
+    // org.json's opt* coercion silently turns "yes"/123/{} into defaults,
+    // which is how invalid records used to be skipped or half-applied
+    // while the confirm dialog showed the raw array lengths as counts.
+    // A field that is present with the wrong type makes the whole file
+    // invalid, before anything is written.
+
+    private fun invalidBackup(): Nothing = throw BackupFileException(BackupFileError.INVALID)
+
+    private fun JSONObject.strictObject(key: String): JSONObject? = when {
+        !has(key) || isNull(key) -> null
+        get(key) is JSONObject -> getJSONObject(key)
+        else -> invalidBackup()
+    }
+
+    private fun JSONObject.strictArray(key: String): JSONArray? = when {
+        !has(key) || isNull(key) -> null
+        get(key) is JSONArray -> getJSONArray(key)
+        else -> invalidBackup()
+    }
+
+    private fun JSONObject.strictBoolean(key: String, default: Boolean): Boolean = when {
+        !has(key) || isNull(key) -> default
+        get(key) is Boolean -> getBoolean(key)
+        else -> invalidBackup()
+    }
+
+    private fun JSONObject.strictInt(key: String, default: Int): Int = when {
+        !has(key) || isNull(key) -> default
+        get(key) is Number -> {
+            val value = (get(key) as Number).toDouble()
+            if (value % 1.0 != 0.0 || value < Int.MIN_VALUE || value > Int.MAX_VALUE) invalidBackup()
+            value.toInt()
+        }
+        else -> invalidBackup()
+    }
+
+    private fun JSONObject.strictLong(key: String, default: Long): Long = when {
+        !has(key) || isNull(key) -> default
+        get(key) is Number -> {
+            val value = (get(key) as Number).toDouble()
+            if (value % 1.0 != 0.0) invalidBackup()
+            (get(key) as Number).toLong()
+        }
+        else -> invalidBackup()
+    }
+
+    private fun JSONObject.strictString(key: String, default: String = ""): String = when {
+        !has(key) || isNull(key) -> default
+        get(key) is String -> getString(key)
+        else -> invalidBackup()
+    }
+
+    /**
+     * A restored panel address must pass the same rule as the login form
+     * and must be https: a crafted/edited backup must not point a saved
+     * token at a cleartext (or otherwise unparseable) endpoint. Returns
+     * the normalized base URL the app itself would have stored.
+     */
+    private fun validatedPanelBase(raw: String): String {
+        if (raw.isBlank() || raw.length > 2048) invalidBackup()
+        val parsed = parsePanelAddress(raw)
+        if (parsed !is PanelAddressResult.Ok || parsed.address.isHttp) invalidBackup()
+        return parsed.address.baseUrl
+    }
+
+    /**
+     * Every account record, validated. Null when the section is absent;
+     * an invalid or duplicate record rejects the whole file instead of
+     * being silently dropped (which made the preview count a lie).
+     */
+    private fun parseAccounts(data: JSONObject): List<com.mrm.pgmanager.data.model.Session>? {
+        val array = data.strictArray("accounts") ?: return null
+        val accounts = mutableListOf<com.mrm.pgmanager.data.model.Session>()
+        val seen = mutableSetOf<String>()
+        for (i in 0 until array.length()) {
+            val entry = array.optJSONObject(i) ?: invalidBackup()
+            val base = validatedPanelBase(entry.strictString("base"))
+            val token = entry.strictString("token")
+            val username = entry.strictString("username")
+            if (token.isBlank() || token.length > 8192 ||
+                token.any { it.isWhitespace() || it.isISOControl() } ||
+                username.length > 256
+            ) invalidBackup()
+            val session = com.mrm.pgmanager.data.model.Session(base, token, username)
+            if (!seen.add("$base|$username|${session.isApiKey}")) invalidBackup()
+            accounts.add(session)
+        }
+        return accounts
+    }
+
+    /** Every debtor record, validated the same way as [parseAccounts]. */
+    private fun parseDebtors(
+        data: JSONObject
+    ): Map<String, com.mrm.pgmanager.data.model.DebtorInfo>? {
+        val array = data.strictArray("debtors") ?: return null
+        val debtors = mutableMapOf<String, com.mrm.pgmanager.data.model.DebtorInfo>()
+        val now = System.currentTimeMillis()
+        for (i in 0 until array.length()) {
+            val entry = array.optJSONObject(i) ?: invalidBackup()
+            val username = entry.strictString("username")
+            val base = validatedPanelBase(entry.strictString("baseUrl"))
+            val amount = entry.strictLong("amount", 0L)
+            val markedAt = entry.strictLong("markedAt", 0L)
+            val userId = entry.strictLong("userId", 0L)
+            val currency = entry.strictString("currency")
+            val notes = entry.strictString("notes")
+            val ownerAdmin = entry.strictString("ownerAdmin")
+            if (username.isBlank() || username.length > 256 ||
+                amount < 0L || markedAt <= 0L || userId < 0L ||
+                currency.length > 16 || notes.length > 2000 || ownerAdmin.length > 256
+            ) invalidBackup()
+            val debtor = com.mrm.pgmanager.data.model.DebtorInfo(
+                username = username,
+                baseUrl = base,
+                amount = amount,
+                currency = currency,
+                // A future mark would postpone the overdue warning; the
+                // backup cannot prove a future start, so clamp to now.
+                markedAt = markedAt.coerceAtMost(now),
+                notes = notes,
+                autoDisabled = entry.strictBoolean("autoDisabled", false),
+                // بک‌آپ شاهدِ وضعیتِ فعلیِ سرور نیست؛ مالکیتِ قطع عمداً بازیابی نمی‌شود.
+                userId = userId,
+                autoDisabledByApp = false,
+                ownerAdmin = ownerAdmin
+            )
+            val key = "$base|$username"
+            if (debtors.put(key, debtor) != null) invalidBackup()
+        }
+        return debtors
+    }
+
     private fun parseBackupInfo(obj: JSONObject, encrypted: Boolean): BackupInfo {
-        val meta = obj.optJSONObject("_meta") ?: throw BackupFileException(BackupFileError.INVALID)
-        val data = obj.optJSONObject("data") ?: throw BackupFileException(BackupFileError.INVALID)
-        val version = meta.optInt("v", 0)
-        if (version <= 0) throw BackupFileException(BackupFileError.INVALID)
+        val meta = obj.strictObject("_meta") ?: invalidBackup()
+        val data = obj.strictObject("data") ?: invalidBackup()
+        val version = meta.strictInt("v", 0)
+        if (version <= 0) invalidBackup()
         if (version > BACKUP_VERSION) throw BackupFileException(BackupFileError.UNSUPPORTED)
+        val appLock = data.strictObject("app_lock")
         return BackupInfo(
             version = version,
-            createdAt = meta.optLong("ts", 0L),
-            appVersion = meta.optString("app", ""),
-            accountsCount = data.optJSONArray("accounts")?.length() ?: 0,
-            debtorsCount = data.optJSONArray("debtors")?.length() ?: 0,
+            createdAt = meta.strictLong("ts", 0L),
+            appVersion = meta.strictString("app"),
+            // Counts are the validated record counts restore will apply,
+            // not raw array lengths including records it would drop.
+            accountsCount = parseAccounts(data)?.size ?: 0,
+            debtorsCount = parseDebtors(data)?.size ?: 0,
             encrypted = encrypted,
-            appLockEnabled = data.optJSONObject("app_lock")?.optBoolean("enabled", false) ?: false,
-            appLockTimeoutSecs = data.optJSONObject("app_lock")?.optInt("timeout", 0) ?: 0
+            appLockEnabled = appLock?.strictBoolean("enabled", false) ?: false,
+            appLockTimeoutSecs = (appLock?.strictInt("timeout", 0) ?: 0).coerceIn(0, 3600)
         )
     }
 
@@ -300,240 +472,292 @@ object BackupManager {
         parseBackupInfo(container, decoded.encrypted)
         val data = container.getJSONObject("data")
         val store = SessionStore(context)
+
+        // Parse and validate EVERYTHING into staged writes first; only
+        // then commit once. Any invalid section rejects the file with
+        // the existing preferences untouched.
+        val stages = mutableListOf<(android.content.SharedPreferences.Editor) -> Unit>()
         var restored = 0
+        var backupScheduleHours: Int? = null
+        var activeAfter: com.mrm.pgmanager.data.model.Session? = store.read()
 
         if (restoreSettings) {
+            var uiPrefsAfter = store.readUiPrefs()
+            var uiPrefsDirty = false
             // تم
-            data.optJSONObject("theme")?.let { t ->
+            data.strictObject("theme")?.let { t ->
+                val lampName = t.strictString("lamp", "GOLD")
                 val lamp = runCatching {
-                    com.mrm.pgmanager.ui.theme.LampColor.valueOf(t.optString("lamp", "GOLD"))
-                }.getOrDefault(com.mrm.pgmanager.ui.theme.LampColor.GOLD)
-                val custom = t.optLong("custom", -1L).takeIf { it >= 0L }?.let { androidx.compose.ui.graphics.Color(it) }
-                store.saveTheme(com.mrm.pgmanager.ui.theme.ThemeState(
+                    com.mrm.pgmanager.ui.theme.LampColor.valueOf(lampName)
+                }.getOrElse { invalidBackup() }
+                // Packed Color values are usually negative (alpha in the
+                // high bits); only the -1 sentinel means "no custom color".
+                val customRaw = t.strictLong("custom", -1L)
+                val theme = com.mrm.pgmanager.ui.theme.ThemeState(
                     lamp = lamp,
-                    customColor = custom,
-                    isDark = t.optBoolean("dark", false),
-                    followSystem = t.optBoolean("follow_system", false),
-                    amoledDark = t.optBoolean("amoled", false)
-                ))
+                    customColor = customRaw.takeIf { it != -1L }
+                        ?.let { androidx.compose.ui.graphics.Color(it) },
+                    isDark = t.strictBoolean("dark", false),
+                    followSystem = t.strictBoolean("follow_system", false),
+                    amoledDark = t.strictBoolean("amoled", false)
+                )
+                stages.add { editor -> store.stageTheme(editor, theme) }
                 // The original field was relative to the device; v2 is relative to the app default.
                 // Backups without either field leave the current preference unchanged.
-                val current = store.readUiPrefs()
                 val fontPercent = when {
                     t.has("font_scale_percent_v2") && !t.isNull("font_scale_percent_v2") ->
-                        t.optInt("font_scale_percent_v2", current.fontScalePercent)
-                    t.has("font_scale_percent") && !t.isNull("font_scale_percent") -> {
-                        val legacy = t.optInt("font_scale_percent", Int.MIN_VALUE)
-                        if (legacy == Int.MIN_VALUE) current.fontScalePercent
-                        else AppFontScale.fromLegacyPercent(legacy)
-                    }
+                        t.strictInt("font_scale_percent_v2", uiPrefsAfter.fontScalePercent)
+                    t.has("font_scale_percent") && !t.isNull("font_scale_percent") ->
+                        AppFontScale.fromLegacyPercent(t.strictInt("font_scale_percent", 100))
                     else -> null
                 }
-                if (fontPercent != null) store.saveUiPrefs(current.copy(fontScalePercent = fontPercent))
+                if (fontPercent != null) {
+                    uiPrefsAfter = uiPrefsAfter.copy(fontScalePercent = fontPercent)
+                    uiPrefsDirty = true
+                }
                 restored++
             }
             // قفل برنامه — فقط اگر دستگاه بیومتریک/پین فعال دارد، قفل بازیابی شود
             // (در غیر این صورت کاربر بدون امکان بازکردن قفل گیر نمی‌افتد).
-            data.optJSONObject("app_lock")?.let { a ->
+            data.strictObject("app_lock")?.let { a ->
+                val enabled = a.strictBoolean("enabled", false)
+                val timeout = a.strictInt("timeout", 0).coerceIn(0, 3600)
                 if (allowLockChange) {
                     val canAuthenticate = androidx.biometric.BiometricManager.from(context)
                         .canAuthenticate(appLockAuthenticators(android.os.Build.VERSION.SDK_INT)) ==
                         androidx.biometric.BiometricManager.BIOMETRIC_SUCCESS
-                    store.saveAppLock(restoredAppLockEnabled(a.optBoolean("enabled", false), canAuthenticate))
-                    store.saveAppLockTimeoutSecs(a.optInt("timeout", 0))
+                    val applied = restoredAppLockEnabled(enabled, canAuthenticate)
+                    stages.add { editor -> store.stageAppLock(editor, applied, timeout) }
                     restored++
                 }
-                // else: keep current lock + timeout untouched.
+                // else: keep current lock + timeout untouched (and uncounted).
             }
             // حالت نمایش
-            data.optString("view_mode", "").takeIf { it.isNotBlank() }?.let { vm ->
-                runCatching { store.saveViewMode(com.mrm.pgmanager.data.model.ViewMode.valueOf(vm)) }
+            if (data.has("view_mode") && !data.isNull("view_mode")) {
+                val modeName = data.strictString("view_mode")
+                val mode = runCatching {
+                    com.mrm.pgmanager.data.model.ViewMode.valueOf(modeName)
+                }.getOrElse { invalidBackup() }
+                stages.add { editor -> store.stageViewMode(editor, mode) }
                 restored++
             }
             // الگوی نام
-            data.optJSONObject("username_pattern")?.let { p ->
-                store.saveUsernamePattern(com.mrm.pgmanager.data.model.UsernamePattern(
-                    prefix = p.optString("prefix", "user"),
-                    randomDigits = p.optInt("digits", 4).coerceIn(3, 6),
-                    sequentialStart = p.optInt("start", 1).coerceIn(1, 999998),
-                    sequential = p.optBoolean("sequential", false)
-                ))
+            data.strictObject("username_pattern")?.let { p ->
+                val pattern = com.mrm.pgmanager.data.model.UsernamePattern(
+                    // Same alphabet the settings field enforces; a restored
+                    // prefix must not inject spaces/symbols into usernames.
+                    prefix = p.strictString("prefix", "user")
+                        .filter { it.isLetterOrDigit() || it == '-' || it == '_' }
+                        .take(24).ifBlank { "user" },
+                    randomDigits = p.strictInt("digits", 4).coerceIn(3, 6),
+                    sequentialStart = p.strictInt("start", 1).coerceIn(1, 999998),
+                    sequential = p.strictBoolean("sequential", false)
+                )
+                stages.add { editor -> store.stageUsernamePattern(editor, pattern) }
                 restored++
             }
-            // پایش
-            data.optJSONObject("monitoring")?.let { m ->
-                store.saveMonitoringSettings(com.mrm.pgmanager.data.model.MonitoringSettings(
-                    autoRefreshEnabled = m.optBoolean("auto", true),
-                    refreshIntervalSeconds = m.optInt("interval", 10).coerceIn(5, 3600),
-                    refreshWhileAppOpen = m.optBoolean("always", false),
-                    notificationsEnabled = m.optBoolean("notify_enabled", true),
-                    notifyUserActions = m.optBoolean("notify_actions", true),
-                    notifyLimited = m.optBoolean("notify_limited", true),
-                    notifyExpired = m.optBoolean("notify_expired", true),
-                    notifyNearLimit = m.optBoolean("notify_near_limit", true),
-                    nearLimitPercent = m.optInt("limit_percent", 80),
-                    notifyNearExpiry = m.optBoolean("notify_near_expiry", true),
-                    nearExpiryDays = m.optInt("expiry_days", 1),
-                    notifySystemHealth = m.optBoolean("notify_system", true),
-                    cpuThreshold = m.optInt("cpu", 85),
-                    ramThreshold = m.optInt("ram", 85),
-                    diskThreshold = m.optInt("disk", 90),
-                    notifyPanelOffline = m.optBoolean("notify_panel_offline", true),
-                    notifyNodeOffline = m.optBoolean("notify_node_offline", true),
-                    offlineCacheEnabled = m.optBoolean("offline_cache", true),
-                    notifyCapacity = m.optBoolean("notify_capacity", false),
-                    capacityOnlineLimit = m.optInt("capacity_online", 500),
-                    debtorAutoDisableEnabled = m.optBoolean("debtor_auto_disable", false),
-                    debtorAutoDisableAfterHours = m.optInt("debtor_auto_hours", 24).coerceIn(1, 720),
-                    notifyDebtor = m.optBoolean("notify_debtor", true),
-                    notifyDebtorOverdue = m.optBoolean("notify_debtor_overdue", true),
-                    debtorCurrency = m.optString("debtor_currency", "")
-                ))
+            // پایش — آستانه‌ها به بازه‌های خودِ تنظیمات محدود می‌شوند تا
+            // مقدارِ دست‌کاری‌شده هشدار را بی‌صدا خاموش/همیشه‌روشن نکند.
+            data.strictObject("monitoring")?.let { m ->
+                val monitoring = com.mrm.pgmanager.data.model.MonitoringSettings(
+                    autoRefreshEnabled = m.strictBoolean("auto", true),
+                    refreshIntervalSeconds = m.strictInt("interval", 10).coerceIn(5, 3600),
+                    refreshWhileAppOpen = m.strictBoolean("always", false),
+                    notificationsEnabled = m.strictBoolean("notify_enabled", true),
+                    notifyUserActions = m.strictBoolean("notify_actions", true),
+                    notifyLimited = m.strictBoolean("notify_limited", true),
+                    notifyExpired = m.strictBoolean("notify_expired", true),
+                    notifyNearLimit = m.strictBoolean("notify_near_limit", true),
+                    nearLimitPercent = m.strictInt("limit_percent", 80).coerceIn(10, 100),
+                    notifyNearExpiry = m.strictBoolean("notify_near_expiry", true),
+                    nearExpiryDays = m.strictInt("expiry_days", 1).coerceIn(1, 30),
+                    notifySystemHealth = m.strictBoolean("notify_system", true),
+                    cpuThreshold = m.strictInt("cpu", 85).coerceIn(50, 100),
+                    ramThreshold = m.strictInt("ram", 85).coerceIn(50, 100),
+                    diskThreshold = m.strictInt("disk", 90).coerceIn(50, 100),
+                    notifyPanelOffline = m.strictBoolean("notify_panel_offline", true),
+                    notifyNodeOffline = m.strictBoolean("notify_node_offline", true),
+                    offlineCacheEnabled = m.strictBoolean("offline_cache", true),
+                    notifyCapacity = m.strictBoolean("notify_capacity", false),
+                    capacityOnlineLimit = m.strictInt("capacity_online", 500).coerceIn(10, 10000),
+                    debtorAutoDisableEnabled = m.strictBoolean("debtor_auto_disable", false),
+                    debtorAutoDisableAfterHours = m.strictInt("debtor_auto_hours", 24).coerceIn(1, 720),
+                    notifyDebtor = m.strictBoolean("notify_debtor", true),
+                    notifyDebtorOverdue = m.strictBoolean("notify_debtor_overdue", true),
+                    debtorCurrency = m.strictString("debtor_currency").take(16)
+                )
+                stages.add { editor -> store.stageMonitoringSettings(editor, monitoring) }
                 restored++
             }
             // زبان (بکاپ‌های قدیمی ندارند؛ در آن صورت دست‌نخورده می‌ماند)
-            data.optString("app_language", "").takeIf { it in setOf("system", "fa", "en") }?.let {
-                store.saveAppLanguage(it)
+            if (data.has("app_language") && !data.isNull("app_language")) {
+                val language = data.strictString("app_language")
+                if (language !in setOf("system", "fa", "en")) invalidBackup()
+                stages.add { editor -> store.stageAppLanguage(editor, language) }
                 restored++
             }
-            data.optJSONObject("ui_prefs")?.let { u ->
-                val current = store.readUiPrefs()
-                store.saveUiPrefs(current.copy(
-                    hapticsEnabled = u.optBoolean("haptics", current.hapticsEnabled),
-                    reduceMotion = u.optBoolean("reduce_motion", current.reduceMotion),
-                    secureScreen = u.optBoolean("secure_screen", current.secureScreen),
-                    fontScalePercent = if (u.has("font_scale_percent_v2")) u.optInt("font_scale_percent_v2", current.fontScalePercent) else current.fontScalePercent
-                ))
-                restored++
-            }
-            data.optJSONObject("backup_settings")?.let { b ->
-                // پوشه و رمز دستگاه‌محورند و بازیابی نمی‌شوند؛ پوشهٔ فعلی می‌ماند.
-                val folder = store.readBackupUri()
-                store.saveBackupIntervalHours(b.optInt("interval_hours", store.readBackupIntervalHours()))
-                store.saveBackupKeepCount(b.optInt("keep_count", store.readBackupKeepCount()))
-                // پوشهٔ دستگاه دیگر مجوز ماندگار ندارد؛ فعال فقط اگر مقصد واقعاً آماده است.
-                val enabled = b.optBoolean("enabled", false) && backupDestinationReady(context, folder)
-                store.saveBackupEnabled(enabled)
-                com.mrm.pgmanager.work.BackupWorker.schedule(
-                    context, if (enabled) store.readBackupIntervalHours() else 0
+            data.strictObject("ui_prefs")?.let { u ->
+                uiPrefsAfter = uiPrefsAfter.copy(
+                    hapticsEnabled = u.strictBoolean("haptics", uiPrefsAfter.hapticsEnabled),
+                    reduceMotion = u.strictBoolean("reduce_motion", uiPrefsAfter.reduceMotion),
+                    secureScreen = u.strictBoolean("secure_screen", uiPrefsAfter.secureScreen),
+                    fontScalePercent = if (u.has("font_scale_percent_v2") && !u.isNull("font_scale_percent_v2")) {
+                        u.strictInt("font_scale_percent_v2", uiPrefsAfter.fontScalePercent)
+                    } else uiPrefsAfter.fontScalePercent
                 )
+                uiPrefsDirty = true
+                restored++
+            }
+            if (uiPrefsDirty) {
+                val merged = uiPrefsAfter
+                stages.add { editor -> store.stageUiPrefs(editor, merged) }
+            }
+            data.strictObject("backup_settings")?.let { b ->
+                // پوشه و رمز دستگاه‌محورند و بازیابی نمی‌شوند؛ پوشهٔ فعلی می‌ماند.
+                val interval = b.strictInt("interval_hours", store.readBackupIntervalHours())
+                    .coerceIn(0, 720)
+                val keep = b.strictInt("keep_count", store.readBackupKeepCount())
+                    .coerceIn(2, 30)
+                // پوشهٔ دستگاه دیگر مجوز ماندگار ندارد؛ فعال فقط اگر مقصد واقعاً آماده است.
+                val enabled = b.strictBoolean("enabled", false) &&
+                    backupDestinationReady(context, store.readBackupUri())
+                stages.add { editor -> store.stageBackupSettings(editor, enabled, interval, keep) }
+                backupScheduleHours = if (enabled) interval else 0
                 restored++
             }
         }
 
         if (restoreAccounts) {
-            val accArr = data.optJSONArray("accounts")
-            if (accArr != null) {
-                val accs = mutableListOf<com.mrm.pgmanager.data.model.Session>()
-                for (i in 0 until accArr.length()) {
-                    val o = accArr.optJSONObject(i) ?: continue
-                    val base = o.optString("base"); val tok = o.optString("token")
-                    if (base.isBlank() || tok.isBlank()) continue
-                    accs.add(com.mrm.pgmanager.data.model.Session(base, tok, o.optString("username")))
-                }
+            parseAccounts(data)?.let { accounts ->
                 // Replace semantics, same as debtors: a present-but-empty
                 // accounts section clears saved accounts (the restore
-                // confirm shows the counts first). Previously empty wiped
-                // debtors but silently kept accounts.
-                store.saveAccounts(accs)
-                if (accs.isNotEmpty()) {
-                    val activeBase = data.optString("active_base", "")
-                    val activeUser = data.optString("active_username", "")
-                    val activeApiKey = if (data.has("active_api_key")) data.optBoolean("active_api_key") else null
-                    val toActivate = accs.firstOrNull {
+                // confirm shows the counts first).
+                stages.add { editor -> store.stageAccounts(editor, accounts) }
+                val active = if (accounts.isEmpty()) {
+                    null
+                } else {
+                    val activeBase = data.strictString("active_base")
+                        .takeIf { it.isNotBlank() }
+                        ?.let { raw ->
+                            (parsePanelAddress(raw) as? PanelAddressResult.Ok)?.address?.baseUrl
+                        }
+                    val activeUser = data.strictString("active_username")
+                    val activeApiKey = if (data.has("active_api_key") && !data.isNull("active_api_key")) {
+                        data.strictBoolean("active_api_key", false)
+                    } else null
+                    accounts.firstOrNull {
                         it.baseUrl == activeBase && it.username == activeUser &&
                             (activeApiKey == null || it.isApiKey == activeApiKey)
-                    } ?: accs.first()
-                    store.setActive(toActivate)
-                    restored += accs.size
-                } else {
-                    store.clearActiveOnly()
+                    } ?: accounts.first()
                 }
+                stages.add { editor -> store.stageActive(editor, active) }
+                activeAfter = active
+                restored += accounts.size
             }
         }
 
         // Older backups have no owner for these baselines and cannot be attributed safely.
         // New backups restore them only when the exact active credential matches.
-        val activeSession = store.read()
-        if (restoreSettings && activeSession != null &&
-            data.optString("monitor_state_owner", "") == offlineCacheOwner(activeSession)) {
-            val notificationStates = runCatching {
-                val values = JSONObject(data.getString("notification_states"))
-                values.keys().asSequence().associate { it.toLong() to values.getString(it) }
-            }.getOrNull()
-            val nodeStates = runCatching {
-                val values = JSONObject(data.getString("node_states"))
-                values.keys().asSequence().associate { it.toInt() to values.getBoolean(it) }
-            }.getOrNull()
+        val ownerSession = activeAfter
+        if (restoreSettings && ownerSession != null &&
+            data.strictString("monitor_state_owner") == offlineCacheOwner(ownerSession)
+        ) {
+            val notificationStates = parseNotificationStates(data)
+            val nodeStates = parseNodeStates(data)
             if (notificationStates != null && nodeStates != null) {
-                store.saveNotificationStates(activeSession, notificationStates)
-                store.saveNodeStates(activeSession, nodeStates)
+                stages.add { editor ->
+                    store.stageMonitoringStates(editor, ownerSession, notificationStates, nodeStates)
+                }
             }
         }
 
         if (restoreDebtors) {
-            val dArr = data.optJSONArray("debtors")
-            if (dArr != null) {
-                val map = mutableMapOf<String, com.mrm.pgmanager.data.model.DebtorInfo>()
-                for (i in 0 until dArr.length()) {
-                    val o = dArr.optJSONObject(i) ?: continue
-                    val username = o.optString("username"); val base = o.optString("baseUrl")
-                    if (username.isBlank() || base.isBlank()) continue
-                    val d = com.mrm.pgmanager.data.model.DebtorInfo(
-                        username = username, baseUrl = base,
-                        amount = o.optLong("amount", 0L),
-                        currency = o.optString("currency", "").ifBlank { "" },
-                        markedAt = o.optLong("markedAt", System.currentTimeMillis()),
-                        notes = o.optString("notes", ""),
-                        autoDisabled = o.optBoolean("autoDisabled", false),
-                        // بک‌آپ شاهدِ وضعیتِ فعلیِ سرور نیست؛ مالکیتِ قطع عمداً بازیابی نمی‌شود.
-                        userId = o.optLong("userId", 0L),
-                        autoDisabledByApp = false,
-                        ownerAdmin = o.optString("ownerAdmin", "")
-                    )
-                    map[store.debtorKey(base, username)] = d
-                }
-                store.saveDebtors(map)
-                restored += map.size
+            parseDebtors(data)?.let { debtors ->
+                stages.add { editor -> store.stageDebtors(editor, debtors) }
+                restored += debtors.size
             }
         }
 
         val msg = context.getString(R.string.bk_restored, restored)
-        store.saveLastBackupAt(System.currentTimeMillis())
-        store.saveLastBackupSuccess(true)
-        store.saveLastBackupMessage(msg)
+        stages.add { editor ->
+            store.stageLastBackup(editor, System.currentTimeMillis(), true, msg)
+        }
+        if (!store.applyAtomically { editor -> stages.forEach { it(editor) } }) {
+            throw IllegalStateException("Restore could not be written")
+        }
+        // Scheduling is a side effect outside prefs: only after the
+        // commit lands, never for a restore that failed validation.
+        backupScheduleHours?.let { hours ->
+            com.mrm.pgmanager.work.BackupWorker.schedule(context, hours)
+        }
         return restored to msg
+    }
+
+    private fun parseNotificationStates(data: JSONObject): Map<Long, String>? {
+        if (!data.has("notification_states") || data.isNull("notification_states")) return null
+        val values = try {
+            JSONObject(data.strictString("notification_states"))
+        } catch (e: JSONException) {
+            invalidBackup()
+        }
+        return values.keys().asSequence().associate { key ->
+            val id = key.toLongOrNull() ?: invalidBackup()
+            val state = values.get(key)
+            if (state !is String) invalidBackup()
+            id to state
+        }
+    }
+
+    private fun parseNodeStates(data: JSONObject): Map<Int, Boolean>? {
+        if (!data.has("node_states") || data.isNull("node_states")) return null
+        val values = try {
+            JSONObject(data.strictString("node_states"))
+        } catch (e: JSONException) {
+            invalidBackup()
+        }
+        return values.keys().asSequence().associate { key ->
+            val id = key.toIntOrNull() ?: invalidBackup()
+            val state = values.get(key)
+            if (state !is Boolean) invalidBackup()
+            id to state
+        }
     }
 
     // ============ Retention: cleanup old backups in URI ============
 
-    fun pruneBackups(context: Context, dirUri: Uri, keep: Int) {
+    fun pruneBackups(
+        context: Context,
+        dirUri: Uri,
+        keep: Int,
+        protectDocId: String? = null
+    ) {
         val contentResolver = context.contentResolver
         val childUri = android.provider.DocumentsContract.buildChildDocumentsUriUsingTree(
             dirUri,
             android.provider.DocumentsContract.getTreeDocumentId(dirUri)
         )
-        data class Entry(val name: String, val docId: String)
         val files = contentResolver.query(childUri,
             arrayOf(android.provider.DocumentsContract.Document.COLUMN_DOCUMENT_ID,
-                android.provider.DocumentsContract.Document.COLUMN_DISPLAY_NAME),
+                android.provider.DocumentsContract.Document.COLUMN_DISPLAY_NAME,
+                android.provider.DocumentsContract.Document.COLUMN_LAST_MODIFIED),
             null, null, null)?.use { c ->
             val idIdx = c.getColumnIndex(android.provider.DocumentsContract.Document.COLUMN_DOCUMENT_ID)
             val nameIdx = c.getColumnIndex(android.provider.DocumentsContract.Document.COLUMN_DISPLAY_NAME)
-            val out = mutableListOf<Entry>()
+            val modifiedIdx = c.getColumnIndex(android.provider.DocumentsContract.Document.COLUMN_LAST_MODIFIED)
+            val out = mutableListOf<PruneEntry>()
             while (c.moveToNext()) {
                 val name = c.getString(nameIdx) ?: continue
                 val docId = c.getString(idIdx) ?: continue
-                if (name.startsWith(FILE_PREFIX) && name.endsWith(FILE_EXT)) out.add(Entry(name, docId))
+                val modified = if (modifiedIdx >= 0 && !c.isNull(modifiedIdx)) {
+                    c.getLong(modifiedIdx)
+                } else 0L
+                out.add(PruneEntry(name, docId, modified))
             }
             out
         } ?: return
 
-        if (files.size <= keep) return
-        files.sortBy { it.name }
-        val toRemove = files.take(files.size - keep)
-        toRemove.forEach { (_, docId) ->
-            val delUri = android.provider.DocumentsContract.buildDocumentUriUsingTree(dirUri, docId)
+        pruneSelection(files, keep, protectDocId).forEach { entry ->
+            val delUri = android.provider.DocumentsContract.buildDocumentUriUsingTree(dirUri, entry.docId)
             runCatching { contentResolver.delete(delUri, null, null) }
         }
     }

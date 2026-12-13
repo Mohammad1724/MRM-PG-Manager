@@ -69,6 +69,11 @@ object PanelCache {
         entries.remove(key)
     }
 
+    /** Invalidate a resource family (every query variant under [prefix]). */
+    fun invalidatePrefix(prefix: String) {
+        entries.keys.removeAll { it == prefix || it.startsWith("$prefix:") }
+    }
+
     @Suppress("UNCHECKED_CAST")
     fun <T> get(key: String): T? = entries[key]?.value as? T
 

@@ -822,7 +822,15 @@ internal fun NotificationsSettingsTab(
 
         SettingsCard(title = stringResource(R.string.ps_notif_filters_card), icon = AppIcon.Filter, collapsible = true, initiallyExpanded = false,
             collapsedSummary = percentages) {
-            for ((entity, events) in PanelNotificationEnableSection.ENTITIES) {
+            // Catalog entities first, then any entity/event this build
+            // does not know yet — shown with its raw panel name instead
+            // of being kept invisibly.
+            val notifSections = PanelNotificationEnableSection.ENTITIES.map { (entity, events) ->
+                entity to (events + (enableDraft.entities[entity]?.keys.orEmpty() - events.toSet()))
+            } + enableDraft.entities.keys
+                .filter { it !in PanelNotificationEnableSection.EVENTS }
+                .map { entity -> entity to enableDraft.entities.getValue(entity).keys.toList() }
+            for ((entity, events) in notifSections) {
                 Text(
                     notifEntityLabel(entity), fontSize = DsFont.BodyLg,
                     fontWeight = FontWeight.SemiBold, color = theme.inkColor
@@ -1203,41 +1211,37 @@ internal fun WebhookSettingsTab(
 }
 
 @Composable
-private fun notifEntityLabel(entity: String): String = stringResource(
-    when (entity) {
-        "admin" -> R.string.ps_entity_admin
-        "admin_role" -> R.string.ps_entity_admin_role
-        "core" -> R.string.ps_entity_core
-        "group" -> R.string.ps_entity_group
-        "host" -> R.string.ps_entity_host
-        "node" -> R.string.ps_entity_node
-        "user" -> R.string.ps_entity_user
-        "user_template" -> R.string.ps_entity_user_template
-        else -> R.string.ps_entity_user
+private fun notifEntityLabel(entity: String): String = when (entity) {
+        "admin" -> stringResource(R.string.ps_entity_admin)
+        "admin_role" -> stringResource(R.string.ps_entity_admin_role)
+        "core" -> stringResource(R.string.ps_entity_core)
+        "group" -> stringResource(R.string.ps_entity_group)
+        "host" -> stringResource(R.string.ps_entity_host)
+        "node" -> stringResource(R.string.ps_entity_node)
+        "user" -> stringResource(R.string.ps_entity_user)
+        "user_template" -> stringResource(R.string.ps_entity_user_template)
+        else -> entity
     }
-)
 
 @Composable
-private fun notifEventLabel(event: String): String = stringResource(
-    when (event) {
-        "create" -> R.string.ps_event_create
-        "modify" -> R.string.ps_event_modify
-        "delete" -> R.string.ps_event_delete
-        "reset_usage" -> R.string.ps_event_reset_usage
-        "login" -> R.string.ps_event_login
-        "usage_limit_warning" -> R.string.ps_event_usage_warning
-        "modify_hosts" -> R.string.ps_event_modify_hosts
-        "connect" -> R.string.ps_event_connect
-        "recovered" -> R.string.ps_event_recovered
-        "error" -> R.string.ps_event_error
-        "limited" -> R.string.ps_event_limited
-        "status_change" -> R.string.ps_event_status_change
-        "reset_data_usage" -> R.string.ps_event_reset_data_usage
-        "data_reset_by_next" -> R.string.ps_event_data_reset_next
-        "subscription_revoked" -> R.string.ps_event_sub_revoked
-        else -> R.string.ps_event_create
+private fun notifEventLabel(event: String): String = when (event) {
+        "create" -> stringResource(R.string.ps_event_create)
+        "modify" -> stringResource(R.string.ps_event_modify)
+        "delete" -> stringResource(R.string.ps_event_delete)
+        "reset_usage" -> stringResource(R.string.ps_event_reset_usage)
+        "login" -> stringResource(R.string.ps_event_login)
+        "usage_limit_warning" -> stringResource(R.string.ps_event_usage_warning)
+        "modify_hosts" -> stringResource(R.string.ps_event_modify_hosts)
+        "connect" -> stringResource(R.string.ps_event_connect)
+        "recovered" -> stringResource(R.string.ps_event_recovered)
+        "error" -> stringResource(R.string.ps_event_error)
+        "limited" -> stringResource(R.string.ps_event_limited)
+        "status_change" -> stringResource(R.string.ps_event_status_change)
+        "reset_data_usage" -> stringResource(R.string.ps_event_reset_data_usage)
+        "data_reset_by_next" -> stringResource(R.string.ps_event_data_reset_next)
+        "subscription_revoked" -> stringResource(R.string.ps_event_sub_revoked)
+        else -> event
     }
-)
 
 // ── اجزای مشترک ──────────────────────────────────────────────────────────────
 
@@ -1438,7 +1442,7 @@ private fun KeyValueEditor(
                     enabled = canEdit,
                     onChange = { value ->
                         onChange(entries.mapIndexed { i, item ->
-                            if (i == index) item.copy(value = value) else item
+                            if (i == index) item.copy(value = value, rawJson = null) else item
                         })
                     }
                 )

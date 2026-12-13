@@ -343,8 +343,12 @@ internal fun UsersScreenDialogs(
     suspend fun resolveTemplate(templateId: Int, local: List<UserTemplateItem> = emptyList()): UserTemplateItem? =
         local.firstOrNull { it.id == templateId }
             ?: templates.firstOrNull { it.id == templateId }
-            ?: runCatching { PanelApi.userTemplates(session) }.getOrNull()?.also {
-                PanelCache.put(PanelCache.templatesKey(session), it)
+            ?: runCatching { PanelApi.userTemplatesForPicker(session) }.getOrNull()?.also {
+                // Simple (read_simple) entries must not pollute the full-list
+                // cache the templates screen and period inference rely on.
+                if (com.mrm.pgmanager.data.AdminAccess.canFor(session, "templates", "read")) {
+                    PanelCache.put(PanelCache.templatesKey(session), it)
+                }
             }?.firstOrNull { it.id == templateId }
 
     fun saveTemplatePeriod(userIds: Collection<Long>, template: UserTemplateItem?) {
@@ -396,7 +400,7 @@ internal fun UsersScreenDialogs(
             ui.quickTemplatesLoading = true; ui.quickTemplatesFailed = false
             var list: List<UserTemplateItem>? = null
             for (i in 1..3) {
-                val r = runCatching { PanelApi.userTemplates(session) }
+                val r = runCatching { PanelApi.userTemplatesForPicker(session) }
                 if (r.isSuccess) { list = r.getOrNull(); break }
                 kotlinx.coroutines.delay(400L)
             }
@@ -576,16 +580,40 @@ internal fun UsersScreenDialogs(
             title = if (isInactive) stringResource(R.string.us_cleanup_inactive_confirm_title, names.size)
                     else stringResource(R.string.us_cleanup_title, names.size),
             message = (if (isInactive) stringResource(R.string.us_cleanup_inactive_confirm_msg, inactiveDays)
-                       else stringResource(R.string.us_cleanup_msg)) + "\n\n" +
+                       else stringResource(R.string.us_cleanup_msg)) + "\n" +
+                stringResource(R.string.us_cleanup_scope_all) + "\n\n" +
                 names.take(12).joinToString("، ") +
                 if (names.size > 12) stringResource(R.string.us_bulk_preview_more, names.size - 12) else "",
+            confirmLabel = stringResource(R.string.us_delete),
+            danger = true,
+            // Mass irreversible delete of the whole panel's matches:
+            // typed confirmation, like bulk delete — not a reflex tap.
+            confirmWord = stringResource(R.string.us_confirm_delete_word),
             onDismiss = { clear() },
             onConfirm = {
                 val count = names.size
                 clear()
                 // successMessage فقط بعد از پاسخ موفقِ سرور نشان داده می‌شود؛ قبلاً
                 // اسنکِ «حذف شد» بلافاصله (و در خطا، قبل از پیام خطا) دیده می‌شد.
-                ui.runAction(successMessage = context.getString(R.string.us_cleanup_done, count)) {
+                ui.runAction(
+                    successMessage = context.getString(R.string.us_cleanup_done, count),
+                    bulk = true,
+                    onFailure = { error ->
+                        val partial = error as? com.mrm.pgmanager.data.api.CleanupDeleteException
+                        if (partial != null) {
+                            com.mrm.pgmanager.ui.feedback.AppFeedback.error(
+                                context.getString(
+                                    R.string.us_cleanup_partial,
+                                    partial.deleted, partial.total,
+                                    partial.cause?.let {
+                                        com.mrm.pgmanager.utils.ApiErrorMapper.friendly(context, it)
+                                    } ?: ""
+                                )
+                            )
+                            true
+                        } else false
+                    }
+                ) {
                     PanelApi.deleteFrozenCleanup(session, preview)
                 }
             }
@@ -716,10 +744,14 @@ internal fun UsersScreenDialogs(
                                 action = {
                                     ui.runAction(
                                         selectionToClear = ids, bulk = true,
-                                        successMessage = context.getString(
-                                            if (add) R.string.us_bulk_group_added else R.string.us_bulk_group_removed,
-                                            ids.size
-                                        )
+                                        resultMessage = { result ->
+                                            val count = result as? Int
+                                            context.getString(R.string.action_done) to
+                                                if (count != null) context.getString(
+                                                    if (add) R.string.us_bulk_group_added else R.string.us_bulk_group_removed,
+                                                    count
+                                                ) else context.getString(R.string.action_done)
+                                        }
                                     ) { PanelApi.bulkGroupMembership(session, setOf(group.id), ids, add) }
                                 }
                             )
@@ -740,7 +772,7 @@ internal fun UsersScreenDialogs(
             templatesLoading = true; templatesFailed = false
             var list: List<UserTemplateItem>? = null
             for (i in 1..3) {
-                val r = runCatching { PanelApi.userTemplates(session) }
+                val r = runCatching { PanelApi.userTemplatesForPicker(session) }
                 if (r.isSuccess) { list = r.getOrNull(); break }
                 kotlinx.coroutines.delay(400L)
             }
@@ -757,9 +789,14 @@ internal fun UsersScreenDialogs(
                     return@BulkApplyTemplateDialog
                 }
                 ui.showBulkTemplateDialog = false
+                val templateName = templates.firstOrNull { it.id == templateId }?.name
+                    ?: "#$templateId"
                 ui.pendingBulk = PendingBulk(
                     title = context.getString(R.string.cc_apply_template),
+                    // The confirm names the template and what it
+                    // overwrites — count + user names alone hid both.
                     message = context.getString(R.string.us_bulk_group_title, ids.size) +
+                        "\n" + context.getString(R.string.bt_overwrite_warning, templateName) +
                         bulkNamesPreviewText(context, targetUsers),
                     confirmLabel = context.getString(R.string.us_bulk_apply),
                     action = {
@@ -920,6 +957,7 @@ internal fun UsersScreenDialogs(
                     saveTemplatePeriod(setOf(user.id), resolveTemplate(templateId))
                 }
             },
+            onActivateNextPlan = { target, onResult -> ui.activateNextPlan(target, onResult) },
             // قالب + ویرایش‌های فرم: اول قالب، بعد بدنهٔ کمینهٔ ویرایش‌ها
             // رویش می‌نشیند؛ هیچ‌کدام بی‌صدا دور ریخته نمی‌شود. اگر دومی
             // خطا بدهد، خطا در فرم می‌ماند و قالب اعمال‌شده پنهان نمی‌شود.

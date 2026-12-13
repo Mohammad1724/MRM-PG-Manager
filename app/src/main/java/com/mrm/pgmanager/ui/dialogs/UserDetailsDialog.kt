@@ -453,7 +453,7 @@ private fun CompactAction(
         // 40dp visual tile inside a 48dp touch target.
         Box(modifier.heightIn(min = 48.dp).padding(vertical = DsSpacing.Xs)) {
             Row(
-                Modifier.fillMaxWidth().height(40.dp).clip(DsRadius.Md).background(bg)
+                Modifier.fillMaxWidth().heightIn(min = 40.dp).clip(DsRadius.Md).background(bg)
                     .border(BorderStroke(DsBorder.Hairline, border), DsRadius.Md)
                     .graphicsLayer { alpha = if (enabled) 1f else 0.45f }
                     .pressScale(0.96f)
@@ -488,6 +488,22 @@ private fun InfoRow(icon: AppIcon, label: String, value: String, modifier: Modif
     }
 }
 
+/**
+ * Mutating details actions require proven-fresh data: no stale flag,
+ * no refresh in flight, and a successful refresh for the current
+ * [refreshKey] (opening the sheet and every editor commit bump it).
+ */
+internal fun detailsActionsEnabled(
+    stale: Boolean,
+    actionsBusy: Boolean,
+    nextPlanBusy: Boolean,
+    refreshInFlight: Boolean,
+    hasSession: Boolean,
+    refreshedForKey: Long?,
+    refreshKey: Long
+): Boolean = !stale && !actionsBusy && !nextPlanBusy && !refreshInFlight &&
+    (!hasSession || refreshedForKey == refreshKey)
+
 @Composable
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 fun UserDetailsDialog(
@@ -499,6 +515,11 @@ fun UserDetailsDialog(
     onResetUsage: () -> Unit,
     onResetExpiry: (Int) -> Unit,
     onApplyTemplate: ((Int, String) -> Unit)? = null,
+    /**
+     * Activate the queued next plan under the owner's action lock;
+     * the result callback always fires (see UsersUiState.activateNextPlan).
+     */
+    onActivateNextPlan: ((PanelUser, (Result<PanelUser>) -> Unit) -> Unit)? = null,
     onSaveTemplateAndEdits: ((UserEditorValues, String, Int) -> Unit)? = null,
     session: Session? = null,
     debtorInfo: DebtorInfo? = null,
@@ -560,6 +581,13 @@ fun UserDetailsDialog(
     // Refresh of the user itself failed: what is on screen may be stale,
     // so it is marked and mutating actions pause until a refresh succeeds.
     var detailsStale by remember(user.id) { mutableStateOf(false) }
+    // The sheet opens on list/cache data. Until the first refresh (and
+    // after every editor commit, which bumps refreshKey) succeeds, that
+    // data is unproven: actions stay paused instead of acting on a
+    // possibly-stale status/limit/link in the gap before the refresh.
+    var refreshInFlight by remember(user.id) { mutableStateOf(session != null) }
+    var refreshedForKey by remember(user.id) { mutableStateOf<Long?>(null) }
+    var refreshGeneration by remember(user.id) { mutableStateOf(0) }
     var showMore by remember { mutableStateOf(false) }
     // IPهای فعال (nodes.stats) — null یعنی هنوز پرسیده نشده؛ فقط برای کاربرِ آنلاین خودکار پرسیده می‌شود
     // چون پنل باید از همهٔ نودهای سالم بپرسد.
@@ -615,20 +643,34 @@ fun UserDetailsDialog(
     val openedAtVersion = remember(user.id) { refreshKey }
     fun refreshUser() {
         if (session == null) return
+        val generation = ++refreshGeneration
+        val keyAtStart = refreshKey
+        refreshInFlight = true
         scope.launch {
-            runCatching { PanelApi.user(session, user) }.onSuccess { fresh ->
-                detailsStale = false
-                if (fresh != currentUser) { currentUser = fresh; onRefreshed?.invoke(fresh) }
-            }.onFailure {
-                if (it is kotlinx.coroutines.CancellationException) throw it
-                // Never silent: mark the sheet stale (banner + paused
-                // actions) instead of acting on possibly-old data.
-                detailsStale = true
-                if (refreshKey != openedAtVersion) {
-                    com.mrm.pgmanager.ui.feedback.AppFeedback.error(
-                        context.getString(R.string.editor_saved_refresh_failed)
-                    )
+            try {
+                runCatching { PanelApi.user(session, user) }.onSuccess { fresh ->
+                    if (generation != refreshGeneration) return@onSuccess
+                    detailsStale = false
+                    refreshedForKey = keyAtStart
+                    // A successful re-fetch proves the panel state, so an
+                    // earlier unconfirmed activation no longer locks the
+                    // button forever.
+                    nextPlanUnconfirmed = false
+                    if (fresh != currentUser) { currentUser = fresh; onRefreshed?.invoke(fresh) }
+                }.onFailure {
+                    if (it is kotlinx.coroutines.CancellationException) throw it
+                    if (generation != refreshGeneration) return@onFailure
+                    // Never silent: mark the sheet stale (banner + paused
+                    // actions) instead of acting on possibly-old data.
+                    detailsStale = true
+                    if (refreshKey != openedAtVersion) {
+                        com.mrm.pgmanager.ui.feedback.AppFeedback.error(
+                            context.getString(R.string.editor_saved_refresh_failed)
+                        )
+                    }
                 }
+            } finally {
+                if (generation == refreshGeneration) refreshInFlight = false
             }
         }
     }
@@ -671,7 +713,15 @@ fun UserDetailsDialog(
             }
         } else com.mrm.pgmanager.ui.feedback.AppFeedback.error(subEmptyMsg)
     }
-    val actionsEnabled = !detailsStale && !actionsBusy
+    val actionsEnabled = detailsActionsEnabled(
+        stale = detailsStale,
+        actionsBusy = actionsBusy,
+        nextPlanBusy = nextPlanBusy,
+        refreshInFlight = refreshInFlight,
+        hasSession = session != null,
+        refreshedForKey = refreshedForKey,
+        refreshKey = refreshKey
+    )
 
     val unlimitedData = currentUser.dataLimit == 0L
     val totalLabel = if (unlimitedData) unlimitedLabel else formatBytes(currentUser.dataLimit)
@@ -854,8 +904,8 @@ fun UserDetailsDialog(
                         RoundedAppIcon(AppIcon.Link, tint = theme.mutedColor, size = 13.dp)
                         MrmText(currentUser.subUrl.ifBlank { "—" }, fontSize = DsFont.Caption, color = theme.mutedColor, maxLines = 1, overflow = TextOverflow.Ellipsis, isTechnical = true, modifier = Modifier.weight(1f))
                         Row {
-                            Box(Modifier.size(48.dp).clickable(role = Role.Button) { ensureSub { url -> val cb = context.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager; cb.setPrimaryClip(android.content.ClipData.newPlainText("Sub", url)); com.mrm.pgmanager.ui.feedback.AppFeedback.success(copiedMsg) } }.semantics { contentDescription = copySubscriptionLabel }.pressScale(0.9f).padding(DsSpacing.Xs), contentAlignment = Alignment.Center) { Box(Modifier.fillMaxSize().clip(CircleShape).background(theme.searchBgColor), contentAlignment = Alignment.Center) { RoundedAppIcon(AppIcon.Copy, tint = theme.inkColor, size = 16.dp) } }
-                            Box(Modifier.size(48.dp).clickable(role = Role.Button) { ensureSub { qrOpen = true } }.semantics { contentDescription = showQrLabel }.pressScale(0.9f).padding(DsSpacing.Xs), contentAlignment = Alignment.Center) { Box(Modifier.fillMaxSize().clip(CircleShape).background(theme.searchBgColor), contentAlignment = Alignment.Center) { RoundedAppIcon(AppIcon.Qr, tint = theme.inkColor, size = 16.dp) } }
+                            Box(Modifier.size(48.dp).clickable(enabled = actionsEnabled, role = Role.Button) { ensureSub { url -> com.mrm.pgmanager.utils.copySensitiveText(context, "Sub", url); com.mrm.pgmanager.ui.feedback.AppFeedback.success(copiedMsg) } }.semantics { contentDescription = copySubscriptionLabel }.pressScale(0.9f).padding(DsSpacing.Xs), contentAlignment = Alignment.Center) { Box(Modifier.fillMaxSize().clip(CircleShape).background(theme.searchBgColor), contentAlignment = Alignment.Center) { RoundedAppIcon(AppIcon.Copy, tint = theme.inkColor, size = 16.dp) } }
+                            Box(Modifier.size(48.dp).clickable(enabled = actionsEnabled, role = Role.Button) { ensureSub { qrOpen = true } }.semantics { contentDescription = showQrLabel }.pressScale(0.9f).padding(DsSpacing.Xs), contentAlignment = Alignment.Center) { Box(Modifier.fillMaxSize().clip(CircleShape).background(theme.searchBgColor), contentAlignment = Alignment.Center) { RoundedAppIcon(AppIcon.Qr, tint = theme.inkColor, size = 16.dp) } }
                         }
                     }
 
@@ -886,7 +936,7 @@ fun UserDetailsDialog(
                                         else -> stringResource(R.string.ud_devices_count, devices.size, limit)
                                     }
                                     Text(deviceCountLabel, fontSize = DsFont.Caption, fontWeight = FontWeight.Bold, color = theme.inkColor, modifier = Modifier.weight(1f))
-                                    if (onManageDevices != null) Box(Modifier.heightIn(min = 48.dp).clip(DsRadius.Full).clickable(role = Role.Button) { onManageDevices() }.background(theme.accentPrimary.copy(0.10f)).border(BorderStroke(DsBorder.Hairline, theme.accentPrimary.copy(0.26f)), DsRadius.Full).pressScale(0.95f).padding(horizontal = DsSpacing.Md), contentAlignment = Alignment.Center) { Text(stringResource(R.string.ud_devices_manage), fontSize = DsFont.Caption, fontWeight = FontWeight.Bold, color = readableActionLabel(theme.accentPrimary, theme.accentPrimary.copy(0.10f), theme.dialogBgColor)) }
+                                    if (onManageDevices != null) Box(Modifier.heightIn(min = 48.dp).clip(DsRadius.Full).clickable(enabled = actionsEnabled, role = Role.Button) { onManageDevices() }.background(theme.accentPrimary.copy(0.10f)).border(BorderStroke(DsBorder.Hairline, theme.accentPrimary.copy(0.26f)), DsRadius.Full).pressScale(0.95f).padding(horizontal = DsSpacing.Md), contentAlignment = Alignment.Center) { Text(stringResource(R.string.ud_devices_manage), fontSize = DsFont.Caption, fontWeight = FontWeight.Bold, color = readableActionLabel(theme.accentPrimary, theme.accentPrimary.copy(0.10f), theme.dialogBgColor)) }
                                 }
                                 if (devicesError) {
                                     Text(stringResource(R.string.ud_devices_load_failed), fontSize = DsFont.Caption, fontWeight = FontWeight.Medium, color = theme.dangerTextColor)
@@ -931,9 +981,20 @@ fun UserDetailsDialog(
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)) {
                                 RoundedAppIcon(AppIcon.Template, tint = theme.accentIconColor, size = 11.dp)
                                 Text(stringResource(R.string.ud_next_plan), fontSize = DsFont.Caption, fontWeight = FontWeight.Bold, color = theme.inkColor, modifier = Modifier.weight(1f))
-                                if (session != null) Box(Modifier.heightIn(min = 48.dp).clip(DsRadius.Full).clickable(enabled = !nextPlanBusy && !nextPlanUnconfirmed && canEdit && actionsEnabled, role = Role.Button) { nextPlanConfirm = true }.background(theme.primaryBrush).border(BorderStroke(1.dp, theme.primaryEdge), DsRadius.Full).pressScale(0.95f).padding(horizontal = DsSpacing.Md, vertical = DsSpacing.Xs)) { Text(stringResource(if (nextPlanBusy) R.string.login_step_connecting else R.string.ud_next_plan_activate), fontSize = DsFont.Caption, fontWeight = FontWeight.Bold, color = theme.onPrimary) }
+                                if (session != null && onActivateNextPlan != null && com.mrm.pgmanager.data.AdminAccess.can("users", "activate_next_plan")) Box(Modifier.heightIn(min = 48.dp).clip(DsRadius.Full).clickable(enabled = !nextPlanBusy && !nextPlanUnconfirmed && canEdit && actionsEnabled, role = Role.Button) { nextPlanConfirm = true }.background(theme.primaryBrush).border(BorderStroke(1.dp, theme.primaryEdge), DsRadius.Full).pressScale(0.95f).padding(horizontal = DsSpacing.Md, vertical = DsSpacing.Xs)) { Text(stringResource(if (nextPlanBusy) R.string.login_step_connecting else R.string.ud_next_plan_activate), fontSize = DsFont.Caption, fontWeight = FontWeight.Bold, color = theme.onPrimary) }
                             }
-                            if (nextPlanUnconfirmed) Text(stringResource(R.string.err_write_unconfirmed), color = theme.dangerTextColor)
+                            if (nextPlanUnconfirmed) {
+                                Text(stringResource(R.string.err_write_unconfirmed), color = theme.dangerTextColor)
+                                // Verification path out of the unconfirmed
+                                // state: a successful re-fetch clears it
+                                // (see refreshUser) instead of the button
+                                // staying disabled for good.
+                                com.mrm.pgmanager.ui.components.PGSecondaryButton(
+                                    stringResource(R.string.ud_next_plan_verify),
+                                    onClick = { refreshUser() },
+                                    enabled = !refreshInFlight
+                                )
+                            }
                             Text("${np.dataLimit?.let { formatBytes(it) } ?: unlimitedLabel} · ${(np.expireSeconds ?: 0L) / 86400L}d", fontSize = DsFont.Caption, color = theme.mutedColor)
                         }
                     }
@@ -1001,46 +1062,46 @@ fun UserDetailsDialog(
     if (templatePickerOpen) {
         LaunchedEffect(Unit) {
             templatesLoading = true; templatesFailed = false
-            val result = runCatching { session?.let { PanelApi.userTemplates(it) } ?: emptyList() }
+            val result = runCatching { session?.let { PanelApi.userTemplatesForPicker(it) } ?: emptyList() }
             availableTemplates = result.getOrDefault(emptyList()); templatesFailed = result.isFailure; templatesLoading = false
         }
         BulkApplyTemplateDialog(templates = availableTemplates, selectedCount = 1, onDismiss = { if (!editorSaving) templatePickerOpen = false }, onApply = { id, note -> onApplyTemplate?.invoke(id, note) }, isLoading = templatesLoading, loadFailed = templatesFailed, saving = editorSaving, saveError = editorError, saveBlocked = editorSaveBlocked, draftKey = "apply-template:${user.id}")
     }
-    if (notesSheetOpen) NotesSheetDialog(note = currentUser.note.orEmpty(), canEdit = canEdit, onDismiss = { notesSheetOpen = false }, onEdit = { notesSheetOpen = false; editOpen = true })
+    if (notesSheetOpen) NotesSheetDialog(note = currentUser.note.orEmpty(), canEdit = canEdit && actionsEnabled, onDismiss = { notesSheetOpen = false }, onEdit = { notesSheetOpen = false; editOpen = true })
     if (qrOpen) SubscriptionQrDialog(user = currentUser, onDismiss = { qrOpen = false })
-    if (usageConfirm) ConfirmActionDialog(title = stringResource(R.string.ud_reset_data_title), message = stringResource(R.string.ud_reset_data_msg), onDismiss = { usageConfirm = false }, onConfirm = { usageConfirm = false; currentUser = currentUser.copy(usedTraffic = 0L); sheetState.requestClose { onResetUsage() } })
-    if (nextPlanConfirm && session != null) ConfirmActionDialog(
-        title = stringResource(R.string.ud_next_plan_activate_title), message = stringResource(R.string.ud_next_plan_activate_msg),
+    if (usageConfirm) ConfirmActionDialog(title = stringResource(R.string.ud_reset_data_title), message = stringResource(R.string.ud_reset_data_msg) + "\n\n" + currentUser.username, onDismiss = { usageConfirm = false }, onConfirm = { usageConfirm = false; if (actionsEnabled) { currentUser = currentUser.copy(usedTraffic = 0L); sheetState.requestClose { onResetUsage() } } })
+    if (nextPlanConfirm && session != null && onActivateNextPlan != null) ConfirmActionDialog(
+        title = stringResource(R.string.ud_next_plan_activate_title), message = stringResource(R.string.ud_next_plan_activate_msg) + "\n\n" + currentUser.username,
         onDismiss = { nextPlanConfirm = false }, onConfirm = {
             nextPlanConfirm = false
-            if (!nextPlanBusy) {
+            if (!nextPlanBusy && !nextPlanUnconfirmed && actionsEnabled) {
                 nextPlanBusy = true
-                detailDraft.scope.launch {
-                    val appContext = context.applicationContext
-                    try {
-                        PanelApi.activateNextPlan(session, currentUser)
-                        nextPlanUnconfirmed = true
-                        com.mrm.pgmanager.ui.feedback.AppFeedback.success(appContext.getString(R.string.action_done))
-                        try {
-                            currentUser = PanelApi.user(session, currentUser)
-                            nextPlanUnconfirmed = false
-                            onRefreshed?.invoke(currentUser)
-                        } catch (e: kotlinx.coroutines.CancellationException) { throw e }
-                        catch (e: Exception) {
-                            com.mrm.pgmanager.ui.feedback.AppFeedback.error(appContext.getString(R.string.ux_plan_applied_refresh_failed))
-                        }
-                    } catch (e: kotlinx.coroutines.CancellationException) { throw e }
-                    catch (e: Exception) {
-                        nextPlanUnconfirmed = com.mrm.pgmanager.utils.ApiErrorMapper.kindOf(e) == com.mrm.pgmanager.utils.ApiErrorKind.WRITE_UNCONFIRMED
-                        com.mrm.pgmanager.ui.feedback.AppFeedback.error(com.mrm.pgmanager.utils.ApiErrorMapper.friendly(appContext, e))
+                val appContext = context.applicationContext
+                // Under the owner's single-flight action lock, like every
+                // other user mutation — never in this sheet's own scope.
+                onActivateNextPlan(currentUser) { result ->
+                    nextPlanBusy = false
+                    result.onSuccess { fresh ->
+                        nextPlanUnconfirmed = false
+                        currentUser = fresh
+                        onRefreshed?.invoke(fresh)
+                    }.onFailure { error ->
+                        nextPlanUnconfirmed =
+                            com.mrm.pgmanager.utils.ApiErrorMapper.kindOf(error) ==
+                                com.mrm.pgmanager.utils.ApiErrorKind.WRITE_UNCONFIRMED
+                        com.mrm.pgmanager.ui.feedback.AppFeedback.error(
+                            com.mrm.pgmanager.utils.ApiErrorMapper.friendly(appContext, error)
+                        )
+                        // Verify against the panel right away; a good
+                        // re-fetch clears the unconfirmed lock.
+                        if (nextPlanUnconfirmed) refreshUser()
                     }
-                    finally { nextPlanBusy = false }
                 }
             }
         }
     )
-    if (debtConfirm && debtorInfo != null) ConfirmActionDialog(title = stringResource(R.string.ud_debt_clear_title), message = if (session?.let { debtorInfo.canAutoEnable(it.baseUrl, currentUser.id, currentUser.username) } == true) stringResource(R.string.ud_debt_clear_msg_reenable, currentUser.username) else stringResource(R.string.ud_debt_clear_msg, currentUser.username), confirmLabel = stringResource(R.string.ud_debt_clear_action), onDismiss = { debtConfirm = false }, onConfirm = { debtConfirm = false; if (onClearDebt?.invoke() == true) sheetState.closeNow() })
-    if (expiryConfirm) ResetExpiryDurationDialog(onDismiss = { expiryConfirm = false }, onConfirm = { days -> expiryConfirm = false; sheetState.requestClose { onResetExpiry(days) } })
+    if (debtConfirm && debtorInfo != null) ConfirmActionDialog(title = stringResource(R.string.ud_debt_clear_title), message = if (session?.let { debtorInfo.canAutoEnable(it.baseUrl, currentUser.id, currentUser.username) } == true) stringResource(R.string.ud_debt_clear_msg_reenable, currentUser.username) else stringResource(R.string.ud_debt_clear_msg, currentUser.username), confirmLabel = stringResource(R.string.ud_debt_clear_action), onDismiss = { debtConfirm = false }, onConfirm = { debtConfirm = false; if (actionsEnabled && onClearDebt?.invoke() == true) sheetState.closeNow() })
+    if (expiryConfirm) ResetExpiryDurationDialog(onDismiss = { expiryConfirm = false }, onConfirm = { days -> expiryConfirm = false; if (actionsEnabled) sheetState.requestClose { onResetExpiry(days) } })
 }
 
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)

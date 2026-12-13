@@ -207,7 +207,22 @@ data class PanelGeneralSection(
  * ویرایششان کارِ پنلِ وب است و ساختنِ فرم برایشان در گوشی فقط خطا می‌سازد.
  */
 /** یک جفتِ کلید/مقدارِ متنی — هدرهای پاسخِ اشتراک و قانون‌ها. */
-data class PanelKeyValue(val key: String = "", val value: String = "")
+data class PanelKeyValue(
+    val key: String = "",
+    val value: String = "",
+    /**
+     * Original JSON text when the panel stored a non-string header
+     * value (number/boolean/object). Round-tripped verbatim while the
+     * displayed [value] is untouched; editing the value clears it.
+     */
+    val rawJson: String? = null
+) {
+    /** JSON value to write: the preserved raw value, else the text. */
+    fun jsonValue(): Any {
+        val raw = rawJson ?: return value
+        return runCatching { org.json.JSONTokener(raw).nextValue() }.getOrDefault(value)
+    }
+}
 
 /** یک قانونِ جداسازیِ کلاینت (`SubRule` پنل). */
 data class PanelSubRule(
@@ -289,7 +304,7 @@ data class PanelSubscriptionSection(
         val headers = JSONObject()
         responseHeaders.forEach { entry ->
             val key = entry.key.trim()
-            if (key.isNotEmpty()) headers.put(key, entry.value)
+            if (key.isNotEmpty()) headers.put(key, entry.jsonValue())
         }
         body.put("response_headers", headers)
         val ruleArray = JSONArray()
@@ -297,7 +312,7 @@ data class PanelSubscriptionSection(
             val ruleHeaders = JSONObject()
             rule.headers.forEach { entry ->
                 val key = entry.key.trim()
-                if (key.isNotEmpty()) ruleHeaders.put(key, entry.value)
+                if (key.isNotEmpty()) ruleHeaders.put(key, entry.jsonValue())
             }
             ruleArray.put(
                 JSONObject()
@@ -374,7 +389,13 @@ data class PanelSubscriptionSection(
             while (keys.hasNext()) {
                 val key = keys.next()
                 val value = o.opt(key)
-                out += PanelKeyValue(key, if (value is String) value else value?.toString().orEmpty())
+                out += if (value is String || value == null) {
+                    PanelKeyValue(key, value as? String ?: "")
+                } else {
+                    // Preserve the stored type instead of silently
+                    // converting 42 / true / {...} to a string on save.
+                    PanelKeyValue(key, value.toString(), rawJson = value.toString())
+                }
             }
             return out
         }
@@ -612,7 +633,7 @@ data class PanelNotificationEnableSection(
     fun isEnabled(entity: String, event: String): Boolean = entities[entity]?.get(event) ?: true
 
     fun withEvent(entity: String, event: String, enabled: Boolean): PanelNotificationEnableSection {
-        val current = entities[entity] ?: EVENTS.getValue(entity).associateWith { true }
+        val current = entities[entity] ?: EVENTS[entity]?.associateWith { true } ?: emptyMap()
         return copy(entities = entities + (entity to (current + (event to enabled))))
     }
 
@@ -621,9 +642,21 @@ data class PanelNotificationEnableSection(
         for ((entity, events) in ENTITIES) {
             val obj = body.optJSONObject(entity) ?: JSONObject()
             for (event in events) obj.put(event, isEnabled(entity, event))
+            // Unknown/newer-panel events of a known entity round-trip too.
+            entities[entity]?.forEach { (event, enabled) ->
+                if (event !in events) obj.put(event, enabled)
+            }
             if (entity == "admin") {
                 obj.put("usage_limit_warning_percentages", JSONArray(adminWarningPercentages))
             }
+            body.put(entity, obj)
+        }
+        // Entities this build does not know: preserved and toggleable
+        // in the UI instead of invisible-but-kept.
+        for ((entity, events) in entities) {
+            if (entity in EVENTS) continue
+            val obj = body.optJSONObject(entity) ?: JSONObject()
+            events.forEach { (event, enabled) -> obj.put(event, enabled) }
             body.put(entity, obj)
         }
         return body
@@ -647,10 +680,34 @@ data class PanelNotificationEnableSection(
         val EVENTS: Map<String, List<String>> = ENTITIES.toMap()
 
         fun from(o: JSONObject?): PanelNotificationEnableSection {
-            val entities = ENTITIES.associate { (entity, events) ->
+            val known = ENTITIES.associate { (entity, events) ->
                 val obj = o?.optJSONObject(entity)
-                entity to events.associateWith { event -> obj?.optBoolean(event, true) ?: true }
+                val catalog = events.associateWith { event -> obj?.optBoolean(event, true) ?: true }
+                // Boolean keys beyond the catalog are newer-panel events:
+                // keep them toggleable instead of hiding them.
+                val extras = buildMap {
+                    obj?.keys()?.forEach { key ->
+                        if (key !in events && obj.opt(key) is Boolean) {
+                            put(key, obj.optBoolean(key, true))
+                        }
+                    }
+                }
+                entity to (catalog + extras)
             }
+            val unknownEntities = buildMap {
+                o?.keys()?.forEach { entity ->
+                    if (entity !in EVENTS) {
+                        val obj = o.optJSONObject(entity) ?: return@forEach
+                        val events = buildMap {
+                            obj.keys().forEach { key ->
+                                if (obj.opt(key) is Boolean) put(key, obj.optBoolean(key, true))
+                            }
+                        }
+                        if (events.isNotEmpty()) put(entity, events)
+                    }
+                }
+            }
+            val entities = known + unknownEntities
             val percentages = mutableListOf<Int>()
             val arr = o?.optJSONObject("admin")?.optJSONArray("usage_limit_warning_percentages")
             if (arr != null) for (i in 0 until arr.length()) percentages += arr.optInt(i)

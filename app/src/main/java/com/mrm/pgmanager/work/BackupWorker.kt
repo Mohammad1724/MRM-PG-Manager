@@ -29,6 +29,10 @@ class BackupWorker(context: Context, params: WorkerParameters) : CoroutineWorker
         var createdDocUri: Uri? = null
         try {
             if (!store.readBackupEnabled()) return@withContext Result.success()
+            // Logged out / expired: never write (or prune!) a backup
+            // with the remaining/no accounts. Jobs are cancelled on
+            // logout/expiry; this covers a run already in flight.
+            if (store.read() == null) return@withContext Result.success()
             val uriStr = store.readBackupUri() ?: run {
                 store.saveBackupEnabled(false)
                 store.saveLastBackupSuccess(false)
@@ -77,7 +81,12 @@ class BackupWorker(context: Context, params: WorkerParameters) : CoroutineWorker
 
             // Prune old backups
             val keep = store.readBackupKeepCount()
-            BackupManager.pruneBackups(ctx, uri, keep)
+            BackupManager.pruneBackups(
+                ctx, uri, keep,
+                protectDocId = runCatching {
+                    DocumentsContract.getDocumentId(newDocUri)
+                }.getOrNull()
+            )
 
             store.saveLastBackupAt(System.currentTimeMillis())
             store.saveLastBackupSuccess(true)

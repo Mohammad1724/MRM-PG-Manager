@@ -46,6 +46,7 @@ import com.mrm.pgmanager.data.model.StatsRange
 import com.mrm.pgmanager.data.model.SystemStats
 import com.mrm.pgmanager.data.model.TrafficPoint
 import com.mrm.pgmanager.data.model.MonitoringSettings
+import com.mrm.pgmanager.data.model.nodeBaselineSignature
 import com.mrm.pgmanager.ui.components.*
 import com.mrm.pgmanager.ui.designsystem.DsAccent
 import com.mrm.pgmanager.ui.designsystem.DsBorder
@@ -146,13 +147,13 @@ fun DashboardScreen(
     // فهرستِ ادمین‌ها: فقط برای حسابی که مجوزِ خواندنش را دارد. اگر پنل ۴۰۳ داد،
     // بخش کلاً پنهان می‌شود به‌جای اینکه خطا نشان بدهیم.
     var admins by remember(session) { mutableStateOf<List<PanelAdmin>?>(null) }
-    var debtorTotalAmount by remember { mutableStateOf(0L) }
+    var debtorTotals by remember { mutableStateOf<List<Pair<String, Long>>>(emptyList()) }
     var debtorCount by remember { mutableStateOf(0) }
-    var debtorCurrency by remember { mutableStateOf(settings.debtorCurrency) }
     fun refreshDebtors() {
         val all = store.readDebtors().values.filter { it.belongsToAdmin(session.baseUrl, session.username) }
-        debtorCount = all.size; debtorTotalAmount = all.sumOf { it.amount }
-        debtorCurrency = all.firstOrNull()?.currency ?: settings.debtorCurrency
+        debtorCount = all.size
+        // Never sum mixed currencies under the first one's label.
+        debtorTotals = com.mrm.pgmanager.data.model.debtorTotalsByCurrency(all, settings.debtorCurrency)
     }
     LaunchedEffect(Unit) { refreshDebtors() }
 
@@ -192,37 +193,36 @@ fun DashboardScreen(
         }
     }
     fun evaluateHealth(s: SystemStats) {
-        if (!settings.notificationsEnabled) return
-        fun alert(id: Int, title: String, message: String, kind: String? = null) = NotificationHelper.post(context, id, NotificationHelper.CHANNEL_SYSTEM, title, message, targetTab = NotificationHelper.DEST_STATISTICS, kind = kind)
-        // latch ماندگارِ مشترک با ورکر: تا شرط برقرار است فقط یک هشدار، حتی
-        // با رفت‌وبرگشتِ تب یا اجرای هم‌زمانِ ورکر.
-        fun latch(key: String, condition: Boolean, fire: () -> Unit) {
-            val (shouldFire, newLatch) = alertTransition(condition, store.readAlertFlag(session, key))
-            if (shouldFire) fire()
-            store.saveAlertFlag(session, key, newLatch)
+        // Identical latch semantics to the background worker
+        // (alertLatchAfter): disabled clears the latch so re-enabling
+        // mid-violation alerts once, a dropped notification does not
+        // latch, and the latch is claimed atomically so foreground and
+        // worker cannot both post the same violation.
+        fun latch(key: String, id: Int, title: String, message: String, kind: String, condition: Boolean, enabled: Boolean) {
+            val latched = store.readAlertFlag(session, key)
+            var delivered: Boolean? = null
+            if (com.mrm.pgmanager.data.model.alertShouldFire(condition, enabled, latched) &&
+                store.claimAlertFlag(session, key)
+            ) {
+                delivered = NotificationHelper.post(context, id, NotificationHelper.CHANNEL_SYSTEM, title, message, targetTab = NotificationHelper.DEST_STATISTICS, kind = kind, targetSession = session)
+                if (!delivered) store.saveAlertFlag(session, key, false)
+            } else if (com.mrm.pgmanager.data.model.alertShouldFire(condition, enabled, latched)) {
+                delivered = true // the worker claimed it first
+            }
+            val after = com.mrm.pgmanager.data.model.alertLatchAfter(condition, enabled, latched, delivered)
+            if (after != store.readAlertFlag(session, key)) store.saveAlertFlag(session, key, after)
         }
         // F1: ظرفیت آنلاین سوییچِ مستقل دارد؛ early-return قبلی روی notifySystemHealth
         // باعث می‌شد با خاموش‌بودن هشدار سلامت، هشدار ظرفیت هم هرگز نرسد.
-        if (settings.notifySystemHealth) {
-            if (s.cpuUsage.isFinite()) {
-                latch("cpu", s.cpuUsage >= settings.cpuThreshold) {
-                    alert(NotificationIds.CPU, context.getString(R.string.mw_cpu), context.getString(R.string.mw_cpu_body, "%.1f".format(s.cpuUsage)), "system_health")
-                }
-            }
-            val ram = if (s.memTotal > 0L) (s.memUsed * 100 / s.memTotal).toInt() else 0
-            latch("ram", ram >= settings.ramThreshold) {
-                alert(NotificationIds.RAM, context.getString(R.string.mw_ram), context.getString(R.string.mw_ram_body, ram), "system_health")
-            }
-            val disk = if (s.diskTotal > 0L) (s.diskUsed * 100 / s.diskTotal).toInt() else 0
-            latch("disk", disk >= settings.diskThreshold) {
-                alert(NotificationIds.DISK, context.getString(R.string.mw_disk), context.getString(R.string.mw_disk_body, disk), "system_health")
-            }
+        val healthEnabled = settings.notificationsEnabled && settings.notifySystemHealth
+        if (s.cpuUsage.isFinite()) {
+            latch("cpu", NotificationIds.CPU, context.getString(R.string.mw_cpu), context.getString(R.string.mw_cpu_body, "%.1f".format(s.cpuUsage)), "system_health", s.cpuUsage >= settings.cpuThreshold, healthEnabled)
         }
-        if (settings.notifyCapacity) {
-            latch("capacity", s.onlineUsers >= settings.capacityOnlineLimit) {
-                alert(NotificationIds.CAPACITY, context.getString(R.string.mw_capacity), context.getString(R.string.mw_capacity_body, s.onlineUsers, settings.capacityOnlineLimit), "capacity")
-            }
-        }
+        val ram = com.mrm.pgmanager.utils.roundedPercent(s.memUsed, s.memTotal)
+        latch("ram", NotificationIds.RAM, context.getString(R.string.mw_ram), context.getString(R.string.mw_ram_body, ram), "system_health", ram >= settings.ramThreshold, healthEnabled)
+        val disk = com.mrm.pgmanager.utils.roundedPercent(s.diskUsed, s.diskTotal)
+        latch("disk", NotificationIds.DISK, context.getString(R.string.mw_disk), context.getString(R.string.mw_disk_body, disk), "system_health", disk >= settings.diskThreshold, healthEnabled)
+        latch("capacity", NotificationIds.CAPACITY, context.getString(R.string.mw_capacity), context.getString(R.string.mw_capacity_body, s.onlineUsers, settings.capacityOnlineLimit), "capacity", s.onlineUsers >= settings.capacityOnlineLimit, settings.notificationsEnabled && settings.notifyCapacity)
     }
     suspend fun load(silent: Boolean = false) {
         val token = loadGuard.next()
@@ -232,7 +232,7 @@ fun DashboardScreen(
         runCatching { PanelApi.systemStats(session) }.onSuccess {
             kotlinx.coroutines.currentCoroutineContext().ensureActive()
             if (!loadGuard.isCurrent(token) || store.read() != session) return
-            stats = it; store.saveAlertFlag(session, "panel_offline", false); offlineAt = null
+            stats = it; store.saveAlertFlag(session, "panel_offline", false); store.saveAlertCount(session, "panel_offline", 0); offlineAt = null
             PanelCache.put(statsKey, it)
             // نسخهٔ پنل برای دروازهٔ قابلیت‌های 5.5 (همین پاسخ، بدونِ درخواستِ اضافه).
             com.mrm.pgmanager.data.PanelSupport.updateFrom(it)
@@ -253,8 +253,30 @@ fun DashboardScreen(
                 store.invalidateStatsCache(session)
                 error = com.mrm.pgmanager.utils.ApiErrorMapper.friendly(context, e)
             } else {
-                // F5: latch مشترکِ ورکر و ID یکتا (5104) تا دو موتور یک اعلان بسازند.
-                if (settings.notificationsEnabled && settings.notifyPanelOffline && !store.readAlertFlag(session, "panel_offline")) { NotificationHelper.post(context, NotificationIds.PANEL_OFFLINE, NotificationHelper.CHANNEL_SYSTEM, context.getString(R.string.mw_unreachable), context.getString(R.string.db_error_stats), kind = "panel_offline"); store.saveAlertFlag(session, "panel_offline", true) }
+                // Same panel-offline rules as the worker: the phone
+                // itself must have validated internet (otherwise it is
+                // not the panel's fault), two consecutive failures are
+                // required (one transient failure used to notify
+                // instantly here), shared strikes/latch, and a dropped
+                // notification unlatches so it retries.
+                if (settings.notifyPanelOffline) {
+                    val online = com.mrm.pgmanager.utils.NetworkStatus.hasValidatedInternet(context)
+                    val strikes = if (online) {
+                        store.incrementAlertCount(session, "panel_offline")
+                    } else {
+                        store.saveAlertCount(session, "panel_offline", 0); 0
+                    }
+                    if (online && strikes >= 2 && !store.readAlertFlag(session, "panel_offline")) {
+                        if (settings.notificationsEnabled) {
+                            if (store.claimAlertFlag(session, "panel_offline")) {
+                                val delivered = NotificationHelper.post(context, NotificationIds.PANEL_OFFLINE, NotificationHelper.CHANNEL_SYSTEM, context.getString(R.string.mw_unreachable), context.getString(R.string.db_error_stats), kind = "panel_offline", targetSession = session)
+                                if (!delivered) store.saveAlertFlag(session, "panel_offline", false)
+                            }
+                        } else {
+                            store.saveAlertFlag(session, "panel_offline", true)
+                        }
+                    }
+                }
                 val kind = com.mrm.pgmanager.utils.ApiErrorMapper.kindOf(e)
                 val cache = if (settings.offlineCacheEnabled && com.mrm.pgmanager.data.AdminAccess.can("system", "read") &&
                     com.mrm.pgmanager.utils.ApiErrorMapper.isTransient(kind)) store.readStatsCache(session) else null
@@ -273,18 +295,40 @@ fun DashboardScreen(
                 if (loadGuard.isCurrent(token) && com.mrm.pgmanager.utils.ApiErrorMapper.kindOf(e) == com.mrm.pgmanager.utils.ApiErrorKind.FORBIDDEN) admins = emptyList()
             }
         // N6-followup: realtime_stats نیازمند nodes.stats است؛ بدون مجوز درخواست ۴۰۳ نزن.
-        if (com.mrm.pgmanager.data.AdminAccess.can("nodes", "stats")) runCatching { PanelApi.nodeOnlineStates(session) }.onSuccess { states ->
+        // Same node-baseline rules as the worker: only fetched when the
+        // node alert is on, a stale node signature re-baselines silently
+        // (re-enabling must not fire an old transition), transitions are
+        // claimed atomically, and a dropped notification keeps the old
+        // baseline entry so it retries.
+        if (settings.notifyNodeOffline && com.mrm.pgmanager.data.AdminAccess.can("nodes", "stats")) runCatching { PanelApi.nodeOnlineStates(session) }.onSuccess { states ->
             kotlinx.coroutines.currentCoroutineContext().ensureActive()
             if (!loadGuard.isCurrent(token) || store.read() != session) return
-            if (settings.notificationsEnabled && settings.notifyNodeOffline && lastNodeStates.isNotEmpty()) states.forEach { (id, online) ->
-                val prev = lastNodeStates[id]
+            val signature = settings.nodeBaselineSignature()
+            val baselineStale = store.readMonitoringSignature(session, "nodes") != signature
+            val oldNodes = store.readNodeStates(session)
+            val advanced = states.toMutableMap()
+            if (settings.notificationsEnabled && !baselineStale && oldNodes.isNotEmpty()) states.forEach { (id, online) ->
+                val prev = oldNodes[id] ?: return@forEach
+                if (prev == online) return@forEach
+                if (!store.claimNodeState(session, id, prev, online)) {
+                    advanced.remove(id)
+                    return@forEach
+                }
                 // F3: IDهای هش‌محورِ مشترک با ورکر (NotificationIds) — بدون برخورد باندی روی idهای بزرگ.
-                if (prev == true && !online) NotificationHelper.post(context, NotificationIds.nodeOffline(id), NotificationHelper.CHANNEL_SYSTEM, context.getString(R.string.mw_node_offline), context.getString(R.string.mw_node_offline_body, id), targetTab = NotificationHelper.DEST_STATISTICS, kind = "node_offline")
-                if (prev == false && online) NotificationHelper.post(context, NotificationIds.nodeOnline(id), NotificationHelper.CHANNEL_SYSTEM, context.getString(R.string.mw_node_online), context.getString(R.string.mw_node_online_body, id), targetTab = NotificationHelper.DEST_STATISTICS)
+                val delivered = if (!online) {
+                    NotificationHelper.post(context, NotificationIds.nodeOffline(id), NotificationHelper.CHANNEL_SYSTEM, context.getString(R.string.mw_node_offline), context.getString(R.string.mw_node_offline_body, id), targetTab = NotificationHelper.DEST_STATISTICS, kind = "node_offline", targetSession = session)
+                } else {
+                    NotificationHelper.post(context, NotificationIds.nodeOnline(id), NotificationHelper.CHANNEL_SYSTEM, context.getString(R.string.mw_node_online), context.getString(R.string.mw_node_online_body, id), targetTab = NotificationHelper.DEST_STATISTICS, targetSession = session)
+                }
+                if (!delivered) {
+                    store.revertNodeState(session, id, online, prev)
+                    advanced[id] = prev
+                }
             }
-            lastNodeStates = states
+            lastNodeStates = advanced
             // write-through روی baseline مشترک تا تیک بعدیِ ورکر گذارِ دیده‌شده را دوباره هشدار ندهد.
-            store.saveNodeStates(session, states)
+            store.mergeNodeStates(session, oldNodes, advanced)
+            store.saveMonitoringSignature(session, "nodes", signature)
         }
         if (loadGuard.isCurrent(token)) loading = false
     }
@@ -373,7 +417,7 @@ fun DashboardScreen(
                         .fillMaxWidth().clip(DsRadius.Md).background(theme.accentPrimary.copy(alpha = 0.12f)).border(BorderStroke(DsBorder.Hairline, theme.accentPrimary.copy(alpha = 0.24f)), DsRadius.Md).padding(horizontal = DsSpacing.Mid, vertical = DsSpacing.Md)) {
                     RoundedAppIcon(AppIcon.Warning, tint = theme.accentIconColor, size = 12.dp)
                     Text(
-                        stringResource(R.string.offline_state, java.text.SimpleDateFormat("HH:mm", java.util.Locale.US).format(java.util.Date(cachedAt))),
+                        stringResource(R.string.offline_state, com.mrm.pgmanager.utils.JalaliCalendar.formatEpochDateTime(cachedAt, com.mrm.pgmanager.utils.rememberIsFa())),
                         color = theme.accentTextColor, fontSize = DsFont.Caption, fontWeight = FontWeight.Medium,
                         modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite }
                     )
@@ -518,62 +562,91 @@ fun DashboardScreen(
                 val cpuFraction = if (s.cpuUsage.isFinite()) (s.cpuUsage / 100f).coerceIn(0f, 1f) else 0f
                 val totalTraffic = s.incomingBandwidth + s.outgoingBandwidth
                 // ترافیک صفر: هر دو سهم صفر، نه آپلودِ ۱۰۰٪.
-                val (downShare, upShare) = trafficShares(s.incomingBandwidth, s.outgoingBandwidth)
-                // I2: تپ روی هر کارت حلقه‌ای به تب آمار می‌رود؛ شرحِ اقدام برای TalkBack.
+                // User perspective, like the node cards: download is
+                // downlink = outgoing, upload is uplink = incoming.
+                val (downShare, upShare) = trafficShares(s.outgoingBandwidth, s.incomingBandwidth)
+                // Unknown denominators keep percent null instead of a
+                // fabricated 0% (the ring centre then shows no number).
+                val cpuPercent = if (s.cpuUsage.isFinite()) kotlin.math.round(cpuFraction * 100f).toInt() else null
+                val memPercent = if (s.memTotal > 0) kotlin.math.round(memFraction * 100f).toInt() else null
+                val diskPercent = if (s.diskTotal > 0) kotlin.math.round(diskFraction * 100f).toInt() else null
+                val cpuLabel = stringResource(R.string.cpu_usage)
+                val ramLabel = stringResource(R.string.ram_usage)
+                val diskLabel = stringResource(R.string.disk_usage)
+                val trafficLabel = stringResource(R.string.total_traffic)
+                val cpuValue = if (s.cpuCores > 0) stringResource(R.string.cpu_cores_fmt, com.mrm.pgmanager.utils.localizedCount(s.cpuCores, isFa)) else "—"
+                val ramValue = if (s.memTotal > 0) formatBytes(animatedBytes(s.memUsed)) else "—"
+                val diskValue = if (s.diskTotal > 0) formatBytes(animatedBytes(s.diskUsed)) else "—"
+                val trafficValue = formatBytes(animatedBytes(totalTraffic))
+                val ramSub = if (s.memTotal > 0) stringResource(R.string.of_total_fmt, com.mrm.pgmanager.utils.formatBytesIsolated(s.memTotal)) + "\n" + stringResource(R.string.free_fmt, com.mrm.pgmanager.utils.formatBytesIsolated((s.memTotal - s.memUsed).coerceAtLeast(0L))) else null
+                val diskSub = if (s.diskTotal > 0) stringResource(R.string.of_total_fmt, com.mrm.pgmanager.utils.formatBytesIsolated(s.diskTotal)) + "\n" + stringResource(R.string.free_fmt, com.mrm.pgmanager.utils.formatBytesIsolated((s.diskTotal - s.diskUsed).coerceAtLeast(0L))) else null
+                val trafficSub = com.mrm.pgmanager.utils.isolateLtr("↓ ${formatBytes(s.outgoingBandwidth)}") + "\n" + com.mrm.pgmanager.utils.isolateLtr("↑ ${formatBytes(s.incomingBandwidth)}")
+                // I2: تپ روی هر کارت حلقه‌ای به تب آمار می‌رود. شرحِ TalkBack
+                // هر کارت خودش است (برچسب+مقدار+درصد)؛ شرحِ یکسانِ «آمار را
+                // باز کن» روی هر چهار کارت آن‌ها را از هم غیرقابل‌تشخیص می‌کرد.
                 val openStatsLabel = stringResource(R.string.db_open_statistics)
-                val statsCardModifier = Modifier
-                    .weight(1f)
-                    .fillMaxHeight()
-                    .clip(DsRadius.Lg)
-                    .clickable(onClick = onOpenStatistics)
-                    .semantics { contentDescription = openStatsLabel }
+                fun statsCardModifier(label: String, value: String, percent: Int?, sub: String? = null): Modifier {
+                    val description = listOfNotNull(
+                        label,
+                        percent?.let { com.mrm.pgmanager.utils.localizedPercent(it.toString(), isFa) },
+                        value,
+                        sub?.replace("\n", ", "),
+                        openStatsLabel
+                    ).joinToString(", ")
+                    return Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .clip(DsRadius.Lg)
+                        .clickable(role = Role.Button, onClickLabel = openStatsLabel, onClick = onOpenStatistics)
+                        .semantics { contentDescription = description }
+                }
 
                 PGRingStatRow(spacing = DsSpacing.CardGap) {
                     PGRingStatCard(
-                        label = stringResource(R.string.cpu_usage),
+                        label = cpuLabel,
                         // Percent lives in the ring centre only; the value is
                         // the core count (was the same percent twice).
-                        value = stringResource(R.string.cpu_cores_fmt, com.mrm.pgmanager.utils.localizedCount(s.cpuCores, isFa)),
+                        value = cpuValue,
                         icon = AppIcon.Gauge,
-                        modifier = statsCardModifier,
+                        modifier = statsCardModifier(cpuLabel, cpuValue, cpuPercent),
                         fraction = cpuFraction,
-                        percent = cpuFraction.times(100).toInt()
+                        percent = cpuPercent
                     )
                     PGRingStatCard(
-                        label = stringResource(R.string.ram_usage),
-                        value = formatBytes(animatedBytes(s.memUsed)),
+                        label = ramLabel,
+                        value = ramValue,
                         icon = AppIcon.Memory,
-                        modifier = statsCardModifier,
+                        modifier = statsCardModifier(ramLabel, ramValue, memPercent, ramSub),
                         fraction = memFraction,
-                        percent = memFraction.times(100).toInt(),
-                        sub = stringResource(R.string.of_total_fmt, com.mrm.pgmanager.utils.formatBytesIsolated(s.memTotal)) + "\n" + stringResource(R.string.free_fmt, com.mrm.pgmanager.utils.formatBytesIsolated((s.memTotal - s.memUsed).coerceAtLeast(0L)))
+                        percent = memPercent,
+                        sub = ramSub
                     )
                 }
                 PGRingStatRow(spacing = DsSpacing.CardGap) {
                     PGRingStatCard(
-                        label = stringResource(R.string.disk_usage),
-                        value = formatBytes(animatedBytes(s.diskUsed)),
+                        label = diskLabel,
+                        value = diskValue,
                         icon = AppIcon.Storage,
-                        modifier = statsCardModifier,
+                        modifier = statsCardModifier(diskLabel, diskValue, diskPercent, diskSub),
                         fraction = diskFraction,
-                        percent = diskFraction.times(100).toInt(),
-                        sub = stringResource(R.string.of_total_fmt, com.mrm.pgmanager.utils.formatBytesIsolated(s.diskTotal)) + "\n" + stringResource(R.string.free_fmt, com.mrm.pgmanager.utils.formatBytesIsolated((s.diskTotal - s.diskUsed).coerceAtLeast(0L)))
+                        percent = diskPercent,
+                        sub = diskSub
                     )
                     // ترافیک سقف ندارد، پس حلقه‌اش «نسبتِ پرشدن» نیست؛ سهمِ دانلود
                     // و آپلود را از کلِ ترافیک نشان می‌دهد — با دو سایه از رنگِ تم.
                     val (downColor, upColor) = accentPair()
                     PGRingStatCard(
-                        label = stringResource(R.string.total_traffic),
-                        value = formatBytes(animatedBytes(totalTraffic)),
+                        label = trafficLabel,
+                        value = trafficValue,
                         icon = AppIcon.Storage,
-                        modifier = statsCardModifier,
+                        modifier = statsCardModifier(trafficLabel, trafficValue, null, trafficSub),
                         segments = listOf(
                             RingSegment(downShare, downColor),
                             RingSegment(upShare, upColor)
                         ),
                         ringColor = theme.accentPrimary,
                         centerIcon = AppIcon.Storage,
-                        sub = com.mrm.pgmanager.utils.isolateLtr("↓ ${formatBytes(s.incomingBandwidth)}") + "\n" + com.mrm.pgmanager.utils.isolateLtr("↑ ${formatBytes(s.outgoingBandwidth)}")
+                        sub = trafficSub
                     )
                 }
                 // Uptime — full width
@@ -815,7 +888,12 @@ fun DashboardScreen(
                     Text(stringResource(R.string.debtors), fontSize = DsFont.BodyLg, fontWeight = FontWeight.SemiBold, color = theme.inkColor)
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(DsSpacing.CardGap)) {
                         PGStatCard(label = stringResource(R.string.db_debtor_count), value = stringResource(R.string.db_debtor_people, com.mrm.pgmanager.utils.localizedCount(debtorCount, isFa)), icon = AppIcon.Warning, modifier = Modifier.weight(1f), accent = com.mrm.pgmanager.ui.theme.GlassRed)
-                        PGStatCard(label = stringResource(R.string.db_debt_total), value = "${formatDebtorAmountFull(debtorTotalAmount)} $debtorCurrency", icon = AppIcon.Money, modifier = Modifier.weight(1f), accent = com.mrm.pgmanager.ui.theme.GlassRed)
+                        PGStatCard(
+                            label = stringResource(R.string.db_debt_total),
+                            value = debtorTotals.firstOrNull()?.let { "${formatDebtorAmountFull(it.second)} ${it.first}" } ?: "—",
+                            valueSub = debtorTotals.drop(1).joinToString(" · ") { "${formatDebtorAmountFull(it.second)} ${it.first}" }.takeIf { it.isNotEmpty() },
+                            icon = AppIcon.Money, modifier = Modifier.weight(1f), accent = com.mrm.pgmanager.ui.theme.GlassRed
+                        )
                     }
                 }
 
@@ -856,10 +934,14 @@ private fun percentOf(part: Int, total: Int, isFa: Boolean): String =
  */
 internal fun trafficTrendPercent(points: List<TrafficPoint>): Int? {
     if (points.size < 4) return null
-    // سطلِ آخرِ ناقص کنار گذاشته می‌شود.
-    val buckets = points.dropLast(1).map { it.totalTraffic }
-    if (buckets.size < 3) return null
-    val mid = buckets.size / 2
+    // Both edge buckets can be partial (the range starts/ends
+    // mid-bucket); with enough points they are excluded, and the two
+    // halves are equal-sized so neither average is weighted more.
+    val interior = if (points.size >= 6) points.drop(1).dropLast(1) else points.dropLast(1)
+    val half = interior.size / 2
+    if (half < 1) return null
+    val buckets = interior.take(half * 2).map { it.totalTraffic }
+    val mid = half
     val olderAvg = buckets.take(mid).average()
     if (olderAvg <= 0.0) return null
     val newerAvg = buckets.drop(mid).average()

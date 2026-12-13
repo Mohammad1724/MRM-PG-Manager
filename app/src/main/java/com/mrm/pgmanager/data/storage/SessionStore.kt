@@ -90,11 +90,18 @@ class SessionStore(context: Context) {
 
     // مهاجرت خودکار: اگر نشستِ قدیمیِ تک‌حسابه وجود دارد ولی لیست حساب‌ها خالی است، آن را به لیست منتقل می‌کنیم.
     init {
-        if (readAccounts().isEmpty()) {
-            val base = prefs.getString("base", null)
-            val token = prefs.getString("token", null)
-            if (!base.isNullOrBlank() && !token.isNullOrBlank()) {
-                saveAccounts(listOf(Session(base, token, prefs.getString("username", "") ?: "")))
+        synchronized(sessionLock) {
+            if (readAccountsLocked().isEmpty()) {
+                val base = prefs.getString("base", null)
+                val token = prefs.getString("token", null)
+                if (!base.isNullOrBlank() && !token.isNullOrBlank()) {
+                    val editor = prefs.edit()
+                    stageAccounts(
+                        editor,
+                        listOf(Session(base, token, prefs.getString("username", "") ?: ""))
+                    )
+                    editor.commit()
+                }
             }
         }
     }
@@ -105,13 +112,24 @@ class SessionStore(context: Context) {
         Session(base, token, prefs.getString("username", "") ?: "")
     }
 
-    /** ورود جدید: حساب در لیست ذخیره/به‌روز می‌شود و به‌عنوان حساب فعال تنظیم می‌گردد. */
-    fun save(value: Session) {
-        val others = readAccounts().filterNot { it.sameAccountAs(value) }
-        saveAccounts(others + value)
-        setActive(value)
+    /**
+     * ورود جدید: حساب در لیست ذخیره/به‌روز می‌شود و به‌عنوان حساب فعال تنظیم می‌گردد.
+     *
+     * One locked editor + commit: the old read-modify-write across three
+     * apply() calls could interleave with a logout/delete on another
+     * thread and resurrect the removed account (or lose the new one),
+     * and an apply() not yet flushed could resurrect it after process
+     * death.
+     */
+    fun save(value: Session) = synchronized(sessionLock) {
+        val others = readAccountsLocked().filterNot { it.sameAccountAs(value) }
+        val editor = prefs.edit()
+        stageAccounts(editor, others + value)
+        stageActive(editor, value)
         // ورودِ موفق = نشانهٔ «نشست منقضی شده» دیگر معنایی ندارد.
-        clearExpiredMarker()
+        editor.remove("expired_base").remove("expired_username").remove("expired_api_key")
+        editor.commit()
+        Unit
     }
 
     /**
@@ -129,21 +147,25 @@ class SessionStore(context: Context) {
             .putString("expired_username", expected.username)
             .putBoolean("expired_api_key", expected.isApiKey)
             .remove("base").remove("token").remove("username")
-            .apply()
+            .commit()
         true
     }
 
     /** حسابی که آخرین بار نشستش منقضی شد (برای پیش‌پرکردنِ صفحهٔ ورود). */
-    fun readExpiredAccount(): Session? {
-        val base = prefs.getString("expired_base", null) ?: return null
+    fun readExpiredAccount(): Session? = synchronized(sessionLock) {
+        val base = prefs.getString("expired_base", null) ?: return@synchronized null
         val username = prefs.getString("expired_username", "") ?: ""
         val apiKey = prefs.getBoolean("expired_api_key", false)
-        return readAccounts().firstOrNull {
+        readAccountsLocked().firstOrNull {
             it.baseUrl == base && it.username == username && it.isApiKey == apiKey
         } ?: Session(base, if (apiKey) Session.API_KEY_PREFIX else "", username)
     }
 
-    fun clearExpiredMarker() = prefs.edit().remove("expired_base").remove("expired_username").remove("expired_api_key").apply()
+    fun clearExpiredMarker() = synchronized(sessionLock) {
+        prefs.edit().remove("expired_base").remove("expired_username")
+            .remove("expired_api_key").commit()
+        Unit
+    }
 
     /** کلیدهای نشستِ فعال را بدون تغییر لیست حساب‌ها به حسابِ انتخاب‌شده سوئیچ می‌کند. */
     fun setActive(value: Session) = synchronized(sessionLock) {
@@ -151,19 +173,33 @@ class SessionStore(context: Context) {
             .putString("base", value.baseUrl)
             .putString("token", value.token)
             .putString("username", value.username)
-            .apply()
+            .commit()
+        Unit
     }
 
-    /** خروج کامل: نشستِ فعال و حسابِ متناظر از لیست حذف می‌شود (حساب‌های دیگر باقی می‌مانند). */
-    fun clear() = synchronized(sessionLock) {
+    /**
+     * خروج کامل: نشستِ فعال و حسابِ متناظر از لیست حذف می‌شود (حساب‌های دیگر
+     * باقی می‌مانند). Returns the removed session so the caller can clear
+     * its cache/widget/notifications/jobs. One locked commit — a racing
+     * save/removeAccount can no longer resurrect the logged-out account.
+     */
+    fun clear(): Session? = synchronized(sessionLock) {
         val active = read()
-        if (active != null) saveAccounts(readAccounts().filterNot { it.sameAccountAs(active) })
-        prefs.edit().remove("base").remove("token").remove("username").apply()
-        clearExpiredMarker()
+        val editor = prefs.edit()
+        if (active != null) {
+            stageAccounts(editor, readAccountsLocked().filterNot { it.sameAccountAs(active) })
+        }
+        editor.remove("base").remove("token").remove("username")
+        editor.remove("expired_base").remove("expired_username").remove("expired_api_key")
+        editor.commit()
+        active
     }
 
     // === حساب‌های چندگانه (چند پنل هم‌زمان) ===
-    fun readAccounts(): List<Session> = runCatching {
+    fun readAccounts(): List<Session> = synchronized(sessionLock) { readAccountsLocked() }
+
+    /** Caller must hold [sessionLock]. */
+    private fun readAccountsLocked(): List<Session> = runCatching {
         val arr = org.json.JSONArray(prefs.getString("accounts", "[]") ?: "[]")
         (0 until arr.length()).mapNotNull { i ->
             val o = arr.optJSONObject(i) ?: return@mapNotNull null
@@ -172,21 +208,135 @@ class SessionStore(context: Context) {
         }
     }.getOrDefault(emptyList())
 
-    fun saveAccounts(list: List<Session>) {
-        val arr = org.json.JSONArray()
-        list.forEach { arr.put(org.json.JSONObject().put("base", it.baseUrl).put("token", it.token).put("username", it.username)) }
-        prefs.edit().putString("accounts", arr.toString()).apply()
+    /** Consistent (accounts, active) pair for backup payloads. */
+    fun accountsSnapshot(): Pair<List<Session>, Session?> = synchronized(sessionLock) {
+        readAccountsLocked() to read()
     }
 
-    /** حذف یک حساب از لیست (اگر حسابِ فعال باشد حذف نمی‌شود؛ جلوی آن در UI گرفته شده). */
-    fun removeAccount(account: Session) {
-        saveAccounts(readAccounts().filterNot { it.sameAccountAs(account) })
+    fun saveAccounts(list: List<Session>) = synchronized(sessionLock) {
+        val editor = prefs.edit()
+        stageAccounts(editor, list)
+        editor.commit()
+        Unit
+    }
+
+    /**
+     * حذف یک حساب از لیست. Atomic under the session lock: the old
+     * unlocked read-modify-write raced login/logout and could resurrect
+     * a deleted account (or drop a just-saved one). The active account
+     * is never removed here (logout is [clear]); an expired marker
+     * pointing at the deleted account goes with it. Returns true when
+     * the account was present and removed.
+     */
+    fun removeAccount(account: Session): Boolean = synchronized(sessionLock) {
+        val active = read()
+        if (active != null && active.sameAccountAs(account)) return@synchronized false
+        val accounts = readAccountsLocked()
+        val remaining = accounts.filterNot { it.sameAccountAs(account) }
+        if (remaining.size == accounts.size) return@synchronized false
+        val editor = prefs.edit()
+        stageAccounts(editor, remaining)
+        val expiredBase = prefs.getString("expired_base", null)
+        val expiredUser = prefs.getString("expired_username", null)
+        val expiredApiKey = prefs.getBoolean("expired_api_key", false)
+        if (expiredBase == account.baseUrl && expiredUser == account.username &&
+            expiredApiKey == account.isApiKey
+        ) {
+            editor.remove("expired_base").remove("expired_username").remove("expired_api_key")
+        }
+        editor.commit()
+        true
     }
 
     /** Drop only the active-session keys (restore replaced accounts with an empty list). */
     fun clearActiveOnly() = synchronized(sessionLock) {
-        prefs.edit().remove("base").remove("token").remove("username").apply()
-        clearExpiredMarker()
+        prefs.edit().remove("base").remove("token").remove("username")
+            .remove("expired_base").remove("expired_username").remove("expired_api_key")
+            .commit()
+        Unit
+    }
+
+    /**
+     * Restore writes every section through ONE editor and commits it:
+     * either the whole restore lands or none of it does. The previous
+     * section-by-section apply() sequence left a half-restored mix
+     * (new theme/accounts, old debtors) when a later section threw or
+     * the process died mid-restore. Callers stage with the internal
+     * stage* methods below; commit() (not apply()) so a disk failure is
+     * reported instead of silently keeping the old values in memory.
+     */
+    internal fun applyAtomically(stage: (android.content.SharedPreferences.Editor) -> Unit): Boolean =
+        synchronized(sessionLock) {
+            synchronized(debtorLock) {
+                val editor = prefs.edit()
+                stage(editor)
+                editor.commit()
+            }
+        }
+
+    internal fun stageAccounts(editor: android.content.SharedPreferences.Editor, list: List<Session>) {
+        val arr = org.json.JSONArray()
+        list.forEach { arr.put(org.json.JSONObject().put("base", it.baseUrl).put("token", it.token).put("username", it.username)) }
+        editor.putString("accounts", arr.toString())
+    }
+
+    internal fun stageActive(editor: android.content.SharedPreferences.Editor, value: Session?) {
+        if (value == null) {
+            editor.remove("base").remove("token").remove("username")
+            editor.remove("expired_base").remove("expired_username").remove("expired_api_key")
+        } else {
+            editor.putString("base", value.baseUrl)
+                .putString("token", value.token)
+                .putString("username", value.username)
+        }
+    }
+
+    internal fun stageDebtors(
+        editor: android.content.SharedPreferences.Editor,
+        map: Map<String, com.mrm.pgmanager.data.model.DebtorInfo>
+    ) {
+        val arr = org.json.JSONArray()
+        map.values.forEach { d ->
+            arr.put(org.json.JSONObject().apply {
+                put("username", d.username)
+                put("baseUrl", d.baseUrl)
+                put("amount", d.amount)
+                put("currency", d.currency)
+                put("markedAt", d.markedAt)
+                put("notes", d.notes)
+                put("autoDisabled", d.autoDisabled)
+                put("userId", d.userId)
+                put("autoDisabledByApp", d.autoDisabledByApp)
+                put("ownerAdmin", d.ownerAdmin)
+            })
+        }
+        editor.putString("debtors", arr.toString())
+    }
+
+    /**
+     * Monitoring baselines for [session], staged. Mirrors
+     * [updateMonitoringState]: a different previous owner loses the
+     * flag/count/signature baselines that belonged to it.
+     */
+    internal fun stageMonitoringStates(
+        editor: android.content.SharedPreferences.Editor,
+        session: Session,
+        notificationStates: Map<Long, String>,
+        nodeStates: Map<Int, Boolean>
+    ) {
+        val owner = offlineCacheOwner(session)
+        if (prefs.getString("monitor_owner_v2", null) != owner) {
+            listOf("monitor_flags_v2", "monitor_counts_v2", "monitor_sig_v2", "monitor_sig_users_v2", "monitor_sig_nodes_v2").forEach(editor::remove)
+            editor.putString("monitor_owner_v2", owner)
+        }
+        editor.putString(
+            "monitor_users_v2",
+            org.json.JSONObject(notificationStates.mapKeys { it.key.toString() }).toString()
+        )
+        editor.putString(
+            "monitor_nodes_v2",
+            org.json.JSONObject(nodeStates.mapKeys { it.key.toString() }).toString()
+        )
     }
 
     // === تم ===
@@ -195,21 +345,30 @@ class SessionStore(context: Context) {
         val isDark = prefs.getBoolean("theme_dark", false)
         val followSystem = prefs.getBoolean("theme_follow_system", false)
         val amoled = prefs.getBoolean("theme_amoled", false)
-        val custom = prefs.getLong("theme_custom", -1L).takeIf { it >= 0L }
+        val custom = prefs.getLong("theme_custom", -1L).takeIf { it != -1L }
         val lamp = runCatching { LampColor.valueOf(lampName) }.getOrDefault(LampColor.GOLD)
         return ThemeState(lamp = lamp, customColor = custom?.let { androidx.compose.ui.graphics.Color(it) }, isDark = isDark, followSystem = followSystem, amoledDark = amoled)
     }
 
-    fun saveTheme(themeState: ThemeState) = prefs.edit()
-        .putString("theme_lamp", themeState.lamp.name)
-        .putBoolean("theme_dark", themeState.isDark)
-        .putBoolean("theme_follow_system", themeState.followSystem)
-        .putBoolean("theme_amoled", themeState.amoledDark)
-        .putLong("theme_custom", themeState.customColor?.value?.toLong() ?: -1L)
-        .apply()
+    internal fun stageTheme(editor: android.content.SharedPreferences.Editor, themeState: ThemeState) {
+        editor.putString("theme_lamp", themeState.lamp.name)
+            .putBoolean("theme_dark", themeState.isDark)
+            .putBoolean("theme_follow_system", themeState.followSystem)
+            .putBoolean("theme_amoled", themeState.amoledDark)
+            .putLong("theme_custom", themeState.customColor?.value?.toLong() ?: -1L)
+    }
+
+    fun saveTheme(themeState: ThemeState) {
+        val editor = prefs.edit(); stageTheme(editor, themeState); editor.apply()
+    }
 
     // === قفل برنامه ===
     fun readAppLock(): Boolean = prefs.getBoolean("app_lock_enabled", false)
+
+    internal fun stageAppLock(editor: android.content.SharedPreferences.Editor, enabled: Boolean, timeoutSecs: Int) {
+        editor.putBoolean("app_lock_enabled", enabled)
+            .putInt("app_lock_timeout", timeoutSecs.coerceIn(0, 3600))
+    }
 
     fun saveAppLock(enabled: Boolean) = prefs.edit().putBoolean("app_lock_enabled", enabled).apply()
 
@@ -250,14 +409,22 @@ class SessionStore(context: Context) {
     // === حالت نمایش فهرست کاربران ===
     fun readViewMode(): ViewMode = runCatching { ViewMode.valueOf(prefs.getString("view_mode", ViewMode.MICRO_LIST.name) ?: ViewMode.MICRO_LIST.name) }.getOrDefault(ViewMode.MICRO_LIST)
 
+    internal fun stageViewMode(editor: android.content.SharedPreferences.Editor, mode: ViewMode) {
+        editor.putString("view_mode", mode.name)
+    }
+
     fun saveViewMode(mode: ViewMode) = prefs.edit().putString("view_mode", mode.name).apply()
 
     // === زبان برنامه ===
     fun readAppLanguage(): String = prefs.getString("app_language", "system") ?: "system"
 
-    fun saveAppLanguage(value: String) {
+    internal fun stageAppLanguage(editor: android.content.SharedPreferences.Editor, value: String) {
         val v = when (value) { "fa", "en", "system" -> value else -> "system" }
-        prefs.edit().putString("app_language", v).apply()
+        editor.putString("app_language", v)
+    }
+
+    fun saveAppLanguage(value: String) {
+        val editor = prefs.edit(); stageAppLanguage(editor, value); editor.apply()
     }
 
     // === الگوی نام کاربری ===
@@ -268,12 +435,16 @@ class SessionStore(context: Context) {
         sequential = prefs.getBoolean("uname_sequential", false)
     )
 
-    fun saveUsernamePattern(p: UsernamePattern) = prefs.edit()
-        .putString("uname_prefix", p.prefix.ifBlank { "user" })
-        .putInt("uname_digits", p.randomDigits.coerceIn(3, 6))
-        .putInt("uname_start", p.sequentialStart.coerceIn(1, 999998))
-        .putBoolean("uname_sequential", p.sequential)
-        .apply()
+    internal fun stageUsernamePattern(editor: android.content.SharedPreferences.Editor, p: UsernamePattern) {
+        editor.putString("uname_prefix", p.prefix.ifBlank { "user" })
+            .putInt("uname_digits", p.randomDigits.coerceIn(3, 6))
+            .putInt("uname_start", p.sequentialStart.coerceIn(1, 999998))
+            .putBoolean("uname_sequential", p.sequential)
+    }
+
+    fun saveUsernamePattern(p: UsernamePattern) {
+        val editor = prefs.edit(); stageUsernamePattern(editor, p); editor.apply()
+    }
 
     /** پس از ساخت موفق تکی، شمارنده ترتیبی فقط اگر نام دقیقاً نام بعدی الگو بود جلو می‌رود. */
     fun advanceSequentialIfMatches(username: String) {
@@ -292,16 +463,16 @@ class SessionStore(context: Context) {
         notifyLimited = prefs.getBoolean("notify_limited", true),
         notifyExpired = prefs.getBoolean("notify_expired", true),
         notifyNearLimit = prefs.getBoolean("notify_near_limit", true),
-        nearLimitPercent = prefs.getInt("notify_limit_percent", 80),
+        nearLimitPercent = prefs.getInt("notify_limit_percent", 80).coerceIn(10, 100),
         notifyNearExpiry = prefs.getBoolean("notify_near_expiry", true),
-        nearExpiryDays = prefs.getInt("notify_expiry_days", 1),
+        nearExpiryDays = prefs.getInt("notify_expiry_days", 1).coerceIn(1, 30),
         notifySystemHealth = prefs.getBoolean("notify_system", true),
-        cpuThreshold = prefs.getInt("notify_cpu", 85), ramThreshold = prefs.getInt("notify_ram", 85), diskThreshold = prefs.getInt("notify_disk", 90),
+        cpuThreshold = prefs.getInt("notify_cpu", 85).coerceIn(50, 100), ramThreshold = prefs.getInt("notify_ram", 85).coerceIn(50, 100), diskThreshold = prefs.getInt("notify_disk", 90).coerceIn(50, 100),
         notifyPanelOffline = prefs.getBoolean("notify_panel_offline", true),
         notifyNodeOffline = prefs.getBoolean("notify_node_offline", true),
         offlineCacheEnabled = prefs.getBoolean("offline_cache", true),
         notifyCapacity = prefs.getBoolean("notify_capacity", false),
-        capacityOnlineLimit = prefs.getInt("capacity_online", 500),
+        capacityOnlineLimit = prefs.getInt("capacity_online", 500).coerceIn(10, 10000),
         debtorAutoDisableEnabled = prefs.getBoolean("debtor_auto_disable", false),
         debtorAutoDisableAfterHours = prefs.getInt("debtor_auto_hours", 24).coerceIn(1, 720),
         notifyDebtor = prefs.getBoolean("notify_debtor", true),
@@ -309,16 +480,37 @@ class SessionStore(context: Context) {
         debtorCurrency = prefs.getString("debtor_currency", "") ?: ""
     )
 
-    fun saveMonitoringSettings(v: MonitoringSettings) = prefs.edit()
-        .putBoolean("monitor_auto", v.autoRefreshEnabled).putInt("monitor_interval", v.refreshIntervalSeconds.coerceIn(5, 3600)).putBoolean("monitor_always", v.refreshWhileAppOpen)
-        .putBoolean("notify_enabled", v.notificationsEnabled).putBoolean("notify_actions", v.notifyUserActions).putBoolean("notify_limited", v.notifyLimited).putBoolean("notify_expired", v.notifyExpired)
-        .putBoolean("notify_near_limit", v.notifyNearLimit).putInt("notify_limit_percent", v.nearLimitPercent).putBoolean("notify_near_expiry", v.notifyNearExpiry).putInt("notify_expiry_days", v.nearExpiryDays)
-        .putBoolean("notify_system", v.notifySystemHealth).putInt("notify_cpu", v.cpuThreshold).putInt("notify_ram", v.ramThreshold).putInt("notify_disk", v.diskThreshold).putBoolean("notify_panel_offline", v.notifyPanelOffline).putBoolean("notify_node_offline", v.notifyNodeOffline)
-        .putBoolean("offline_cache", v.offlineCacheEnabled).putBoolean("notify_capacity", v.notifyCapacity).putInt("capacity_online", v.capacityOnlineLimit)
-        .putBoolean("debtor_auto_disable", v.debtorAutoDisableEnabled).putInt("debtor_auto_hours", v.debtorAutoDisableAfterHours.coerceIn(1,720))
-        .putBoolean("notify_debtor", v.notifyDebtor).putBoolean("notify_debtor_overdue", v.notifyDebtorOverdue)
-        .putString("debtor_currency", v.debtorCurrency)
-        .apply()
+    internal fun stageMonitoringSettings(editor: android.content.SharedPreferences.Editor, v: MonitoringSettings) {
+        // Thresholds are clamped to the ranges the settings steppers can
+        // produce: a restored (or corrupted) value outside them would
+        // silently disable a warning (percent > 100) or fire it always.
+        editor.putBoolean("monitor_auto", v.autoRefreshEnabled).putInt("monitor_interval", v.refreshIntervalSeconds.coerceIn(5, 3600)).putBoolean("monitor_always", v.refreshWhileAppOpen)
+            .putBoolean("notify_enabled", v.notificationsEnabled).putBoolean("notify_actions", v.notifyUserActions).putBoolean("notify_limited", v.notifyLimited).putBoolean("notify_expired", v.notifyExpired)
+            .putBoolean("notify_near_limit", v.notifyNearLimit).putInt("notify_limit_percent", v.nearLimitPercent.coerceIn(10, 100)).putBoolean("notify_near_expiry", v.notifyNearExpiry).putInt("notify_expiry_days", v.nearExpiryDays.coerceIn(1, 30))
+            .putBoolean("notify_system", v.notifySystemHealth).putInt("notify_cpu", v.cpuThreshold.coerceIn(50, 100)).putInt("notify_ram", v.ramThreshold.coerceIn(50, 100)).putInt("notify_disk", v.diskThreshold.coerceIn(50, 100)).putBoolean("notify_panel_offline", v.notifyPanelOffline).putBoolean("notify_node_offline", v.notifyNodeOffline)
+            .putBoolean("offline_cache", v.offlineCacheEnabled).putBoolean("notify_capacity", v.notifyCapacity).putInt("capacity_online", v.capacityOnlineLimit.coerceIn(10, 10000))
+            .putBoolean("debtor_auto_disable", v.debtorAutoDisableEnabled).putInt("debtor_auto_hours", v.debtorAutoDisableAfterHours.coerceIn(1,720))
+            .putBoolean("notify_debtor", v.notifyDebtor).putBoolean("notify_debtor_overdue", v.notifyDebtorOverdue)
+            .putString("debtor_currency", v.debtorCurrency.take(16))
+    }
+
+    fun saveMonitoringSettings(v: MonitoringSettings) = synchronized(sessionLock) {
+        val editor = prefs.edit(); stageMonitoringSettings(editor, v); editor.apply()
+        Unit
+    }
+
+    /**
+     * Atomic read-modify-write for monitoring settings: the mute action
+     * on a notification and a settings-screen save racing each other
+     * used to resurrect the muted toggle (or drop the screen's change).
+     */
+    fun updateMonitoringSettings(
+        transform: (MonitoringSettings) -> MonitoringSettings
+    ): MonitoringSettings = synchronized(sessionLock) {
+        val updated = transform(readMonitoringSettings())
+        val editor = prefs.edit(); stageMonitoringSettings(editor, updated); editor.apply()
+        updated
+    }
 
     /** Only the current credential may read or update the monitoring baseline. */
     private fun monitoringJson(session: Session, key: String): org.json.JSONObject = synchronized(sessionLock) {
@@ -338,7 +530,7 @@ class SessionStore(context: Context) {
         val editor = prefs.edit()
         if (!sameOwner) {
             // Old global values have no reliable owner: retain them but do not reuse them.
-            listOf("monitor_users_v2", "monitor_nodes_v2", "monitor_flags_v2", "monitor_counts_v2", "monitor_sig_v2").forEach(editor::remove)
+            listOf("monitor_users_v2", "monitor_nodes_v2", "monitor_flags_v2", "monitor_counts_v2", "monitor_sig_v2", "monitor_sig_users_v2", "monitor_sig_nodes_v2").forEach(editor::remove)
             editor.putString("monitor_owner_v2", owner)
         }
         update(editor, sameOwner)
@@ -389,6 +581,137 @@ class SessionStore(context: Context) {
     }
 
     /**
+     * Per-domain baseline signature ("users" / "nodes"). One shared
+     * signature let a permanently failing node endpoint keep every
+     * domain stale and silence all worker alerts.
+     */
+    fun readMonitoringSignature(session: Session, domain: String): String? =
+        synchronized(sessionLock) {
+            if (read() != session ||
+                prefs.getString("monitor_owner_v2", null) != offlineCacheOwner(session)
+            ) {
+                return@synchronized null
+            }
+            prefs.getString("monitor_sig_${domain}_v2", null)
+        }
+
+    fun saveMonitoringSignature(session: Session, domain: String, signature: String) =
+        updateMonitoringState(session) { editor, _ ->
+            editor.putString("monitor_sig_${domain}_v2", signature)
+        }
+
+    /**
+     * Atomically claim an alert latch: true only for the caller that
+     * flips it false->true. Foreground and worker evaluating the same
+     * violation concurrently used to both post; now one wins and the
+     * loser stays silent. Release it again if delivery was dropped.
+     */
+    fun claimAlertFlag(session: Session, key: String): Boolean = synchronized(sessionLock) {
+        if (read() != session) return@synchronized false
+        if (readAlertFlag(session, key)) return@synchronized false
+        saveAlertFlag(session, key, true)
+        true
+    }
+
+    /** Atomic strike counter for panel-offline (shared fg/bg). */
+    fun incrementAlertCount(session: Session, key: String): Int = synchronized(sessionLock) {
+        val next = readAlertCount(session, key) + 1
+        saveAlertCount(session, key, next)
+        next
+    }
+
+    /**
+     * Atomically claim one user's baseline transition old->new before
+     * posting, so the other engine cannot post the same transition.
+     * Revert with [revertNotificationState] when delivery was dropped.
+     */
+    fun claimNotificationState(session: Session, userId: Long, old: String, new: String): Boolean =
+        synchronized(sessionLock) {
+            // A worker finishing after logout/expiry must not claim (and
+            // then post) for a session that is no longer active.
+            if (read() != session) return@synchronized false
+            val current = readNotificationStates(session)
+            if (current[userId] != old) return@synchronized false
+            saveNotificationStates(session, current + (userId to new))
+            true
+        }
+
+    fun revertNotificationState(session: Session, userId: Long, claimed: String, old: String) =
+        synchronized(sessionLock) {
+            val current = readNotificationStates(session)
+            if (current[userId] == claimed) {
+                saveNotificationStates(session, current + (userId to old))
+            }
+            Unit
+        }
+
+    fun claimNodeState(session: Session, nodeId: Int, old: Boolean, new: Boolean): Boolean =
+        synchronized(sessionLock) {
+            if (read() != session) return@synchronized false
+            val current = readNodeStates(session)
+            if (current[nodeId] != old) return@synchronized false
+            saveNodeStates(session, current + (nodeId to new))
+            true
+        }
+
+    fun revertNodeState(session: Session, nodeId: Int, claimed: Boolean, old: Boolean) =
+        synchronized(sessionLock) {
+            val current = readNodeStates(session)
+            if (current[nodeId] == claimed) {
+                saveNodeStates(session, current + (nodeId to old))
+            }
+            Unit
+        }
+
+    /**
+     * Write the refreshed user baseline without clobbering a transition
+     * the other engine claimed/advanced meanwhile: entries whose stored
+     * value is neither [old] nor [new] were moved by someone else and
+     * are kept; vanished users are dropped only if untouched.
+     */
+    fun mergeNotificationStates(
+        session: Session,
+        old: Map<Long, String>,
+        new: Map<Long, String>
+    ) = synchronized(sessionLock) {
+        if (read() != session) return@synchronized
+        val current = readNotificationStates(session)
+        val merged = current.toMutableMap()
+        for ((id, newState) in new) {
+            val stored = current[id]
+            if (stored == null || stored == old[id] || stored == newState) {
+                merged[id] = newState
+            }
+        }
+        for (id in old.keys - new.keys) {
+            if (current[id] == old[id]) merged.remove(id)
+        }
+        saveNotificationStates(session, merged)
+        Unit
+    }
+
+    fun mergeNodeStates(
+        session: Session,
+        old: Map<Int, Boolean>,
+        new: Map<Int, Boolean>
+    ) = synchronized(sessionLock) {
+        if (read() != session) return@synchronized
+        val current = readNodeStates(session)
+        val merged = current.toMutableMap()
+        for ((id, newState) in new) {
+            val stored = current[id]
+            if (stored == null || stored == old[id] || stored == newState) {
+                merged[id] = newState
+            }
+        }
+        for (id in old.keys - new.keys) {
+            if (current[id] == old[id]) merged.remove(id)
+        }
+        saveNodeStates(session, merged)
+        Unit
+    }
+
+    /**
      * تاریخ آخرین تمدید هر کاربر، به‌صورت ISO (yyyy-MM-dd).
      *
      * پنل فیلد «تاریخ تمدید» ندارد و created_at با تمدید عوض نمی‌شود؛ پس هنگام
@@ -416,11 +739,13 @@ class SessionStore(context: Context) {
         }
     }.getOrDefault(emptyMap())
 
-    fun saveRenewalDate(baseUrl: String, userId: Long, isoDate: String) {
-        val obj = org.json.JSONObject(prefs.getString("renewal_dates", "{}") ?: "{}")
-        obj.put("$baseUrl|$userId", isoDate)
-        prefs.edit().putString("renewal_dates", obj.toString()).apply()
-    }
+    fun saveRenewalDate(baseUrl: String, userId: Long, isoDate: String) =
+        synchronized(sessionLock) {
+            val obj = org.json.JSONObject(prefs.getString("renewal_dates", "{}") ?: "{}")
+            obj.put("$baseUrl|$userId", isoDate)
+            prefs.edit().putString("renewal_dates", obj.toString()).apply()
+            Unit
+        }
 
     /**
      * Explicit period records for periods this app started. Unlike a bare
@@ -456,7 +781,8 @@ class SessionStore(context: Context) {
         return UserPeriodRecord(start, totalDays, expectedExpire, obj.optLong("data_limit"))
     }
 
-    fun savePeriodRecord(baseUrl: String, userId: Long, record: UserPeriodRecord) {
+    fun savePeriodRecord(baseUrl: String, userId: Long, record: UserPeriodRecord) =
+        synchronized(sessionLock) {
         val obj = org.json.JSONObject(prefs.getString("period_records", "{}") ?: "{}")
         obj.put("$baseUrl|$userId", org.json.JSONObject().apply {
             put("start", record.start)
@@ -466,12 +792,14 @@ class SessionStore(context: Context) {
         })
         prefs.edit().putString("period_records", obj.toString()).apply()
         saveRenewalDate(baseUrl, userId, record.start)
-    }
+        Unit
+        }
 
-    fun clearPeriodRecord(baseUrl: String, userId: Long) {
+    fun clearPeriodRecord(baseUrl: String, userId: Long) = synchronized(sessionLock) {
         val obj = org.json.JSONObject(prefs.getString("period_records", "{}") ?: "{}")
         obj.remove("$baseUrl|$userId")
         prefs.edit().putString("period_records", obj.toString()).apply()
+        Unit
     }
 
     // === کش آفلاین: آخرین داده‌های موفق دریافتی (کل لیستِ لودشده، بدون محدودیت ۴۰۰تایی) ===
@@ -652,22 +980,7 @@ class SessionStore(context: Context) {
     }.getOrDefault(emptyMap())
 
     fun saveDebtors(map: Map<String, com.mrm.pgmanager.data.model.DebtorInfo>) = synchronized(debtorLock) {
-        val arr = org.json.JSONArray()
-        map.values.forEach { d ->
-            arr.put(org.json.JSONObject().apply {
-                put("username", d.username)
-                put("baseUrl", d.baseUrl)
-                put("amount", d.amount)
-                put("currency", d.currency)
-                put("markedAt", d.markedAt)
-                put("notes", d.notes)
-                put("autoDisabled", d.autoDisabled)
-                put("userId", d.userId)
-                put("autoDisabledByApp", d.autoDisabledByApp)
-                put("ownerAdmin", d.ownerAdmin)
-            })
-        }
-        prefs.edit().putString("debtors", arr.toString()).apply()
+        val editor = prefs.edit(); stageDebtors(editor, map); editor.apply()
     }
 
     fun getDebtor(baseUrl: String, username: String): com.mrm.pgmanager.data.model.DebtorInfo? {
@@ -724,13 +1037,17 @@ class SessionStore(context: Context) {
         secureScreen = prefs.getBoolean("ui_secure_screen", false),
         fontScalePercent = readFontScalePercent()
     )
-    fun saveUiPrefs(p: com.mrm.pgmanager.data.model.UiPrefs) = prefs.edit()
-        .putBoolean("ui_haptics", p.hapticsEnabled)
-        .putBoolean("ui_reduce_motion", p.reduceMotion)
-        .putBoolean("ui_secure_screen", p.secureScreen)
-        .putInt(FONT_SCALE_KEY, AppFontScale.normalize(p.fontScalePercent))
-        .putInt(LEGACY_FONT_SCALE_KEY, AppFontScale.toLegacyPercent(p.fontScalePercent))
-        .apply()
+    internal fun stageUiPrefs(editor: android.content.SharedPreferences.Editor, p: com.mrm.pgmanager.data.model.UiPrefs) {
+        editor.putBoolean("ui_haptics", p.hapticsEnabled)
+            .putBoolean("ui_reduce_motion", p.reduceMotion)
+            .putBoolean("ui_secure_screen", p.secureScreen)
+            .putInt(FONT_SCALE_KEY, AppFontScale.normalize(p.fontScalePercent))
+            .putInt(LEGACY_FONT_SCALE_KEY, AppFontScale.toLegacyPercent(p.fontScalePercent))
+    }
+
+    fun saveUiPrefs(p: com.mrm.pgmanager.data.model.UiPrefs) {
+        val editor = prefs.edit(); stageUiPrefs(editor, p); editor.apply()
+    }
 
     // === تنظیمات پشتیبان‌گیری ===
     fun readBackupUri(): String? = prefs.getString("backup_uri", null)
@@ -750,4 +1067,26 @@ class SessionStore(context: Context) {
     fun saveLastBackupSuccess(ok: Boolean) = prefs.edit().putBoolean("backup_last_ok", ok).apply()
     fun readLastBackupMessage(): String = prefs.getString("backup_last_msg", "") ?: ""
     fun saveLastBackupMessage(m: String) = prefs.edit().putString("backup_last_msg", m).apply()
+
+    internal fun stageBackupSettings(
+        editor: android.content.SharedPreferences.Editor,
+        enabled: Boolean,
+        intervalHours: Int,
+        keepCount: Int
+    ) {
+        editor.putBoolean("backup_enabled", enabled)
+            .putInt("backup_interval_hours", intervalHours.coerceIn(0, 720))
+            .putInt("backup_keep_count", keepCount.coerceIn(2, 30))
+    }
+
+    internal fun stageLastBackup(
+        editor: android.content.SharedPreferences.Editor,
+        at: Long,
+        success: Boolean,
+        message: String
+    ) {
+        editor.putLong("backup_last_at", at)
+            .putBoolean("backup_last_ok", success)
+            .putString("backup_last_msg", message)
+    }
 }

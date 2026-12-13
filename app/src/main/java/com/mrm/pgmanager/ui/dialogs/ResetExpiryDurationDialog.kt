@@ -73,7 +73,7 @@ fun ResetExpiryDurationDialog(onDismiss: () -> Unit, onConfirm: (Int) -> Unit) {
                     icon = AppIcon.Check,
                     onClick = {
                         val normalized = com.mrm.pgmanager.utils.normalizePersianDigits(days)
-                        val n = normalized.toIntOrNull()?.takeIf { it > 0 }
+                        val n = normalized.toIntOrNull()?.takeIf { it in 1..com.mrm.pgmanager.utils.FormDuration.MAX_DAYS }
                         if (n == null) error = invalidMsg
                         else onConfirm(n)
                     }

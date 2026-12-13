@@ -38,7 +38,6 @@ import com.mrm.pgmanager.ui.components.PickerOptionRow
 import com.mrm.pgmanager.ui.components.PGTextButton
 import com.mrm.pgmanager.ui.designsystem.DsFont
 import com.mrm.pgmanager.ui.designsystem.DsComponent
-import com.mrm.pgmanager.ui.designsystem.DsSemantic
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -152,7 +151,14 @@ private fun CleanupToolsCard(
                 busy = false
                 throw error
             } catch (error: Exception) {
-                failure = ApiErrorMapper.friendly(context, error)
+                val partial = error as? com.mrm.pgmanager.data.api.CleanupDeleteException
+                failure = if (partial != null) {
+                    context.getString(
+                        R.string.us_cleanup_partial,
+                        partial.deleted, partial.total,
+                        partial.cause?.let { ApiErrorMapper.friendly(context, it) } ?: ""
+                    )
+                } else ApiErrorMapper.friendly(context, error)
             }
             busy = false
         }
@@ -285,14 +291,22 @@ private fun CleanupToolsCard(
             } ?: ""),
             confirmLabel = stringResource(R.string.ps_cleanup_delete),
             danger = true,
+            confirmWord = stringResource(R.string.us_confirm_delete_word),
             onDismiss = { confirmDelete = false },
             onConfirm = {
                 confirmDelete = false
                 if (frozen != null) {
                     run({ AdminAccess.canFor(session, "users", "delete") }) {
-                        val removed = PanelApi.deleteFrozenCleanup(session, frozen)
-                        preview = null
-                        context.getString(R.string.ps_cleanup_deleted_result, removed)
+                        try {
+                            val removed = PanelApi.deleteFrozenCleanup(session, frozen)
+                            preview = null
+                            context.getString(R.string.ps_cleanup_deleted_result, removed)
+                        } catch (error: Exception) {
+                            // Partial or failed: the frozen preview no
+                            // longer matches the panel; force a re-preview.
+                            preview = null
+                            throw error
+                        }
                     }
                 }
             }
@@ -517,7 +531,7 @@ private fun OutlinedDangerPill(
     onClick: () -> Unit
 ) {
     val theme = LocalThemeState.current
-    val color = if (enabled) DsSemantic.Danger else theme.mutedColor.copy(alpha = 0.5f)
+    val color = if (enabled) theme.dangerTextColor else theme.mutedColor.copy(alpha = 0.5f)
     Box(
         modifier.heightIn(min = DsComponent.ButtonCompact).clip(DsRadius.Full)
             .border(BorderStroke(DsBorder.Hairline, color.copy(alpha = 0.55f)), DsRadius.Full)

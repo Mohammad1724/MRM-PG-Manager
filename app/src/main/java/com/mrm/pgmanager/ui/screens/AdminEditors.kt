@@ -62,6 +62,7 @@ import com.mrm.pgmanager.data.model.PermissionScope
 import com.mrm.pgmanager.data.model.Session
 import com.mrm.pgmanager.data.model.UserEditorFields
 import com.mrm.pgmanager.data.model.UserTemplateItem
+import com.mrm.pgmanager.data.model.UsernameValidation
 import com.mrm.pgmanager.ui.components.AppIcon
 import com.mrm.pgmanager.ui.components.LocalFormEnabled
 import com.mrm.pgmanager.ui.components.LocalPageActive
@@ -82,7 +83,6 @@ import com.mrm.pgmanager.ui.components.MrmText
 import com.mrm.pgmanager.ui.components.OptionPickerDialog
 import com.mrm.pgmanager.ui.components.PickerOptionRow
 import com.mrm.pgmanager.ui.designsystem.DsComponent
-import com.mrm.pgmanager.ui.designsystem.DsSemantic
 import com.mrm.pgmanager.ui.designsystem.DsSpacing
 import com.mrm.pgmanager.ui.theme.LocalThemeState
 import com.mrm.pgmanager.utils.ApiErrorKind
@@ -113,6 +113,8 @@ internal fun EditorPageScaffold(
     blocked: Boolean = false,
     saveLabel: String,
     onSave: () -> Unit,
+    /** False for an untouched edit form: no empty write to the panel. */
+    saveEnabled: Boolean = true,
     // حذف در فوتر است (کپسولِ خطرِ دورخطی)، نه دکمهٔ خنثیِ تمام‌عرضِ تهِ اسکرول.
     deleteLabel: String? = null,
     onDelete: (() -> Unit)? = null,
@@ -158,7 +160,7 @@ internal fun EditorPageScaffold(
                 }
             }
             InfraEditorFooter(cancelLabel = stringResource(R.string.cancel), saveLabel = saveLabel,
-                onCancel = onBack, onSave = onSave, saveEnabled = !blocked,
+                onCancel = onBack, onSave = onSave, saveEnabled = saveEnabled && !blocked,
                 saving = saving, busy = busy, userFormStyle = userFormStyle, saveIcon = saveIcon, floating = floating)
         }
     }
@@ -421,7 +423,21 @@ fun AdminEditorPage(
             onHoldTimeoutMax = ovOptLong(ovHoldMaxText, days = true, key = "ovHoldMax")
         )
         val errors = buildSet {
-            if (isCreate && username.isBlank()) add("username")
+            if (isCreate && UsernameValidation.validate(username) != null) add("username")
+            // URL/domain fields were sent unchecked; validate only values
+            // the admin actually changed so a legacy stored value cannot
+            // block an unrelated edit.
+            fun changedUrl(value: String, initialValue: String?): Boolean {
+                val v = value.trim()
+                return v != initialValue.orEmpty().trim() && v.isNotEmpty() &&
+                    !Regex("^https?://[^\\s/]+\\.[^\\s]+$", RegexOption.IGNORE_CASE).matches(v)
+            }
+            if (changedUrl(discord, initial?.discordWebhook)) add("discord")
+            if (changedUrl(supportUrl, initial?.supportUrl)) add("supportUrl")
+            val domain = subDomain.trim()
+            if (domain != initial?.subDomain.orEmpty().trim() && domain.isNotEmpty() &&
+                !Regex("^[a-zA-Z0-9]([a-zA-Z0-9-]*[a-zA-Z0-9])?(\\.[a-zA-Z0-9]([a-zA-Z0-9-]*[a-zA-Z0-9])?)+$").matches(domain)
+            ) add("subDomain")
             if ((isCreate || password.isNotBlank()) && password.length < 12) add("password")
             if (AdminEditorFields.passwordConfirmRequired(isCreate, password) &&
                 !AdminEditorFields.passwordConfirmMatches(password, passwordConfirm)
@@ -531,7 +547,7 @@ fun AdminEditorPage(
         deleting = deleting, blocked = writeBlocked,
         // ساخت با همان عبارتِ ساختِ موجود، نه «Save changes».
         saveLabel = stringResource(if (isCreate) R.string.ar_add_admin else R.string.ue_save),
-        onSave = ::save,
+        onSave = ::save, saveEnabled = isCreate || dirty,
         deleteLabel = if (canDelete) stringResource(R.string.ar_admin_delete) else null,
         onDelete = if (canDelete) ({ confirmDelete = true }) else null,
         error = error,
@@ -544,7 +560,7 @@ fun AdminEditorPage(
                     value = username,
                     onChange = { username = it; fieldErrors = fieldErrors - "username" },
                     enabled = !busy,
-                    error = if ("username" in fieldErrors) stringResource(R.string.ar_username_required) else null
+                    error = if ("username" in fieldErrors) stringResource(if (username.isBlank()) R.string.ar_username_required else R.string.ar_username_invalid) else null
                 )
             } else {
                 HostEditorTextField(
@@ -557,7 +573,7 @@ fun AdminEditorPage(
                 // فیلد است (نه placeholder که با تایپ ناپدید شود).
                 InfraFieldLabel(
                     stringResource(if (isCreate) R.string.ar_admin_password else R.string.ar_admin_password_new),
-                    color = if ("password" in fieldErrors) DsSemantic.Danger else null
+                    color = if ("password" in fieldErrors) LocalThemeState.current.dangerTextColor else null
                 )
                 PGFormInput(
                     value = password,
@@ -580,7 +596,7 @@ fun AdminEditorPage(
             Column(verticalArrangement = Arrangement.spacedBy(DsSpacing.Xs)) {
                 InfraFieldLabel(
                     stringResource(R.string.ar_admin_password_confirm),
-                    color = if ("passwordConfirm" in fieldErrors) DsSemantic.Danger else null
+                    color = if ("passwordConfirm" in fieldErrors) LocalThemeState.current.dangerTextColor else null
                 )
                 PGFormInput(
                     value = passwordConfirm,
@@ -672,7 +688,8 @@ fun AdminEditorPage(
             )
             HostEditorTextField(
                 label = stringResource(R.string.ar_admin_discord),
-                value = discord, onChange = { discord = it }, enabled = !busy, technical = true
+                value = discord, onChange = { discord = it; fieldErrors = fieldErrors - "discord" }, enabled = !busy, technical = true,
+                error = if ("discord" in fieldErrors) stringResource(R.string.ar_url_invalid) else null
             )
             HostEditorTextField(
                 label = stringResource(R.string.ar_admin_profile_title),
@@ -680,11 +697,13 @@ fun AdminEditorPage(
             )
             HostEditorTextField(
                 label = stringResource(R.string.ar_admin_support_url),
-                value = supportUrl, onChange = { supportUrl = it }, enabled = !busy, technical = true
+                value = supportUrl, onChange = { supportUrl = it; fieldErrors = fieldErrors - "supportUrl" }, enabled = !busy, technical = true,
+                error = if ("supportUrl" in fieldErrors) stringResource(R.string.ar_url_invalid) else null
             )
             HostEditorTextField(
                 label = stringResource(R.string.ar_admin_sub_domain),
-                value = subDomain, onChange = { subDomain = it }, enabled = !busy, technical = true
+                value = subDomain, onChange = { subDomain = it; fieldErrors = fieldErrors - "subDomain" }, enabled = !busy, technical = true,
+                error = if ("subDomain" in fieldErrors) stringResource(R.string.ar_domain_invalid) else null
             )
             HostEditorTextField(
                 label = stringResource(R.string.ar_admin_sub_template),
@@ -1222,7 +1241,7 @@ fun RoleEditorPage(
 
     suspend fun loadTemplates() {
         templatesLoading = true
-        runCatching { PanelApi.userTemplates(session) }
+        runCatching { PanelApi.userTemplatesForPicker(session) }
             .onSuccess { templates = it; templatesError = null; templatesNoPermission = false }
             .onFailure {
                 templatesNoPermission = ApiErrorMapper.kindOf(it) == ApiErrorKind.FORBIDDEN
@@ -1429,7 +1448,7 @@ fun RoleEditorPage(
         saving = saving,
         deleting = deleting, blocked = writeBlocked,
         saveLabel = stringResource(if (isCreate) R.string.ar_add_role else R.string.ue_save),
-        onSave = ::save,
+        onSave = ::save, saveEnabled = isCreate || dirty,
         deleteLabel = if (canDelete) stringResource(R.string.ar_role_delete) else null,
         onDelete = if (canDelete) ({ confirmDelete = true }) else null,
         error = error,

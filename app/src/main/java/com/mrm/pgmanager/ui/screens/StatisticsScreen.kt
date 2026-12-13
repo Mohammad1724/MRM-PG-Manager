@@ -44,6 +44,7 @@ import com.mrm.pgmanager.data.api.NodeWriteUnconfirmedException
 import com.mrm.pgmanager.data.cache.PanelCache
 import com.mrm.pgmanager.data.AdminAccess
 import com.mrm.pgmanager.data.model.CountMetric
+import com.mrm.pgmanager.data.model.MonitoringSettings
 import com.mrm.pgmanager.data.model.NodeUsage
 import com.mrm.pgmanager.data.model.PanelNode
 import com.mrm.pgmanager.data.model.Session
@@ -70,6 +71,7 @@ import com.mrm.pgmanager.utils.PanelVersion
 import com.mrm.pgmanager.utils.formatPercent
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 
 /**
@@ -104,6 +106,7 @@ private sealed interface NodeUsageState {
 @Composable
 fun StatisticsScreen(
     session: Session,
+    settings: MonitoringSettings = MonitoringSettings(),
     onSessionExpired: () -> Unit = {},
     onOpenSettings: () -> Unit = {},
     onOpenNodeLogs: (Int) -> Unit = {}
@@ -120,11 +123,18 @@ fun StatisticsScreen(
     val scope = rememberCoroutineScope()
     // مثلِ داشبورد: صفحه با آخرین دادهٔ حافظه ساخته می‌شود تا سوایپ خالی نباشد.
     // فیلترهای واقعی (قبلاً رشتهٔ ثابت و بی‌اثر بودند)
-    var selectedNode by remember { mutableStateOf<PanelNode?>(null) }
+    // Filters and scroll survive tab switches (pager disposes the page):
+    // retained in SessionMemory like the users screen state.
+    val retainedStats = androidx.lifecycle.viewmodel.compose.viewModel<SessionMemory>()
+        .bucket("statistics")
+    var selectedNode by retainedStats.retain("selectedNode") { mutableStateOf<PanelNode?>(null) }
     var nodeMenuOpen by remember { mutableStateOf(false) }
-    var trafficRange by remember { mutableStateOf(StatsRange.LAST_24H) }
-    var countRange by remember { mutableStateOf(StatsRange.LAST_24H) }
-    var countMetric by remember { mutableStateOf(CountMetric.ONLINE) }
+    var trafficRange by retainedStats.retain("trafficRange") { mutableStateOf(StatsRange.LAST_24H) }
+    var countRange by retainedStats.retain("countRange") { mutableStateOf(StatsRange.LAST_24H) }
+    var countMetric by retainedStats.retain("countMetric") { mutableStateOf(CountMetric.ONLINE) }
+    val statsScrollState = retainedStats.retain("scroll") {
+        androidx.compose.foundation.ScrollState(0)
+    }
     var metricMenuOpen by remember { mutableStateOf(false) }
     val statsKey = PanelCache.statsKey(session)
     val trafficKey = PanelCache.statsTrafficQueryKey(session, trafficRange.name, selectedNode?.id)
@@ -149,6 +159,15 @@ fun StatisticsScreen(
     var nodeStats by remember(session) { mutableStateOf<Map<Int, com.mrm.pgmanager.data.model.NodeRealtime>>(emptyMap()) }
     // اولین پاسخِ realtime هنوز نیامده: تا آن موقع به‌جای برچسبِ خطا، اسپینر خنثی.
     var nodeStatsLoaded by remember(session) { mutableStateOf(false) }
+    // شکستِ خودِ درخواست realtime جدا از «نود در پاسخ نبود» است؛ وگرنه هر
+    // نودی (حتی غیرفعال) «آمار زنده ندارد» می‌گرفت.
+    var nodeStatsError by remember(session) { mutableStateOf<String?>(null) }
+    // تازگیِ دادهٔ روی صفحه: از سنِ کشِ اولیه یا آخرین واکشیِ موفقِ سیستم.
+    var lastUpdatedAt by remember(session) {
+        val oldestAge = listOf(statsKey, trafficKey, countKey, nodesKey)
+            .mapNotNull { PanelCache.ageMs(it) }.maxOrNull()
+        mutableStateOf(oldestAge?.let { System.currentTimeMillis() - it })
+    }
     // خطای واکشی فهرست نودها (جدا از خطای system stats) تا خطای گذرا «نودی وجود ندارد» نگوییم.
     var nodesError by remember(session) { mutableStateOf<String?>(null) }
     var reconnecting by remember { mutableStateOf<Int?>(null) }
@@ -190,6 +209,13 @@ fun StatisticsScreen(
                 if (it is kotlinx.coroutines.CancellationException) throw it
                 currentCoroutineContext().ensureActive()
                 if (PanelApi.isUnauthorized(it)) { notifySessionExpired(); return@onFailure }
+                if (com.mrm.pgmanager.utils.ApiErrorMapper.kindOf(it) ==
+                    com.mrm.pgmanager.utils.ApiErrorKind.FORBIDDEN) {
+                    // Permission revoked mid-session: drop cached node
+                    // usage too, not just this card.
+                    PanelCache.invalidatePrefix(PanelCache.statsNodeUsageKey(session))
+                    nodeUsage = null; nodeStats = emptyMap(); nodeStatsLoaded = false
+                }
                 if (request == outboundRequest && AdminAccess.canFor(session, "nodes", "stats")) {
                     outboundState = if (ApiErrorMapper.httpCodeOf(it) == 404) OutboundLoadState.Unsupported
                     else OutboundLoadState.Failed(ApiErrorMapper.friendly(context, it))
@@ -216,22 +242,31 @@ fun StatisticsScreen(
         fun isCurrent() = request == loadRequest && requestedTraffic == trafficRange &&
             requestedNode == selectedNode?.id && requestedCount == countRange && requestedMetric == countMetric
         var expired = false
+        var sectionFailures = 0
         suspend fun <T> receive(
             call: suspend () -> T,
             onError: (String) -> Unit = { resourceError = it },
+            onForbidden: () -> Unit = {},
             accept: (T) -> Unit
         ) {
             if (expired) return
             try {
                 val result = call()
                 currentCoroutineContext().ensureActive()
-                if (isCurrent()) accept(result)
+                if (isCurrent()) accept(result) else sectionFailures++
             } catch (e: kotlinx.coroutines.CancellationException) { throw e }
             catch (e: Exception) {
                 // نشستِ مرده: کاربر روی صفحهٔ بی‌جان نماند؛ مثل داشبورد به
                 // ورود دوباره برگردد و بقیهٔ درخواست‌ها هم قطع شوند.
-                if (PanelApi.isUnauthorized(e)) { expired = true; notifySessionExpired(); return }
-                if (isCurrent()) onError(ApiErrorMapper.friendly(context, e))
+                if (PanelApi.isUnauthorized(e)) { expired = true; sectionFailures++; notifySessionExpired(); return }
+                sectionFailures++
+                if (isCurrent()) {
+                    // 403 = permission revoked: cached data for that
+                    // resource must go, not linger under an error banner.
+                    if (com.mrm.pgmanager.utils.ApiErrorMapper.kindOf(e) ==
+                        com.mrm.pgmanager.utils.ApiErrorKind.FORBIDDEN) onForbidden()
+                    onError(ApiErrorMapper.friendly(context, e))
+                }
             }
         }
         if (!silent) loading = true
@@ -240,37 +275,88 @@ fun StatisticsScreen(
         countLoading = true; countError = null
         if (canNodeStats) { nodeUsageLoading = true; nodeUsageError = null }
         try {
-            receive({ PanelApi.systemStats(session) }, onError = { loadError = it }) {
-                stats = it; loadError = null; PanelCache.put(statsKey, it)
-                com.mrm.pgmanager.data.PanelSupport.updateFrom(it)
-            }
-            // خطای /api/system فقط کارتِ سیستم را می‌بندد؛ بخش‌های سالمِ
-            // دیگر (ترافیک/تعداد/نودها) همچنان بارگذاری و نمایش داده می‌شوند.
-            receive({ PanelApi.trafficUsage(session, requestedTraffic, requestedNode) },
-                onError = { trafficError = it }) {
-                trafficPoints = it; PanelCache.put(requestedTrafficKey, it)
-            }
-            receive({ PanelApi.userCountMetric(session, requestedMetric, requestedCount) },
-                onError = { countError = it }) {
-                countResult = it; PanelCache.put(requestedCountKey, it)
-            }
-            try {
-                if (expired) return
-                val fresh = PanelApi.nodesStrict(session)
-                currentCoroutineContext().ensureActive()
-                if (isCurrent()) { nodes = fresh; nodesError = null; PanelCache.put(nodesKey, fresh) }
-            } catch (e: kotlinx.coroutines.CancellationException) { throw e }
-            catch (e: Exception) {
-                if (PanelApi.isUnauthorized(e)) { expired = true; notifySessionExpired() }
-                else if (isCurrent()) nodesError = ApiErrorMapper.friendly(context, e)
-            }
-            if (canNodeStats) {
-                receive({ PanelApi.nodeRealtimeStats(session) }) { nodeStats = it }
-                if (isCurrent()) nodeStatsLoaded = true
-                receive({ PanelApi.nodeUsage(session, requestedTraffic, requestedNode) },
-                    onError = { nodeUsageError = it }) {
-                    nodeUsage = it; PanelCache.put(requestedUsageKey, it)
+            // Sections load in parallel: sequentially awaiting six
+            // requests made the page as slow as their sum. Each section
+            // still fails independently; state writes stay on Main.
+            kotlinx.coroutines.coroutineScope {
+                launch {
+                    receive({ PanelApi.systemStats(session) }, onError = { loadError = it },
+                        onForbidden = { stats = null; PanelCache.invalidate(statsKey) }) {
+                        stats = it; loadError = null; PanelCache.put(statsKey, it)
+                        com.mrm.pgmanager.data.PanelSupport.updateFrom(it)
+                    }
                 }
+                launch {
+                    receive({ PanelApi.trafficUsage(session, requestedTraffic, requestedNode) },
+                        onError = { trafficError = it },
+                        onForbidden = {
+                            trafficPoints = emptyList()
+                            PanelCache.invalidatePrefix(PanelCache.statsTrafficKey(session))
+                        }) {
+                        trafficPoints = it; PanelCache.put(requestedTrafficKey, it)
+                    }
+                }
+                launch {
+                    receive({ PanelApi.userCountMetric(session, requestedMetric, requestedCount) },
+                        onError = { countError = it },
+                        onForbidden = {
+                            countResult = null
+                            PanelCache.invalidatePrefix(PanelCache.statsCountKey(session))
+                        }) {
+                        countResult = it; PanelCache.put(requestedCountKey, it)
+                    }
+                }
+                launch {
+                    try {
+                        if (!expired) {
+                            val fresh = PanelApi.nodesStrict(session)
+                            currentCoroutineContext().ensureActive()
+                            if (isCurrent()) {
+                                nodes = fresh; nodesError = null; PanelCache.put(nodesKey, fresh)
+                            } else sectionFailures++
+                        }
+                    } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+                    catch (e: Exception) {
+                        sectionFailures++
+                        if (PanelApi.isUnauthorized(e)) { expired = true; notifySessionExpired() }
+                        else if (isCurrent()) {
+                            if (com.mrm.pgmanager.utils.ApiErrorMapper.kindOf(e) ==
+                                com.mrm.pgmanager.utils.ApiErrorKind.FORBIDDEN) {
+                                nodes = emptyList(); selectedNode = null
+                                PanelCache.invalidate(nodesKey)
+                            }
+                            nodesError = ApiErrorMapper.friendly(context, e)
+                        }
+                    }
+                }
+                if (canNodeStats) {
+                    launch {
+                        receive({ PanelApi.nodeRealtimeStats(session) },
+                            onError = { nodeStatsError = it },
+                            onForbidden = {
+                                nodeStats = emptyMap(); nodeStatsLoaded = false
+                                PanelCache.invalidatePrefix(PanelCache.statsNodeUsageKey(session))
+                            }) {
+                            nodeStats = it; nodeStatsError = null; nodeStatsLoaded = true
+                        }
+                    }
+                    launch {
+                        receive({ PanelApi.nodeUsage(session, requestedTraffic, requestedNode) },
+                            onError = { nodeUsageError = it },
+                            onForbidden = {
+                                nodeUsage = null
+                                PanelCache.invalidatePrefix(PanelCache.statsNodeUsageKey(session))
+                            }) {
+                            nodeUsage = it; PanelCache.put(requestedUsageKey, it)
+                        }
+                    }
+                }
+            }
+            // The freshness label covers the whole page: it only moves
+            // when every section refreshed, never while stale sections
+            // sit under a fresh timestamp.
+            if (sectionFailures == 0 && isCurrent()) {
+                lastUpdatedAt = System.currentTimeMillis()
             }
         } finally {
             if (request == loadRequest) {
@@ -285,6 +371,15 @@ fun StatisticsScreen(
         if (keys.any { !PanelCache.isFresh(it) } || (canNodeStats && !nodeStatsLoaded)) load(silent = stats != null)
         else { trafficLoading = false; countLoading = false; nodeUsageLoading = false }
     }
+    // لغوِ مجوزِ nodes.stats در میانهٔ نشست: آمارِ زنده و ترافیکِ نودِ
+    // کش‌شده نباید روی صفحه بماند.
+    LaunchedEffect(canNodeStats) {
+        if (!canNodeStats) {
+            nodeStats = emptyMap(); nodeStatsLoaded = false; nodeStatsError = null
+            nodeUsage = null
+            PanelCache.invalidatePrefix(PanelCache.statsNodeUsageKey(session))
+        }
+    }
     // نودِ حذف‌شده انتخاب را به «همه» برمی‌گرداند و نامِ تازه جای برچسبِ
     // قدیمی می‌نشیند.
     LaunchedEffect(nodes) {
@@ -298,11 +393,31 @@ fun StatisticsScreen(
             try { load(true); loadOutbound() } finally { refreshing = false }
         }
     }
+    // آمار هم مثل داشبورد با همان تنظیمِ به‌روزرسانیِ خودکار تازه می‌شود؛
+    // قبلاً صفحه تا وقتی باز بود دادهٔ لحظهٔ ورود را «زنده» نشان می‌داد.
+    val pageActive = rememberUpdatedState(com.mrm.pgmanager.ui.components.LocalPageActive.current)
+    var inForeground by remember { mutableStateOf(true) }
+    val lifecycle = (context as? androidx.lifecycle.LifecycleOwner)?.lifecycle
+    DisposableEffect(lifecycle) {
+        val observer = androidx.lifecycle.LifecycleEventObserver { _, event ->
+            inForeground = event == androidx.lifecycle.Lifecycle.Event.ON_RESUME
+        }
+        lifecycle?.addObserver(observer)
+        onDispose { lifecycle?.removeObserver(observer) }
+    }
+    LaunchedEffect(session, settings.autoRefreshEnabled, settings.refreshIntervalSeconds) {
+        if (settings.autoRefreshEnabled) while (kotlinx.coroutines.currentCoroutineContext().isActive) {
+            kotlinx.coroutines.delay(settings.refreshIntervalSeconds.coerceIn(5, 3600) * 1_000L)
+            if (inForeground && pageActive.value && !refreshing) {
+                load(silent = true); loadOutbound()
+            }
+        }
+    }
     val pullState = rememberPullToRefreshState()
     PullToRefreshBox(isRefreshing = refreshing, onRefresh = { refresh() }, state = pullState,
         indicator = { DsPullRefreshIndicator(isRefreshing = refreshing, state = pullState, modifier = Modifier.align(Alignment.TopCenter), containerColor = theme.cardSurfaceColor, color = theme.accentTextColor) }) {
 
-        Column(Modifier.fillMaxSize().background(theme.backgroundColor).statusBarsPadding().verticalScroll(rememberScrollState()).padding(start = DsSpacing.Screen, end = DsSpacing.Screen, top = DsSpacing.Mid, bottom = DsSpacing.Mid), verticalArrangement = Arrangement.spacedBy(DsSpacing.Mid)) {
+        Column(Modifier.fillMaxSize().background(theme.backgroundColor).statusBarsPadding().verticalScroll(statsScrollState).padding(start = DsSpacing.Screen, end = DsSpacing.Screen, top = DsSpacing.Mid, bottom = DsSpacing.Mid), verticalArrangement = Arrangement.spacedBy(DsSpacing.Mid)) {
 
             PGScreenHeader(
         compact = true,
@@ -315,6 +430,20 @@ fun StatisticsScreen(
                 refreshLabel = refreshLabel
             )
 
+            // Freshness is explicit: cached/auto-refresh-off data must not
+            // read as live.
+            lastUpdatedAt?.let { updatedAt ->
+                Text(
+                    stringResource(
+                        R.string.wg_updated,
+                        com.mrm.pgmanager.utils.localizedDigits(
+                            java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.US)
+                                .format(java.util.Date(updatedAt)), isFa
+                        )
+                    ),
+                    fontSize = DsFont.Caption, color = theme.mutedColor
+                )
+            }
             AnimatedInfraBanner(text = resourceError, success = false) { resourceError = null }
             AnimatedInfraBanner(text = if (stats != null) loadError else null, success = false) { loadError = null }
 
@@ -334,6 +463,15 @@ fun StatisticsScreen(
                             }
                         }
                     }
+                }
+                // Without nodes.stats the filter only scopes traffic usage;
+                // live/node/outbound stats are absent, and the selector
+                // must say so instead of implying detailed node stats.
+                if (!canNodeStats) {
+                    Text(
+                        stringResource(R.string.st_node_filter_no_stats),
+                        fontSize = DsFont.Caption, color = theme.mutedColor, lineHeight = 13.sp
+                    )
                 }
             }
 
@@ -382,7 +520,9 @@ fun StatisticsScreen(
                 val cpuFraction = if (s.cpuUsage.isFinite()) (s.cpuUsage / 100f).coerceIn(0f, 1f) else 0f
                 val totalTraffic = s.incomingBandwidth + s.outgoingBandwidth
                 // ترافیک صفر: هر دو سهم صفر (نه آپلودِ ۱۰۰٪) — حلقه فقط شیار پس‌زمینه را نشان می‌دهد.
-                val (downShare, upShare) = trafficShares(s.incomingBandwidth, s.outgoingBandwidth)
+                // User perspective like node downlink/uplink: download =
+                // outgoing, upload = incoming (was reversed vs node cards).
+                val (downShare, upShare) = trafficShares(s.outgoingBandwidth, s.incomingBandwidth)
                 val (downColor, upColor) = accentPair()
 
                 // ── System
@@ -396,31 +536,31 @@ fun StatisticsScreen(
                             label = stringResource(R.string.cpu_usage),
                             // Percent lives in the ring centre only; the value is
                             // the core count (was the same percent twice).
-                            value = stringResource(R.string.cpu_cores_fmt, com.mrm.pgmanager.utils.localizedCount(s.cpuCores, isFa)),
+                            value = if (s.cpuCores > 0) stringResource(R.string.cpu_cores_fmt, com.mrm.pgmanager.utils.localizedCount(s.cpuCores, isFa)) else "—",
                             icon = AppIcon.Gauge,
                             modifier = Modifier.weight(1f).fillMaxHeight(),
                             fraction = cpuFraction,
-                            percent = cpuFraction.times(100).toInt()
+                            percent = if (s.cpuUsage.isFinite()) kotlin.math.round(cpuFraction * 100f).toInt() else null
                         )
                         PGRingStatCard(
                             label = stringResource(R.string.ram_usage),
-                            value = formatBytes(animatedBytes(s.memUsed)),
+                            value = if (s.memTotal > 0) formatBytes(animatedBytes(s.memUsed)) else "—",
                             icon = AppIcon.Memory,
                             modifier = Modifier.weight(1f).fillMaxHeight(),
                             fraction = memFraction,
-                            percent = memFraction.times(100).toInt(),
-                            sub = stringResource(R.string.of_total_fmt, com.mrm.pgmanager.utils.formatBytesIsolated(s.memTotal)) + "\n" + stringResource(R.string.free_fmt, com.mrm.pgmanager.utils.formatBytesIsolated((s.memTotal - s.memUsed).coerceAtLeast(0L)))
+                            percent = if (s.memTotal > 0) kotlin.math.round(memFraction * 100f).toInt() else null,
+                            sub = if (s.memTotal > 0) stringResource(R.string.of_total_fmt, com.mrm.pgmanager.utils.formatBytesIsolated(s.memTotal)) + "\n" + stringResource(R.string.free_fmt, com.mrm.pgmanager.utils.formatBytesIsolated((s.memTotal - s.memUsed).coerceAtLeast(0L))) else null
                         )
                     }
                     PGRingStatRow(spacing = DsSpacing.Md) {
                         PGRingStatCard(
                             label = stringResource(R.string.disk_usage),
-                            value = formatBytes(animatedBytes(s.diskUsed)),
+                            value = if (s.diskTotal > 0) formatBytes(animatedBytes(s.diskUsed)) else "—",
                             icon = AppIcon.Storage,
                             modifier = Modifier.weight(1f).fillMaxHeight(),
                             fraction = diskFraction,
-                            percent = diskFraction.times(100).toInt(),
-                            sub = stringResource(R.string.of_total_fmt, com.mrm.pgmanager.utils.formatBytesIsolated(s.diskTotal)) + "\n" + stringResource(R.string.free_fmt, com.mrm.pgmanager.utils.formatBytesIsolated((s.diskTotal - s.diskUsed).coerceAtLeast(0L)))
+                            percent = if (s.diskTotal > 0) kotlin.math.round(diskFraction * 100f).toInt() else null,
+                            sub = if (s.diskTotal > 0) stringResource(R.string.of_total_fmt, com.mrm.pgmanager.utils.formatBytesIsolated(s.diskTotal)) + "\n" + stringResource(R.string.free_fmt, com.mrm.pgmanager.utils.formatBytesIsolated((s.diskTotal - s.diskUsed).coerceAtLeast(0L))) else null
                         )
                         // حلقهٔ ترافیک سقف ندارد؛ سهمِ دانلود/آپلود را با دو سایه از
                         // رنگِ تم نشان می‌دهد.
@@ -435,29 +575,29 @@ fun StatisticsScreen(
                             ),
                             ringColor = theme.accentPrimary,
                             centerIcon = AppIcon.Storage,
-                            sub = com.mrm.pgmanager.utils.isolateLtr("↓ ${formatBytes(s.incomingBandwidth)}") + "\n" + com.mrm.pgmanager.utils.isolateLtr("↑ ${formatBytes(s.outgoingBandwidth)}")
+                            sub = com.mrm.pgmanager.utils.isolateLtr("↓ ${formatBytes(s.outgoingBandwidth)}") + "\n" + com.mrm.pgmanager.utils.isolateLtr("↑ ${formatBytes(s.incomingBandwidth)}")
                         )
                     }
                     // دانلود/آپلود — حلقه سهمِ هرکدام از کلِ ترافیک را می‌گوید.
                     PGRingStatRow(spacing = DsSpacing.Md) {
                         PGRingStatCard(
                             label = stringResource(R.string.download),
-                            value = formatBytes(animatedBytes(s.incomingBandwidth)),
+                            value = formatBytes(animatedBytes(s.outgoingBandwidth)),
                             icon = AppIcon.Download,
                             modifier = Modifier.weight(1f).fillMaxHeight(),
                             fraction = downShare,
-                            percent = (downShare * 100).toInt(),
+                            percent = if (totalTraffic > 0) kotlin.math.round(downShare * 100f).toInt() else null,
                             ringColor = downColor,
                             minHeight = 76.dp,
                             ringSize = 44.dp
                         )
                         PGRingStatCard(
                             label = stringResource(R.string.upload),
-                            value = formatBytes(animatedBytes(s.outgoingBandwidth)),
+                            value = formatBytes(animatedBytes(s.incomingBandwidth)),
                             icon = AppIcon.Upload,
                             modifier = Modifier.weight(1f).fillMaxHeight(),
                             fraction = upShare,
-                            percent = (upShare * 100).toInt(),
+                            percent = if (totalTraffic > 0) kotlin.math.round(upShare * 100f).toInt() else null,
                             ringColor = upColor,
                             minHeight = 76.dp,
                             ringSize = 44.dp
@@ -547,6 +687,11 @@ fun StatisticsScreen(
                             } else Modifier.clearAndSetSemantics {}
                         )
                     }
+                    // A failed realtime request is one error with retry —
+                    // not every node labelled unreachable.
+                    if (canNodeStats && nodeStatsError != null) {
+                        SectionErrorRow(nodeStatsError!!) { scope.launch { load(silent = true) } }
+                    }
                     val nodeActionSurface = theme.cardSurfaceColor
                     val nodeActionText = Color(WcagContrast.forTextOn(theme.accentPrimary.toArgb(), nodeActionSurface.toArgb()))
                     nodes.forEach { n ->
@@ -631,7 +776,14 @@ fun StatisticsScreen(
                                     }
                                 }
                             }
-                            if (live != null) {
+                            val livePresentation = nodeLivePresentation(
+                                status = n.status,
+                                canNodeStats = canNodeStats,
+                                loaded = nodeStatsLoaded,
+                                requestFailed = nodeStatsError != null,
+                                hasLive = live != null
+                            )
+                            if (livePresentation == NodeLivePresentation.Live && live != null) {
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(DsSpacing.Mid)) {
                                     Text(
                                         "CPU ${com.mrm.pgmanager.utils.localizedPercent(formatPercent(live.cpuUsage), isFa)}", fontSize = DsFont.Caption,
@@ -643,17 +795,23 @@ fun StatisticsScreen(
                                     )
                                 }
                                 MrmText(
-                                    stringResource(R.string.st_node_speed, com.mrm.pgmanager.utils.formatBytesIsolated(live.incomingSpeed), com.mrm.pgmanager.utils.formatBytesIsolated(live.outgoingSpeed)),
+                                    // ↓ download = outgoing, ↑ upload = incoming.
+                                    stringResource(R.string.st_node_speed, com.mrm.pgmanager.utils.formatBytesIsolated(live.outgoingSpeed), com.mrm.pgmanager.utils.formatBytesIsolated(live.incomingSpeed)),
                                     fontSize = DsFont.Caption, color = theme.tertiaryColor, maxLines = 1, isTechnical = true
                                 )
-                            } else when {
-                                // بدون مجوز nodes.stats: برچسب «آمار زنده ندارد» دروغ است؛ فقط پیام خود نود.
-                                !canNodeStats -> n.message?.let {
+                            } else when (livePresentation) {
+                                // Disabled / no-permission / request-failed:
+                                // only the node's own message, never an
+                                // "unreachable" label those states don't imply.
+                                NodeLivePresentation.Disabled,
+                                NodeLivePresentation.NoPermission,
+                                NodeLivePresentation.RequestFailed -> n.message?.let {
                                     Text(it.take(90), fontSize = DsFont.Caption, color = theme.mutedColor, maxLines = 2)
                                 }
                                 // اولین پاسخ realtime هنوز در راه است؛ اسپینر خنثی به‌جای برچسب خطا.
-                                !nodeStatsLoaded -> MrmBusyIndicator(color = theme.mutedColor, size = 14.dp, strokeWidth = 1.6.dp)
-                                // پاسخ آمد ولی این نود در نقشه نبود: واقعاً آمار زنده ندارد.
+                                NodeLivePresentation.Loading ->
+                                    MrmBusyIndicator(color = theme.mutedColor, size = 14.dp, strokeWidth = 1.6.dp)
+                                // پاسخ آمد ولی این نودِ فعال در نقشه نبود: واقعاً آمار زنده ندارد.
                                 else -> Text(
                                     n.message?.take(90) ?: stringResource(R.string.st_node_unreachable),
                                     fontSize = DsFont.Caption, color = theme.mutedColor, maxLines = 2
@@ -666,7 +824,11 @@ fun StatisticsScreen(
                 // ── Traffic Usage
                 Column(Modifier.fillMaxWidth().clip(DsRadius.Lg).background(theme.cardSurfaceColor).border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Lg).padding(DsSpacing.Card), verticalArrangement = Arrangement.spacedBy(DsSpacing.Md)) {
                     Text(stringResource(R.string.traffic_usage), fontSize = DsFont.Body, fontWeight = FontWeight.SemiBold, color = theme.inkColor)
-                    Text(stringResource(R.string.traffic_usage_desc), fontSize = DsFont.Caption, color = theme.mutedColor)
+                    Text(
+                        selectedNode?.let { stringResource(R.string.traffic_usage_desc_node, it.name) }
+                            ?: stringResource(R.string.traffic_usage_desc),
+                        fontSize = DsFont.Caption, color = theme.mutedColor
+                    )
                     // چیپ‌ها به هم می‌چسبیدند و در عرضِ باریک (یا فونتِ بزرگ) آخری
                     // نصفه بریده می‌شد؛ حالا خط می‌شکنند.
                     PGWrapRow(modifier = Modifier.fillMaxWidth().selectableGroup(), horizontalGap = DsSpacing.Xs, verticalGap = DsSpacing.Xxs) {
@@ -965,7 +1127,7 @@ private fun StatsRangeChip(label: String, selected: Boolean, onClick: () -> Unit
     ) {
         Box(
             Modifier.heightIn(min = 32.dp).clip(shape)
-                .background(dsAnimateColor(if (selected) theme.accentPrimary else theme.searchBgColor, "statsRangeBackground"))
+                .background(dsAnimateColor(if (selected) theme.primaryFill else theme.searchBgColor, "statsRangeBackground"))
                 .border(BorderStroke(if (selected) 1.dp else DsBorder.Hairline, dsAnimateColor(if (selected) theme.primaryEdge else theme.borderColor, "statsRangeBorder")), shape)
                 .padding(horizontal = DsSpacing.Mid, vertical = DsSpacing.Xs),
             contentAlignment = Alignment.Center

@@ -9,6 +9,7 @@ import com.mrm.pgmanager.data.api.PanelApi
 import com.mrm.pgmanager.data.cache.PanelCache
 import com.mrm.pgmanager.data.model.DebtorInfo
 import com.mrm.pgmanager.data.model.MonitoringSettings
+import com.mrm.pgmanager.data.model.userBaselineSignature
 import com.mrm.pgmanager.data.model.PanelUser
 import com.mrm.pgmanager.data.model.Session
 import com.mrm.pgmanager.data.model.UserFilter
@@ -615,30 +616,66 @@ internal class UsersUiState(
                 offlineAt = null
                 val settings = store.readMonitoringSettings()
                 val nextStates = list.associate { u ->
-                    val usage = if (u.dataLimit > 0L) ((u.usedTraffic * 100L) / u.dataLimit).toInt() else 0
+                    val usage = if (u.dataLimit > 0L) com.mrm.pgmanager.utils.roundedPercent(u.usedTraffic, u.dataLimit) else 0
                     val nearExpiry = DateLogic.isNearExpiry(u.expire, settings.nearExpiryDays)
                     u.id to "${u.status}|$usage|$nearExpiry"
                 }
-                if (lastUserStates.isNotEmpty() && settings.notificationsEnabled) {
+                // Shared baseline with the background worker (this used
+                // to be an in-memory map, so foreground and worker both
+                // posted the same transition, and a stale user signature
+                // re-baselines silently exactly like the worker).
+                // Transitions are claimed atomically; a dropped
+                // notification keeps the old entry so it retries.
+                val signature = settings.userBaselineSignature()
+                val baselineStale = store.readMonitoringSignature(session, "users") != signature
+                val oldStates = store.readNotificationStates(session)
+                val advanced = nextStates.toMutableMap()
+                val perUserNotifications = settings.notificationsEnabled &&
+                    (settings.notifyLimited || settings.notifyExpired || settings.notifyNearLimit || settings.notifyNearExpiry)
+                if (perUserNotifications && !baselineStale && oldStates.isNotEmpty()) {
                     list.forEach { u ->
-                        val previous = lastUserStates[u.id] ?: return@forEach
+                        val previous = oldStates[u.id] ?: return@forEach
                         val current = nextStates[u.id] ?: return@forEach
                         if (previous == current) return@forEach
-                        // F2: kind همان کلید MUTE_TARGETS است تا اعلان پیش‌زمینه هم
-                        // دکمه‌ی بی‌صداکردن داشته باشد و IDاش با ورکر یکی بماند.
-                        fun notify(kind: String, title: String, text: String) = NotificationHelper.post(context, com.mrm.pgmanager.utils.NotificationIds.userEvent(kind, u.id), NotificationHelper.CHANNEL_EVENTS, title, text, targetUsername = u.username, targetSession = session, targetUserId = u.id, kind = kind)
-                        if (settings.notifyLimited && u.status == "limited" && !previous.startsWith("limited")) notify("limited", context.getString(R.string.us_n_limited), context.getString(R.string.us_n_limited_body, u.username))
-                        if (settings.notifyExpired && u.status == "expired" && !previous.startsWith("expired")) notify("expired", context.getString(R.string.us_n_expired), context.getString(R.string.us_n_expired_body, u.username))
-                        val usage = if (u.dataLimit > 0L) ((u.usedTraffic * 100L) / u.dataLimit).toInt() else 0
+                        val usage = if (u.dataLimit > 0L) com.mrm.pgmanager.utils.roundedPercent(u.usedTraffic, u.dataLimit) else 0
                         val oldUsage = previous.split("|").getOrNull(1)?.toIntOrNull() ?: 0
-                        if (settings.notifyNearLimit && usage >= settings.nearLimitPercent && oldUsage < settings.nearLimitPercent) notify("near_limit", context.getString(R.string.us_n_near_limit), context.getString(R.string.us_n_near_limit_body, u.username, usage))
-                        val nearExpiry = current.substringAfterLast("|").toBoolean()
-                        val wasNearExpiry = previous.substringAfterLast("|").toBoolean()
-                        // قبلاً "near_expire" بود و با طرحِ "near_expiry" ورکر دو اعلان می‌ساخت.
-                        if (settings.notifyNearExpiry && nearExpiry && !wasNearExpiry) notify("near_expiry", context.getString(R.string.us_n_near_expiry), context.getString(R.string.us_n_near_expiry_body, u.username))
+                        val kinds = buildList {
+                            if (settings.notifyLimited && u.status == "limited" && !previous.startsWith("limited")) add("limited")
+                            if (settings.notifyExpired && u.status == "expired" && !previous.startsWith("expired")) add("expired")
+                            if (settings.notifyNearLimit && usage >= settings.nearLimitPercent && oldUsage < settings.nearLimitPercent) add("near_limit")
+                            // قبلاً "near_expire" بود و با طرحِ "near_expiry" ورکر دو اعلان می‌ساخت.
+                            if (settings.notifyNearExpiry && current.substringAfterLast("|").toBoolean() && !previous.substringAfterLast("|").toBoolean()) add("near_expiry")
+                        }
+                        if (kinds.isEmpty()) return@forEach
+                        if (!store.claimNotificationState(session, u.id, previous, current)) {
+                            advanced.remove(u.id)
+                            return@forEach
+                        }
+                        var delivered = true
+                        kinds.forEach { kind ->
+                            // F2: kind همان کلید MUTE_TARGETS است تا اعلان پیش‌زمینه هم
+                            // دکمه‌ی بی‌صداکردن داشته باشد و IDاش با ورکر یکی بماند.
+                            val (title, text) = when (kind) {
+                                "limited" -> context.getString(R.string.us_n_limited) to context.getString(R.string.us_n_limited_body, u.username)
+                                "expired" -> context.getString(R.string.us_n_expired) to context.getString(R.string.us_n_expired_body, u.username)
+                                "near_limit" -> context.getString(R.string.us_n_near_limit) to context.getString(R.string.us_n_near_limit_body, u.username, usage)
+                                else -> context.getString(R.string.us_n_near_expiry) to context.getString(R.string.us_n_near_expiry_body, u.username)
+                            }
+                            if (!NotificationHelper.post(context, com.mrm.pgmanager.utils.NotificationIds.userEvent(kind, u.id), NotificationHelper.CHANNEL_EVENTS, title, text, targetUsername = u.username, targetSession = session, targetUserId = u.id, kind = kind)) {
+                                delivered = false
+                            }
+                        }
+                        if (!delivered) {
+                            store.revertNotificationState(session, u.id, current, previous)
+                            advanced[u.id] = previous
+                        }
                     }
                 }
-                lastUserStates = nextStates
+                if (store.read() == session) {
+                    store.mergeNotificationStates(session, oldStates, advanced)
+                    store.saveMonitoringSignature(session, "users", signature)
+                }
+                lastUserStates = advanced
                 if (resetHeader) scrollOffset.value = 0f
             }.onFailure {
                 if (it is kotlinx.coroutines.CancellationException) throw it
@@ -808,8 +845,9 @@ internal class UsersUiState(
         undo: (suspend () -> Unit)? = null,
         /** True for bulk-bar/dialog actions; gates single-row actions while running. */
         bulk: Boolean = false,
+        resultMessage: ((Any?) -> Pair<String, String>?)? = null,
         patch: (PanelUser) -> PanelUser,
-        action: suspend () -> Unit
+        action: suspend () -> Any?
     ) {
         // The preview patch is unconditional: a bulk run that leaves rows
         // frozen until the server answers (the old applyPreview=false) reads
@@ -829,7 +867,8 @@ internal class UsersUiState(
                 }
             },
             selectionToClear = ids,
-            bulk = bulk
+            bulk = bulk,
+            resultMessage = resultMessage
         ) { action() }
     }
 
@@ -855,7 +894,22 @@ internal class UsersUiState(
         selectionToClear: Set<Long> = emptySet(),
         /** True for bulk actions; see [bulkBusy]. */
         bulk: Boolean = false,
-        action: suspend () -> Unit
+        /**
+         * Caller-specific failure reporting (partial cleanup, next-plan
+         * unconfirmed). Return true when handled so the generic error
+         * (and its retry, which would repeat a partly-applied write)
+         * is skipped. Also invoked when the single-flight gate refuses
+         * the action, with an [IllegalStateException], so callers that
+         * set a busy flag never wait forever.
+         */
+        onFailure: ((Throwable) -> Boolean)? = null,
+        /**
+         * Builds the success (title, body) from the action's actual
+         * result — e.g. the panel's affected count — instead of the
+         * precomputed selected-count claim. Null keeps [notification].
+         */
+        resultMessage: ((Any?) -> Pair<String, String>?)? = null,
+        action: suspend () -> Any?
     ) {
         // Single-flight gate: while any user action (single or bulk,
         // including one waiting for a connection) is running, a second
@@ -869,13 +923,18 @@ internal class UsersUiState(
             com.mrm.pgmanager.ui.feedback.AppFeedback.info(
                 context.getString(R.string.us_action_busy)
             )
+            onFailure?.invoke(IllegalStateException("Another user action is already running"))
             return
         }
         actionsInFlight++
         if (bulk) bulkActionsInFlight++ else singleActionsInFlight++
         val job = scope.launch {
             currentCoroutineContext().ensureActive()
-            if (store.read() != session) { rollback?.invoke(); return@launch }
+            if (store.read() != session) {
+                rollback?.invoke()
+                onFailure?.invoke(IllegalStateException("Account changed"))
+                return@launch
+            }
             if (!com.mrm.pgmanager.utils.NetworkStatus.isOnline(context)) {
                 val waitingJob = currentCoroutineContext().job
                 if (!pendingOfflineAction.tryClaim(waitingJob)) {
@@ -885,6 +944,7 @@ internal class UsersUiState(
                         actionLabel = context.getString(R.string.us_cancel),
                         onAction = pendingOfflineAction.cancellationCallback()
                     )
+                    onFailure?.invoke(IllegalStateException("Another action is waiting for a connection"))
                     return@launch
                 }
                 waitingLabel = listOfNotNull(notification?.first ?: successMessage ?: context.getString(R.string.action_done), notification?.second).joinToString(" — ")
@@ -901,10 +961,12 @@ internal class UsersUiState(
                     if (!connected || store.read() != session) {
                         rollback?.invoke()
                         if (!connected) com.mrm.pgmanager.ui.feedback.AppFeedback.info(context.getString(R.string.us_action_wait_expired))
+                        onFailure?.invoke(IllegalStateException("Action did not run"))
                         return@launch
                     }
                 } catch (e: CancellationException) {
                     rollback?.invoke()
+                    onFailure?.invoke(IllegalStateException("Action cancelled"))
                     throw e
                 } finally {
                     pendingOfflineAction.release(waitingJob)
@@ -912,10 +974,22 @@ internal class UsersUiState(
                 }
             }
             currentCoroutineContext().ensureActive()
-            if (store.read() != session) { rollback?.invoke(); return@launch }
+            if (store.read() != session) {
+                rollback?.invoke()
+                onFailure?.invoke(IllegalStateException("Account changed"))
+                return@launch
+            }
             runCatching { action() }.onFailure {
-                if (it is CancellationException) { rollback?.invoke(); throw it }
-                if (store.read() != session) { rollback?.invoke(); return@launch }
+                if (it is CancellationException) {
+                    rollback?.invoke()
+                    onFailure?.invoke(IllegalStateException("Action cancelled"))
+                    throw it
+                }
+                if (store.read() != session) {
+                    rollback?.invoke()
+                    onFailure?.invoke(IllegalStateException("Account changed"))
+                    return@launch
+                }
                 // پیش‌نمایشِ خوش‌بینانه باید فوراً پس گرفته شود؛ بعدش پیامِ خطا.
                 // رفرشِ بی‌صدا هم می‌آید تا اگر بخشی از تغییرات روی پنل اعمال شده
                 // بود، لیست به واقعیتِ سرور برگردد (نه به حدسِ ما).
@@ -927,9 +1001,10 @@ internal class UsersUiState(
                 // ناموفق‌بودنِ غیرفعال‌سازی) از طریق اسنک گزارش می‌شود؛ در غیر این
                 // صورت فهرستِ سالمِ روی صفحه با یک صفحهٔ خطای تمام‌صفحه عوض می‌شد
                 // و کاربر context کاری‌اش را از دست می‌داد (یافتهٔ B4 ممیزی UX).
+                val handled = onFailure?.invoke(it) == true
                 if (kind == com.mrm.pgmanager.utils.ApiErrorKind.UNAUTHORIZED) {
                     onSessionExpired()
-                } else {
+                } else if (!handled) {
                     // خطاهای گذرا «تلاش دوباره» می‌گیرند؛ متنِ خام فقط در جزئیاتِ فنی.
                     val retryable = com.mrm.pgmanager.utils.ApiErrorMapper.isTransient(kind)
                     com.mrm.pgmanager.ui.feedback.AppFeedback.error(
@@ -943,14 +1018,17 @@ internal class UsersUiState(
                                 rollback = rollback,
                                 selectionToClear = selectionToClear,
                                 bulk = bulk,
+                                onFailure = onFailure,
+                                resultMessage = resultMessage,
                                 action = action
                             ) }
                         } else null,
                         detail = com.mrm.pgmanager.utils.ApiErrorMapper.technical(it)
                     )
                 }
-            }.onSuccess {
+            }.onSuccess { result ->
                 if (store.read() != session) return@launch
+                val resultNotification = resultMessage?.invoke(result)
                 removeFromSelection(selectionToClear)
                 // بازخوردِ در‌جا (اسنک + لمس) فوری است؛ اعلانِ سیستمی فقط وقتی
                 // خودِ کاربر در تنظیمات فعالش کرده باشد می‌رود (تنظیمات ← رویدادها).
@@ -961,7 +1039,7 @@ internal class UsersUiState(
                         runAction(successMessage = context.getString(R.string.undo_done)) { inverse() }
                     }
                 }
-                val headline = notification?.first ?: successMessage
+                val headline = resultNotification?.first ?: notification?.first ?: successMessage
                 when {
                     undoRunner != null -> com.mrm.pgmanager.ui.feedback.AppFeedback.success(
                         headline ?: context.getString(R.string.action_done),
@@ -970,9 +1048,9 @@ internal class UsersUiState(
                     )
                     headline != null -> com.mrm.pgmanager.ui.feedback.AppFeedback.success(headline)
                 }
-                notification?.let { (title, message) ->
+                (resultNotification ?: notification)?.let { (title, message) ->
                     val settings = store.readMonitoringSettings()
-                    if (settings.notificationsEnabled && settings.notifyUserActions) NotificationHelper.post(context, com.mrm.pgmanager.utils.NotificationIds.userAction(title, message), NotificationHelper.CHANNEL_ACTIONS, title, message)
+                    if (settings.notificationsEnabled && settings.notifyUserActions) NotificationHelper.post(context, com.mrm.pgmanager.utils.NotificationIds.userAction(title, message), NotificationHelper.CHANNEL_ACTIONS, title, message, targetSession = session)
                 }
                 // فاز ۶.۲ — رفرشِ بی‌صدا و بدونِ برگشت به بالا: ردیف‌ها همین حالا
                 // به‌روز شده‌اند؛ این فقط هم‌ترازیِ نهایی با پنل است.
@@ -986,11 +1064,63 @@ internal class UsersUiState(
         }
     }
 
+    /**
+     * Activate a queued next plan under the same single-flight action
+     * lock as every other user mutation. It used to run in the details
+     * sheet's own scope, so edit/toggle/delete could race it and the
+     * bulk/single gates never saw it. [onResult] always fires exactly
+     * once: success carries the re-fetched user; failure carries the
+     * error (WRITE_UNCONFIRMED means the panel may have applied it —
+     * the caller verifies by refreshing instead of locking forever).
+     * A successful activation whose re-fetch fails is also reported as
+     * unconfirmed, never as a clean success on stale data.
+     */
+    fun activateNextPlan(user: PanelUser, onResult: (Result<PanelUser>) -> Unit) {
+        var delivered = false
+        fun deliver(result: Result<PanelUser>) {
+            if (!delivered) { delivered = true; onResult(result) }
+        }
+        runAction(
+            successMessage = context.getString(R.string.action_done),
+            onFailure = { error ->
+                deliver(Result.failure(error))
+                // The details sheet reports the outcome itself (including
+                // the unconfirmed state); no generic retry that would
+                // activate twice.
+                true
+            }
+        ) {
+            PanelApi.activateNextPlan(session, user)
+            val fresh = try {
+                PanelApi.user(session, user)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                throw com.mrm.pgmanager.data.api.PanelWriteUnconfirmedException(
+                    e as? java.io.IOException ?: java.io.IOException(e.message, e)
+                )
+            }
+            patchRows(setOf(fresh.id)) { fresh }
+            deliver(Result.success(fresh))
+        }
+    }
+
     fun exportFileName(format: String) = "mrm-users-selected-" + java.text.SimpleDateFormat("yyyyMMdd-HHmm", java.util.Locale.US).format(java.util.Date()) + ".$format"
 
     fun writeExport(uri: android.net.Uri?) {
         val payload = exportPending; exportPending = null
         if (uri == null || payload == null) return
+        // Last line of defence for the JSON warning: never write a file
+        // whose subscription URLs are empty.
+        if (payload.first == "json") {
+            val missing = com.mrm.pgmanager.utils.usersMissingSubscriptionUrl(payload.second)
+            if (missing.isNotEmpty()) {
+                com.mrm.pgmanager.ui.feedback.AppFeedback.error(
+                    context.getString(R.string.us_export_sub_missing, missing.size)
+                )
+                return
+            }
+        }
         scope.launch(kotlinx.coroutines.Dispatchers.IO) {
             val ok = runCatching {
                 val out = context.contentResolver.openOutputStream(uri) ?: error("no stream")

@@ -6093,7 +6093,7 @@ internal fun CoreApiTab(
         if (unknown.isNotEmpty()) {
             Text(
                 stringResource(R.string.ce_api_unknown, unknown.joinToString(", ")),
-                fontSize = DsFont.Caption, color = com.mrm.pgmanager.ui.designsystem.DsSemantic.Warning
+                fontSize = DsFont.Caption, color = theme.warningTextColor
             )
         }
     }

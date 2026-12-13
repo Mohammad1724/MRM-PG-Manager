@@ -151,4 +151,120 @@ class BackupSecurityTest {
                 ApiErrorMapper.friendly(context, BackupFileException(reason), ErrorOrigin.LOCAL))
         }
     }
+
+    @Test fun `http or invalid account address rejects the whole file before any write`() {
+        val before = prefs.all.toMap()
+        listOf(
+            "http://attacker.example",
+            "https://",
+            "not a url",
+            "ftp://panel.example",
+            "https://user@panel.example"
+        ).forEach { base ->
+            val json = """{"_meta":{"v":1},"data":{"accounts":[{"base":"$base","token":"tok","username":"alice"}]}}"""
+            assertThrows(BackupFileException::class.java) {
+                BackupManager.inspect(context, json.byteInputStream())
+            }
+            assertThrows(BackupFileException::class.java) {
+                BackupManager.restoreBackup(context, json.byteInputStream())
+            }
+            assertEquals(before, prefs.all)
+        }
+    }
+
+    @Test fun `invalid or duplicate records are not silently dropped from the counts`() {
+        val before = prefs.all.toMap()
+        listOf(
+            // blank token
+            """{"_meta":{"v":1},"data":{"accounts":[{"base":"https://p.example","token":"","username":"a"}]}}""",
+            // duplicate account identity
+            """{"_meta":{"v":1},"data":{"accounts":[
+                {"base":"https://p.example","token":"t1","username":"a"},
+                {"base":"https://p.example","token":"t2","username":"a"}]}}""",
+            // negative debtor amount
+            """{"_meta":{"v":1},"data":{"debtors":[
+                {"username":"u","baseUrl":"https://p.example","amount":-5,"markedAt":1}]}}""",
+            // duplicate debtor
+            """{"_meta":{"v":1},"data":{"debtors":[
+                {"username":"u","baseUrl":"https://p.example","amount":1,"markedAt":1},
+                {"username":"u","baseUrl":"https://p.example","amount":2,"markedAt":1}]}}""",
+            // wrong-typed field
+            """{"_meta":{"v":1},"data":{"monitoring":{"limit_percent":"high"}}}"""
+        ).forEach { json ->
+            assertThrows(BackupFileException::class.java) {
+                BackupManager.inspect(context, json.byteInputStream())
+            }
+            assertThrows(BackupFileException::class.java) {
+                BackupManager.restoreBackup(context, json.byteInputStream())
+            }
+            assertEquals(before, prefs.all)
+        }
+    }
+
+    @Test fun `a late invalid section leaves earlier sections unapplied`() {
+        val before = prefs.all.toMap()
+        // Valid theme first, invalid debtor later: previously the theme
+        // (and accounts) landed before the failure was discovered.
+        val json = """{"_meta":{"v":1},"data":{
+            "theme":{"font_scale_percent_v2":150},
+            "accounts":[{"base":"https://other.example","token":"tok","username":"bob"}],
+            "debtors":[{"username":"u","baseUrl":"http://attacker.example","amount":1,"markedAt":1}]
+        }}"""
+        assertThrows(BackupFileException::class.java) {
+            BackupManager.restoreBackup(context, json.byteInputStream())
+        }
+        assertEquals(before, prefs.all)
+        assertEquals(110, store.readUiPrefs().fontScalePercent)
+        assertEquals("alice", store.read()?.username)
+    }
+
+    @Test fun `invalid view mode and language reject instead of counting as restored`() {
+        val before = prefs.all.toMap()
+        listOf(
+            """{"_meta":{"v":1},"data":{"view_mode":"NOPE"}}""",
+            """{"_meta":{"v":1},"data":{"app_language":"xx"}}""",
+            """{"_meta":{"v":1},"data":{"theme":{"lamp":"NOPE"}}}"""
+        ).forEach { json ->
+            assertThrows(BackupFileException::class.java) {
+                BackupManager.restoreBackup(context, json.byteInputStream())
+            }
+            assertEquals(before, prefs.all)
+        }
+    }
+
+    @Test fun `restored thresholds are clamped to the settings ranges`() {
+        val json = """{"_meta":{"v":1},"data":{"monitoring":{
+            "limit_percent":500,"expiry_days":999,"cpu":1,"ram":1000,"disk":-3,
+            "capacity_online":999999,"interval":1,"debtor_auto_hours":99999}}}"""
+        BackupManager.restoreBackup(context, json.byteInputStream(),
+            restoreAccounts = false, restoreDebtors = false, restoreSettings = true)
+        val monitoring = store.readMonitoringSettings()
+        assertEquals(100, monitoring.nearLimitPercent)
+        assertEquals(30, monitoring.nearExpiryDays)
+        assertEquals(50, monitoring.cpuThreshold)
+        assertEquals(100, monitoring.ramThreshold)
+        assertEquals(50, monitoring.diskThreshold)
+        assertEquals(10000, monitoring.capacityOnlineLimit)
+        assertEquals(5, monitoring.refreshIntervalSeconds)
+        assertEquals(720, monitoring.debtorAutoDisableAfterHours)
+    }
+
+    @Test fun `inspect counts equal restored counts and the active address is normalized`() {
+        val json = """{"_meta":{"v":1},"data":{
+            "accounts":[
+                {"base":"HTTPS://Panel.Example/","token":"tok-a","username":"alice"},
+                {"base":"https://other.example/panel","token":"pg_key_b","username":"bob"}],
+            "active_base":"https://other.example/panel","active_username":"bob","active_api_key":true,
+            "debtors":[{"username":"u1","baseUrl":"https://panel.example","amount":10,"markedAt":1}]
+        }}"""
+        val info = BackupManager.inspect(context, json.byteInputStream())
+        assertEquals(2, info.accountsCount)
+        assertEquals(1, info.debtorsCount)
+        val (restored, _) = BackupManager.restoreBackup(context, json.byteInputStream(),
+            restoreAccounts = true, restoreDebtors = true, restoreSettings = false)
+        assertEquals(info.accountsCount + info.debtorsCount, restored)
+        assertEquals("https://panel.example", store.readAccounts()[0].baseUrl)
+        assertEquals("bob", store.read()?.username)
+        assertEquals(1, store.readDebtors().size)
+    }
 }

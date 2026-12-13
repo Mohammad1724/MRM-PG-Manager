@@ -148,6 +148,7 @@ fun AdminsRolesScreen(
     var adminsError by sectionMemory.retain("adminsError") { mutableStateOf<String?>(null) }
     var rolesError by sectionMemory.retain("rolesError") { mutableStateOf<String?>(null) }
     var rolesTotal by sectionMemory.retain("rolesTotal") { mutableStateOf(0) }
+    var adminsTotal by sectionMemory.retain("adminsTotal") { mutableStateOf(0) }
     // Picker roles via read_simple when full read is missing (admin create).
     var simpleRoles by sectionMemory.retain("simpleRoles") { mutableStateOf(emptyList<PanelAdminRole>()) }
     var refreshing by sectionMemory.retain("refreshing") { mutableStateOf(false) }
@@ -223,18 +224,20 @@ fun AdminsRolesScreen(
                         admins = emptyList(); PanelCache.invalidate(adminsCacheKey)
                         return@async
                     }
-                    runCatching { PanelApi.admins(session) }
+                    runCatching { PanelApi.adminsPage(session) }
                         .onSuccess {
                             kotlinx.coroutines.currentCoroutineContext().ensureActive()
                             if (request == loadRequest && AdminAccess.canFor(session, "admins", "read")) {
-                                admins = it; PanelCache.put(adminsCacheKey, it); adminsError = null
+                                admins = it.admins; adminsTotal = it.total
+                                PanelCache.put(adminsCacheKey, it.admins); adminsError = null
                             }
                         }.onFailure {
                             if (it is kotlinx.coroutines.CancellationException) throw it
                             if (request == loadRequest) {
                                 val kind = ApiErrorMapper.kindOf(it)
                                 if (kind == ApiErrorKind.FORBIDDEN || kind == ApiErrorKind.UNAUTHORIZED) {
-                                    admins = emptyList(); PanelCache.invalidate(adminsCacheKey)
+                                    admins = emptyList(); adminsTotal = 0
+                                    PanelCache.invalidate(adminsCacheKey)
                                 }
                                 adminsError = ApiErrorMapper.friendly(context, it)
                             }
@@ -280,7 +283,7 @@ fun AdminsRolesScreen(
 
     LaunchedEffect(session, canReadAdmins, canReadRoles, canReadRolesSimple) {
         if (!canReadAdmins) {
-            admins = emptyList(); selectedAdminIds = emptySet(); detailAdminId = null
+            admins = emptyList(); adminsTotal = 0; selectedAdminIds = emptySet(); detailAdminId = null
             adminsError = null; adminsLoading = false; PanelCache.invalidate(adminsCacheKey)
         }
         if (!canReadRoles) {
@@ -480,9 +483,13 @@ fun AdminsRolesScreen(
                         onRefresh = { scope.launch { load() } }, header = {
                             Column(Modifier.fillMaxWidth()) {
                                 AnimatedInfraBanner(text = notice, success = true, bottomSpacing = DsSpacing.Mid) { notice = null }
+                                // The list is complete-or-error now; this
+                                // only fires if a stale cache predates the
+                                // panel total, so incompleteness is named
+                                // with real numbers, never silent.
                                 AnimatedInfraBanner(
-                                    text = if (canReadAdmins && admins.size > 10_000)
-                                        stringResource(R.string.ar_admins_cap_fmt, admins.size) else null,
+                                    text = if (canReadAdmins && adminsTotal > admins.size)
+                                        stringResource(R.string.ar_admins_cap_fmt, admins.size, adminsTotal) else null,
                                     success = false, bottomSpacing = DsSpacing.Mid
                                 )
                                 if ((canReadAdmins && admins.isNotEmpty()) || canCreateAdmins) {

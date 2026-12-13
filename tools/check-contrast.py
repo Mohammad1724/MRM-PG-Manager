@@ -169,7 +169,7 @@ def main() -> None:
         "DsNeutral.BackgroundDark", "DsNeutral.MutedOnDark", "DsNeutral.InkDark",
         "DsSemantic.Success", "DsSemantic.SuccessText", "DsSemantic.Warning",
         "DsSemantic.WarningText", "DsSemantic.Danger", "DsSemantic.OnSuccess", "DsSemantic.OnWarning",
-        "DsAccent.Gold", "DsAccent.OnAccentInk", "DsSemantic.DangerText",
+        "DsAccent.Gold", "DsAccent.OnAccentInk", "DsSemantic.DangerText", "DsNeutral.CheckboxBorderLight",
         "DsSemantic.DangerTextDark", "DsNeutral.SurfaceMutedLight", "DsNeutral.SurfaceMutedDark",
     ]
     missing = [k for k in required if k not in t]
@@ -183,6 +183,8 @@ def main() -> None:
     print("متن روی سطحِ روشن (AA ≥ ۴٫۵)")
     check("Ink روی کارتِ سفید", t["DsNeutral.Ink"], white, AA_TEXT)
     check("Muted روی کارتِ سفید", t["DsNeutral.Muted"], white, AA_TEXT)
+    # مرحلهٔ ۷: muted روی سطحِ muted فقط ۴٫۳۹ بود (فیلد جستجو/چیپ/سگمنت).
+    check("Muted روی سطحِ muted (فیلد/چیپ)", t["DsNeutral.Muted"], t["DsNeutral.SurfaceMutedLight"], AA_TEXT)
     check("Tertiary (زیرنویس) روی کارتِ سفید", t["DsNeutral.Tertiary"], white, AA_TEXT)
     check("Tertiary روی پس‌زمینهٔ صفحه", t["DsNeutral.Tertiary"], card, AA_TEXT)
     check("SuccessText روی کارتِ سفید", t["DsSemantic.SuccessText"], white, AA_TEXT)
@@ -206,6 +208,9 @@ def main() -> None:
     check("ControlBorder روی کارتِ سفید", t["DsNeutral.ControlBorder"], white, AA_NON_TEXT)
     check("ControlBorder روی پس‌زمینهٔ صفحه", t["DsNeutral.ControlBorder"], card, AA_NON_TEXT)
     check("ControlBorderDark روی کارتِ تیره", t["DsNeutral.ControlBorderDark"], dark, AA_NON_TEXT)
+    # مرحلهٔ ۷: بوردرِ چک‌باکسِ روشن ۱٫۹۲ بود؛ وضعیتِ انتخاب‌نشده دیده نمی‌شد.
+    check("CheckboxBorderLight روی کارتِ سفید", t["DsNeutral.CheckboxBorderLight"], white, AA_NON_TEXT)
+    check("CheckboxBorderLight روی سطحِ فیلد", t["DsNeutral.CheckboxBorderLight"], t["DsNeutral.SurfaceMutedLight"], AA_NON_TEXT)
     check("Success (آیکون) روی کارتِ سفید", t["DsSemantic.Success"], white, AA_NON_TEXT)
     check("Warning (آیکون) روی کارتِ سفید", t["DsSemantic.Warning"], white, AA_NON_TEXT)
 

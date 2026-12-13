@@ -80,6 +80,84 @@ import com.mrm.pgmanager.ui.theme.LocalThemeState
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 
+/**
+ * Panel bulk delete rejects the WHOLE batch when it would leave a type
+ * with no template (`total_count <= selected_of_type`), and system
+ * templates are undeletable. Selection must therefore always leave at
+ * least one template of each type unselected.
+ */
+internal fun clientTemplateDeletable(
+    template: ClientTemplate, templates: List<ClientTemplate>
+): Boolean = !template.isSystem &&
+    templates.count { it.templateType == template.templateType } > 1
+
+/** True when adding [template] to [selectedIds] still leaves one of its type. */
+internal fun canSelectClientTemplate(
+    template: ClientTemplate, templates: List<ClientTemplate>, selectedIds: Set<Int>
+): Boolean {
+    if (!clientTemplateDeletable(template, templates)) return false
+    if (template.id in selectedIds) return true
+    val totalOfType = templates.count { it.templateType == template.templateType }
+    val selectedOfType = templates.count {
+        it.templateType == template.templateType && it.id in selectedIds
+    }
+    return selectedOfType + 1 < totalOfType ||
+        templates.any {
+            it.templateType == template.templateType && it.id !in selectedIds && it.id != template.id
+        }
+}
+
+/**
+ * Select-all over the visible rows, capped so one template per type
+ * stays unselected (preferring to keep the default, then a system
+ * template, then the first visible one). Returns the new selection and
+ * whether anything was held back.
+ */
+internal fun clientTemplateSelectAll(
+    templates: List<ClientTemplate>,
+    visible: List<ClientTemplate>,
+    selectedIds: Set<Int>
+): Pair<Set<Int>, Boolean> {
+    var result = selectedIds
+    var heldBack = false
+    val candidates = visible.filter { clientTemplateDeletable(it, templates) }
+    for ((type, ofType) in candidates.groupBy { it.templateType }) {
+        val totalOfType = templates.count { it.templateType == type }
+        val alreadySelected = templates.count { it.templateType == type && it.id in result }
+        // At most total-1 of the type may be selected in total.
+        var room = (totalOfType - 1 - alreadySelected).coerceAtLeast(0)
+        val ordered = ofType.sortedWith(
+            compareBy<ClientTemplate> { it.isDefault }.thenBy { it.id }
+        )
+        for (template in ordered) {
+            if (template.id in result) continue
+            if (room > 0) {
+                result = result + template.id
+                room--
+            } else {
+                heldBack = true
+            }
+        }
+    }
+    return result to heldBack
+}
+
+/** Selection trimmed to a panel-acceptable bulk-delete set (stale-list guard). */
+internal fun clientTemplateBulkSelection(
+    templates: List<ClientTemplate>, selectedIds: Set<Int>
+): Set<Int> {
+    var result = selectedIds intersect templates
+        .filter { clientTemplateDeletable(it, templates) }.map { it.id }.toSet()
+    for ((type, ofType) in templates.groupBy { it.templateType }) {
+        val selectedOfType = ofType.filter { it.id in result }
+        if (selectedOfType.size >= ofType.size && selectedOfType.isNotEmpty()) {
+            val keeper = selectedOfType.firstOrNull { it.isDefault } ?: selectedOfType.first()
+            result = result - keeper.id
+        }
+    }
+    return result
+}
+
 /** نام / نوع / پرچم‌ها («پیش‌فرض · سیستمی» به‌جای دو چیپ سبز و خاکستری). */
 private val CT_COLUMNS = listOf(
     InfraColumn(R.string.col_name, 1.25f),
@@ -195,7 +273,7 @@ internal fun ClientTemplatesSection(session: Session) {
     // Prune against the full list, not the search/type-filtered one.
     // Panel refuses deleting the last template of a type (and system ones).
     fun deletable(template: ClientTemplate): Boolean =
-        !template.isSystem && templates.count { it.templateType == template.templateType } > 1
+        clientTemplateDeletable(template, templates)
     LaunchedEffect(templates, canDelete) {
         selectedIds = if (canDelete) {
             selectedIds intersect templates.filter { deletable(it) }.map { it.id }.toSet()
@@ -277,13 +355,23 @@ internal fun ClientTemplatesSection(session: Session) {
                 InfraBulkBar(
                     count = selectedIds.size,
                     busy = bulkBusy,
-                    allSelected = selectable.isNotEmpty() && selectable.all { it.id in selectedIds },
+                    // "All" means everything the panel would let us delete:
+                    // one template per type always stays unselected.
+                    allSelected = selectable.isNotEmpty() &&
+                        clientTemplateSelectAll(templates, selectable, selectedIds).first
+                            .all { it in selectedIds } &&
+                        selectable.any { it.id in selectedIds },
                     onSelectAllToggle = {
                         val visible = selectable.map { it.id }.toSet()
-                        selectedIds = if (visible.isNotEmpty() && visible.all { it in selectedIds }) {
-                            selectedIds - visible
+                        if (visible.isNotEmpty() && visible.all { it in selectedIds }) {
+                            selectedIds = selectedIds - visible
                         } else {
-                            selectedIds + visible
+                            // Never select every template of a type: the
+                            // panel would reject the whole bulk delete.
+                            val (capped, heldBack) =
+                                clientTemplateSelectAll(templates, selectable, selectedIds)
+                            selectedIds = capped
+                            if (heldBack) banner = context.getString(R.string.ct_last_of_type)
                         }
                     },
                     onClose = { selectedIds = emptySet() },
@@ -353,7 +441,15 @@ internal fun ClientTemplatesSection(session: Session) {
                         busy = busyId == template.id,
                         selected = template.id in selectedIds,
                         onToggleSelect = if (canDelete && deletable(template)) ({
-                            selectedIds = if (template.id in selectedIds) selectedIds - template.id else selectedIds + template.id
+                            selectedIds = when {
+                                template.id in selectedIds -> selectedIds - template.id
+                                canSelectClientTemplate(template, templates, selectedIds) ->
+                                    selectedIds + template.id
+                                else -> {
+                                    banner = context.getString(R.string.ct_last_of_type)
+                                    selectedIds
+                                }
+                            }
                         }) else null,
                         selectionEnabled = !bulkBusy,
                         onEdit = if (canUpdate && !bulkBusy && busyId == null) ({ editing = template }) else null,
@@ -470,7 +566,14 @@ internal fun ClientTemplatesSection(session: Session) {
             onDismiss = { bulkConfirm = false },
             onConfirm = {
                 bulkConfirm = false
-                if (!bulkBusy) {
+                // Re-validate against the current list: a stale selection
+                // covering every template of a type would be rejected
+                // whole by the panel, deleting nothing.
+                val acceptable = clientTemplateBulkSelection(templates, selectedIds)
+                if (acceptable.size != selectedIds.size) {
+                    selectedIds = acceptable
+                    banner = context.getString(R.string.ct_last_of_type)
+                } else if (!bulkBusy) {
                     bulkBusy = true
                     val ids = selectedIds
                     scope.launch {
@@ -623,6 +726,7 @@ private fun ClientTemplateEditorDialog(
     val errNameLong = stringResource(R.string.err_ct_name_long)
     val errContent = stringResource(R.string.err_ct_content)
     val errContentJson = stringResource(R.string.ct_invalid_json)
+    val errContentUa = stringResource(R.string.ct_invalid_ua)
     val errorText = when {
         serverError != null -> serverError
         !touched -> null
@@ -630,6 +734,7 @@ private fun ClientTemplateEditorDialog(
         errorKey == ClientTemplateValidation.ERR_NAME_LONG -> errNameLong
         errorKey == ClientTemplateValidation.ERR_CONTENT -> errContent
         errorKey == ClientTemplateValidation.ERR_CONTENT_JSON -> errContentJson
+        errorKey == ClientTemplateValidation.ERR_CONTENT_UA -> errContentUa
         else -> null
     }
     val nameError = when {
@@ -642,6 +747,7 @@ private fun ClientTemplateEditorDialog(
         !touched -> null
         errorKey == ClientTemplateValidation.ERR_CONTENT -> errContent
         errorKey == ClientTemplateValidation.ERR_CONTENT_JSON -> errContentJson
+        errorKey == ClientTemplateValidation.ERR_CONTENT_UA -> errContentUa
         else -> null
     }
     val canSave = errorKey == null && !saving && !writeBlocked
@@ -826,8 +932,9 @@ private fun ClientTemplateEditorDialog(
                         }
                     }
                 },
-                // ذخیره با نامِ خالی هم قابلِ لمس است تا خطای فیلد دیده شود.
-                saveEnabled = !saving && !writeBlocked,
+                // ذخیره با نامِ خالی هم قابلِ لمس است تا خطای فیلد دیده شود؛
+                // ولی فرمِ ویرایشِ دست‌نخورده ذخیرهٔ خالی نمی‌فرستد.
+                saveEnabled = !saving && !writeBlocked && (isCreate || dirty),
                 saving = saving
             )
         }

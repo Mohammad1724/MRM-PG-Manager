@@ -1,6 +1,7 @@
 package com.mrm.pgmanager.ui.screens
 
 import androidx.compose.ui.test.ComposeTimeoutException
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -122,12 +123,22 @@ class DashboardScreenTest {
         render(onOpenStatistics = { opens++ })
 
         val label = str(R.string.db_open_statistics)
-        // چهار کارت حلقه‌ای (CPU/RAM/دیسک/ترافیک) بعد از لود ظاهر می‌شوند.
+        // چهار کارت حلقه‌ای (CPU/RAM/دیسک/ترافیک) بعد از لود ظاهر می‌شوند و
+        // شرحِ TalkBack هرکدام مخصوصِ خودش است، نه هر چهار تا «$label».
+        val cardLabels = listOf(
+            R.string.cpu_usage, R.string.ram_usage,
+            R.string.disk_usage, R.string.total_traffic
+        ).map { str(it) }
+        fun describedCards() = cardLabels.sumOf {
+            rule.onAllNodes(hasContentDescription(it, substring = true)).fetchSemanticsNodes().size
+        }
         awaitCondition(
-            what = "چهار کارتِ حلقه‌ای با شرحِ دسترس‌پذیریِ «$label»",
-            observed = { "کارت‌های دیده‌شده: " + rule.onAllNodesWithContentDescription(label).fetchSemanticsNodes().size }
-        ) { rule.onAllNodesWithContentDescription(label).fetchSemanticsNodes().size == 4 }
-        rule.onAllNodesWithContentDescription(label)[0].performClick()
+            what = "چهار کارتِ حلقه‌ای با شرحِ دسترس‌پذیریِ متمایز",
+            observed = { "کارت‌های دیده‌شده: " + describedCards() }
+        ) { describedCards() == 4 }
+        // هیچ کارتی فقط با شرحِ یکسانِ اقدام شناخته نمی‌شود.
+        assertEquals(0, rule.onAllNodesWithContentDescription(label).fetchSemanticsNodes().size)
+        rule.onAllNodes(hasContentDescription(cardLabels[0], substring = true))[0].performClick()
         rule.waitForIdle()
         assertEquals(1, opens)
     }

@@ -6,6 +6,8 @@ import com.mrm.pgmanager.data.model.PanelUser
 import com.mrm.pgmanager.data.model.Session
 import com.mrm.pgmanager.data.model.notificationBaselineSignature
 import com.mrm.pgmanager.ui.dialogs.stepperRepeatMultiplier
+import com.mrm.pgmanager.ui.designsystem.appLockMustRelock
+import com.mrm.pgmanager.ui.designsystem.appWindowSecure
 import com.mrm.pgmanager.utils.BackupManager
 import com.mrm.pgmanager.utils.NotificationPermission
 import com.mrm.pgmanager.utils.notificationAccountKey
@@ -117,9 +119,10 @@ class SettingsLockStage6Test {
     @Test fun `session expiry publishes the rejected session`() = runBlocking {
         val session = Session("https://p.example", "jwt", "admin")
         SessionExpiry.publish(session)
-        assertEquals(session, withTimeout(2_000) { SessionExpiry.pending.first() })
-        SessionExpiry.consume(session)
-        assertEquals(null, SessionExpiry.pending.value)
+        val events = withTimeout(2_000) { SessionExpiry.pending.first { it.isNotEmpty() } }
+        assertEquals(session, events.last().session)
+        events.forEach { SessionExpiry.consume(it.id) }
+        assertEquals(emptyList<SessionExpiry.Event>(), SessionExpiry.pending.value)
     }
 
     // ── JSON export carries subscription links (its warning says so) ──
@@ -187,5 +190,28 @@ class SettingsLockStage6StoreTest {
         store.save(apiKey)
         store.removeAccount(password)
         assertEquals(listOf(apiKey), store.readAccounts())
+    }
+
+    // ── App lock: process death / Recents ──
+    @Test fun `relock check treats a fresh process as expired`() {
+        // lastStoppedAt = 0 is the post-process-death state: the saved
+        // instance state must not resurrect an unlocked session.
+        assertTrue(appLockMustRelock(timeoutSecs = 3600, lastStoppedAt = 0L, now = 10_000L))
+        assertTrue(appLockMustRelock(timeoutSecs = 0, lastStoppedAt = 9_000L, now = 10_000L))
+        assertFalse(appLockMustRelock(timeoutSecs = 60, lastStoppedAt = 9_000L, now = 10_000L))
+        assertTrue(appLockMustRelock(timeoutSecs = 60, lastStoppedAt = 1_000L, now = 100_000L))
+    }
+
+    @Test fun `recents snapshot is covered while locked or backgrounded`() {
+        // Lock on + locked: covered even with the global switch off.
+        assertTrue(appWindowSecure(false, 0, appLockEnabled = true, unlocked = false, obscured = false))
+        // Lock on + unlocked + backgrounded (Recents): covered.
+        assertTrue(appWindowSecure(false, 0, appLockEnabled = true, unlocked = true, obscured = true))
+        // Lock on + unlocked + foreground: screenshots still allowed.
+        assertFalse(appWindowSecure(false, 0, appLockEnabled = true, unlocked = true, obscured = false))
+        // No lock: only the global switch / visible secrets cover.
+        assertFalse(appWindowSecure(false, 0, appLockEnabled = false, unlocked = false, obscured = true))
+        assertTrue(appWindowSecure(true, 0, appLockEnabled = false, unlocked = true, obscured = false))
+        assertTrue(appWindowSecure(false, 1, appLockEnabled = false, unlocked = true, obscured = false))
     }
 }

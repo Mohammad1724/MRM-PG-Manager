@@ -19,6 +19,18 @@ fun normalizePersianDigits(input: String): String {
     return sb.toString()
 }
 
+/**
+ * Decimal input from a Persian keyboard: «۱٫۵» / "1,5" is one-and-a-half,
+ * never fifteen. The Arabic decimal separator (٫), the Persian comma
+ * (،) and a plain comma all become '.', and digits are Latinised.
+ * A second separator stays in the text so validation rejects it
+ * instead of silently merging the parts.
+ */
+fun normalizeDecimalInput(input: String): String =
+    normalizePersianDigits(input).map { ch ->
+        if (ch == '٫' || ch == '،' || ch == ',') '.' else ch
+    }.joinToString("")
+
 // `DecimalFormat` نه ارزان ساخته می‌شود نه thread-safe است؛ در فهرستِ کاربران
 // برای هر کارت دو بار صدا زده می‌شود، پس یک نمونه به‌ازای هر نخ نگه می‌داریم.
 private val bytesFormat = object : ThreadLocal<java.text.DecimalFormat>() {
@@ -50,6 +62,16 @@ fun formatBytes(value: Long): String {
 
 /** درصد با یک رقم اعشار و اعدادِ لاتین (مستقل از locale دستگاه). */
 fun formatPercent(value: Float): String = String.format(java.util.Locale.US, "%.1f", value)
+
+/**
+ * Whole percent, rounded — never truncated: 99.9% used must not read
+ * (or alert) as 99 while the ring is effectively full. Zero/negative
+ * denominator yields 0; callers that must distinguish "unknown" check
+ * the denominator themselves before calling.
+ */
+fun roundedPercent(part: Long, total: Long): Int =
+    if (total <= 0L) 0 else kotlin.math.round(part.toDouble() * 100.0 / total.toDouble())
+        .toInt().coerceIn(0, Int.MAX_VALUE)
 
 /**
  * مدت زمان (ثانیه) به متن خوانا: «۲ روز و ۳ ساعت».

@@ -251,6 +251,9 @@ data class PanelAdminRole(
 /** پاسخِ فهرستِ نقش‌ها؛ `total` کلِ رکوردهای پنل است نه فقط همین صفحه. */
 data class AdminRoleList(val roles: List<PanelAdminRole>, val total: Int)
 
+/** Admin list plus the panel total, so a capped/incomplete list is never silent. */
+data class AdminList(val admins: List<PanelAdmin>, val total: Int)
+
 data class SystemStats(
     val uptimeSeconds: Long = 0L,
     val memTotal: Long = 0L,
@@ -548,8 +551,28 @@ enum class StatsRange(
     LAST_7D("7d", "day", 604_800L, R.string.chart_range_7d),
     LAST_30D("30d", "day", 2_592_000L, R.string.chart_range_30d);
 
-    /** زمانِ شروع به‌صورت ISO-8601 در UTC. */
-    fun startIso(): String = java.time.Instant.now().minusSeconds(seconds).toString()
+    /**
+     * زمانِ شروع به‌صورت ISO-8601 با offsetِ منطقهٔ زمانیِ دستگاه.
+     *
+     * پنل سطل‌های کاملِ [period] را برمی‌گرداند و سطلی که شروعش پیش از
+     * `start` باشد حذف می‌شود؛ پس شروعِ خامِ «الآن منهای بازه» (UTC) سطلِ
+     * اول را می‌انداخت و مثلاً «۷ روز» عملاً کمتر از هفت روز می‌شد، با
+     * مرزهای UTC به‌جای مرزِ روزِ محلی (تهران). شروع به ابتدای سطلِ
+     * محلیِ حاویِ (الآن − بازه) گرد می‌شود تا بازهٔ کامل پوشش داده شود
+     * و سطل‌ها روی مرزِ محلی بنشینند.
+     */
+    fun startIso(
+        now: java.time.Instant = java.time.Instant.now(),
+        zone: java.time.ZoneId = java.time.ZoneId.systemDefault()
+    ): String {
+        val start = now.minusSeconds(seconds).atZone(zone)
+        val aligned = when (period) {
+            "minute" -> start.truncatedTo(java.time.temporal.ChronoUnit.MINUTES)
+            "hour" -> start.truncatedTo(java.time.temporal.ChronoUnit.HOURS)
+            else -> start.toLocalDate().atStartOfDay(zone)
+        }
+        return aligned.format(java.time.format.DateTimeFormatter.ISO_OFFSET_DATE_TIME)
+    }
 }
 
 /** متریکِ نمودار «تعداد کاربران» — مطابق `UserCountMetric` در پنل. */
@@ -582,7 +605,13 @@ data class UserTemplateItem(
     val resetUsages: Boolean? = null,
     val isDisabled: Boolean? = null,
     /** روشِ رمزنگاریِ Shadowsocks در extra_settings. */
-    val ssMethod: String? = null
+    val ssMethod: String? = null,
+    /**
+     * False for `read_simple` picker entries (id+name only): their null
+     * limit/duration means "unknown", not "unlimited". Pickers must not
+     * present those nulls as the template's real values.
+     */
+    val detailsKnown: Boolean = true
 ) {
     companion object {
         const val NAME_MAX = 64
@@ -626,6 +655,7 @@ object TemplateValidation {
     const val ERR_AFFIX_CONSECUTIVE = "tpl_affix_consecutive"
     const val ERR_EXPIRE_RANGE = "tpl_expire_range"
     const val ERR_DATA_NEGATIVE = "tpl_data_negative"
+    const val ERR_ON_HOLD_NO_DURATION = "tpl_on_hold_no_duration"
 
     /** پنل نامِ خالی را رد می‌کند و ستونِ دیتابیس `String(64)` است. */
     fun validateName(raw: String): String? {
@@ -654,7 +684,12 @@ object TemplateValidation {
         return null
     }
 
-    /** ساخت حداقل یک گروه می‌خواهد (`ListValidator.not_null_list`). */
+    /**
+     * At least one group is always required: on create the panel demands it
+     * (`ListValidator.not_null_list`), and on modify it cannot clear groups
+     * either — `modify_user_template` applies `group_ids` only when truthy,
+     * so an empty list would silently keep the old groups.
+     */
     fun validateGroups(groupIds: List<Int>): String? =
         if (groupIds.isEmpty()) ERR_NO_GROUP else null
 
@@ -671,8 +706,11 @@ object TemplateValidation {
     }
 
     /**
-     * اعتبارسنجیِ کاملِ فرم. [requireGroup] در حالتِ ساخت true است؛
-     * در ویرایش پنل `group_ids` را nullable می‌پذیرد.
+     * Full form validation. Groups are required on create AND edit (the
+     * panel cannot clear them, see [validateGroups]). An on_hold template
+     * must carry a positive validity period: the panel's status validator
+     * rejects on_hold with a missing/zero expire_duration (422), so the
+     * form blocks it instead of surfacing a raw server error.
      */
     fun validateAll(
         name: String,
@@ -681,13 +719,17 @@ object TemplateValidation {
         suffix: String?,
         dataLimit: Long?,
         expireSeconds: Long?,
-        requireGroup: Boolean = true
+        requireGroup: Boolean = true,
+        status: String? = null
     ): String? = validateName(name)
         ?: (if (requireGroup) validateGroups(groupIds) else null)
         ?: validateAffix(prefix)
         ?: validateAffix(suffix)
         ?: validateDataLimit(dataLimit)
         ?: validateExpire(expireSeconds)
+        ?: if (status == TemplateOptions.STATUS_ON_HOLD &&
+            (expireSeconds == null || expireSeconds <= 0L)
+        ) ERR_ON_HOLD_NO_DURATION else null
 }
 
 /**
@@ -990,6 +1032,7 @@ object ClientTemplateValidation {
     const val ERR_NAME_LONG = "name_long"
     const val ERR_CONTENT = "content"
     const val ERR_CONTENT_JSON = "content_json"
+    const val ERR_CONTENT_UA = "content_ua"
 
     fun validate(name: String, content: String): String? {
         val n = name.trim()
@@ -1003,12 +1046,28 @@ object ClientTemplateValidation {
     fun isYamlType(type: String): Boolean = type == ClientTemplateType.CLASH
 
     /**
-     * اعتبارسنجیِ محتوا مثلِ پنل: برای نوع‌های JSON، محتوا باید JSONِ معتبر
-     * باشد؛ YAML فقط غیرخالی‌بودنش بررسی می‌شود.
+     * Content validation. The panel backend only checks non-empty, but the
+     * subscription renderer parses the JSON types as objects — an array or
+     * scalar saves fine and then breaks rendering. User-Agent types are
+     * read as `{"list": [strings]}` and a random entry is picked, so an
+     * empty/missing/non-string list must be blocked here, not saved.
+     * YAML (Clash) is only checked non-empty, like the panel.
      */
     fun validateContent(type: String, content: String): String? {
         if (content.isBlank()) return ERR_CONTENT
-        if (!isYamlType(type) && prettyJson(content) == null) return ERR_CONTENT_JSON
+        if (isYamlType(type)) return null
+        val obj = runCatching { org.json.JSONObject(content.trim()) }.getOrNull()
+            ?: return ERR_CONTENT_JSON
+        if (type == ClientTemplateType.USER_AGENT ||
+            type == ClientTemplateType.GRPC_USER_AGENT
+        ) {
+            val list = obj.optJSONArray("list") ?: return ERR_CONTENT_UA
+            if (list.length() == 0) return ERR_CONTENT_UA
+            for (i in 0 until list.length()) {
+                val entry = list.opt(i)
+                if (entry !is String || entry.isBlank()) return ERR_CONTENT_UA
+            }
+        }
         return null
     }
 
@@ -1019,12 +1078,4 @@ object ClientTemplateValidation {
      */
     fun normalizeContent(type: String, content: String): String = content
 
-    private fun prettyJson(content: String): String? = runCatching {
-        val trimmed = content.trim()
-        when {
-            trimmed.startsWith("{") -> org.json.JSONObject(trimmed).toString(2)
-            trimmed.startsWith("[") -> org.json.JSONArray(trimmed).toString(2)
-            else -> null
-        }
-    }.getOrNull()
 }

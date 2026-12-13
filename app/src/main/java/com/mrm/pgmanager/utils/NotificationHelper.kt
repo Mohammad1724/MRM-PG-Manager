@@ -72,6 +72,7 @@ object NotificationHelper {
     const val EXTRA_DEST = "mrm_dest"           // مقدارش: DEST_USERS، DEST_STATISTICS یا DEST_DASHBOARD
     const val EXTRA_ACCOUNT = "mrm_account"
     const val EXTRA_USER_ID = "mrm_user_id"
+    const val EXTRA_KIND = "mrm_kind"
     const val EXTRA_USERNAME = "mrm_username"   // برای اعلان‌های کاربر-محور: نام کاربری مقصد
     const val DEST_USERS = "users"
     const val DEST_STATISTICS = "statistics"    // تب «آمار» (ایندکس ۲) — مقصدِ اعلان‌های متریک/نود
@@ -80,9 +81,72 @@ object NotificationHelper {
     fun ensureChannels(context: Context) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
         val manager = context.getSystemService(NotificationManager::class.java)
-        manager.createNotificationChannel(NotificationChannel(CHANNEL_EVENTS, context.getString(R.string.nc_events), NotificationManager.IMPORTANCE_DEFAULT).apply { description = context.getString(R.string.nc_events_desc) })
-        manager.createNotificationChannel(NotificationChannel(CHANNEL_SYSTEM, context.getString(R.string.nc_system), NotificationManager.IMPORTANCE_HIGH).apply { description = context.getString(R.string.nc_system_desc) })
-        manager.createNotificationChannel(NotificationChannel(CHANNEL_ACTIONS, context.getString(R.string.nc_actions), NotificationManager.IMPORTANCE_LOW).apply { description = context.getString(R.string.nc_actions_desc) })
+        // Lockscreen: notification bodies carry usernames, debtor amounts
+        // and panel hosts. Channels stay private on a secure lockscreen;
+        // post() also attaches a generic public version.
+        manager.createNotificationChannel(NotificationChannel(CHANNEL_EVENTS, context.getString(R.string.nc_events), NotificationManager.IMPORTANCE_DEFAULT).apply { description = context.getString(R.string.nc_events_desc); lockscreenVisibility = android.app.Notification.VISIBILITY_PRIVATE })
+        manager.createNotificationChannel(NotificationChannel(CHANNEL_SYSTEM, context.getString(R.string.nc_system), NotificationManager.IMPORTANCE_HIGH).apply { description = context.getString(R.string.nc_system_desc); lockscreenVisibility = android.app.Notification.VISIBILITY_PRIVATE })
+        manager.createNotificationChannel(NotificationChannel(CHANNEL_ACTIONS, context.getString(R.string.nc_actions), NotificationManager.IMPORTANCE_LOW).apply { description = context.getString(R.string.nc_actions_desc); lockscreenVisibility = android.app.Notification.VISIBILITY_PRIVATE })
+    }
+
+    /**
+     * Would a post to [channel] actually reach the shade? False when the
+     * app-level permission is off or the user disabled this channel in
+     * Android settings (importance NONE). Callers must not advance a
+     * baseline/latch for a notification that was dropped here, or the
+     * alert is lost forever instead of retrying once permission returns.
+     */
+    fun canPost(context: Context, channel: String): Boolean {
+        if (!NotificationManagerCompat.from(context).areNotificationsEnabled()) return false
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return true
+        val manager = context.getSystemService(NotificationManager::class.java) ?: return true
+        // Check the existing channel first: recreating it must not mask
+        // the user's importance-NONE choice.
+        manager.getNotificationChannel(channel)?.let {
+            return it.importance != NotificationManager.IMPORTANCE_NONE
+        }
+        ensureChannels(context)
+        val importance = manager.getNotificationChannel(channel)?.importance
+            ?: return true
+        return importance != NotificationManager.IMPORTANCE_NONE
+    }
+
+    /** Cancel every notification this app posted (logout). */
+    fun cancelAll(context: Context) {
+        runCatching { NotificationManagerCompat.from(context).cancelAll() }
+    }
+
+    /**
+     * Cancel the notifications belonging to [session] (expiry / account
+     * deletion): user-event and system alerts carry the non-secret
+     * account key in their extras. Legacy alerts without the extra are
+     * only swept when [includeLegacySystem] — their fixed IDs belong to
+     * whichever account was active, so deleting a *different* saved
+     * account must not clear the active account's health alerts.
+     */
+    fun cancelForAccount(
+        context: Context,
+        session: com.mrm.pgmanager.data.model.Session,
+        includeLegacySystem: Boolean = false
+    ) {
+        val manager = context.getSystemService(NotificationManager::class.java) ?: return
+        val key = notificationAccountKey(session)
+        runCatching {
+            manager.activeNotifications.forEach { posted ->
+                // The session-expired notice itself survives cleanup.
+                if (posted.id != NotificationIds.SESSION_EXPIRED &&
+                    posted.notification.extras.getString(EXTRA_ACCOUNT) == key
+                ) {
+                    manager.cancel(posted.id)
+                }
+            }
+        }
+        if (includeLegacySystem) {
+            listOf(
+                NotificationIds.CPU, NotificationIds.RAM, NotificationIds.DISK,
+                NotificationIds.PANEL_OFFLINE, NotificationIds.CAPACITY
+            ).forEach { runCatching { manager.cancel(it) } }
+        }
     }
 
     /**
@@ -107,8 +171,17 @@ object NotificationHelper {
         kind: String? = null,
         targetSession: com.mrm.pgmanager.data.model.Session? = null,
         targetUserId: Long? = null
-    ) {
-        if (!NotificationManagerCompat.from(context).areNotificationsEnabled()) return
+    ): Boolean {
+        // Dropped (permission/channel off) is reported, not silent:
+        // baseline/latch owners retry instead of losing the alert.
+        if (!canPost(context, channel)) return false
+        // A worker/foreground evaluation finishing after logout, expiry
+        // or an account switch must not resurrect a notification that
+        // cleanup just cancelled. The session-expired notice itself is
+        // exempt: its session is by definition no longer active.
+        if (targetSession != null && id != NotificationIds.SESSION_EXPIRED &&
+            com.mrm.pgmanager.data.storage.SessionStore(context).read() != targetSession
+        ) return false
         ensureChannels(context)
 
         // نام کاربری یعنی مقصد «کاربران» (جزئیات همان کاربر باز شود)؛
@@ -117,9 +190,10 @@ object NotificationHelper {
         val launchIntent = Intent(context, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
             putExtra(EXTRA_DEST, dest)
+            kind?.let { putExtra(EXTRA_KIND, it) }
+            targetSession?.let { putExtra(EXTRA_ACCOUNT, notificationAccountKey(it)) }
             if (dest == DEST_USERS) {
                 putExtra(EXTRA_USERNAME, targetUsername.orEmpty())
-                targetSession?.let { putExtra(EXTRA_ACCOUNT, notificationAccountKey(it)) }
                 targetUserId?.let { putExtra(EXTRA_USER_ID, it) }
             }
         }
@@ -145,6 +219,24 @@ object NotificationHelper {
             .setContentTitle(title).setContentText(message).setStyle(NotificationCompat.BigTextStyle().bigText(message))
             .setPriority(priority).setAutoCancel(true)
             .setContentIntent(pendingIntent)
+            // Lockscreen PII: bodies name users/debtors/hosts. The public
+            // version shown on a secure lockscreen is generic; the real
+            // title/body only appear after unlock.
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+            .setPublicVersion(
+                NotificationCompat.Builder(context, channel)
+                    .setSmallIcon(R.drawable.ic_notification)
+                    .setColor(ACCENT_COLOR)
+                    .setContentTitle(context.getString(R.string.notif_public_title))
+                    .setContentText(context.getString(R.string.notif_public_body))
+                    .build()
+            )
+
+        targetSession?.let {
+            builder.addExtras(android.os.Bundle().apply {
+                putString(EXTRA_ACCOUNT, notificationAccountKey(it))
+            })
+        }
 
         // فاز ۸.۳ — «هر اعلانِ هشدار، اکشن دارد»:
         //  • مشاهده: همان مقصدِ بدنهٔ اعلان (برای هشدارهای متنی که جزئیات دارند).
@@ -172,7 +264,9 @@ object NotificationHelper {
         // می‌تواند استثنا بدهد. اینجا تنها نقطهٔ مشترکِ همهٔ مسیرهای اعلان است؛
         // شکستِ تحویل نباید به منطقِ فراخوان (مثلاً مسیر موفقیت بارگذاری داشبورد یا
         // Workerها) سرایت کند و یک خطای اعلان را شکلِ خطای شبکه جلوه دهد.
-        runCatching { NotificationManagerCompat.from(context).notify(id, builder.build()) }
+        return runCatching {
+            NotificationManagerCompat.from(context).notify(id, builder.build())
+        }.isSuccess
     }
 
     /** پاک کردن کلیدهای دیپ‌لینک از intent (پردازش یک‌بار پس از باز کردن). */
@@ -181,5 +275,6 @@ object NotificationHelper {
         intent.removeExtra(EXTRA_USERNAME)
         intent.removeExtra(EXTRA_ACCOUNT)
         intent.removeExtra(EXTRA_USER_ID)
+        intent.removeExtra(EXTRA_KIND)
     }
 }

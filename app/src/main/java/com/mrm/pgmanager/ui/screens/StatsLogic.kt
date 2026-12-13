@@ -29,3 +29,34 @@ internal fun repairSelectedNode(selected: PanelNode?, nodes: List<PanelNode>): P
  */
 internal fun alertTransition(condition: Boolean, latched: Boolean): Pair<Boolean, Boolean> =
     (condition && !latched) to condition
+
+/** How one node's live-stats row must read; never conflates the causes. */
+internal enum class NodeLivePresentation {
+    /** Realtime values are present and may be shown. */
+    Live,
+    /** Disabled nodes have no realtime stats by design — not unreachable. */
+    Disabled,
+    /** No nodes.stats permission: live stats were never requested. */
+    NoPermission,
+    /** First realtime answer still in flight. */
+    Loading,
+    /** The realtime request itself failed; the node may be fine. */
+    RequestFailed,
+    /** Realtime answered and this (enabled) node had no entry. */
+    Unreachable
+}
+
+internal fun nodeLivePresentation(
+    status: String,
+    canNodeStats: Boolean,
+    loaded: Boolean,
+    requestFailed: Boolean,
+    hasLive: Boolean
+): NodeLivePresentation = when {
+    status == "disabled" -> NodeLivePresentation.Disabled
+    !canNodeStats -> NodeLivePresentation.NoPermission
+    hasLive -> NodeLivePresentation.Live
+    requestFailed -> NodeLivePresentation.RequestFailed
+    !loaded -> NodeLivePresentation.Loading
+    else -> NodeLivePresentation.Unreachable
+}

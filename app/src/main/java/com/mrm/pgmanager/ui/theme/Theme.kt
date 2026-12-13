@@ -178,8 +178,12 @@ data class ThemeState(
     /** رنگِ محتوا روی سطوحِ اصلی (زرد → تیره، آبی/سبز → سفید). */
     val onPrimary: Color get() = onAccent
 
-    /** A subtle edge that follows the accessible content color. */
-    val primaryEdge: Color get() = onPrimary.copy(alpha = 0.14f)
+    /**
+     * لبهٔ سطحِ اصلی/انتخاب‌شده. قبلاً محتوای ۱۴٪ بود و مرزِ قرصِ طلایی
+     * روی سفید عملاً دیده نمی‌شد (پرشدگی ۱٫۵۳)؛ حالا همان رنگِ آیکونِ
+     * گاردشده است تا مرزِ انتخاب روی سطحِ مجاور ≥۳:۱ باشد.
+     */
+    val primaryEdge: Color get() = accentIconColor
 
     /** رنگِ هالهٔ نورِ دکمهٔ اصلی و FAB. */
     val primaryGlow: Color get() = accentPrimary
@@ -346,20 +350,37 @@ val PremiumCardShape = DsRadius.Lg
  * داده می‌شد و بقیه (secondaryContainer، surfaceVariant، errorContainer،
  * outline و…) پیش‌فرضِ بنفشِ Material می‌ماندند و از کامپوننت‌های آماده
  * (چیپ، منو، اسنک‌بار، دیالوگ) نشت می‌کردند.
+ *
+ * هر جفتِ (نقش، onنقش) باید AA متن باشد و خودِ نقش هم وقتی پیش‌زمینهٔ
+ * کامپوننتِ آماده است (متنِ TextButton، نشانگرِ پیشرفت، اسلایدر) روی
+ * سطح خوانا باشد: `primary` خامِ طلایی روی سفید ۱٫۵۳ بود و جفتِ بنفش
+ * (سفید روی بنفشِ خام ۴٫۲۳، سفید روی بنفشِ روشن در تمِ تیره ~۱٫۳) زیر
+ * AA می‌افتاد. پس primary همان [accentTextColor] گاردشده است و محتوای
+ * رویش سفید (روشن) / سرمه‌ای (تیره) — هر دو به‌خاطرِ گاردِ accentText
+ * روی بدترین سطح، روی خودش هم ≥۴٫۵ می‌دهند. secondary هم همان رنگِ
+ * گاردشده است تا هم جفتش و هم نقشِ پیش‌زمینه‌اش معتبر بماند.
  */
-private fun ThemeState.materialColorScheme(): ColorScheme {
+internal fun ThemeState.materialColorScheme(): ColorScheme {
     val container = if (isDark) searchBgColor else accentLight
-    val onContainer = if (isDark) inkColor else accentTextColor
+    val onContainer = Color(WcagContrast.forTextOn(accentPrimary.toArgb(), container.toArgb()))
     val errorContainer = if (isDark) Color(0xFF3B1113) else DsSemantic.DangerBg
+    val onErrorContainer = Color(
+        WcagContrast.forTextOn(DsSemantic.Danger.toArgb(), errorContainer.toArgb())
+    )
+    // inversePrimary روی inverseSurface (= inkColor) می‌نشیند، نه روی سطحِ
+    // خودِ تم؛ گارد باید روی همان سطح باشد (در تمِ تیره accentText روشن
+    // روی ink روشن می‌افتاد).
+    val inversePrimary = Color(WcagContrast.forTextOn(accentPrimary.toArgb(), inkColor.toArgb()))
+    val onPrimaryRole = if (isDark) DsAccent.OnAccentInk else DsNeutral.SurfaceLight
     return if (isDark) {
         darkColorScheme(
-            primary = accentPrimary,
-            onPrimary = onPrimary,
+            primary = accentTextColor,
+            onPrimary = onPrimaryRole,
             primaryContainer = container,
             onPrimaryContainer = onContainer,
-            inversePrimary = accentTextColor,
-            secondary = accentLight,
-            onSecondary = onAccent,
+            inversePrimary = inversePrimary,
+            secondary = accentTextColor,
+            onSecondary = onPrimaryRole,
             secondaryContainer = container,
             onSecondaryContainer = onContainer,
             tertiary = mutedColor,
@@ -372,13 +393,13 @@ private fun ThemeState.materialColorScheme(): ColorScheme {
             onSurface = inkColor,
             surfaceVariant = searchBgColor,
             onSurfaceVariant = mutedColor,
-            surfaceTint = accentPrimary,
+            surfaceTint = accentTextColor,
             inverseSurface = inkColor,
             inverseOnSurface = backgroundColor,
             error = dangerTextColor,
             onError = Color(0xFF1A0505),
             errorContainer = errorContainer,
-            onErrorContainer = dangerTextColor,
+            onErrorContainer = onErrorContainer,
             outline = controlBorderColor,
             outlineVariant = borderColor,
             scrim = DsNeutral.Black,
@@ -392,13 +413,13 @@ private fun ThemeState.materialColorScheme(): ColorScheme {
         )
     } else {
         lightColorScheme(
-            primary = accentPrimary,
-            onPrimary = onPrimary,
+            primary = accentTextColor,
+            onPrimary = onPrimaryRole,
             primaryContainer = container,
             onPrimaryContainer = onContainer,
-            inversePrimary = accentLight,
+            inversePrimary = inversePrimary,
             secondary = accentTextColor,
-            onSecondary = DsNeutral.SurfaceLight,
+            onSecondary = onPrimaryRole,
             secondaryContainer = container,
             onSecondaryContainer = onContainer,
             tertiary = mutedColor,
@@ -411,13 +432,13 @@ private fun ThemeState.materialColorScheme(): ColorScheme {
             onSurface = inkColor,
             surfaceVariant = searchBgColor,
             onSurfaceVariant = mutedColor,
-            surfaceTint = accentPrimary,
+            surfaceTint = accentTextColor,
             inverseSurface = inkColor,
             inverseOnSurface = backgroundColor,
             error = dangerTextColor,
             onError = DsNeutral.SurfaceLight,
             errorContainer = errorContainer,
-            onErrorContainer = dangerTextColor,
+            onErrorContainer = onErrorContainer,
             outline = controlBorderColor,
             outlineVariant = borderColor,
             scrim = DsNeutral.Black,

@@ -168,11 +168,11 @@ private fun FilterOption(
     ) {
         Box(
             Modifier.heightIn(min = 36.dp).clip(DsRadius.Full)
-                .background(dsAnimateColor(if (selected) theme.accentPrimary else theme.searchBgColor, "hostFilterBackground"))
+                .background(dsAnimateColor(if (selected) theme.primaryFill else theme.searchBgColor, "hostFilterBackground"))
                 .border(
                     BorderStroke(
                         DsBorder.Hairline,
-                        dsAnimateColor(if (selected) theme.accentPrimary else theme.borderColor, "hostFilterBorder")
+                        dsAnimateColor(if (selected) theme.primaryEdge else theme.borderColor, "hostFilterBorder")
                     ),
                     DsRadius.Full
                 )

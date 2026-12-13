@@ -75,6 +75,7 @@ class TemplatesApiTest {
         assertEquals("active", gold.status)
         assertEquals("month", gold.dataLimitResetStrategy)
         assertNull(gold.onHoldTimeout)
+        assertTrue(gold.detailsKnown)
         assertEquals(true, gold.resetUsages)
         assertEquals(false, gold.isDisabled)
         assertEquals("aes-256-gcm", gold.ssMethod)
@@ -110,6 +111,24 @@ class TemplatesApiTest {
         assertTrue("403 must not be swallowed", err != null)
     }
 
+    @Test fun `picker uses simple list when full read is not verified`() = runBlocking {
+        // Permissions unknown in this test: picker probes read_simple
+        // (id+name) instead of failing on the full-read endpoint.
+        server.enqueue(
+            MockResponse().setBody(
+                """{"templates":[{"id":3,"name":"Gold"},{"id":5,"name":"Trial"}],"total":2}"""
+            )
+        )
+        val tpls = PanelApi.userTemplatesForPicker(session)
+        val path = server.takeRequest().path!!
+        assertTrue(path.startsWith("/api/user_templates/simple"))
+        assertEquals(listOf(3, 5), tpls.map { it.id })
+        assertEquals(listOf("Gold", "Trial"), tpls.map { it.name })
+        assertNull(tpls[0].dataLimit)
+        // Simple entries: null limit means unknown, not unlimited.
+        assertFalse(tpls[0].detailsKnown)
+    }
+
     // ── ساخت ─────────────────────────────────────────────────
 
     @Test fun `create posts to singular path with full body`() = runBlocking {
@@ -142,19 +161,20 @@ class TemplatesApiTest {
         assertEquals("chacha20-ietf-poly1305", b.getJSONObject("extra_settings").getString("method"))
     }
 
-    @Test fun `empty affixes are sent as null not empty string`() = runBlocking {
-        server.enqueue(MockResponse().setResponseCode(201).setBody("{}"))
-        PanelApi.createUserTemplate(
-            session,
-            UserTemplateItem(id = 0, name = "T", groupIds = listOf(1), usernamePrefix = "  ", usernameSuffix = "")
+    @Test fun `empty affixes are sent as empty string so modify clears them`() = runBlocking {
+        // Panel modify applies prefix/suffix only when non-null, so null
+        // would silently keep the old affix; "" is its cleared spelling.
+        server.enqueue(MockResponse().setBody("{}"))
+        PanelApi.modifyUserTemplate(
+            session, 4,
+            UserTemplateItem(id = 4, name = "T", groupIds = listOf(1), usernamePrefix = "  ", usernameSuffix = "")
         )
         val b = JSONObject(server.takeRequest().body.readUtf8())
-        // پنل رشتهٔ خالی را به validate_username می‌دهد؛ null امن‌تر است
-        assertTrue("blank prefix must be null", b.isNull("username_prefix"))
-        assertTrue("blank suffix must be null", b.isNull("username_suffix"))
+        assertEquals("", b.getString("username_prefix"))
+        assertEquals("", b.getString("username_suffix"))
     }
 
-    @Test fun `on_hold_timeout is only sent when status is on_hold`() = runBlocking {
+    @Test fun `on_hold_timeout clears with zero when status is active`() = runBlocking {
         server.enqueue(MockResponse().setResponseCode(201).setBody("{}"))
         PanelApi.createUserTemplate(
             session,
@@ -164,7 +184,7 @@ class TemplatesApiTest {
             )
         )
         val active = JSONObject(server.takeRequest().body.readUtf8())
-        assertFalse("active template must not carry on_hold_timeout", active.has("on_hold_timeout"))
+        assertEquals("active must clear a stored deadline", 0L, active.getLong("on_hold_timeout"))
 
         server.enqueue(MockResponse().setResponseCode(201).setBody("{}"))
         PanelApi.createUserTemplate(
@@ -178,15 +198,39 @@ class TemplatesApiTest {
         assertEquals(3600L, onHold.getLong("on_hold_timeout"))
     }
 
-    @Test fun `absent optional numbers are sent as explicit null`() = runBlocking {
-        server.enqueue(MockResponse().setResponseCode(201).setBody("{}"))
-        PanelApi.createUserTemplate(session, UserTemplateItem(id = 0, name = "T", groupIds = listOf(1)))
+    @Test fun `cleared fields use panel sentinels not null`() = runBlocking {
+        // Panel modify ignores null for these fields (is-not-None checks),
+        // so clearing must send its stored "empty" spellings: 0 limits,
+        // {"method": null}. hwid_limit alone honours explicit null.
+        server.enqueue(MockResponse().setBody("{}"))
+        PanelApi.modifyUserTemplate(session, 4, UserTemplateItem(id = 4, name = "T", groupIds = listOf(1)))
         val b = JSONObject(server.takeRequest().body.readUtf8())
-        // «نامحدود» باید صریحاً null باشد تا مقدارِ قبلی را در PUT پاک کند
-        assertTrue(b.isNull("data_limit"))
-        assertTrue(b.isNull("expire_duration"))
+        assertEquals(0L, b.getLong("data_limit"))
+        assertEquals(0L, b.getLong("expire_duration"))
         assertTrue(b.isNull("hwid_limit"))
-        assertFalse("no extra_settings when method unset", b.has("extra_settings"))
+        assertTrue(
+            "ss method must clear explicitly",
+            b.getJSONObject("extra_settings").isNull("method")
+        )
+        assertFalse(b.getBoolean("is_disabled"))
+        assertFalse(b.getBoolean("reset_usages"))
+    }
+
+    @Test fun `zero sentinels parse back as unlimited`() = runBlocking {
+        server.enqueue(
+            MockResponse().setBody(
+                """[{"id":5,"name":"T","data_limit":0,"expire_duration":0,
+                    "on_hold_timeout":0,"username_prefix":"","group_ids":[1],
+                    "extra_settings":{"method":null}}]"""
+            )
+        )
+        val t = PanelApi.userTemplates(session).single()
+        server.takeRequest()
+        assertNull(t.dataLimit)
+        assertNull(t.expireDuration)
+        assertNull(t.onHoldTimeout)
+        assertNull(t.usernamePrefix)
+        assertNull(t.ssMethod)
     }
 
     @Test fun `create failure is reported`() {
@@ -280,13 +324,45 @@ class TemplatesApiTest {
             TemplateValidation.ERR_NO_GROUP,
             TemplateValidation.validateAll("ok", emptyList(), null, null, null, null)
         )
-        // در ویرایش، پنل group_ids را nullable می‌پذیرد
-        assertNull(TemplateValidation.validateAll("ok", emptyList(), null, null, null, null, requireGroup = false))
+        // Edit also requires a group: the panel cannot clear all groups.
+        assertEquals(
+            TemplateValidation.ERR_NO_GROUP,
+            TemplateValidation.validateAll("ok", emptyList(), null, null, null, null)
+        )
         assertEquals(
             TemplateValidation.ERR_AFFIX_CONSECUTIVE,
             TemplateValidation.validateAll("ok", listOf(1), "a--b", null, null, null)
         )
         assertNull(TemplateValidation.validateAll("ok", listOf(1), "p-", "-s", 100L, 3600L))
+    }
+
+    @Test fun `on_hold without duration is blocked before the panel 422`() {
+        assertEquals(
+            TemplateValidation.ERR_ON_HOLD_NO_DURATION,
+            TemplateValidation.validateAll(
+                "ok", listOf(1), null, null, null, null,
+                status = TemplateOptions.STATUS_ON_HOLD
+            )
+        )
+        assertEquals(
+            TemplateValidation.ERR_ON_HOLD_NO_DURATION,
+            TemplateValidation.validateAll(
+                "ok", listOf(1), null, null, null, 0L,
+                status = TemplateOptions.STATUS_ON_HOLD
+            )
+        )
+        assertNull(
+            TemplateValidation.validateAll(
+                "ok", listOf(1), null, null, null, 86400L,
+                status = TemplateOptions.STATUS_ON_HOLD
+            )
+        )
+        assertNull(
+            TemplateValidation.validateAll(
+                "ok", listOf(1), null, null, null, null,
+                status = TemplateOptions.STATUS_ACTIVE
+            )
+        )
     }
 
     @Test fun `option lists match the panel enums exactly`() {

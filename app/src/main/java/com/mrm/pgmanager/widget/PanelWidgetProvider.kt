@@ -155,16 +155,19 @@ class PanelWidgetProvider : AppWidgetProvider() {
                 val cpuPct = stats.cpuUsage.toInt().coerceIn(0, 100)
 
                 views.setTextViewText(R.id.w_cpu_val, if (stats.cpuUsage.isFinite()) "$cpuPct%" else "—")
-                views.setTextViewText(R.id.w_ram_val, "$ramPct%")
-                views.setTextViewText(R.id.w_disk_val, "$diskPct%")
+                views.setTextViewText(R.id.w_ram_val, if (stats.memTotal > 0) "$ramPct%" else "—")
+                views.setTextViewText(R.id.w_disk_val, if (stats.diskTotal > 0) "$diskPct%" else "—")
 
                 views.setProgressBar(R.id.w_cpu_bar, 100, cpuPct, false)
                 views.setProgressBar(R.id.w_ram_bar, 100, ramPct, false)
                 views.setProgressBar(R.id.w_disk_bar, 100, diskPct, false)
 
-                // bandwidth details
-                views.setTextViewText(R.id.w_incoming_val, formatBytes(stats.incomingBandwidth))
-                views.setTextViewText(R.id.w_outgoing_val, formatBytes(stats.outgoingBandwidth))
+                // Bandwidth details, user perspective like the node
+                // cards: ↓ download is the panel's outgoing bandwidth,
+                // ↑ upload its incoming (the layout arrows sit before
+                // w_incoming_val / w_outgoing_val respectively).
+                views.setTextViewText(R.id.w_incoming_val, formatBytes(stats.outgoingBandwidth))
+                views.setTextViewText(R.id.w_outgoing_val, formatBytes(stats.incomingBandwidth))
 
                 // cores
                 val coresText = if (stats.cpuCores > 0) context.getString(R.string.wg_cores, stats.cpuCores) else ""
@@ -466,9 +469,17 @@ class WidgetRefreshReceiver : BroadcastReceiver() {
                     stats.getOrNull()?.let { store.saveStatsCache(session, it) }
                     stats.exceptionOrNull()?.let { error ->
                         val kind = com.mrm.pgmanager.utils.ApiErrorMapper.kindOf(error)
-                        if (kind == com.mrm.pgmanager.utils.ApiErrorKind.FORBIDDEN ||
-                            kind == com.mrm.pgmanager.utils.ApiErrorKind.UNAUTHORIZED) {
+                        if (kind == com.mrm.pgmanager.utils.ApiErrorKind.FORBIDDEN) {
                             store.invalidateStatsCache(session)
+                        } else if (kind == com.mrm.pgmanager.utils.ApiErrorKind.UNAUTHORIZED) {
+                            // Dead session: expire it and clear cache/
+                            // widget/notifications/jobs like every other
+                            // expiry path, not just the stats cache.
+                            if (store.expireActive(session)) {
+                                com.mrm.pgmanager.utils.SessionCleanup.afterExpiry(context, store, session)
+                            } else {
+                                store.invalidateStatsCache(session)
+                            }
                         }
                     }
                 }

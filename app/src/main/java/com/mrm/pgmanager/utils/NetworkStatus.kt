@@ -35,6 +35,22 @@ object NetworkStatus {
         return caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) || hasTransport
     }
 
+    /**
+     * آیا خودِ دستگاه اینترنتِ تأییدشده دارد؟ برای هشدار «پنل آفلاین»:
+     * بدون آن، هر قطعیِ گوشی (پرواز، بی‌آنتنی، قطع VPN) تقصیر پنل
+     * جلوه می‌کرد. پیش‌زمینه و ورکر هر دو همین بررسی را می‌کنند تا
+     * رفتارشان یکی باشد. نبودِ ConnectivityManager یعنی نمی‌دانیم؛
+     * آن‌وقت هشدار را سرکوب نمی‌کنیم.
+     */
+    fun hasValidatedInternet(context: Context): Boolean {
+        val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+            ?: return true
+        val network = cm.activeNetwork ?: return false
+        val caps = cm.getNetworkCapabilities(network) ?: return false
+        return caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) &&
+            caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)
+    }
+
     /** تا [timeoutMs] صبر می‌کند تا اتصال برگردد؛ `true` یعنی شد. */
     suspend fun awaitOnline(context: Context, timeoutMs: Long = 120_000L): Boolean {
         if (isOnline(context)) return true

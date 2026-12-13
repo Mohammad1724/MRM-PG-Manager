@@ -2,6 +2,7 @@ package com.mrm.pgmanager.data.model
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 /**
@@ -66,6 +67,55 @@ class InfraValidationTest {
     @Test fun `client template content cannot be blank`() {
         assertEquals(ClientTemplateValidation.ERR_CONTENT, ClientTemplateValidation.validate("n", ""))
         assertEquals(ClientTemplateValidation.ERR_CONTENT, ClientTemplateValidation.validate("n", "   \n "))
+    }
+
+    @Test fun `json client templates must be objects not arrays`() {
+        assertEquals(
+            ClientTemplateValidation.ERR_CONTENT_JSON,
+            ClientTemplateValidation.validateContent(ClientTemplateType.XRAY, "[]")
+        )
+        assertEquals(
+            ClientTemplateValidation.ERR_CONTENT_JSON,
+            ClientTemplateValidation.validateContent(ClientTemplateType.SING_BOX, "not json")
+        )
+        assertNull(ClientTemplateValidation.validateContent(ClientTemplateType.XRAY, "{}"))
+        assertNull(ClientTemplateValidation.validateContent(ClientTemplateType.CLASH, "mode: rule"))
+    }
+
+    @Test fun `user agent templates need a non-empty string list`() {
+        for (type in listOf(ClientTemplateType.USER_AGENT, ClientTemplateType.GRPC_USER_AGENT)) {
+            assertEquals(
+                ClientTemplateValidation.ERR_CONTENT_UA,
+                ClientTemplateValidation.validateContent(type, """{"list": []}""")
+            )
+            assertEquals(
+                ClientTemplateValidation.ERR_CONTENT_UA,
+                ClientTemplateValidation.validateContent(type, "{}")
+            )
+            assertEquals(
+                ClientTemplateValidation.ERR_CONTENT_UA,
+                ClientTemplateValidation.validateContent(type, """{"list": [1]}""")
+            )
+            assertNull(
+                ClientTemplateValidation.validateContent(type, """{"list": ["Mozilla/5.0"]}""")
+            )
+        }
+    }
+
+    @Test fun `user agent defaults are the panel seeded lists not empty`() {
+        for (type in listOf(ClientTemplateType.USER_AGENT, ClientTemplateType.GRPC_USER_AGENT)) {
+            val content = ClientTemplateDefaults.contentFor(type)
+            assertNull(ClientTemplateValidation.validateContent(type, content))
+            assertTrue(content.length > 100)
+        }
+        assertTrue(
+            ClientTemplateDefaults.contentFor(ClientTemplateType.USER_AGENT)
+                .contains("Mozilla/5.0")
+        )
+        assertTrue(
+            ClientTemplateDefaults.contentFor(ClientTemplateType.GRPC_USER_AGENT)
+                .contains("grpc-")
+        )
     }
 
     /** پنل فقط همین ۶۴ کاراکتر را می‌پذیرد (`Field(max_length=64)`). */

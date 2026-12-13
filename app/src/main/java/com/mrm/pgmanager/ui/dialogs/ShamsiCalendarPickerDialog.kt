@@ -79,15 +79,28 @@ fun ShamsiCalendarPickerDialog(initialDateShamsi: String, onDismiss: () -> Unit,
                     Row(horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)) {
                         // Month navigation keeps distinct labels and non-overlapping touch targets.
                         Box(Modifier.size(48.dp).clip(DsRadius.Sm).clickable(role = Role.Button) { if (m > 1) m-- else { m = 12; y-- } }.background(theme.searchBgColor).border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Sm).semantics { contentDescription = previousMonthLabel }, contentAlignment = Alignment.Center) { RoundedAppIcon(AppIcon.Prev, tint = theme.inkColor, size = 18.dp) }
-                        Box(Modifier.weight(1f).clip(DsRadius.Md).background(theme.searchBgColor).border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Md).padding(DsSpacing.Md), contentAlignment = Alignment.Center) { Text("${com.mrm.pgmanager.utils.jalaliMonthName(JalaliCalendar.Date(y, m, 1))} $y", fontSize = DsFont.BodyLg, fontWeight = FontWeight.Bold, color = theme.inkColor) }
+                        Box(Modifier.weight(1f).clip(DsRadius.Md).background(theme.searchBgColor).border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Md).padding(DsSpacing.Md), contentAlignment = Alignment.Center) { Text("${com.mrm.pgmanager.utils.jalaliMonthName(JalaliCalendar.Date(y, m, 1))} ${com.mrm.pgmanager.utils.localizedCount(y, com.mrm.pgmanager.utils.rememberIsFa())}", fontSize = DsFont.BodyLg, fontWeight = FontWeight.Bold, color = theme.inkColor) }
                         Box(Modifier.size(48.dp).clip(DsRadius.Sm).clickable(role = Role.Button) { if (m < 12) m++ else { m = 1; y++ } }.background(theme.searchBgColor).border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Sm).semantics { contentDescription = nextMonthLabel }, contentAlignment = Alignment.Center) { RoundedAppIcon(AppIcon.Next, tint = theme.inkColor, size = 18.dp) }
                     }
-                    LazyVerticalGrid(columns = GridCells.Fixed(7), horizontalArrangement = Arrangement.spacedBy(DsSpacing.Xs), verticalArrangement = Arrangement.spacedBy(DsSpacing.Xs), modifier = Modifier.height(200.dp).selectableGroup()) {
+                    // Weekday header (Saturday first) and the offset of
+                    // the 1st: days used to start in column one whatever
+                    // weekday the month began on.
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(DsSpacing.Xs)) {
+                        androidx.compose.ui.res.stringArrayResource(R.array.jalali_weekdays).forEach { weekday ->
+                            Text(weekday, fontSize = DsFont.Caption, color = theme.mutedColor,
+                                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                                maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f))
+                        }
+                    }
+                    val firstOffset = JalaliCalendar.firstDayWeekdayOffset(y, m)
+                    LazyVerticalGrid(columns = GridCells.Fixed(7), horizontalArrangement = Arrangement.spacedBy(DsSpacing.Xs), verticalArrangement = Arrangement.spacedBy(DsSpacing.Xs), modifier = Modifier.heightIn(min = 200.dp, max = 320.dp).selectableGroup()) {
+                        items(firstOffset) { Box(Modifier.heightIn(min = 48.dp).aspectRatio(1f)) }
                         items((1..daysInMonth).toList()) { day ->
                             val sel = day == d
                             // روز انتخاب‌شده = پرکنندهٔ اصلیِ تم و متنِ روی آن؛ سایر روزها شفاف (هم‌تراز با سگمنت تنظیمات).
                             Box(Modifier.heightIn(min = 48.dp).aspectRatio(1f).clip(DsRadius.Full).primarySurface(theme, sel, DsRadius.Full, idle = Color.Transparent).selectable(selected = sel, role = Role.RadioButton, onClick = { d = day }), contentAlignment = Alignment.Center) {
-                                Text("$day", color = if (sel) theme.onPrimary else theme.inkColor, fontSize = DsFont.Body, fontWeight = if (sel) FontWeight.Bold else FontWeight.Normal)
+                                Text(com.mrm.pgmanager.utils.localizedCount(day, com.mrm.pgmanager.utils.rememberIsFa()), color = if (sel) theme.onPrimary else theme.inkColor, fontSize = DsFont.Body, fontWeight = if (sel) FontWeight.Bold else FontWeight.Normal)
                             }
                         }
                     }

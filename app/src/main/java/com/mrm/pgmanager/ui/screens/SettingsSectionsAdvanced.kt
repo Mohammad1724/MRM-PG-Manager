@@ -204,7 +204,11 @@ internal fun ConnectionSection(
                 } else {
                     Box(
                         Modifier.heightIn(min = 48.dp).clip(DsRadius.Sm).clickable(role = Role.Button) {
-                            store.setActive(acc); accounts = store.readAccounts(); onSwitchAccount(acc)
+                            // No store write here: onSwitchAccount may first
+                            // ask to discard an unsaved panel draft, and
+                            // cancelling that must leave the active account
+                            // untouched. The confirmed switch writes it.
+                            onSwitchAccount(acc)
                         }.background(theme.accentPrimary.copy(.16f)).padding(horizontal = DsSpacing.Md, vertical = DsSpacing.Xs)
                     ) {
                         Text(
@@ -244,7 +248,10 @@ internal fun ConnectionSection(
                 onDismiss = { pendingDeleteAccount = null },
                 onConfirm = {
                     pendingDeleteAccount = null
-                    store.removeAccount(acc)
+                    if (store.removeAccount(acc)) {
+                        // Its cache/notifications must not outlive the account.
+                        com.mrm.pgmanager.utils.SessionCleanup.afterAccountDeleted(context, store, acc)
+                    }
                     accounts = store.readAccounts()
                 }
             )
@@ -417,6 +424,20 @@ internal fun UsersSettingsSection(
                 exportBusyFormat = null
                 toast(failedMsg, success = false); return@launch
             }
+            // The JSON warning promises subscription URLs; if the panel
+            // returned none for some users, refuse instead of writing
+            // a file full of empty links.
+            if (format == "json") {
+                val missing = com.mrm.pgmanager.utils.usersMissingSubscriptionUrl(list)
+                if (missing.isNotEmpty()) {
+                    exportBusyFormat = null
+                    toast(
+                        context.getString(R.string.us_export_sub_missing, missing.size),
+                        success = false
+                    )
+                    return@launch
+                }
+            }
             exportList = listOf(format to list)
             launcher("mrm-users-${exportTimestamp()}.$format")
         }
@@ -548,7 +569,13 @@ internal fun BackupSection(
     store: SessionStore,
     scope: CoroutineScope,
     appVersion: String,
-    onRequestRestore: (android.net.Uri) -> Unit
+    onRequestRestore: (android.net.Uri) -> Unit,
+    /**
+     * Authentication gate for changing/removing the backup password.
+     * Null = real biometric/device-credential prompt (see
+     * [authenticateBackupPasswordChange]); tests inject a fake.
+     */
+    onAuthenticatePasswordChange: ((onSuccess: () -> Unit) -> Unit)? = null
 ) {
     val theme = LocalThemeState.current
     val context = androidx.compose.ui.platform.LocalContext.current
@@ -556,14 +583,23 @@ internal fun BackupSection(
     var backupEnabled by remember { mutableStateOf(store.readBackupEnabled()) }
     var backupInterval by remember { mutableStateOf(store.readBackupIntervalHours()) }
     var backupKeep by remember { mutableStateOf(store.readBackupKeepCount()) }
-    var savedBackupPassword by remember { mutableStateOf(store.readBackupPassword()) }
-    var backupPassword by remember { mutableStateOf(savedBackupPassword) }
+    // Only whether a password is saved — never its value. The field used
+    // to be prefilled with the saved password, so anyone holding the
+    // unlocked phone could reveal it with the eye toggle, no auth.
+    var hasSavedBackupPassword by remember { mutableStateOf(store.readBackupPassword().isNotBlank()) }
+    var backupPassword by remember { mutableStateOf("") }
     var backupPasswordConfirm by remember { mutableStateOf("") }
     var showBackupPassword by remember { mutableStateOf(false) }
     var showClearFolderConfirm by remember { mutableStateOf(false) }
     var backupFolderUri by remember { mutableStateOf(store.readBackupUri()) }
     var backupFolderName by remember { mutableStateOf<String?>(null) }
     var backupBusy by remember { mutableStateOf(false) }
+    // Plain (unencrypted) backups contain panel tokens: creating one,
+    // enabling automatic plain backups, or stripping the password
+    // while automatic backup is on all need an explicit confirm --
+    // the passive warning text in the encryption card was too easy
+    // to miss at the moment the file is written.
+    var pendingPlainAction by remember { mutableStateOf<String?>(null) }
     var backupLastMsg by remember { mutableStateOf(store.readLastBackupMessage()) }
 
     val pickFirstMsg = stringResource(R.string.set_bk_pick_first)
@@ -618,18 +654,31 @@ internal fun BackupSection(
         ActivityResultContracts.OpenDocument()
     ) { uri: android.net.Uri? -> uri?.let { onRequestRestore(it) } }
 
-    fun performBackup(manual: Boolean) {
+    fun performBackup(manual: Boolean, confirmedPlain: Boolean = false) {
         if (backupBusy) return
+        // A typed-but-unsaved password must not silently fall back to the
+        // old (or no) password: the file would not be encrypted with what
+        // the field shows. Save it first (auth + confirm), then back up.
+        if (backupPassword.isNotBlank()) {
+            com.mrm.pgmanager.ui.feedback.AppFeedback.info(
+                context.getString(R.string.set_bk_password_unsaved)
+            )
+            return
+        }
         val targetUri = backupFolderUri
         if (targetUri.isNullOrBlank()) {
             com.mrm.pgmanager.ui.feedback.AppFeedback.info(pickFirstMsg)
+            return
+        }
+        if (!confirmedPlain && store.readBackupPassword().isBlank()) {
+            pendingPlainAction = "manual"
             return
         }
         backupBusy = true
         // Snapshot what this backup uses; settings changed while it runs are
         // already persisted by their own handlers and must not be reverted
         // by completion writing back values captured earlier.
-        val passwordSnapshot = savedBackupPassword
+        val passwordSnapshot = store.readBackupPassword()
         val keepSnapshot = backupKeep
         scope.launch(Dispatchers.IO) {
             // اگر نوشتن وسط کار شکست بخورد، سندِ خالی/ناقص در پوشه نماند.
@@ -653,7 +702,12 @@ internal fun BackupSection(
                 os.use { out ->
                     com.mrm.pgmanager.utils.BackupManager.createBackup(context, out, passwordSnapshot, appVersion)
                 }
-                com.mrm.pgmanager.utils.BackupManager.pruneBackups(context, dirUri, keepSnapshot)
+                com.mrm.pgmanager.utils.BackupManager.pruneBackups(
+                    context, dirUri, keepSnapshot,
+                    protectDocId = runCatching {
+                        android.provider.DocumentsContract.getDocumentId(docUri)
+                    }.getOrNull()
+                )
                 // No settings re-save / reschedule here: enabled/interval/
                 // keep/password persist at change time (password only via
                 // its explicit Save), so completion cannot revert a change
@@ -753,6 +807,10 @@ internal fun BackupSection(
                 pickBackupDir.launch(null)
                 return@SettingsSwitchRow
             }
+            if (v && !hasSavedBackupPassword) {
+                pendingPlainAction = "auto"
+                return@SettingsSwitchRow
+            }
             backupEnabled = v
             store.saveBackupEnabled(v)
             com.mrm.pgmanager.work.BackupWorker.schedule(context, if (v) backupInterval else 0)
@@ -828,7 +886,7 @@ internal fun BackupSection(
         }
         // Confirm field for a new/changed password: a typo here would make
         // every future backup unrestorable, discovered only at restore time.
-        if (backupPassword != savedBackupPassword && backupPassword.isNotBlank()) {
+        if (backupPassword.isNotBlank()) {
             CompactGlassField(
                 value = backupPasswordConfirm,
                 onValueChange = { backupPasswordConfirm = it },
@@ -848,29 +906,55 @@ internal fun BackupSection(
             Text(
                 stringResource(
                     when {
-                        backupPassword != savedBackupPassword -> R.string.set_bk_password_unsaved
-                        savedBackupPassword.isNotBlank() -> R.string.set_bk_enc_active
+                        backupPassword.isNotBlank() -> R.string.set_bk_password_unsaved
+                        hasSavedBackupPassword -> R.string.set_bk_enc_active
                         else -> R.string.set_bk_enc_inactive
                     }
                 ),
                 fontSize = DsFont.Caption, fontWeight = FontWeight.Bold,
-                color = if (savedBackupPassword.isNotBlank() && backupPassword == savedBackupPassword)
+                color = if (hasSavedBackupPassword && backupPassword.isBlank())
                     theme.successTextColor else theme.dangerTextColor,
                 modifier = Modifier.weight(1f)
             )
+            // Changing or removing the password requires authentication,
+            // same as the app lock: an unlocked phone in someone else's
+            // hand must not re-encrypt future backups to a known password
+            // (or strip encryption so tokens land in a plain file).
+            if (hasSavedBackupPassword && backupPassword.isBlank()) {
+                com.mrm.pgmanager.ui.components.PGTextButton(
+                    text = stringResource(R.string.set_bk_password_remove),
+                    onClick = {
+                        authenticateBackupPasswordChange(context, onAuthenticatePasswordChange) {
+                            if (backupEnabled) {
+                                // Future automatic backups would be plain.
+                                pendingPlainAction = "remove_password"
+                            } else {
+                                store.saveBackupPassword("")
+                                hasSavedBackupPassword = false
+                                backupPasswordConfirm = ""
+                                showBackupPassword = false
+                            }
+                        }
+                    }
+                )
+            }
             com.mrm.pgmanager.ui.components.PGTextButton(
                 text = stringResource(R.string.set_bk_password_save),
                 onClick = {
-                    savedBackupPassword = backupPassword
-                    backupPasswordConfirm = ""
-                    store.saveBackupPassword(backupPassword)
+                    val newPassword = backupPassword
+                    authenticateBackupPasswordChange(context, onAuthenticatePasswordChange) {
+                        store.saveBackupPassword(newPassword)
+                        hasSavedBackupPassword = newPassword.isNotBlank()
+                        backupPassword = ""
+                        backupPasswordConfirm = ""
+                        showBackupPassword = false
+                    }
                 },
-                enabled = backupPassword != savedBackupPassword &&
-                    (backupPassword.isBlank() || backupPasswordConfirm == backupPassword)
+                enabled = backupPassword.isNotBlank() && backupPasswordConfirm == backupPassword
             )
         }
         // بکاپ بدون رمز شامل توکن‌های ورود به پنل‌هاست؛ هشدار صریح بده.
-        if (savedBackupPassword.isBlank()) {
+        if (!hasSavedBackupPassword) {
             Text(
                 stringResource(R.string.set_bk_warn_plain), fontSize = DsFont.Caption,
                 color = theme.dangerTextColor, fontWeight = FontWeight.Bold
@@ -909,5 +993,74 @@ internal fun BackupSection(
                 fontSize = DsFont.Caption, color = theme.mutedColor
             )
         }
+    }
+
+    pendingPlainAction?.let { action ->
+        ConfirmActionDialog(
+            title = stringResource(R.string.set_bk_plain_confirm_title),
+            message = stringResource(R.string.set_bk_plain_confirm_msg),
+            confirmLabel = stringResource(R.string.set_bk_plain_confirm_action),
+            danger = true,
+            onDismiss = { pendingPlainAction = null },
+            onConfirm = {
+                pendingPlainAction = null
+                when (action) {
+                    "manual" -> performBackup(manual = true, confirmedPlain = true)
+                    "auto" -> {
+                        backupEnabled = true
+                        store.saveBackupEnabled(true)
+                        com.mrm.pgmanager.work.BackupWorker.schedule(context, backupInterval)
+                    }
+                    "remove_password" -> {
+                        store.saveBackupPassword("")
+                        hasSavedBackupPassword = false
+                        backupPasswordConfirm = ""
+                        showBackupPassword = false
+                    }
+                }
+            }
+        )
+    }
+}
+
+/**
+ * Gate for backup-password change/removal. When the device has an
+ * enrolled biometric/device credential, require it (same prompt family
+ * as the app lock); a device with no credential at all has nothing to
+ * authenticate with, so the change proceeds rather than locking the
+ * user out of encryption forever. Cancellation/failure = no change.
+ */
+private fun authenticateBackupPasswordChange(
+    context: android.content.Context,
+    injected: ((onSuccess: () -> Unit) -> Unit)?,
+    onSuccess: () -> Unit
+) {
+    if (injected != null) {
+        injected(onSuccess)
+        return
+    }
+    val canAuthenticate = androidx.biometric.BiometricManager.from(context)
+        .canAuthenticate(
+            com.mrm.pgmanager.utils.BackupManager.appLockAuthenticators(
+                android.os.Build.VERSION.SDK_INT
+            )
+        ) == androidx.biometric.BiometricManager.BIOMETRIC_SUCCESS
+    val activity = context as? androidx.fragment.app.FragmentActivity
+    when {
+        !canAuthenticate -> onSuccess()
+        activity != null -> com.mrm.pgmanager.authenticateBiometric(
+            activity = activity,
+            title = context.getString(R.string.bio_backup_password_title),
+            subtitle = context.getString(R.string.bio_backup_password_subtitle),
+            onSuccess = onSuccess,
+            onError = {
+                com.mrm.pgmanager.ui.feedback.AppFeedback.error(
+                    context.getString(R.string.bio_backup_password_failed)
+                )
+            }
+        )
+        else -> com.mrm.pgmanager.ui.feedback.AppFeedback.error(
+            context.getString(R.string.bio_backup_password_failed)
+        )
     }
 }

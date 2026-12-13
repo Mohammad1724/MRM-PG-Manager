@@ -51,6 +51,21 @@ import kotlinx.coroutines.withContext
  * (پیش از لاگین) قابل استفاده باشد. فایل قبلاً توسط BackupSection انتخاب
  * شده و اینجا فقط بازرسی و بازیابی می‌شود.
  */
+/**
+ * Everything the user confirmed, frozen at confirm time. The old flow
+ * read the checkbox/password state inside the IO coroutine after the
+ * biometric prompt, and re-opened the URI at restore time -- inputs
+ * (or the file itself) changed during the prompt were restored instead
+ * of what was previewed and confirmed.
+ */
+private data class RestoreSnapshot(
+    val password: String,
+    val accounts: Boolean,
+    val debtors: Boolean,
+    val settings: Boolean,
+    val preview: BackupManager.BackupInfo?
+)
+
 @Composable
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 internal fun RestoreBackupDialog(
@@ -74,6 +89,9 @@ internal fun RestoreBackupDialog(
     var restoreDebtors by remember { mutableStateOf(true) }
     var restoreSettings by remember { mutableStateOf(true) }
     var restoring by remember { mutableStateOf(false) }
+    // True while the biometric prompt for a lock change is up: inputs
+    // are frozen so what was confirmed is what gets restored.
+    var authenticating by remember { mutableStateOf(false) }
     var restoredDone by remember { mutableStateOf(false) }
     var confirmOpen by remember { mutableStateOf(false) }
     var inspecting by remember(uri) { mutableStateOf(true) }
@@ -121,20 +139,31 @@ internal fun RestoreBackupDialog(
     val lockChangeFailedMsg = stringResource(R.string.bio_lock_change_failed)
     val bioLockTitle = stringResource(R.string.bio_lock_title)
     val bioLockSubtitle = stringResource(R.string.bio_lock_subtitle)
+    val fileChangedMsg = stringResource(R.string.set_rs_file_changed)
 
-    fun doRestore(allowLockChange: Boolean) {
+    fun doRestore(snapshot: RestoreSnapshot, allowLockChange: Boolean) {
         restoring = true
         scope.launch(Dispatchers.IO) {
             runCatching {
-                context.contentResolver.openInputStream(uri)?.use { ins ->
-                    BackupManager.restoreBackup(
-                        context, ins, passwordInput,
-                        restoreAccounts = restoreAccounts,
-                        restoreDebtors = restoreDebtors,
-                        restoreSettings = restoreSettings,
-                        allowLockChange = allowLockChange
-                    )
+                // Read the file once: inspect and restore consume the
+                // same bytes, and the inspected identity must match the
+                // preview the user confirmed.
+                val bytes = context.contentResolver.openInputStream(uri)?.use { ins ->
+                    com.mrm.pgmanager.utils.BackupFileCodec.readBounded(ins)
                 } ?: throw Exception(cantOpen)
+                val info = BackupManager.inspect(
+                    context, java.io.ByteArrayInputStream(bytes), snapshot.password
+                )
+                if (snapshot.preview != null && info != snapshot.preview) {
+                    throw Exception(fileChangedMsg)
+                }
+                BackupManager.restoreBackup(
+                    context, java.io.ByteArrayInputStream(bytes), snapshot.password,
+                    restoreAccounts = snapshot.accounts,
+                    restoreDebtors = snapshot.debtors,
+                    restoreSettings = snapshot.settings,
+                    allowLockChange = allowLockChange
+                )
             }.onSuccess { (_, msg) ->
                 withContext(Dispatchers.Main) {
                     resultIsError = false
@@ -159,16 +188,23 @@ internal fun RestoreBackupDialog(
     }
 
     fun startRestore() {
-        if (restoring || restoredDone) return
-        val info = preview
+        if (restoring || restoredDone || authenticating) return
+        val snapshot = RestoreSnapshot(
+            password = passwordInput,
+            accounts = restoreAccounts,
+            debtors = restoreDebtors,
+            settings = restoreSettings,
+            preview = preview
+        )
+        val info = snapshot.preview
         val store = com.mrm.pgmanager.data.storage.SessionStore(context)
-        val lockChanges = restoreSettings && info != null &&
+        val lockChanges = snapshot.settings && info != null &&
             (info.appLockEnabled != store.readAppLock() ||
                 (info.appLockEnabled && info.appLockTimeoutSecs != store.readAppLockTimeoutSecs()))
         if (!lockChanges) {
             // Unknown lock state (encrypted, not previewed): keep current
             // lock. Known-and-unchanged: applying it is a no-op.
-            doRestore(allowLockChange = restoreSettings && info != null)
+            doRestore(snapshot, allowLockChange = snapshot.settings && info != null)
             return
         }
         // The backup would change the app lock: require authentication,
@@ -180,16 +216,24 @@ internal fun RestoreBackupDialog(
             androidx.biometric.BiometricManager.BIOMETRIC_SUCCESS
         val activity = context as? androidx.fragment.app.FragmentActivity
         when {
-            info!!.appLockEnabled && !canAuthenticate -> doRestore(allowLockChange = true)
-            activity != null -> com.mrm.pgmanager.authenticateBiometric(
-                activity = activity,
-                title = bioLockTitle,
-                subtitle = bioLockSubtitle,
-                onSuccess = { doRestore(allowLockChange = true) },
-                onError = {
-                    com.mrm.pgmanager.ui.feedback.AppFeedback.error(lockChangeFailedMsg)
-                }
-            )
+            info!!.appLockEnabled && !canAuthenticate ->
+                doRestore(snapshot, allowLockChange = true)
+            activity != null -> {
+                authenticating = true
+                com.mrm.pgmanager.authenticateBiometric(
+                    activity = activity,
+                    title = bioLockTitle,
+                    subtitle = bioLockSubtitle,
+                    onSuccess = {
+                        authenticating = false
+                        doRestore(snapshot, allowLockChange = true)
+                    },
+                    onError = {
+                        authenticating = false
+                        com.mrm.pgmanager.ui.feedback.AppFeedback.error(lockChangeFailedMsg)
+                    }
+                )
+            }
             else -> com.mrm.pgmanager.ui.feedback.AppFeedback.error(lockChangeFailedMsg)
         }
     }
@@ -197,7 +241,7 @@ internal fun RestoreBackupDialog(
     // Busy veto lives in the guard, asked exactly once before the exit;
     // onDismissRequest is pure caller removal (a veto there left an
     // invisible, still-composed sheet behind).
-    val sheetState = rememberAppSheetState { !restoring }
+    val sheetState = rememberAppSheetState { !restoring && !authenticating }
     AppModalBottomSheet(
         onDismissRequest = onDismiss, sheetState = sheetState,
         containerColor = theme.dialogBgColor, contentColor = theme.inkColor, tonalElevation = 0.dp,
@@ -264,7 +308,7 @@ internal fun RestoreBackupDialog(
                 if (needsPassword) {
                     CompactGlassField(
                         value = passwordInput,
-                        onValueChange = { passwordInput = it },
+                        onValueChange = { if (!restoring && !authenticating) passwordInput = it },
                         placeholder = stringResource(R.string.set_rs_password),
                         leadingAppIcon = AppIcon.Lock,
                         keyboardType = KeyboardType.Password
@@ -280,9 +324,9 @@ internal fun RestoreBackupDialog(
                     color = theme.mutedColor
                 )
                 Column(verticalArrangement = Arrangement.spacedBy(DsSpacing.Sm)) {
-                    RestoreCheckRow(stringResource(R.string.set_rs_accounts), restoreAccounts, enabled = !restoredDone) { restoreAccounts = it }
-                    RestoreCheckRow(stringResource(R.string.set_rs_debtors), restoreDebtors, enabled = !restoredDone) { restoreDebtors = it }
-                    RestoreCheckRow(stringResource(R.string.set_rs_settings), restoreSettings, enabled = !restoredDone) { restoreSettings = it }
+                    RestoreCheckRow(stringResource(R.string.set_rs_accounts), restoreAccounts, enabled = !restoredDone && !restoring && !authenticating) { restoreAccounts = it }
+                    RestoreCheckRow(stringResource(R.string.set_rs_debtors), restoreDebtors, enabled = !restoredDone && !restoring && !authenticating) { restoreDebtors = it }
+                    RestoreCheckRow(stringResource(R.string.set_rs_settings), restoreSettings, enabled = !restoredDone && !restoring && !authenticating) { restoreSettings = it }
                 }
 
                 result?.let {
@@ -299,7 +343,7 @@ internal fun RestoreBackupDialog(
                             )
                         } else {
                             Box(
-                                Modifier.fillMaxWidth().height(52.dp).clip(DsRadius.Xxl)
+                                Modifier.fillMaxWidth().heightIn(min = 52.dp).clip(DsRadius.Xxl)
                                     .background(theme.searchBgColor.copy(0.5f)),
                                 contentAlignment = Alignment.Center
                             ) {
@@ -314,7 +358,7 @@ internal fun RestoreBackupDialog(
                     Box(modifier = Modifier.weight(1f)) {
                         PGPrimaryButton(
                             text = stringResource(R.string.set_rs_restore),
-                            enabled = !restoring && !restoredDone && !inspecting && !inspectionFailed,
+                            enabled = !restoring && !authenticating && !restoredDone && !inspecting && !inspectionFailed,
                             loading = restoring,
                             icon = AppIcon.Restore,
                             onClick = {

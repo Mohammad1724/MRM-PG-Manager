@@ -1,5 +1,4 @@
 <resources>
-    <string name="app_name">MRM PG Manager</string>
     <string name="panel_address">آدرس کامل پنل</string>
     <string name="panel_hint">https://panel.example.com:1234/dashboard/</string>
     <string name="username">نام کاربری</string>
@@ -15,8 +14,6 @@
     <string name="login_err_timeout">پاسخی از سرور دریافت نشد.</string>
     <string name="login_err_auth">نام کاربری یا رمز اشتباه است.</string>
     <string name="login_err_not_found">آدرس یا مسیر پنل درست نیست (۴۰۴).</string>
-    <string name="login_err_generic">اتصال ناموفق: %1$s</string>
-    <string name="login_err_unknown">خطای ناشناخته</string>
     <string name="login_field_required">این فیلد الزامی است</string>
     <string name="login_mode_password">نام کاربری و رمز</string>
     <string name="login_mode_api_key">کلید API</string>
@@ -33,11 +30,9 @@
     <string name="refresh">به‌روزرسانی</string>
     <string name="logout">خروج</string>
     <string name="cd_close">بستن</string>
-    <string name="limit">سقف حجم</string>
     <string name="expired">منقضی</string>
     <string name="limited">اتمام حد مصرف</string>
     <string name="unlimited">نامحدود</string>
-    <string name="status">وضعیت</string>
     <string name="widget_description">وضعیت پنل در یک نگاه: کاربران آنلاین، مصرف RAM/CPU، بدهکاران و دکمه به‌روزرسانی دستی</string>
     <string name="widget_name">وضعیت پنل</string>
     <string name="widget_refresh">به‌روزرسانی</string>
@@ -85,16 +80,14 @@
     <string name="nodes_desc">یک گره را برای آمار دقیق انتخاب کن</string>
     <string name="traffic_usage">مصرف ترافیک</string>
     <string name="traffic_usage_desc">مجموع مصرف ترافیک تمام سرورها</string>
+    <string name="traffic_usage_desc_node">مصرف ترافیک روی %1$s</string>
+    <string name="st_node_filter_no_stats">بدون مجوز آمار گره، این فیلتر فقط مصرف ترافیک را محدود می‌کند؛ آمار زندهٔ گره، ترافیک گره و مصرف خروجی در دسترس نیست.</string>
     <string name="user_count">تعداد کاربران</string>
     <string name="user_count_desc">تعداد کاربران آنلاین، منقضی و محدود در طول زمان</string>
     <string name="status_history_note">تغییر وضعیت‌ها تاریخچه را منحرف می‌کند. بازنشانی مصرف فقط در صورت فعال بودن پاکسازی نمودار، تاریخچه را پاک می‌کند.</string>
     <string name="count_during_period">تعداد دوره</string>
 
     <!-- Drawer -->
-    <string name="platform">پلتفرم</string>
-    <string name="support_us">حمایت از ما</string>
-    <string name="star_count">★ ستاره  ۲٬۴۸۴</string>
-    <string name="up_to_date">به‌روز</string>
 
     <!-- Users -->
     <string name="control_users_desc">کنترل، به‌روزرسانی و مدیریت حساب‌های کاربری</string>
@@ -111,9 +104,7 @@
     <string name="traffic_usage_label">مصرف ترافیک</string>
     <string name="remaining_credit">اعتبار باقی‌مانده</string>
     <string name="online">آنلاین</string>
-    <string name="offline">آفلاین</string>
     <string name="cancel">لغو</string>
-    <string name="disable">غیرفعال‌سازی</string>
     <string name="filter">فیلتر</string>
     <string name="sort">مرتب‌سازی</string>
     <string name="no_user_found">کاربری یافت نشد</string>
@@ -125,7 +116,6 @@
 
     <!-- Language -->
     <string name="language">زبان</string>
-    <string name="language_desc">زبان برنامه را انتخاب کنید</string>
     <string name="language_system">خودکار (سیستم)</string>
     <string name="language_fa">فارسی</string>
     <string name="language_en">English</string>
@@ -136,26 +126,17 @@
     <string name="appearance">ظاهر</string>
     <string name="set_font_size_title">اندازهٔ متن</string>
     <string name="set_font_size_value">اندازه</string>
-    <string name="set_font_size_description">پیش‌فرض با فونت گوشی هماهنگ است.</string>
     <string name="set_font_size_reset">پیش‌فرض برنامه</string>
     <string name="set_font_size_sample">نمونه‌ای از متن برنامه</string>
-    <string name="monitoring_title">پایش</string>
-    <string name="notifications_title">اعلان‌ها</string>
-    <string name="connection_title">اتصال</string>
     <string name="set_tab_connection">اتصال و حساب‌ها</string>
     <string name="set_tab_monitoring">اعلان‌ها و مانیتورینگ</string>
-    <string name="users_title">کاربران</string>
     <string name="backup_title">پشتیبان</string>
-    <string name="advanced_conn_desc">پنل فعلی، حساب‌های ذخیره‌شده، تست اتصال</string>
-    <string name="advanced_users_desc">الگوی نام، بدهکاران، ساخت گروهی، خروجی</string>
     <string name="advanced_backup_desc">پوشه، زمان‌بندی، رمزگذاری و بازیابی</string>
     <string name="cd_expand">باز کردن بخش</string>
     <string name="cd_collapse">بستن بخش</string>
     <string name="a11y_expanded">باز است</string>
     <string name="a11y_collapsed">بسته است</string>
     <string name="a11y_copy_value">کپی %1$s</string>
-    <string name="security_title">امنیت</string>
-    <string name="appearance_desc">شخصی‌سازی، پایش و امنیت حساب مدیر</string>
     <string name="groups_title">گروه‌ها</string>
     <string name="templates_title">قالب‌ها</string>
     <string name="save_changes">ذخیرهٔ تغییرات</string>
@@ -199,10 +180,26 @@
     <string name="err_name_short">نام باید حداقل ۳ کاراکتر باشد</string>
     <string name="err_name_long">نام باید حداکثر ۶۴ کاراکتر باشد</string>
     <string name="err_no_inbound">حداقل یک ورودی انتخاب کنید</string>
-    <string name="err_name_taken">گروهی با این نام از قبل وجود دارد</string>
     <string name="group_created">گروه ساخته شد</string>
     <string name="group_updated">گروه به‌روزرسانی شد</string>
     <string name="group_deleted">گروه حذف شد</string>
+    <string name="group_duplicate">تکثیر</string>
+    <string name="group_duplicate_success">گروه با نام «%1$s» تکثیر شد</string>
+    <string name="group_duplicate_no_inbounds">این گروه هیچ تگ ورودی‌ای ندارد و پنل برای ساخت گروه حداقل یک تگ می‌خواهد؛ پس قابل تکثیر نیست. اول یک تگ ورودی اضافه کنید یا کپی را دستی بسازید.</string>
+    <string name="group_enabled_msg">گروه «%1$s» فعال شد</string>
+    <string name="group_disabled_msg">گروه «%1$s» غیرفعال شد</string>
+    <string name="group_already_enabled">گروه «%1$s» روی پنل از قبل فعال بود؛ فهرست تازه شد.</string>
+    <string name="group_already_disabled">گروه «%1$s» روی پنل از قبل غیرفعال بود؛ فهرست تازه شد.</string>
+    <string name="group_bulk_delete_title">حذف گروه‌های انتخاب‌شده</string>
+    <string name="group_bulk_enable_title">فعال‌کردن گروه‌های انتخاب‌شده</string>
+    <string name="group_bulk_disable_title">غیرفعال‌کردن گروه‌های انتخاب‌شده</string>
+    <string name="group_bulk_delete_confirm">%1$d گروه انتخاب‌شده حذف شود؟ کاربرانشان این ورودی‌ها را از دست می‌دهند. این عمل قابل بازگشت نیست.</string>
+    <string name="group_bulk_enable_confirm">%1$d گروه انتخاب‌شده فعال شود؟</string>
+    <string name="group_bulk_disable_confirm">%1$d گروه انتخاب‌شده غیرفعال شود؟ کاربرانشان تا فعال‌سازی دوباره این ورودی‌ها را از دست می‌دهند.</string>
+    <string name="group_bulk_deleted_fmt">%1$d گروه حذف شد</string>
+    <string name="group_bulk_enabled_fmt">%1$d گروه فعال شد</string>
+    <string name="group_bulk_disabled_fmt">%1$d گروه غیرفعال شد</string>
+    <string name="group_select_cd_fmt">انتخاب گروه %1$s</string>
     <string name="load_failed">بارگذاری ناموفق بود</string>
     <string name="retry">تلاش دوباره</string>
     <string name="state_loading">در حال بارگذاری…</string>
@@ -219,6 +216,23 @@
     <string name="template_created">قالب ساخته شد</string>
     <string name="template_updated">قالب به‌روزرسانی شد</string>
     <string name="template_deleted">قالب حذف شد</string>
+    <string name="tpl_duplicate">تکثیر</string>
+    <string name="tpl_duplicate_success">قالب با نام «%1$s» تکثیر شد</string>
+    <string name="tpl_duplicate_no_groups">این قالب هیچ گروهی ندارد و پنل برای ساخت قالب حداقل یک گروه می‌خواهد؛ پس قابل تکثیر نیست. اول یک گروه اضافه کنید یا کپی را دستی بسازید.</string>
+    <string name="tpl_enabled_msg">قالب «%1$s» فعال شد</string>
+    <string name="tpl_disabled_msg">قالب «%1$s» غیرفعال شد</string>
+    <string name="tpl_already_enabled">قالب «%1$s» روی پنل از قبل فعال بود؛ فهرست تازه شد.</string>
+    <string name="tpl_already_disabled">قالب «%1$s» روی پنل از قبل غیرفعال بود؛ فهرست تازه شد.</string>
+    <string name="tpl_bulk_delete_title">حذف قالب‌های انتخاب‌شده</string>
+    <string name="tpl_bulk_enable_title">فعال‌کردن قالب‌های انتخاب‌شده</string>
+    <string name="tpl_bulk_disable_title">غیرفعال‌کردن قالب‌های انتخاب‌شده</string>
+    <string name="tpl_bulk_delete_confirm">%1$d قالب انتخاب‌شده حذف شود؟ این عمل قابل بازگشت نیست.</string>
+    <string name="tpl_bulk_enable_confirm">%1$d قالب انتخاب‌شده فعال شود؟</string>
+    <string name="tpl_bulk_disable_confirm">%1$d قالب انتخاب‌شده غیرفعال شود؟ با قالب غیرفعال نمی‌شود کاربر ساخت یا تمدید کرد.</string>
+    <string name="tpl_bulk_deleted_fmt">%1$d قالب حذف شد</string>
+    <string name="tpl_bulk_enabled_fmt">%1$d قالب فعال شد</string>
+    <string name="tpl_bulk_disabled_fmt">%1$d قالب غیرفعال شد</string>
+    <string name="tpl_select_cd_fmt">انتخاب قالب %1$s</string>
     <string name="no_templates">هنوز قالبی نساخته‌اید</string>
     <string name="no_templates_hint">با ساخت قالب، افزودن کاربر خیلی سریع‌تر می‌شود</string>
     <string name="search_templates">جستجوی قالب</string>
@@ -232,7 +246,7 @@
     <string name="tpl_reset_strategy">دورهٔ بازنشانی حجم</string>
     <string name="tpl_on_hold_timeout">مهلت فعال‌سازی</string>
     <string name="tpl_reset_usages">بازنشانی مصرف هنگام اعمال</string>
-    <string name="tpl_is_disabled">کاربران غیرفعال ساخته شوند</string>
+    <string name="tpl_is_disabled">این قالب غیرفعال باشد (برای ساخت کاربر قابل استفاده نیست)</string>
     <string name="tpl_ss_method">روش رمزنگاری Shadowsocks</string>
     <string name="tpl_advanced">تنظیمات پیشرفته</string>
     <string name="tpl_unlimited">نامحدود</string>
@@ -249,7 +263,7 @@
     <string name="tpl_no_groups_available">گروهی وجود ندارد. اول یک گروه بسازید.</string>
     <string name="tpl_name_empty">نام نمی‌تواند خالی باشد</string>
     <string name="tpl_name_long">نام حداکثر ۶۴ کاراکتر</string>
-    <string name="tpl_no_group">حداقل یک گروه انتخاب کنید</string>
+    <string name="tpl_no_group">حداقل یک گروه انتخاب کنید — پنل نمی‌تواند همهٔ گروه‌ها را حذف کند</string>
     <string name="tpl_affix_long">پیشوند/پسوند حداکثر ۲۰ کاراکتر</string>
     <string name="tpl_affix_chars">فقط حروف و ارقام انگلیسی و - _ @ . مجاز است</string>
     <string name="tpl_affix_consecutive">دو کاراکتر خاص نباید کنار هم باشند</string>
@@ -262,11 +276,21 @@
     <string name="tpl_minutes">دقیقه</string>
     <string name="tpl_seconds">ثانیه</string>
     <string name="groups_load_failed">بارگذاری گروه‌ها انجام نشد</string>
+    <string name="tpl_disabled">غیرفعال</string>
+    <string name="tpl_on_hold_no_duration">وضعیت در انتظار اتصال به مدت اعتبار نیاز دارد — بالا واردش کنید</string>
+    <string name="tpl_create_only_hint">فهرست قالب‌ها را نمی‌توانید ببینید، اما هنوز می‌توانید قالب بسازید.</string>
+    <string name="group_create_only_hint">فهرست گروه‌ها را نمی‌توانید ببینید، اما هنوز می‌توانید گروه بسازید.</string>
+    <string name="tpl_manual_group_id">شناسهٔ گروه (ورود دستی)</string>
+    <string name="group_manual_inbound_tag">تگ ورودی (ورود دستی)</string>
+    <string name="manual_add">افزودن</string>
+    <string name="tpl_stale_groups">بعضی از گروه‌های انتخاب‌شده دیگر روی پنل نیستند و هنگام ذخیره حذف می‌شوند: %1$s</string>
+    <string name="group_stale_inbounds">این تگ‌های ورودی دیگر روی پنل نیستند و هنگام ذخیره حذف می‌شوند: %1$s</string>
+    <string name="group_duplicate_name_hint">گروه دیگری همین نام را دارد. پنل نام تکراری گروه را می‌پذیرد.</string>
+    <string name="ct_invalid_ua">محتوا باید آبجکت JSON با «list» غیرخالی از رشته‌های User-Agent باشد</string>
     <string name="set_display_mode">حالت نمایش</string>
     <string name="set_mode_light">روشن</string>
     <string name="set_mode_dark">تیره</string>
     <string name="set_mode_auto">خودکار</string>
-    <string name="set_mode_desc">در حالت «خودکار» برنامه از حالت روشن/تیرهٔ سیستم پیروی می‌کند.</string>
     <string name="set_primary_color">رنگ اصلی برنامه</string>
     <string name="set_custom_color">رنگ سفارشی</string>
     <string name="set_custom_active">رنگ سفارشی فعال است</string>
@@ -281,12 +305,11 @@
     <string name="set_sample_card">نمونه کارت</string>
     <string name="set_preview_desc">پیش‌نمایش زندهٔ رنگ و حالت تیره/روشن</string>
     <string name="set_preview_hint">تغییر رنگ بالا بلافاصله روی این کارت‌ها اعمال می‌شود. دکمه‌ها فقط نمونه‌اند.</string>
-    <string name="set_amoled">تیرهٔ خالص (AMOLED)</string>
     <string name="set_amoled_switch">پس‌زمینهٔ مشکی مطلق</string>
     <string name="set_amoled_desc">در حالت تیره اعمال می‌شود: پس‌زمینه کاملاً سیاه می‌شود و در نمایشگرهای AMOLED باتری ذخیره می‌کند. همین حالا هم می‌توانید تنظیمش کنید؛ هر وقت حالت تیره فعال شود اثر می‌گذارد.</string>
     <string name="set_auto_monitor">پایش خودکار</string>
-    <string name="set_auto_refresh">به‌روزرسانی خودکار داشبورد</string>
-    <string name="set_auto_refresh_desc">دریافت دوره‌ای آمار داشبورد (و کاربران در دامنه داشبورد + کاربران). بررسی پس‌زمینه هشدارها ~هر ۱۵ دقیقه ادامه دارد.</string>
+    <string name="set_auto_refresh">به‌روزرسانی خودکار داشبورد و آمار</string>
+    <string name="set_auto_refresh_desc">دریافت دوره‌ای داشبورد و آمار (و کاربران در دامنه داشبورد + کاربران). بررسی پس‌زمینه هشدارها ~هر ۱۵ دقیقه ادامه دارد.</string>
     <string name="set_interval">فاصلهٔ پایش</string>
     <string name="set_unit_seconds">ثانیه</string>
     <string name="set_scope">محدودهٔ اجرای پایش</string>
@@ -294,7 +317,6 @@
     <string name="set_scope_app">داشبورد + کاربران</string>
     <string name="set_offline_cache">حالت آفلاین (کش)</string>
     <string name="set_offline_desc">نمایش آخرین داده هنگام قطع اتصال. خاموش‌کردن، کش و داده ویجت را پاک می‌کند.</string>
-    <string name="set_reset">بازنشانی</string>
     <string name="set_reset_defaults">بازنشانی به پیش‌فرض</string>
     <string name="set_reset_desc">تنظیمات پایش و اعلان‌ها به پیش‌فرض برمی‌گردند؛ قطع خودکار بدهکار و واحد پول حفظ می‌شوند</string>
     <string name="set_reset_confirm_title">بازنشانی پایش و اعلان‌ها؟</string>
@@ -317,7 +339,6 @@
     <string name="set_notif_debtor_overdue_desc">وقتی قطع خودکار پس از مهلت انجام شود.</string>
     <string name="set_notif_debtor_desc">فقط هنگام ثبت بدهکار جدید در این برنامه.</string>
     <string name="set_notif_debtor_overdue">اعلان قطع خودکار بدهکار</string>
-    <string name="set_debtor_desc">خودِ قطع خودکار در پیش‌فرض‌های کاربر تنظیم می‌شود؛ این کلیدها فقط اعلان را کنترل می‌کنند.</string>
     <string name="set_health">سلامت سیستم و اتصال</string>
     <string name="set_notif_health">هشدار سلامت سیستم</string>
     <string name="set_notif_health_desc">مصرف غیرعادی CPU، RAM یا Disk پنل</string>
@@ -341,7 +362,6 @@
     <string name="set_timeout_5m">۵ دقیقه</string>
     <string name="set_timeout_15m">۱۵ دقیقه</string>
     <string name="set_lock_timeout_hint">در این بازه، بازگشت سریع به برنامه بدون احراز هویت ممکن است.</string>
-    <string name="set_account">حساب کاربری</string>
     <string name="set_logout">خروج از حساب کاربری</string>
     <string name="set_logout_desc">پاک‌شدن نشست و حذف این حساب از فهرست حساب‌های ذخیره‌شده</string>
     <string name="set_logout_confirm_title">خروج از حساب؟</string>
@@ -380,16 +400,12 @@
     <string name="set_conn_delete_account_msg">%1$s (%2$s) از حساب‌های ذخیره‌شده حذف شود؟ توکن ذخیره‌شده‌اش پاک می‌شود و برای استفاده دوباره باید دوباره وارد شوید.</string>
     <string name="set_conn_add">افزودن حساب جدید</string>
     <string name="set_conn_add_desc">ورود به پنل دیگر بدون حذف حساب‌های ذخیره‌شده</string>
-    <string name="set_conn_note">نکته: اگر پنل راه‌اندازی مجدد شود، نشست حساب‌ها منقضی می‌شود و هنگام اتصال باید دوباره وارد شوید.</string>
     <string name="set_conn_test">تست اتصال</string>
-    <string name="set_conn_test_desc">برقراری ارتباط با پنل و دریافت آمار سیستم، برای اطمینان از سلامت دسترسی.</string>
     <string name="set_conn_test_btn">تست اتصال به پنل</string>
     <string name="set_conn_testing">در حال بررسی اتصال...</string>
     <string name="set_conn_ok">اتصال برقرار است · آپ‌تایم %1$s روز و %2$s ساعت</string>
     <string name="set_conn_fail">خطا در اتصال: %1$s</string>
-    <string name="set_conn_unreachable">پنل در دسترس نیست</string>
     <string name="set_usr_pattern">الگوی نام خودکار</string>
-    <string name="set_usr_pattern_desc">در ساخت کاربر جدید (تکی یا گروهی)، نام‌ها با این الگو تولید می‌شوند.</string>
     <string name="set_usr_mode">حالت تولید</string>
     <string name="set_usr_random">تصادفی</string>
     <string name="set_usr_sequential">ترتیبی</string>
@@ -400,18 +416,15 @@
     <string name="set_usr_unit_digit">رقم</string>
     <string name="set_usr_sample">نمونه: %1$s</string>
     <string name="set_usr_debtor_cut">بدهکاران — قطع خودکار</string>
-    <string name="set_usr_debtor_desc">وقتی کاربری به عنوان بدهکار ثبت شد، پس از مدت تعیین‌شده به صورت خودکار غیرفعال می‌شود. با تسویه بدهی، دوباره فعال می‌گردد.</string>
     <string name="set_usr_debtor_switch">قطع خودکار بدهکار</string>
     <string name="set_usr_debtor_switch_desc">فعال‌سازی قطع خودکار پس از بدهکار شدن</string>
     <string name="set_usr_debtor_delay">مهلت قطع پس از بدهکاری</string>
     <string name="set_usr_unit_hours">ساعت</string>
     <string name="set_usr_debtor_example">مثال: اگر ۲۴ ساعت تنظیم کنی، کاربر بدهکار بعد ۲۴ ساعت قطع می‌شود. با تسویه از دیالوگ بدهکار، خودکار وصل می‌شود.</string>
     <string name="set_usr_debtor_count">در حال حاضر %1$s کاربر بدهکار در این پنل ثبت شده است.</string>
-    <string name="set_usr_bulk">ساخت گروهی</string>
     <string name="set_usr_bulk_action">ساخت گروهی کاربر</string>
     <string name="set_usr_bulk_desc">چند کاربر هم‌زمان با الگوی نام، از قالب یا با حجم/زمان دستی</string>
     <string name="set_usr_export">خروجی کاربران</string>
-    <string name="set_usr_export_desc">فهرست کامل کاربران پنل را به‌صورت فایل CSV یا JSON ذخیره کن.</string>
     <string name="set_usr_export_json_warning">فایل JSON لینک اشتراک همهٔ کاربران را دارد؛ هرکس فایل را داشته باشد می‌تواند از آن اشتراک‌ها استفاده کند. آن را در محل خصوصی ذخیره کن.</string>
     <string name="set_usr_preparing">در حال آماده‌سازی...</string>
     <string name="set_usr_export_csv">خروجی CSV</string>
@@ -422,11 +435,9 @@
     <string name="set_usr_export_error">خطا در ذخیرهٔ فایل</string>
     <string name="set_usr_export_failed">دریافت فهرست کاربران ناموفق بود</string>
     <string name="set_bk_folder">پوشه ذخیره‌سازی</string>
-    <string name="set_bk_folder_desc">پشتیبان‌ها در پوشه‌ای که انتخاب می‌کنید روی حافظهٔ گوشی ذخیره می‌شوند.</string>
     <string name="set_bk_pick_folder">انتخاب پوشه...</string>
     <string name="set_bk_clear_folder">لغو انتخاب پوشه</string>
     <string name="set_bk_auto">پشتیبان‌گیری خودکار</string>
-    <string name="set_bk_auto_desc">نوشتن تنظیمات و حساب‌ها در پوشه انتخابی، در بازه تعیین‌شده.</string>
     <string name="set_bk_auto_switch">فعال‌سازی پشتیبان خودکار</string>
     <string name="set_bk_interval">بازهٔ زمانی</string>
     <string name="set_bk_int_6h">۶ ساعت</string>
@@ -440,11 +451,14 @@
     <string name="set_bk_keep_7">۷ نسخه</string>
     <string name="set_bk_keep_14">۱۴ نسخه</string>
     <string name="set_bk_keep_30">۳۰ نسخه</string>
-    <string name="set_bk_keep_desc">نسخه‌های قدیمی‌تر پس از پشتیبان دستی و خودکار به‌طور خودکار حذف می‌شوند.</string>
     <string name="set_bk_encryption">رمزگذاری</string>
     <string name="set_bk_enc_desc">رمزنگاری AES-256؛ خالی یعنی پشتیبان ساده.</string>
     <string name="set_bk_password">رمز پشتیبان (اختیاری)</string>
     <string name="set_bk_password_save">ذخیره رمز</string>
+    <string name="set_bk_password_remove">حذف رمز</string>
+    <string name="bio_backup_password_title">تایید تغییر رمز پشتیبان</string>
+    <string name="bio_backup_password_subtitle">برای تغییر رمز پشتیبان، اثر انگشت خود را تایید کنید</string>
+    <string name="bio_backup_password_failed">تغییر رمز پشتیبان لغو یا ناموفق بود</string>
     <string name="set_bk_password_confirm">تکرار رمز پشتیبان</string>
     <string name="set_bk_password_mismatch">رمزها یکسان نیستند</string>
     <string name="set_bk_enc_active">رمزگذاری فعال است</string>
@@ -455,7 +469,6 @@
     <string name="set_bk_ops">عملیات</string>
     <string name="set_bk_manual">پشتیبان‌گیری دستی</string>
     <string name="set_bk_restore_file">بازیابی از فایل</string>
-    <string name="set_bk_last">آخرین پشتیبان: %1$s</string>
     <string name="set_bk_pick_first">ابتدا پوشهٔ ذخیره‌سازی را انتخاب کنید</string>
     <string name="set_bk_cant_create">ایجاد فایل ممکن نشد</string>
     <string name="set_bk_cant_open">باز کردن فایل ممکن نشد</string>
@@ -493,9 +506,7 @@
     <string name="ud_usage_summary_unlimited">%1$s مصرف شده، حجم نامحدود</string>
     <string name="ud_remaining_time">زمان مانده</string>
     <string name="ud_expire_date">تاریخ انقضا</string>
-    <string name="ud_note">توضیحات</string>
     <string name="ud_copy">کپی</string>
-    <string name="ud_qr">بارکد</string>
     <string name="ud_copied">لینک اشتراک کپی شد</string>
     <string name="ud_sub_failed">دریافت لینک اشتراک ناموفق بود</string>
     <string name="ud_edit">ویرایش کاربر</string>
@@ -505,17 +516,11 @@
     <string name="ud_enable">فعال‌سازی</string>
     <string name="ud_disable">غیرفعال‌سازی</string>
     <string name="ud_delete">حذف کاربر</string>
-    <string name="ud_financial">مالی</string>
     <string name="ud_debt_of">بدهی %1$s %2$s</string>
     <string name="ud_debt_clear_title">تسویه‌ی این بدهی؟</string>
     <string name="ud_debt_clear_msg">بدهی %1$s تسویه و پاک می‌شود.</string>
     <string name="ud_debt_clear_msg_reenable">بدهی %1$s تسویه و پاک می‌شود. این کاربر به‌خاطر بدهی غیرفعال شده بود، پس دوباره فعال می‌شود.</string>
     <string name="ud_debt_clear_action">تسویه</string>
-    <string name="ud_marked_at">ثبت‌شده در %1$s</string>
-    <string name="ud_auto_disabled">به‌دلیل بدهی به‌صورت خودکار قطع شده است</string>
-    <string name="ud_clear_debt">تسویه بدهی</string>
-    <string name="ud_edit_debt">ویرایش بدهی</string>
-    <string name="ud_mark_debtor">ثبت بدهکار</string>
     <string name="ud_close">بستن</string>
     <string name="ud_unlimited">نامحدود</string>
     <string name="ud_reset_data_title">بازنشانی حجم مصرف‌شده؟</string>
@@ -551,8 +556,6 @@
     <string name="ue_hwid_help">خالی یعنی سیاست پیش‌فرض پنل. ۰ یعنی بدون محدودیت دستگاه.</string>
     <string name="ue_note">یادداشت داخلی</string>
     <string name="ue_note_hint">فقط مدیران می‌بینند</string>
-    <string name="ue_proxy">تنظیمات پروکسی</string>
-    <string name="ue_proxy_hint">توسط پنل مدیریت می‌شود</string>
     <string name="ue_access">دسترسی</string>
     <string name="ue_groups">گروه‌ها</string>
     <string name="ue_templates">قالب‌ها</string>
@@ -580,9 +583,6 @@
     <string name="us_cancel">لغو</string>
     <string name="us_confirm">تایید</string>
     <string name="us_delete">حذف</string>
-    <string name="us_retry">تلاش مجدد</string>
-    <string name="us_error">خطا</string>
-    <string name="us_error_fmt">خطا: %1$s</string>
     <string name="us_session_expired">نشست منقضی شد، دوباره وارد شوید</string>
     <string name="us_file_saved">فایل با موفقیت ذخیره شد</string>
     <string name="us_file_save_failed">خطا در ذخیرهٔ فایل</string>
@@ -618,6 +618,8 @@
     <string name="us_export_csv_desc">مناسب اکسل و گزارش‌گیری</string>
     <string name="us_export_json">خروجی JSON</string>
     <string name="us_export_json_desc">مناسب برنامه‌نویسی و پشتیبان‌گیری</string>
+    <string name="us_export_sub_missing">%1$d کاربر از پنل لینک اشتراک ندارند، پس فایل JSON ساخته نشد.</string>
+    <string name="us_export_preparing">در حال گرفتن لینک‌های اشتراک برای خروجی JSON…</string>
     <!-- حذف تکی -->
     <string name="us_delete_user_title">حذف %1$s؟</string>
     <string name="us_delete_user_msg">این کار غیرقابل بازگشت است</string>
@@ -651,9 +653,6 @@
     <string name="us_n_reset_usage_body">مصرف %1$s صفر شد</string>
     <string name="us_n_reset_time">بازنشانی زمان</string>
     <string name="us_n_reset_time_body">زمان %1$s به %2$d روز بازنشانی شد</string>
-    <string name="us_n_created">کاربر جدید</string>
-    <string name="us_n_created_body">%1$s ساخته شد</string>
-    <string name="us_n_created_tpl_body">%1$s از قالب ساخته شد</string>
     <string name="us_n_deleted">حذف کاربر</string>
     <string name="us_n_deleted_body">%1$s حذف شد</string>
     <string name="us_n_bulk_delete">حذف گروهی</string>
@@ -717,11 +716,15 @@
     <string name="bc_created_n">%1$d کاربر ساخته شد</string>
     <string name="bc_errors_n">%1$d خطا:</string>
     <string name="bc_stop">لغو و توقف</string>
+    <string name="bc_stopping">در حال توقف…</string>
+    <string name="bc_error_named">%1$s: %2$s</string>
+    <string name="bc_batch_partial">فقط ساخت %1$d از %2$d کاربر تأیید شد (%3$s).</string>
+    <string name="bc_stopped_unconfirmed">هنگام ساخت %1$s متوقف شد — نتیجه‌اش تأیید نشد. پیش از تلاش دوباره فهرست کاربران را تازه کنید.</string>
+    <string name="bc_stopped_after">پس از %1$d از %2$d کاربر متوقف شد.</string>
     <string name="bc_close">بستن</string>
     <string name="bc_err_duplicate">نام تکراری است</string>
     <string name="bc_err_invalid">دادهٔ نامعتبر</string>
     <string name="bc_err_session">نشست منقضی شده</string>
-    <string name="bc_err_unknown">خطای نامشخص</string>
     <!-- پایش پس‌زمینه -->
     <string name="mw_node_offline">گره آفلاین شد</string>
     <string name="mw_node_offline_body">گره شمارهٔ %1$d در دسترس نیست</string>
@@ -752,7 +755,6 @@
     <string name="qa_enable">فعال‌سازی</string>
     <string name="qa_disable">غیرفعال‌سازی</string>
     <string name="qa_delete">حذف کاربر</string>
-    <string name="qa_close">بستن</string>
     <!-- بارکد اشتراک -->
     <string name="qr_failed">ساخت بارکد ممکن نشد</string>
     <string name="qr_subscription">اشتراک</string>
@@ -775,21 +777,18 @@
     <string name="bt_note_hint">یادداشت اختیاری…</string>
     <string name="bt_cancel">لغو</string>
     <string name="bt_apply">اعمال قالب</string>
+    <string name="bt_overwrite_warning">اعمال «%1$s» حجم و انقضای هر کاربر و نیز گروه‌ها، سقف دستگاه، وضعیت و راهبرد ریستِ قالب را جایگزین می‌کند. اگر قالب گفته باشد مصرف ریست می‌شود و یادداشتِ اینجا جای یادداشت فعلی را می‌گیرد.</string>
     <string name="bt_pick_first">لطفاً یک قالب انتخاب کنید</string>
     <!-- پایان لوکالایزیشن: داشبورد، پشتیبان، بیومتریک، ویجت و اجزای مشترک -->
     <string name="db_error_stats">خطا در دریافت آمار داشبورد</string>
     <string name="db_debtor_count">تعداد بدهکار</string>
     <string name="db_debtor_people">%1$s نفر</string>
     <string name="db_debt_total">مجموع بدهی</string>
-    <string name="bk_corrupt">فایل پشتیبان خراب است</string>
     <string name="bk_too_large">حجم پشتیبان از سقف ۸ مگابایت بیشتر است. فایل کوچک‌تری انتخاب کنید.</string>
     <string name="bk_auth_failed">رمز نادرست است یا فایل پشتیبان خراب یا دست‌کاری شده است.</string>
     <string name="bk_unsupported">این نسخهٔ فرمت پشتیبان پشتیبانی نمی‌شود. برنامه را به‌روز کنید و دوباره تلاش کنید.</string>
     <string name="bk_ok">پشتیبان‌گیری موفق</string>
-    <string name="bk_encrypted_short">این پشتیبان رمزنگاری شده؛ رمز را وارد کنید.</string>
-    <string name="bk_encrypted_long">این فایل پشتیبان رمزنگاری شده است. لطفاً رمز را وارد کنید.</string>
     <string name="bk_invalid">فایل پشتیبان نامعتبر است</string>
-    <string name="bk_no_data">بدون داده</string>
     <string name="bk_need_password">رمز پشتیبان را وارد کنید.</string>
     <string name="bk_restored">بازیابی کامل شد. %1$d بخش بازنشانی شد.</string>
     <string name="bk_auto_ok">پشتیبان‌گیری خودکار موفق</string>
@@ -806,14 +805,12 @@
     <string name="bio_cancel">لغو</string>
     <string name="cc_hide_password">پنهان‌کردن رمز</string>
     <string name="cc_show_password">نمایش رمز</string>
-    <string name="cc_n_users">%1$d کاربر</string>
     <string name="cc_enable">فعال‌سازی</string>
     <string name="cc_disable">غیرفعال‌سازی</string>
     <string name="cc_reset_data">بازنشانی حجم</string>
     <string name="cc_apply_template">اعمال قالب</string>
     <string name="cc_export">خروجی گرفتن</string>
     <string name="cc_select_shown">انتخاب این نما</string>
-    <string name="cc_select_none">هیچ‌کدام</string>
     <string name="cc_unselect_shown">لغو انتخاب این نما</string>
     <string name="cc_delete">حذف</string>
     <string name="cc_more">بیشتر</string>
@@ -824,15 +821,12 @@
     <string name="re_cancel">لغو</string>
     <string name="re_apply">اعمال زمان</string>
     <string name="re_invalid">عدد روز معتبر (بزرگ‌تر از صفر) وارد کنید.</string>
-    <string name="wg_debtors">%1$d بدهکار</string>
-    <string name="wg_no_debt">بدون بدهی</string>
     <string name="wg_cores">%1$d هسته</string>
     <string name="wg_updated">به‌روزرسانی %1$s</string>
     <string name="wg_rel_now">همین حالا</string>
     <string name="wg_rel_minutes">%1$d دقیقه پیش</string>
     <string name="wg_rel_hours">%1$d ساعت پیش</string>
     <string name="wg_no_data">بدون داده</string>
-    <string name="wg_open_once">برنامه را یک‌بار باز کنید</string>
     <string name="wg_active">فعال: %1$d</string>
     <string name="wg_total_users">کل: %1$d</string>
     <string name="wg_cpu">پردازنده</string>
@@ -841,17 +835,7 @@
     <string name="wg_traffic">ترافیک</string>
     <string name="wg_offline">آفلاین</string>
     <string name="wg_no_session">بدون نشست</string>
-    <string name="wg_uptime">آپتایم %1$s</string>
-    <string name="wg_expired">منقضی %1$d</string>
-    <string name="wg_limited">محدود %1$d</string>
-    <string name="wg_on_hold">در انتظار %1$d</string>
-    <string name="wg_disabled">غیرفعال %1$d</string>
-    <string name="wg_traffic_total">↓ %1$s ↑ %2$s</string>
     <string name="wg_host_unknown">پنل نامشخص</string>
-    <string name="wg_open_users">کاربران</string>
-    <string name="wg_open_dashboard">داشبورد</string>
-    <string name="wg_tap_refresh">برای به‌روزرسانی بزنید</string>
-    <string name="widget_preview_desc">نمایش کاربران آنلاین، مصرف منابع و بدهکاران از پنل PasarGuard شما. داده از /api/system و کش محلی.</string>
     <string name="sc_qr_unavailable">بارکد در دسترس نیست</string>
     <string name="sc_unlimited">نامحدود</string>
     <string name="sc_data">حجم</string>
@@ -867,9 +851,7 @@
     <string name="nc_system">سلامت سیستم</string>
     <string name="nc_system_desc">هشدار CPU، RAM، دیسک و اتصال پنل</string>
     <string name="add_template">افزودن قالب</string>
-    <string name="delete_template_cd">حذف قالب</string>
     <string name="add_group">افزودن گروه</string>
-    <string name="delete_group_cd">حذف گروه</string>
     <string name="copied">کپی شد</string>
     <string name="cd_unselect">لغو انتخاب</string>
     <string name="cd_select">انتخاب</string>
@@ -896,7 +878,6 @@
     <string name="err_offline_queued">آفلاین هستید — با بازگشتِ اتصال، این کار خودکار انجام می‌شود.</string>
     <string name="err_retry">تلاش دوباره</string>
     <string name="chart_empty_refresh">دریافت دوباره</string>
-    <string name="chart_empty_range">تغییر بازه</string>
     <string name="chart_range_selector">بازه نمودار، فعلاً %1$s</string>
     <string name="chart_range_1h">۱ ساعت</string>
     <string name="chart_range_6h">۶ ساعت</string>
@@ -949,6 +930,7 @@
         <item>مهر</item><item>آبان</item><item>آذر</item>
         <item>دی</item><item>بهمن</item><item>اسفند</item>
     </string-array>
+    <string-array name="jalali_weekdays"><item>شنبه</item><item>یکشنبه</item><item>دوشنبه</item><item>سه‌شنبه</item><item>چهارشنبه</item><item>پنجشنبه</item><item>جمعه</item></string-array>
     <string name="login_err_https">فقط https پشتیبانی می‌شود؛ از آدرس https استفاده کنید.</string>
     <string name="db_admins">مدیران</string>
     <string name="db_admins_desc">حساب‌هایی که این پنل را مدیریت می‌کنند</string>
@@ -961,6 +943,7 @@
     <string name="ud_revoke">بازنشانی اشتراک</string>
     <string name="ud_revoke_title">لینک اشتراک تازه صادر شود؟</string>
     <string name="ud_revoke_msg">لینک فعلی همان لحظه از کار می‌افتد. هرکسی که از آن استفاده می‌کند — از جمله خود کاربر — باید لینک تازه را بگیرد.</string>
+    <string name="ue_revoke_discard_msg">در این فرم ویرایش ذخیره‌نشده هم دارید. بازنشانی، ویرایشگر را می‌بندد و آن‌ها را دور می‌ریزد.</string>
     <string name="ud_revoked">لینک اشتراک تازه صادر شد</string>
     <string name="on_hold">در انتظار اتصال</string>
     <string name="us_group_filter">گروه</string>
@@ -1026,9 +1009,6 @@
     <string name="ud_devices_manage">مدیریت</string>
     <string name="ud_devices_more">%1$d دستگاهِ دیگر — «مدیریت» را باز کنید</string>
     <string name="ud_next_plan">پلن بعدی</string>
-    <string name="ud_next_plan_template">از قالب %1$s</string>
-    <string name="ud_next_plan_manual">%1$s · %2$d روز</string>
-    <string name="ud_next_plan_carry">حجم باقی‌مانده منتقل می‌شود</string>
     <string name="ud_next_plan_activate">فعال‌سازی فوری</string>
     <string name="ud_next_plan_activate_title">پلن بعدی همین حالا فعال شود؟</string>
     <string name="ud_next_plan_activate_msg">پلن در صف، بدون منتظرماندن برای تمام‌شدن حجم یا روزها، جای پلن فعلی را می‌گیرد.</string>
@@ -1037,6 +1017,10 @@
     <string name="ue_next_plan_none">ندارد</string>
     <string name="ue_next_plan_custom">پلن سفارشی فعلی</string>
     <string name="ue_next_plan_carry">انتقال حجم باقی‌مانده</string>
+    <string name="ue_next_plan_templates_unavailable">قالب‌ها بارگذاری نشدند. پلن بعدی فعلی همچنان نشان داده می‌شود و قابل حذف است؛ برای انتخاب دیگری دوباره تلاش کنید.</string>
+    <string name="ue_next_plan_no_templates">قالبی در دسترس نیست. پلن بعدی فعلی همچنان نشان داده می‌شود و قابل حذف است.</string>
+    <string name="ue_template_overwrite_warning">ذخیره با «%1$s» حجم و انقضا و نیز گروه‌ها، سقف دستگاه، وضعیت و راهبرد ریستِ قالب را جایگزین می‌کند. اگر قالب گفته باشد مصرف ریست می‌شود.</string>
+    <string name="ud_next_plan_verify">بررسی دوباره</string>
     <string name="us_bulk_days">افزودن روز</string>
     <string name="us_bulk_data">افزودن حجم</string>
     <string name="us_bulk_revoke">بازنشانی اشتراک کاربران انتخاب‌شده</string>
@@ -1050,13 +1034,13 @@
     <string name="us_cleanup_title">%1$d کاربر منقضی حذف شوند؟</string>
     <string name="us_cleanup_msg">این حساب‌ها از تاریخ انقضاشان گذشته‌اند. حذفشان برگشت‌پذیر نیست.</string>
     <string name="us_cleanup_done">%1$d کاربر حذف شد</string>
+    <string name="us_cleanup_scope_all">این همهٔ کاربرانِ منطبق در کل پنل را در بر می‌گیرد — نه فقط صفحهٔ قابل مشاهده را.</string>
+    <string name="us_cleanup_scope_filtered">پاک‌سازی کل پنل را در بر می‌گیرد، پس وقتی فیلتر جست‌وجو، گروه یا مالک فعال است در دسترس نیست. اول آن‌ها را پاک کنید.</string>
+    <string name="us_cleanup_partial">%1$d از %2$d کاربر حذف شدند. بقیه حذف نشدند — پیش از تلاش دوباره دوباره پیش‌نمایش بگیرید. %3$s</string>
     <string name="ue_reset_strategy">بازنشانی ترافیک</string>
     <string name="ue_auto_delete">حذف خودکار پس از انقضا (روز)</string>
     <string name="ue_auto_delete_hint">خالی از پیش‌فرض پنل استفاده می‌کند؛ عدد منفی حذف خودکار را غیرفعال و صفر تأخیر را حذف می‌کند.</string>
     <string name="ud_more">جزئیات بیشتر</string>
-    <string name="ud_note_empty">بدون یادداشت</string>
-    <string name="ud_note_add">افزودن یادداشت</string>
-    <string name="ud_note_view_full">نمایش کامل</string>
     <string name="ud_note_sheet_title">یادداشت</string>
     <string name="ud_note_copy">کپی یادداشت</string>
     <string name="ud_note_edit">ویرایش یادداشت</string>
@@ -1123,23 +1107,23 @@
     <string name="infra_tab_hosts">هاست‌ها</string>
     <string name="infra_tab_cores">هسته‌ها</string>
     <string name="infra_tab_templates">قالب‌های کلاینت</string>
-    <string name="infra_settings_entry_title">گره‌ها</string>
-    <string name="infra_settings_entry_desc">گره‌ها، هسته‌ها، WireGuard، هاست‌ها و قالب‌های کلاینت — همان چیزی که لینک اشتراک از آن ساخته می‌شود</string>
 
     <!-- تنظیماتِ پنل (فاز ۵) -->
     <string name="panel_settings_title">تنظیمات</string>
     <string name="panel_settings_subtitle">پیش‌فرض‌های سرور، اشتراک، دستگاه‌ها و اعلان‌ها</string>
     <string name="panel_settings_entry_title">تنظیمات</string>
-    <string name="panel_settings_entry_desc">پیش‌فرض‌ها، اشتراک، محدودیتِ دستگاه و کانال‌های اعلان</string>
 
     <!-- کلیدهای API (فاز ۵.۲) -->
     <string name="ak_entry_title">کلیدهای API</string>
-    <string name="ak_entry_desc">کلیدهای ماندگار برای مانیتورینگِ پس‌زمینه و ویجت</string>
     <string name="ak_title">کلیدهای API</string>
     <string name="ak_subtitle">انقضای کلید یا رسیدن به سقف درخواست می‌تواند مانیتورینگ پس‌زمینه را قطع کند</string>
     <string name="ak_create">ایجاد کلید API</string>
     <string name="ak_create_action">ایجاد کلید API</string>
     <string name="ak_create_hint">متنِ کاملِ کلید فقط یک‌بار — همان لحظهٔ ساخت — نشان داده می‌شود.</string>
+    <string name="ak_inherit_warning">این کلید همهٔ مجوزهای مدیریتی شما را ارث می‌برد — هر کس آن را داشته باشد می‌تواند هر کاری را که شما در این پنل می‌توانید انجام دهد. مجوز محدود/سفارشی برای کلید در این اپ قابل تنظیم نیست؛ کلید محدود را در پنل وب بسازید.</string>
+    <string name="ak_full_access">دسترسی کامل مدیریتی (ارث‌برده)</string>
+    <string name="ak_custom_access">مجوزهای سفارشی</string>
+    <string name="ak_reveal_inherit_warning">این کلید همهٔ مجوزهای مدیریتی شما را دارد. مثل رمز عبورتان از آن محافظت کنید.</string>
     <string name="ak_name">نام</string>
     <string name="ak_note">یادداشت</string>
     <string name="ak_expiry">انقضا</string>
@@ -1279,7 +1263,6 @@
     <string name="ar_role_no_perms">این نقش هیچ مجوزی نمی‌دهد.</string>
     <string name="ar_scope_own">خودی</string>
     <string name="ar_entry_title">مدیران</string>
-    <string name="ar_entry_desc">چه کسی در این پنل چه مجوزی دارد</string>
     <string name="ar_res_users">کاربران</string>
     <string name="ar_res_admins">مدیران</string>
     <string name="ar_res_nodes">گره‌ها</string>
@@ -1309,6 +1292,9 @@
     <string name="ar_act_logs">مشاهده لاگ‌ها</string>
     <string name="ar_act_stats">مشاهده آمار</string>
     <string name="ar_username_required">نام کاربری لازم است.</string>
+    <string name="ar_username_invalid">۳ تا ۱۲۸ نویسه: حرف، عدد و - _ @ . بدون دو نویسهٔ خاص پشت سر هم.</string>
+    <string name="ar_url_invalid">یک نشانی معتبر http(s) وارد کنید یا خالی بگذارید.</string>
+    <string name="ar_domain_invalid">یک دامنهٔ معتبر وارد کنید (بدون طرح و مسیر) یا خالی بگذارید.</string>
     <string name="ar_password_too_short">رمز عبور باید حداقل ۱۲ نویسه باشد.</string>
     <string name="ar_bulk_delete_admins_msg">آیا مطمئن هستید که می‌خواهید %1$d مدیر انتخاب‌شده را حذف کنید؟ این عمل قابل بازگشت نیست.</string>
     <string name="ar_bulk_enable_admins_msg">آیا مطمئن هستید که می‌خواهید %1$d مدیر انتخاب‌شده را فعال کنید؟</string>
@@ -1325,7 +1311,6 @@
     <string name="nl_empty_hint">هنوز چیزی از این گره نرسیده است.</string>
     <!-- ── لاگِ زندهٔ گره (فاز ۷) ──────────────────────────────────── -->
     <string name="nl_entry_title">لاگ‌ها</string>
-    <string name="nl_entry_desc">جریانِ زندهٔ لاگِ هر گره، مستقیم از پنل</string>
     <string name="nl_title">لاگ‌ها</string>
     <string name="nl_subtitle">جریانِ زنده از پنل — فقط تا وقتی این صفحه باز است باز می‌ماند</string>
     <string name="nl_search">جستجوی لاگ</string>
@@ -1546,6 +1531,10 @@
     <string name="ps_save">ذخیره</string>
     <string name="ps_revert">بازگردانی</string>
     <string name="ps_saved">تنظیماتِ پنل ذخیره شد</string>
+    <string name="ps_partial_saved_fmt">فقط بخشی ذخیره شد: %1$s ذخیره شد، اما بقیه ناموفق بود. %2$s</string>
+    <string name="ps_section_runtime">اجرایی (Runtime)</string>
+    <string name="ps_section_variables">متغیرهای سفارشی</string>
+    <string name="ps_section_notification_enable">رویدادهای اعلان</string>
     <string name="ps_refresh_dirty_hint">تا وقتی تغییرِ ذخیره‌نشده دارید، بازخوانی خاموش است</string>
     <string name="common_forbidden_hint">از مالک بخواهید به نقشِ شما دسترسی بدهد، بعد بازخوانی کنید.</string>
     <string name="ak_bulk_delete_confirm">%1$d کلیدِ انتخاب‌شده حذف شود؟ هرچه از آن‌ها استفاده می‌کند از کار می‌افتد.</string>
@@ -1554,7 +1543,7 @@
     <string name="ak_load_more">بارگذاریِ بیشتر</string>
     <string name="ak_loading_more">در حال بارگذاری…</string>
     <string name="ar_list_truncated_fmt">نمایش %1$d از %2$d نقش. بقیه در اپ بارگذاری نشده‌اند.</string>
-    <string name="ar_admins_cap_fmt">نمایش %1$d مدیر اول؛ ممکن است مدیران بیشتری در پنل باشند.</string>
+    <string name="ar_admins_cap_fmt">نمایش %1$d از %2$d مدیر. بقیه در اپ بارگذاری نشده‌اند.</string>
     <string name="ar_bulk_roles_partial_fmt">%1$d از %2$d نقش حذف شد. %3$s</string>
     <string name="ps_readonly">نقشِ شما این تنظیمات را می‌بیند ولی نمی‌تواند تغییرشان بدهد.</string>
     <string name="settings_err_var_key">کلیدِ متغیر فقط A-Z، ۰-۹ و _ و با حرف شروع می‌شود.</string>
@@ -1569,7 +1558,6 @@
     <string name="settings_err_limits">کمینه نمی‌تواند از بیشینه بزرگ‌تر باشد.</string>
     <string name="settings_err_retries">تعدادِ تلاشِ مجدد باید دست‌کم ۲ باشد.</string>
 
-    <string name="hosts_title">هاست‌ها</string>
     <string name="hosts_subtitle">آدرس‌ها و امنیتی که پشتِ لینکِ اشتراک است</string>
     <string name="hosts_vars_hint">آدرس‌هایی که ‎{…}‎ دارند متغیرِ پنل‌اند — پنل هنگامِ ساختِ اشتراک، آن‌ها را برای هر کاربر جایگزین می‌کند (مثلِ تاریخِ انقضا یا سقفِ حجم).</string>
     <string name="add_host">افزودن هاست</string>
@@ -1585,7 +1573,6 @@
     <string name="host_remark">نام (Remark)</string>
     <string name="host_remark_hint">مثلاً آلمان — TLS</string>
     <string name="host_address">آدرس‌ها</string>
-    <string name="host_address_hint">با کاما جدا کنید</string>
     <string name="host_port">پورت</string>
     <string name="host_port_hint">خالی = پیش‌فرضِ ورودی</string>
     <string name="host_inbound">تگِ ورودی</string>
@@ -1600,14 +1587,12 @@
     <string name="col_sort">ترتیب</string>
     <string name="col_flags">پرچم‌ها</string>
     <string name="act_more">عملگرهای بیشتر</string>
-    <string name="host_inbound_auto">خودکار (از ورودی)</string>
     <string name="host_security">امنیت</string>
     <string name="host_security_inbound_default">پیش‌فرضِ ورودی</string>
     <string name="host_security_none">بدون</string>
     <string name="host_security_tls">TLS</string>
     <string name="host_enabled_badge">فعال</string>
     <string name="host_disabled_badge">غیرفعال</string>
-    <string name="host_priority_fmt">اولویت %1$d</string>
     <string name="host_no_inbounds">تگِ ورودی پیدا نشد — شاید هنوز هسته‌ای تعریف نشده است</string>
     <string name="delete_host">حذف هاست</string>
     <string name="delete_host_confirm">«%1$s» حذف شود؟ لینک‌های اشتراکی که از آن استفاده می‌کنند از کار می‌افتند.</string>
@@ -1617,9 +1602,7 @@
     <string name="search_hosts">جست‌وجوی هاست</string>
     <string name="host_toggle_enable">فعال‌کردنِ هاست</string>
     <string name="host_toggle_disable">غیرفعال‌کردنِ هاست</string>
-    <string name="host_raw_note">فیلدهای پیشرفته (transport، mux، fragment، ECH) دست‌نخورده حفظ می‌شوند.</string>
 
-    <string name="cores_title">هسته‌ها</string>
     <string name="cores_subtitle">کانفیگ‌هایی که گره‌ها اجرا می‌کنند</string>
     <string name="no_cores">هیچ هسته‌ای موجود نیست</string>
     <string name="no_cores_hint">اولین هسته را همین‌جا بسازید — از قالب آماده شروع کنید، یا یک هسته موجود را تکثیر کنید و کانفیگ JSON آن را تنظیم کنید.</string>
@@ -1642,9 +1625,6 @@
     <string name="core_create_title">افزودن پیکربندی هسته</string>
     <string name="core_duplicate">تکرار</string>
     <string name="core_duplicate_name">%1$s کپی</string>
-    <string name="core_config_label">پیکربندی (JSON)</string>
-    <string name="core_config_hint">پیکربندی کامل هسته به‌صورت JSON. هنگام ذخیره توسط پنل اعتبارسنجی می‌شود.</string>
-    <string name="core_config_summary">%1$d ورودی · %2$d خروجی · %3$d قانون مسیریابی</string>
     <string name="core_config_invalid">پیکربندی JSON معتبر نیست.</string>
     <string name="core_config_empty">پیکربندی نمی‌تواند خالی باشد.</string>
     <string name="core_restarted">گره‌ها ری‌استارت شدند</string>
@@ -1654,7 +1634,6 @@
     <string name="delete_core">حذف هسته</string>
     <string name="delete_core_confirm">«%1$s» حذف شود؟ انتساب این هسته از گره‌های مربوط پاک می‌شود و گره‌ها ری‌استارت می‌شوند.</string>
     <string name="err_core_name">نام نباید خالی باشد</string>
-    <string name="core_sort_fmt">ترتیب %1$d</string>
     <string name="core_tags_fmt">%1$d تگ</string>
     <string name="err_core_name_length">نام باید حداکثر ۲۵۶ نویسه باشد</string>
     <string name="err_core_tags_length">هر مجموعهٔ تگ ورودی باید حداکثر ۲۰۴۸ نویسه باشد</string>
@@ -1663,7 +1642,6 @@
     <string name="core_whitespace_tag">(تگ شامل فاصله)</string>
     <string name="core_empty_tag">(تگ خالی)</string>
     <string name="core_type_conversion_hint">تغییر نوع، پیکربندی را تبدیل نمی‌کند. برای تغییر نوع موتور از پنل وب استفاده کنید.</string>
-    <string name="core_wg_tags_hint">هستهٔ WireGuard از تگ مستثنا یا جایگزین پشتیبانی نمی‌کند. پیش از ذخیره تگ‌های انتخاب‌شده را بردارید.</string>
     <string name="err_core_wg_tags">پیش از ذخیرهٔ هستهٔ WireGuard، تگ‌های مستثنا و جایگزین را بردارید.</string>
     <string name="err_core_duplicate_tag">تگِ تکراری: %1$s. تگ‌های ورودی، خروجی و متعادل‌کننده باید یکتا باشند.</string>
     <string name="core_unsupported_type_hint">پنل فقط هسته‌های Xray و WireGuard را پیاده کرده است. این هستهٔ %1$s اینجا فقط تغییرنام یا ویرایشِ JSON خام دارد؛ ممکن است پنل ذخیره را رد کند.</string>
@@ -1678,7 +1656,6 @@
     <string name="core_edit_conflict">یکی از فیلدهای ویرایش‌شده یا تگ‌های ورودی این هسته در سرور تغییر کرده است. تغییرات شما هنوز اینجاست؛ ویرایشگر را ببندید، فهرست را تازه‌سازی و هسته را دوباره باز کنید.</string>
     <string name="search_cores">جست‌وجوی هسته</string>
 
-    <string name="ct_title">قالب‌های کلاینت</string>
     <string name="ct_subtitle">خروجیِ اشتراک برای هر کلاینت</string>
     <string name="ct_create">ایجاد قالب کلاینت</string>
     <string name="ct_edit">ویرایش قالب کلاینت</string>
@@ -1697,9 +1674,7 @@
     <string name="ct_default">تنظیم به عنوان پیش‌فرض</string>
     <string name="ct_default_badge">پیش‌فرض</string>
     <string name="ct_default_unset_hint">قالبِ پیش‌فرض را نمی‌شود مستقیم برداشت. قالبِ دیگری از همین نوع را پیش‌فرض کنید.</string>
-    <string name="ct_last_of_type_hint">آخرین قالبِ این نوع را نمی‌شود حذف کرد.</string>
     <string name="ct_system_badge">سیستمی</string>
-    <string name="ct_system_no_delete">قالب‌های سیستمی حذف نمی‌شوند</string>
     <string name="ct_created">قالب ساخته شد</string>
     <string name="ct_updated">قالب به‌روزرسانی شد</string>
     <string name="ct_deleted">قالب حذف شد</string>
@@ -1717,8 +1692,6 @@
     <string name="set_tab_users">پیش‌فرض‌های کاربر</string>
     <string name="set_tab_data">داده و پشتیبان</string>
     <string name="set_tab_security">قفلِ برنامه</string>
-    <string name="panel_title">پنلِ من</string>
-    <string name="panel_entries_label">مدیریتِ پنل</string>
     <string name="panel_subtitle">زیرساخت، تنظیمات پنل و دسترسی</string>
     <string name="acct_open_panel">مدیریتِ پنل</string>
 
@@ -1839,7 +1812,6 @@
 
     <!-- Host editor help and advanced settings -->
     <string name="host_editor_help_for">راهنمای %1$s</string>
-    <string name="host_editor_variables_hint">از این متغیرهای داخلی برای پویا کردن فیلد استفاده کنید. برای کپی، روی متغیر بزنید.</string>
     <string name="host_editor_copy_variable">کپی %1$s: %2$s</string>
     <string name="host_editor_variable_copied">%1$s کپی شد</string>
     <string name="host_variable_username">نام کاربری</string>
@@ -1968,25 +1940,10 @@
 
     <!-- Node administration and read-only infrastructure inventories. -->
     <string name="infra_tab_nodes">گره‌ها</string>
-    <string name="infra_tab_inbounds">ورودی‌ها</string>
     <string name="infra_tab_wireguard">WireGuard</string>
     <string name="infra_read_permission">دسترسی لازم است</string>
     <string name="infra_read_permission_hint">برای این نما مجوز %1$s لازم است.</string>
     <string name="infra_read_only_empty_hint">پنل موردی برنگرداند.</string>
-    <string name="inbounds_title">ورودی‌ها</string>
-    <string name="inbounds_subtitle">تگ، پروتکل و شبکهٔ ورودی‌های پنل؛ فقط برای مشاهده.</string>
-    <string name="inbounds_search">جست‌وجوی ورودی‌ها</string>
-    <string name="inbounds_empty">ورودی‌ای وجود ندارد</string>
-    <string name="inbound_tag">تگ</string>
-    <string name="inbound_protocol">پروتکل</string>
-    <string name="inbound_network">شبکه</string>
-    <string name="inbound_port">پورت</string>
-    <string name="inbound_security">امنیت</string>
-    <string name="inbound_fingerprint">فینگرپرینت</string>
-    <string name="inbound_open_in_core">باز کردن در ویرایشگر هسته</string>
-    <string name="inbound_details_hint">ورودی‌ها داخل پیکربندی هسته‌شان ویرایش می‌شوند.</string>
-    <string name="wireguard_title">WireGuard</string>
-    <string name="wireguard_subtitle">استخر IP همتا برای هسته‌های WireGuard — مصرف، آدرس‌های آزاد و تگ اینترفیس</string>
     <string name="wireguard_search">جست‌وجوی زیرشبکه، تگ یا IP</string>
     <string name="wireguard_empty">هنوز زیرشبکه WireGuard وجود ندارد. یک هستهٔ WireGuard با آدرس اینترفیس بسازید تا تخصیص IP شروع شود.</string>
     <string name="wg_used">مصرف‌شده</string>
@@ -2000,14 +1957,10 @@
     <string name="wg_hide_preview">مخفی کردن پیش‌نمایش</string>
     <string name="wg_no_free">IP آزاد موجود نیست</string>
     <string name="wg_no_tags">بدون تگ اینترفیس</string>
-    <string name="wireguard_counts">مصرف‌شده: %1$s · آزاد: %2$s · ظرفیت: %3$s</string>
-    <string name="wireguard_tags">تگ‌های رابط: %1$s</string>
-    <string name="wireguard_free_ips">نخستین IPهای آزاد</string>
     <string name="wireguard_ip_page">نمایش %1$d تا %2$d از %3$d IP فهرست‌شده.</string>
     <string name="wireguard_previous_ips">IPهای قبلی</string>
     <string name="wireguard_next_ips">IPهای بعدی</string>
     <string name="nl_invalid_stream">پاسخ سرور جریان لاگ نیست. پنل و پراکسی را بررسی کنید.</string>
-    <string name="node_management_hint">ساخت و مدیریت گره‌ها؛ همگام‌سازی کاربران از به‌روزرسانی نرم‌افزار جداست.</string>
     <string name="node_create_title">افزودن گره</string>
     <string name="node_edit_title">ویرایش گره</string>
     <string name="node_sec_basic">مشخصات پایه</string>
@@ -2072,8 +2025,6 @@
     <string name="node_unit_minutes">دقیقه</string>
     <string name="node_unit_hours">ساعت</string>
     <string name="node_filter_all_cores">همه‌ی هسته‌ها</string>
-    <string name="node_select">انتخاب</string>
-    <string name="node_selected_fmt">%1$d انتخاب شده</string>
     <string name="infra_bulk_affected_fmt">اثرپذیر: %1$s</string>
     <string name="infra_bulk_more_fmt"> … و %1$d مورد دیگر</string>
     <string name="infra_filter_host_state">وضعیت هاست</string>
@@ -2091,19 +2042,16 @@
     <string name="node_stats_ip_title">آدرس‌های IP برای %1$s</string>
     <string name="node_stats_connections">%1$d اتصال</string>
     <string name="node_stats_back">بازگشت به آمار</string>
-    <string name="node_stats_error">خطا در بارگذاری آمار کاربر</string>
     <string name="node_stats_ips_error">خطا در بارگذاری آدرس‌های IP کاربر</string>
     <string name="ct_invalid_json">JSON نامعتبر است</string>
     <string name="ct_bulk_title">حذف قالب‌های کلاینت انتخاب‌شده</string>
     <string name="ct_bulk_confirm">آیا مطمئن هستید که می‌خواهید %1$d قالب کلاینت انتخاب‌شده را حذف کنید؟ این عمل قابل بازگشت نیست.</string>
     <string name="ct_bulk_deleted_fmt">%1$d قالب کلاینت با موفقیت حذف شد.</string>
-    <string name="host_order_title">ترتیب نمایش هاست‌ها</string>
-    <string name="host_order_desc">این ترتیب به‌صورت اولویت هاست‌ها روی پنل ذخیره می‌شود و هر جا هاست‌ها فهرست شوند همان است.</string>
+    <string name="ct_last_of_type">پنل آخرین قالب هر نوع را حذف نمی‌کند، پس از هر نوع یک قالب انتخاب‌نشده می‌ماند. اگر می‌خواهید این قالب حذف شود، اول قالب دیگری از همان نوع را از انتخاب خارج کنید.</string>
     <string name="host_order_saved">ترتیب هاست‌ها ذخیره شد</string>
+    <string name="host_order_stale">فهرست هاست‌ها روی پنل عوض شده است (هاستی اضافه یا حذف شده)، پس ترتیب تازه ذخیره نشد. فهرست تازه شد — دوباره مرتب کنید.</string>
     <string name="host_bulk_confirm">این عملیات روی %1$d هاست انتخاب‌شده اعمال می‌شود.</string>
     <string name="host_bulk_deleted_fmt">%1$d هاست با موفقیت حذف شد</string>
-    <string name="core_order_title">ترتیب نمایش هسته‌ها</string>
-    <string name="core_order_desc">این ترتیب روی پنل ذخیره می‌شود و هر جا هسته‌ها فهرست شوند همان است.</string>
     <string name="core_order_saved">ترتیب هسته‌ها ذخیره شد</string>
     <string name="core_bulk_confirm">%1$d هسته انتخاب‌شده حذف می‌شوند و گره‌هایشان ریستارت می‌شود.</string>
     <string name="core_bulk_deleted_fmt">%1$d هسته با موفقیت حذف شد.</string>
@@ -2129,18 +2077,11 @@
     <string name="rs_server_names">نام‌های سرور گواهی (SNIهای معتبر)</string>
     <string name="rs_failed">ناموفق</string>
     <string name="rs_empty">یک یا چند هدف وارد کنید و اسکن را اجرا کنید.</string>
-    <string name="core_editor_visual">بصری</string>
-    <string name="core_config_card_title">پیکربندی</string>
-    <string name="core_open_visual">ویرایشگر بصری</string>
     <string name="core_open_json">ویرایشگر JSON</string>
-    <string name="core_visual_title">ویرایشگر بصری</string>
     <string name="core_json_title">ویرایشگر JSON</string>
     <string name="core_json_valid">JSON معتبر است</string>
     <string name="core_json_invalid">JSON نامعتبر است</string>
     <string name="core_json_format">قالب‌بندی</string>
-    <string name="core_visual_inbounds">ورودی‌ها</string>
-    <string name="core_visual_outbounds">خروجی‌ها</string>
-    <string name="core_visual_routing">مسیریابی</string>
     <string name="core_visual_add">افزودن</string>
     <string name="core_visual_tag">برچسب</string>
     <string name="core_visual_protocol">پروتکل</string>
@@ -2425,10 +2366,8 @@
     <string name="core_visual_reality_xver">Xver</string>
     <string name="core_visual_reality_mldsa65_verify">Verify (ML-DSA-65)</string>
     <string name="core_visual_reality_mldsa65_seed">Seed (ML-DSA-65)</string>
-    <string name="core_visual_ph_reality_server_names">در هر خط یک SNI مجاز</string>
     <string name="core_visual_ph_reality_private_key">کلید خصوصی X25519 در REALITY (‏Base64)</string>
     <string name="core_visual_ph_reality_public_key">کلید عمومی X25519 در REALITY (‏Base64)</string>
-    <string name="core_visual_ph_reality_short_ids">در هر خط یک shortId هگزِ ۸تایی</string>
     <string name="core_visual_ph_reality_spider_x">مسیر اولین درخواست HTTP (معمولاً /)</string>
     <string name="core_visual_ph_reality_max_time_diff">حداکثر اختلاف ساعت کلاینت (میلی‌ثانیه؛ ۰ یعنی بررسی نشود)</string>
     <string name="core_visual_ph_reality_xver">‏xver در REALITY: ‏۰ یا ۱</string>
@@ -2619,7 +2558,6 @@
     <string name="settings_err_integer">یک عدد صحیح وارد کنید.</string>
     <string name="ps_clients_limit">تعداد کلاینت‌های اشتراکِ نگهداری‌شده</string>
     <string name="ps_clients_limit_hint">صفر یا کمتر همهٔ به‌روزرسانی‌های ثبت‌شدهٔ کلاینت را نگه می‌دارد.</string>
-    <string name="ps_advanced_unavailable">پنل این تنظیمات را گزارش نکرده است. برای استفاده از آن‌ها پنل سازگار، مانند PasarGuard 5.6، لازم است.</string>
     <string name="ps_runtime_usage">ثبت مصرف</string>
     <string name="ps_record_node_usage">ثبت مصرف گره</string>
     <string name="ps_record_node_stats">ثبت آمار سیستم گره</string>
@@ -2661,7 +2599,6 @@
     <string name="ak_quota_hint">سقف، تعداد کل درخواست‌هاست نه تعداد باقی‌مانده. مقدار خالی یعنی نامحدود.</string>
     <string name="ak_quota_invalid">یک عدد صحیح از ۱ تا ۲٬۱۴۷٬۴۸۳٬۶۴۷ وارد کنید یا سقف را خالی بگذارید.</string>
     <string name="ak_delete_on_limit_hint">با رسیدن به سقف، کلید برای همیشه حذف می‌شود؛ بدون سقف اثری ندارد.</string>
-    <string name="ak_quota_capability_hint">کنترل‌های سقف پس از گزارش پشتیبانی پنل برای یک کلید موجود نمایش داده می‌شوند. پس از وجود کلید سازگار، فهرست را تازه‌سازی کنید.</string>
     <string name="ak_quota_confirm">سقفی برابر یا کمتر از شمارندهٔ فعلی می‌تواند این کلید را فوراً از کار بیندازد. حذف خودکار دائمی است. برداشتن سقف اجازهٔ درخواست نامحدود می‌دهد. شمارنده بازنشانی نمی‌شود. ادامه می‌دهید؟</string>
     <string name="st_outbound_traffic">ترافیک خروجی‌ها</string>
     <string name="st_outbound_desc">ترافیک گزارش‌شدهٔ گره به تفکیک برچسب خروجی، برای بازه و گره انتخاب‌شده. ثبت خروجی‌ها باید در تنظیمات پنل فعال باشد.</string>
@@ -2718,7 +2655,6 @@
     <string name="ux_backup_not_ready">پشتیبان‌گیری خودکار آماده نیست؛ پوشه‌ای با مجوز نوشتن ماندگار انتخاب کنید.</string>
     <string name="ux_backup_never">هنوز نتیجه‌ای از پشتیبان‌گیری ثبت نشده است.</string>
     <string name="ux_backup_last_success">آخرین پشتیبان‌گیری موفق: %1$s</string>
-    <string name="ux_plan_applied_refresh_failed">پلن فعال شد، اما تازه‌سازی کاربر شکست خورد. پیش از اقدام دوباره وضعیت فعلی سرور را بررسی کنید.</string>
     <string name="ux_saving">در حال ذخیره… ویرایش موقتاً متوقف است.</string>
     <string name="node_bulk_update_confirm">این عملیات روی %1$d گرهٔ متصلِ انتخاب‌شده اعمال می‌شود و %2$d گرهٔ قطع‌شده نادیده گرفته می‌شود.</string>
     <string name="settings_err_hwid_limit">سقف‌های HWID باید عدد صحیحِ حداکثر ۴ رقمی باشند یا خالی بمانند.</string>
@@ -2793,7 +2729,6 @@
     <string name="host_bulk_enable_title">فعال‌کردن هاست‌های انتخاب‌شده</string>
     <string name="host_bulk_disable_title">غیرفعال‌کردن هاست‌های انتخاب‌شده</string>
     <string name="infra_modify">ویرایش</string>
-    <string name="infra_inventory_count">کل: %1$d</string>
     <string name="node_traffic_used">مصرف ترافیک</string>
     <string name="node_filter_all_statuses">همه وضعیت‌ها</string>
     <string name="node_filter_core_label">هسته: %1$s</string>
@@ -2809,7 +2744,6 @@
     <string name="infra_more_options">نمایش %1$d مورد دیگر</string>
     <string name="editor_saved_refresh_failed">ذخیره انجام شد، اما دریافت جزئیات تازه ناموفق بود. برای تازه‌سازی، جزئیات را ببندید و دوباره باز کنید؛ دوباره ذخیره نکنید.</string>
     <string name="cd_clear_selection">لغو انتخاب</string>
-    <string name="infra_filters_expanded">پنهان‌کردن فیلترها (%1$d)</string>
     <string name="settings_connection_hint">اتصال به پنل و حساب‌های ذخیره‌شده</string>
     <string name="settings_monitoring_hint">تنظیمات اعلان‌ها و پایش</string>
     <string name="settings_users_hint">پیش‌فرض‌های فرم و تنظیمات مدیریت کاربران</string>
@@ -2824,7 +2758,7 @@
     <string name="panel_hub_panel_access">پنل و دسترسی</string>
     <string name="panel_hub_online">پنل آنلاین</string>
     <string name="panel_hub_nodes_sub">گره‌ها و وضعیتشان</string>
-    <string name="panel_hub_wireguard_sub">همتایان WireGuard</string>
+    <string name="panel_hub_wireguard_sub">زیرشبکه‌ها و IPهای آزاد WireGuard</string>
     <string name="panel_hub_templates_sub">قالب‌های کلاینت اشتراک</string>
     <string name="panel_hub_settings_sub">تنظیمات پنل</string>
     <string name="panel_hub_api_sub">کلیدهای دسترسی</string>
@@ -2834,4 +2768,10 @@
     <string name="panel_hub_status_unknown">وضعیت پنل</string>
     <string name="panel_hub_count_fmt">%1$s مورد</string>
     <string name="tab_unsaved_changes">تغییرات ذخیره‌نشده</string>
+    <string name="notif_public_title">MRM Manager</string>
+    <string name="notif_public_body">یک اعلان تازه از پنل دارید.</string>
+    <string name="set_bk_plain_confirm_title">پشتیبانِ بدون رمز ساخته شود؟</string>
+    <string name="set_bk_plain_confirm_msg">این پشتیبان رمزگذاری نشده است و توکن‌های ورود به پنل‌ها را به‌صورت متن ساده در خود دارد. هرکس فایل را داشته باشد می‌تواند وارد پنل‌های شما شود. برای رمزگذاری، رمز پشتیبان بگذارید.</string>
+    <string name="set_bk_plain_confirm_action">با این حال بساز</string>
+    <string name="set_rs_file_changed">فایل پشتیبان پس از پیش‌نمایش تغییر کرده است. آن را دوباره انتخاب کنید و پیش‌نمایش را پیش از بازیابی بررسی کنید.</string>
 </resources>

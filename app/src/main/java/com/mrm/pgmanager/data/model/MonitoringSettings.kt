@@ -93,3 +93,42 @@ fun MonitoringSettings.notificationBaselineSignature(): String = listOf(
     cpuThreshold, ramThreshold, diskThreshold, notifyPanelOffline,
     notifyNodeOffline, notifyCapacity, capacityOnlineLimit
 ).joinToString("|")
+
+/**
+ * Per-domain baseline signatures. A single shared signature meant one
+ * failing endpoint (nodes, for an admin without nodes.stats) kept the
+ * whole baseline "stale" forever and silenced every other alert —
+ * user events, health, panel-offline. Each domain now re-baselines
+ * only itself; health/capacity/panel-offline are latch-based current
+ * states and carry no baseline signature at all.
+ */
+fun MonitoringSettings.userBaselineSignature(): String = listOf(
+    notificationsEnabled, notifyLimited, notifyExpired, notifyNearLimit,
+    nearLimitPercent, notifyNearExpiry, nearExpiryDays
+).joinToString("|")
+
+fun MonitoringSettings.nodeBaselineSignature(): String = listOf(
+    notificationsEnabled, notifyNodeOffline
+).joinToString("|")
+
+/**
+ * Health/capacity latch after one evaluation, shared by the foreground
+ * dashboard and the background worker so the two engines cannot drift.
+ *
+ * Disabled (globally or per-toggle) clears the latch: re-enabling
+ * mid-violation must alert once for the *current* violation instead of
+ * finding the latch already set by a silent run. Enabled + violating +
+ * unlatched fires; the latch only sticks when the notification was
+ * actually delivered ([delivered] true) — an OS-level drop (permission
+ * or channel off) leaves it clear so the next evaluation retries.
+ */
+fun alertLatchAfter(condition: Boolean, enabled: Boolean, latched: Boolean, delivered: Boolean?): Boolean =
+    when {
+        !enabled || !condition -> false
+        latched -> true
+        else -> delivered == true
+    }
+
+/** Whether this evaluation should attempt to post a health/capacity alert. */
+fun alertShouldFire(condition: Boolean, enabled: Boolean, latched: Boolean): Boolean =
+    enabled && condition && !latched

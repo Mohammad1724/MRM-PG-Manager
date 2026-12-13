@@ -511,8 +511,7 @@ internal fun copySubscription(context: Context, user: PanelUser) {
         com.mrm.pgmanager.ui.feedback.AppFeedback.error(context.getString(R.string.ud_sub_empty))
         return
     }
-    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
-    clipboard.setPrimaryClip(android.content.ClipData.newPlainText("Sub", user.subUrl))
+    com.mrm.pgmanager.utils.copySensitiveText(context, "Sub", user.subUrl)
     com.mrm.pgmanager.ui.feedback.AppFeedback.success(context.getString(R.string.us_sub_copied))
 }
 

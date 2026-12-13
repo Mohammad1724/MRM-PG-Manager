@@ -60,6 +60,18 @@ object AdminAccess {
                     // Revoke cached sensitive data even if the corresponding screen is not mounted.
                     if (!admin.can("settings", "read")) PanelCache.invalidate(PanelCache.panelSettingsKey(session))
                     if (!admin.can("api_keys", "read")) PanelCache.invalidate(PanelCache.apiKeysKey(session))
+                    // Statistics/dashboard caches are permission-scoped too:
+                    // a revoked role must not keep serving system stats,
+                    // node usage, the node list or user traffic/count
+                    // series from memory on the next visit.
+                    if (!admin.can("system", "read")) PanelCache.invalidate(PanelCache.statsKey(session))
+                    if (!admin.can("nodes", "stats")) PanelCache.invalidatePrefix(PanelCache.statsNodeUsageKey(session))
+                    if (!admin.can("nodes", "read")) PanelCache.invalidate(PanelCache.nodesKey(session))
+                    if (!admin.can("users", "read")) {
+                        PanelCache.invalidatePrefix(PanelCache.statsTrafficKey(session))
+                        PanelCache.invalidatePrefix(PanelCache.statsCountKey(session))
+                        PanelCache.invalidatePrefix(PanelCache.trafficKey(session))
+                    }
                     // Group scopes can change even when the same credential remains active.
                     PanelApi.invalidateGroupNameAccess(session)
                     state = AdminAccessState.Ready

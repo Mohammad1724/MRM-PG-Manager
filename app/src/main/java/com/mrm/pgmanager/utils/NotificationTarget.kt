@@ -18,7 +18,8 @@ internal data class NotificationTarget(
     val destination: String,
     val username: String,
     val accountKey: String?,
-    val userId: Long?
+    val userId: Long?,
+    val kind: String? = null
 ) {
     fun belongsTo(session: Session): Boolean = accountKey != null && accountKey == notificationAccountKey(session)
     fun matches(id: Long, name: String): Boolean = userId != null && userId == id && username == name

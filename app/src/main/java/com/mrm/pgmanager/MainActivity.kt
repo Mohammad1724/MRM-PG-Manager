@@ -30,6 +30,7 @@ import com.mrm.pgmanager.ui.designsystem.DsAccent
 import com.mrm.pgmanager.ui.designsystem.ProvideAppFontScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.invisibleToUser
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -40,13 +41,9 @@ import androidx.core.content.ContextCompat
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
-import androidx.work.ExistingPeriodicWorkPolicy
-import androidx.work.PeriodicWorkRequestBuilder
-import androidx.work.WorkManager
 import com.mrm.pgmanager.data.storage.SessionStore
 import com.mrm.pgmanager.work.BackupWorker
 import com.mrm.pgmanager.work.MonitoringWorker
-import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.launch
 import com.mrm.pgmanager.ui.components.PGPrimaryButton
 import com.mrm.pgmanager.ui.components.AppIcon
@@ -118,6 +115,35 @@ class MainActivity : FragmentActivity() {
         setContent { MRMApp() }
     }
 
+    override fun onPause() {
+        super.onPause()
+        // Recents snapshot: taken as the activity backgrounds, before any
+        // recomposition could react. With the app lock on, cover the
+        // window synchronously here so the snapshot never shows account
+        // content to whoever opens Recents. Dialog/sheet windows read
+        // ScreenSecurity.globalSecure, so mirror it too.
+        if (SessionStore(this).readAppLock()) {
+            window.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
+            com.mrm.pgmanager.ui.designsystem.ScreenSecurity.globalSecure = true
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        // Undo the onPause cover unless something still requires it:
+        // the user's global switch or a visible secret (ScreenSecurity
+        // .active covers both). MRMApp's effect re-applies the locked
+        // state; clearing here only affects the unlocked foreground.
+        val store = SessionStore(this)
+        val lockCoverOnly = store.readAppLock() && !store.readUiPrefs().secureScreen &&
+            com.mrm.pgmanager.ui.designsystem.ScreenSecurity.holds == 0 &&
+            com.mrm.pgmanager.ui.designsystem.AppLockSession.unlockedState.value
+        if (lockCoverOnly) {
+            window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
+            com.mrm.pgmanager.ui.designsystem.ScreenSecurity.globalSecure = false
+        }
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
@@ -131,7 +157,8 @@ class MainActivity : FragmentActivity() {
         pendingDeepLink = com.mrm.pgmanager.utils.NotificationTarget(
             dest, intent.getStringExtra(NotificationHelper.EXTRA_USERNAME).orEmpty(),
             intent.getStringExtra(NotificationHelper.EXTRA_ACCOUNT),
-            if (intent.hasExtra(NotificationHelper.EXTRA_USER_ID)) intent.getLongExtra(NotificationHelper.EXTRA_USER_ID, -1L) else null
+            if (intent.hasExtra(NotificationHelper.EXTRA_USER_ID)) intent.getLongExtra(NotificationHelper.EXTRA_USER_ID, -1L) else null,
+            intent.getStringExtra(NotificationHelper.EXTRA_KIND)
         )
         NotificationHelper.consumeDeepLink(intent)
     }
@@ -223,12 +250,23 @@ fun MRMApp() {
     // محافظتِ واقعی حالا فقط جایی است که راز نشان داده می‌شود: هر سطحی با
     // `SecureContent` شمارندهٔ ScreenSecurity را بالا می‌برد و همان لحظه پوشش می‌گیرد.
     // کلیدِ افکت شاملِ `activity` است تا با بازیابیِ اپ هم دوباره اعمال شود.
-    val secureScreenNow = uiPrefs.secureScreen ||
-        com.mrm.pgmanager.ui.designsystem.ScreenSecurity.holds > 0
+    // Process-scoped, never rememberSaveable: saved instance state
+    // survives process death and would restore unlocked=true past the
+    // lock with no authentication (see AppLockSession).
+    var isUnlocked by com.mrm.pgmanager.ui.designsystem.AppLockSession.unlockedState
+    val secureScreenNow = com.mrm.pgmanager.ui.designsystem.appWindowSecure(
+        globalSecurePref = uiPrefs.secureScreen,
+        secretHolds = com.mrm.pgmanager.ui.designsystem.ScreenSecurity.holds,
+        appLockEnabled = isAppLockEnabled,
+        unlocked = isUnlocked,
+        obscured = false
+    )
     // Dialog/sheet windows read this to apply FLAG_SECURE to their own
-    // window; the activity flag alone does not cover them.
+    // window; the activity flag alone does not cover them. While locked
+    // they are covered too, not only under the global switch.
     SideEffect {
-        com.mrm.pgmanager.ui.designsystem.ScreenSecurity.globalSecure = uiPrefs.secureScreen
+        com.mrm.pgmanager.ui.designsystem.ScreenSecurity.globalSecure =
+            uiPrefs.secureScreen || (isAppLockEnabled && !isUnlocked)
     }
     DisposableEffect(activity, secureScreenNow) {
         val window = activity?.window
@@ -239,10 +277,8 @@ fun MRMApp() {
         }
         onDispose { }
     }
-    var isUnlocked by rememberSaveable { mutableStateOf(false) }
     // مهلت قفل خودکار (ثانیه)؛ 0 یعنی قفل فوری هنگام خروج از برنامه.
     var appLockTimeout by remember { mutableStateOf(store.readAppLockTimeoutSecs()) }
-    var lastStoppedAt by remember { mutableStateOf(0L) }
     // حالت «افزودن حساب»: صفحهٔ ورود بدون پاک‌کردن نشست فعلی نمایش داده می‌شود.
     var addingAccount by rememberSaveable { mutableStateOf(false) }
     // فاز ۸.۳ — مجوزِ اعلان حالا **زمینه‌دار** خواسته می‌شود: یک‌بار پس از ورود،
@@ -303,10 +339,17 @@ fun MRMApp() {
     DisposableEffect(activity, isAppLockEnabled, session, appLockTimeout) {
         val observer = LifecycleEventObserver { _, event ->
             when (event) {
-                Lifecycle.Event.ON_STOP -> if (isAppLockEnabled) lastStoppedAt = System.currentTimeMillis()
+                Lifecycle.Event.ON_STOP -> if (isAppLockEnabled) {
+                    com.mrm.pgmanager.ui.designsystem.AppLockSession.lastStoppedAt =
+                        System.currentTimeMillis()
+                }
                 Lifecycle.Event.ON_START -> if (isAppLockEnabled && session != null) {
-                    val elapsedIfStopped = if (lastStoppedAt > 0L) System.currentTimeMillis() - lastStoppedAt else Long.MAX_VALUE
-                    if (appLockTimeout <= 0 || elapsedIfStopped > appLockTimeout * 1000L) isUnlocked = false
+                    if (com.mrm.pgmanager.ui.designsystem.appLockMustRelock(
+                            appLockTimeout,
+                            com.mrm.pgmanager.ui.designsystem.AppLockSession.lastStoppedAt,
+                            System.currentTimeMillis()
+                        )
+                    ) isUnlocked = false
                 }
                 else -> {}
             }
@@ -338,16 +381,7 @@ fun MRMApp() {
 
     LaunchedEffect(session) {
         if (session != null) {
-            // بدونِ این محدودیت، WorkManager بررسی را حتی وقتی گوشی اینترنت
-            // ندارد اجرا می‌کرد؛ درخواست شکست می‌خورد و اعلانِ «اتصال به پنل
-            // ناموفق» می‌آمد در حالی که پنل سالم بود.
-            val networkConstraint = androidx.work.Constraints.Builder()
-                .setRequiredNetworkType(androidx.work.NetworkType.CONNECTED)
-                .build()
-            val request = PeriodicWorkRequestBuilder<MonitoringWorker>(15, TimeUnit.MINUTES)
-                .setConstraints(networkConstraint)
-                .build()
-            WorkManager.getInstance(context).enqueueUniquePeriodicWork("mrm_background_monitoring", ExistingPeriodicWorkPolicy.UPDATE, request)
+            MonitoringWorker.schedule(context)
             // زمان‌بندی پشتیبان‌گیری خودکار (store بیرونی از MRMApp استفاده می‌شود)
             if (store.readBackupEnabled() && !com.mrm.pgmanager.utils.backupDestinationReady(context, store.readBackupUri())) {
                 store.saveBackupEnabled(false)
@@ -371,8 +405,14 @@ fun MRMApp() {
             !editorPageOpen && !panelNavigationLocked && !userModalOpen
         ) {
             mainActivity.pendingDeepLink = null
-            if (pending.destination == NotificationHelper.DEST_USERS && !pending.belongsTo(session!!)) {
-                if (pending.accountKey == null || pending.userId == null) {
+            // Every destination is account-scoped, not just user details:
+            // a statistics/dashboard alert from another panel must not
+            // silently open the active account's numbers. The
+            // session-expired notice is exempt — its account's token is
+            // dead, so switching to it would only re-expire.
+            if (pending.kind != "session_expired" && !pending.belongsTo(session!!)) {
+                if (pending.accountKey == null ||
+                    (pending.destination == NotificationHelper.DEST_USERS && pending.userId == null)) {
                     com.mrm.pgmanager.ui.feedback.AppFeedback.info(context.getString(R.string.ux_notification_legacy))
                 } else if (store.readAccounts().none { pending.belongsTo(it) }) {
                     com.mrm.pgmanager.ui.feedback.AppFeedback.error(context.getString(R.string.ux_notification_account_missing))
@@ -438,8 +478,12 @@ fun MRMApp() {
                 onConfirm = {
                     notificationAccountRequest = null
                     switchAccount(account)
-                    selectedTab = TAB_USERS
-                    deepLinkTarget = target
+                    selectedTab = when (target.destination) {
+                        NotificationHelper.DEST_USERS -> TAB_USERS
+                        NotificationHelper.DEST_STATISTICS -> TAB_STATISTICS
+                        else -> TAB_DASHBOARD
+                    }
+                    deepLinkTarget = target.takeIf { it.destination == NotificationHelper.DEST_USERS }
                 }
             )
         }
@@ -452,7 +496,8 @@ fun MRMApp() {
                 // different account that was activated while the response was in flight.
                 if (expiredHere || store.read() == null) {
                     com.mrm.pgmanager.ui.feedback.AppFeedback.error(context.getString(R.string.us_session_expired))
-                    com.mrm.pgmanager.data.cache.PanelCache.clear()
+                    // Cache/widget/notifications/jobs of the dead session go too.
+                    com.mrm.pgmanager.utils.SessionCleanup.afterExpiry(context, store, expired)
                     com.mrm.pgmanager.data.AdminAccess.reset()
                     com.mrm.pgmanager.data.PanelSupport.reset()
                     session = null; isUnlocked = false; showDashboardSettings = false; panelEntryRequest = null; panelNavigationLocked = false
@@ -463,10 +508,10 @@ fun MRMApp() {
         // session here, not only Dashboard/Statistics/Users.
         val currentOnSessionExpired by rememberUpdatedState(onSessionExpired)
         LaunchedEffect(Unit) {
-            com.mrm.pgmanager.data.SessionExpiry.pending.collect { expired ->
-                if (expired != null) {
-                    currentOnSessionExpired(expired)
-                    com.mrm.pgmanager.data.SessionExpiry.consume(expired)
+            com.mrm.pgmanager.data.SessionExpiry.pending.collect { events ->
+                events.forEach { event ->
+                    currentOnSessionExpired(event.session)
+                    com.mrm.pgmanager.data.SessionExpiry.consume(event.id)
                 }
             }
         }
@@ -495,6 +540,39 @@ fun MRMApp() {
                 onLanguageChange = handleLanguageChange,
                 prefill = expiredAccount,
                 sessionExpired = expiredAccount != null,
+                onRestored = {
+                    // Restore from the login screen replaces prefs
+                    // directly; refresh every in-memory copy, then enter
+                    // the restored session (through the lock if enabled).
+                    val restoredLanguage = store.readAppLanguage()
+                    if (restoredLanguage != appLanguage) {
+                        appLanguage = restoredLanguage
+                        activity?.recreate()
+                    }
+                    themeState = store.readTheme()
+                    monitoringSettings = store.readMonitoringSettings()
+                    uiPrefs = store.readUiPrefs()
+                    appLockTimeout = store.readAppLockTimeoutSecs()
+                    isAppLockEnabled = store.readAppLock()
+                    com.mrm.pgmanager.data.cache.PanelCache.clear()
+                    com.mrm.pgmanager.data.AdminAccess.reset()
+                    com.mrm.pgmanager.data.PanelSupport.reset()
+                    val restoredSession = store.read()
+                    val previousSession = session
+                    if (previousSession != null && restoredSession != null &&
+                        store.readAccounts().none { it.sameAccountAs(previousSession) }
+                    ) {
+                        com.mrm.pgmanager.utils.SessionCleanup.afterAccountDeleted(context, store, previousSession)
+                    }
+                    session = restoredSession
+                    addingAccount = false
+                    isUnlocked = restoredSession != null && !isAppLockEnabled
+                    if (restoredSession == null) {
+                        com.mrm.pgmanager.utils.SessionCleanup.afterNoSession(context)
+                    } else {
+                        com.mrm.pgmanager.widget.PanelWidgetProvider.updateAll(context)
+                    }
+                },
                 onBack = when {
                     addingAccount && session != null -> { { addingAccount = false } }
                     session == null -> {
@@ -527,7 +605,11 @@ fun MRMApp() {
                         )
                     }
                 },
-                onLogout = { store.clear(); com.mrm.pgmanager.data.cache.PanelCache.clear(); com.mrm.pgmanager.data.AdminAccess.reset(); session = null; isUnlocked = false }
+                onLogout = {
+                    val removed = store.clear()
+                    com.mrm.pgmanager.utils.SessionCleanup.afterLogout(context, store, removed)
+                    com.mrm.pgmanager.data.AdminAccess.reset(); session = null; isUnlocked = false
+                }
             )
         } else {
             // روشن/خاموش‌کردن قفل و تغییر مهلتش هر سه با تأیید بیومتریک
@@ -608,8 +690,8 @@ fun MRMApp() {
                 showDashboardSettings = false
                 panelEntryRequest = null
                 panelNavigationLocked = false
-                store.clear()
-                com.mrm.pgmanager.data.cache.PanelCache.clear()
+                val removed = store.clear()
+                com.mrm.pgmanager.utils.SessionCleanup.afterLogout(context, store, removed)
                 com.mrm.pgmanager.data.AdminAccess.reset()
                 session = null
                 isUnlocked = false
@@ -716,7 +798,22 @@ fun MRMApp() {
             androidx.compose.runtime.key(session) {
             com.mrm.pgmanager.ui.components.EditorPageHost(onOpenChange = { editorPageOpen = it }) {
             Box(Modifier.fillMaxSize()) {
-                Box(Modifier.fillMaxSize().nestedScroll(navScrollConnection)) {
+                // Settings is a full-screen layer over this pager + nav.
+                // While it is open the covered tree must leave hit
+                // testing and the semantics tree (same pattern as
+                // EditorPageHost): an opaque background alone let taps
+                // on empty settings areas reach the page underneath
+                // and TalkBack kept traversing the covered tabs/pages.
+                Box(
+                    Modifier.fillMaxSize().nestedScroll(navScrollConnection)
+                        .graphicsLayer {
+                            translationX = if (showDashboardSettings) 100_000f else 0f
+                        }
+                        .then(
+                            if (showDashboardSettings) Modifier.semantics { invisibleToUser() }
+                            else Modifier
+                        )
+                ) {
                     androidx.compose.foundation.pager.HorizontalPager(
                         state = pagerState,
                         modifier = Modifier.fillMaxSize(),
@@ -762,6 +859,7 @@ fun MRMApp() {
                             TAB_DASHBOARD -> DashboardScreen(pageSession, monitoringSettings, onSessionExpired = { onSessionExpired(pageSession) }, onOpenSettings = { openSettings() }, onOpenStatistics = { selectedTab = TAB_STATISTICS })
                             TAB_STATISTICS -> StatisticsScreen(
                                 pageSession,
+                                settings = monitoringSettings,
                                 onSessionExpired = { onSessionExpired(pageSession) },
                                 onOpenSettings = { openSettings() },
                                 // «لاگ» روی کارتِ هر نود؛ همان نود از پیش انتخاب می‌شود.
@@ -834,7 +932,14 @@ fun MRMApp() {
                         // یا پیش‌نویسِ کثیف نمی‌شود با نوارِ پایین رفت.
                         if (!editorPageOpen && !(selectedTab == TAB_PANEL && panelNavigationLocked)) selectedTab = it
                     },
-                    modifier = Modifier.align(Alignment.BottomCenter),
+                    modifier = Modifier.align(Alignment.BottomCenter)
+                        .graphicsLayer {
+                            translationX = if (showDashboardSettings) 100_000f else 0f
+                        }
+                        .then(
+                            if (showDashboardSettings) Modifier.semantics { invisibleToUser() }
+                            else Modifier
+                        ),
                     // Fractional page provider: read in the nav's draw
                     // phase only, so swiping never recomposes the chips
                     // and the pill tracks the pager 1:1.
@@ -860,10 +965,11 @@ fun MRMApp() {
                             monitoringSettings = monitoringSettings,
                             onMonitoringChange = { value ->
                                 // ادغام روی آخرین ذخیره‌شده تا بی‌صداکردن از اعلان برنگردد.
-                                val merged = store.readMonitoringSettings()
-                                    .mergeChangesFrom(monitoringSettings, value)
+                                // Atomic: a mute racing this save cannot be resurrected.
+                                val merged = store.updateMonitoringSettings { stored ->
+                                    stored.mergeChangesFrom(monitoringSettings, value)
+                                }
                                 monitoringSettings = merged
-                                store.saveMonitoringSettings(merged)
                                 if (!merged.offlineCacheEnabled) {
                                     store.clearOfflineCaches()
                                     com.mrm.pgmanager.widget.PanelWidgetProvider.updateAll(context)
@@ -917,9 +1023,16 @@ fun MRMApp() {
                                 // Account restore also changes the active credential in prefs.
                                 // Keep the running UI and its authorization state in sync.
                                 val restoredSession = store.read()
+                                val previousSession = session
+                                if (previousSession != null &&
+                                    store.readAccounts().none { it.sameAccountAs(previousSession) }
+                                ) {
+                                    com.mrm.pgmanager.utils.SessionCleanup.afterAccountDeleted(context, store, previousSession)
+                                }
                                 if (restoredSession != session) {
                                     if (restoredSession != null) switchAccount(restoredSession)
                                     else {
+                                        com.mrm.pgmanager.utils.SessionCleanup.afterNoSession(context)
                                         com.mrm.pgmanager.data.AdminAccess.reset()
                                         com.mrm.pgmanager.data.PanelSupport.reset()
                                         session = null
@@ -927,6 +1040,7 @@ fun MRMApp() {
                                         showDashboardSettings = false
                                     }
                                 }
+                                com.mrm.pgmanager.widget.PanelWidgetProvider.updateAll(context)
                             }
                         )
                     }

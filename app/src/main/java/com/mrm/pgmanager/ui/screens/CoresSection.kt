@@ -365,10 +365,35 @@ private fun CoresSectionContent(
                         }) else null,
                         selectionEnabled = !bulkBusy,
                         onEdit = if (canUpdate && busyId == null && !bulkBusy) ({ editor.open(session, core) }) else null,
-                        onDuplicate = if (canCreate && busyId == null && !bulkBusy) ({
-                            editor.openCreate(session, core.copy(
-                                id = 0, name = context.getString(R.string.core_duplicate_name, core.name), sortOrder = 0
-                            ))
+                        // Duplicate seeds from a FRESH read, never the list
+                        // snapshot: the config carries secrets (Reality
+                        // keys, credentials) that may have rotated since
+                        // the list loaded. A failed read opens nothing.
+                        onDuplicate = if (canCreate && canRead && busyId == null && !bulkBusy) ({
+                            busyId = core.id
+                            scope.launch {
+                                try {
+                                    if (!com.mrm.pgmanager.data.AdminAccess.canFor(session, "cores", "read") ||
+                                        !com.mrm.pgmanager.data.AdminAccess.canFor(session, "cores", "create")) {
+                                        banner = context.getString(R.string.err_forbidden_panel)
+                                        return@launch
+                                    }
+                                    val latest = PanelApi.core(session, core.id)
+                                    kotlinx.coroutines.currentCoroutineContext().ensureActive()
+                                    editor.openCreate(session, latest.copy(
+                                        id = 0,
+                                        name = context.getString(R.string.core_duplicate_name, latest.name),
+                                        sortOrder = 0
+                                    ))
+                                } catch (e: kotlinx.coroutines.CancellationException) {
+                                    throw e
+                                } catch (e: Exception) {
+                                    kotlinx.coroutines.currentCoroutineContext().ensureActive()
+                                    banner = com.mrm.pgmanager.utils.ApiErrorMapper.friendly(context, e)
+                                } finally {
+                                    busyId = null
+                                }
+                            }
                         }) else null,
                         onRestart = if (canUpdate && busyId == null && !bulkBusy) ({ restarting = core }) else null,
                         onDelete = if (canDelete && core.id > 1 && busyId == null && !bulkBusy) ({ deleting = core }) else null,

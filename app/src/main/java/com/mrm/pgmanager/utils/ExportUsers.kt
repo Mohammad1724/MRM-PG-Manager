@@ -31,6 +31,31 @@ fun usersToCsv(users: List<PanelUser>): String = buildString {
     }
 }
 
+/**
+ * Selected rows come from the paged list, which carries no subscription
+ * URL. Merge the links from a `load_sub` fetch (matched by id, chosen
+ * order kept); null when any chosen user is missing from the fetch or
+ * still has no link — the JSON warning promises links, so an export
+ * with empty ones must not be written at all.
+ */
+fun mergeExportSubscriptionUrls(
+    chosen: List<PanelUser>,
+    fetched: List<PanelUser>
+): List<PanelUser>? {
+    val byId = fetched.associateBy { it.id }
+    val merged = chosen.map { user ->
+        val fresh = byId[user.id] ?: return null
+        if (fresh.subUrl.isBlank()) return null
+        // Keep the fetched row: it is also the fresher copy of the user.
+        fresh
+    }
+    return merged
+}
+
+/** Users whose subscription link is blank; JSON export must refuse these. */
+fun usersMissingSubscriptionUrl(users: List<PanelUser>): List<PanelUser> =
+    users.filter { it.subUrl.isBlank() }
+
 /** ساخت JSON خوانا از فهرست کاربران؛ ساختار مشابه پاسخ API پنل. */
 fun usersToJson(users: List<PanelUser>): String {
     val arr = org.json.JSONArray()

@@ -15,7 +15,7 @@ object DsNeutral {
     val Black = Color(0xFF000000)
     val Ink = Color(0xFF1A1F2E)           // primary text - very dark gray, not black
     val InkSoft = Color(0xFF2E3440)
-    val Muted = Color(0xFF6B7280)         // secondary — medium gray, 4.83 on white ✓ AA
+    val Muted = Color(0xFF646B78)         // secondary — 5.36 on white, 4.87 on SurfaceMutedLight ✓ AA (was 6B7280: 4.39 on the muted surface)
     /**
      * نامِ قدیمی برای خاکستریِ روشن. **دیگر برای متنِ خواندنی استفاده نشود**:
      * روی سفید فقط 2.54 می‌دهد (زیر AA). نقشِ مجازش «عنصرِ غیرفعال» است
@@ -53,7 +53,7 @@ object DsNeutral {
     val TileBorderLight = Color(0xFF9C978C)    // بوردرِ کاشی‌ها، تمِ روشن
     val CheckboxBgDark = Color(0xFF323A52)     // پس‌زمینهٔ چک‌باکسِ انتخاب‌نشده، تمِ تیره
     val CheckboxBorderDark = Color(0xFF8891AC) // بوردرِ چک‌باکسِ انتخاب‌نشده، تمِ تیره
-    val CheckboxBorderLight = Color(0xFFB8BBC2) // بوردرِ چک‌باکسِ انتخاب‌نشده، تمِ روشن
+    val CheckboxBorderLight = Color(0xFF858D9B) // بوردرِ چک‌باکسِ انتخاب‌نشده، تمِ روشن — هم‌مقدارِ ControlBorder: 3.34 روی سفید، 3.03 روی سطحِ فیلد (B8BBC2 فقط 1.92 بود)
     val ChartGridDark = Color(0xFF374151)      // خطوطِ گریدِ نمودارِ مصرف، تمِ تیره
 
     val SurfaceDark = Color(0xFF141E33)

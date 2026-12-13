@@ -146,6 +146,16 @@ object JalaliCalendar {
         }
     }
 
+    /**
+     * Column of the 1st of a Jalali month in a Saturday-first week
+     * (0 = Saturday … 6 = Friday), via the Gregorian equivalent.
+     */
+    fun firstDayWeekdayOffset(year: Int, month: Int): Int {
+        val gregorian = LocalDate.parse(jalaliToGregorian(year, month, 1))
+        // DayOfWeek: Monday=1 … Sunday=7; Saturday-first shifts by one.
+        return (gregorian.dayOfWeek.value + 1) % 7
+    }
+
     fun todayJalali(): Date {
         val today = LocalDate.now()
         return gregorianToJalali(today.year, today.monthValue, today.dayOfMonth)

@@ -113,3 +113,48 @@ fun SyncWindowSecurity() {
         else window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
     }
 }
+
+/**
+ * Unlocked state for the app lock: process-scoped memory ONLY.
+ *
+ * It used to be `rememberSaveable`, so Android wrote `unlocked=true`
+ * into the saved-instance-state bundle and restored it after process
+ * death — the app reopened past the lock with no biometric prompt.
+ * A plain in-memory holder survives configuration changes (rotation
+ * must not force a re-unlock) but dies with the process, which is
+ * exactly the boundary the lock is supposed to enforce. The
+ * last-stopped timestamp lives here for the same reason: after
+ * process death it is 0, which the relock check treats as expired.
+ */
+object AppLockSession {
+    val unlockedState = mutableStateOf(false)
+    var lastStoppedAt: Long = 0L
+
+    internal fun resetForTests() {
+        unlockedState.value = false
+        lastStoppedAt = 0L
+    }
+}
+
+/** Whether returning to the foreground must show the lock again. */
+internal fun appLockMustRelock(timeoutSecs: Int, lastStoppedAt: Long, now: Long): Boolean {
+    if (lastStoppedAt <= 0L) return true
+    if (timeoutSecs <= 0) return true
+    return now - lastStoppedAt > timeoutSecs * 1000L
+}
+
+/**
+ * Whether windows must be FLAG_SECURE right now. With the app lock on,
+ * the Recents snapshot must never show account content: secure while
+ * locked and while backgrounded/obscured, even when the user's global
+ * screenshot switch is off. Foreground + unlocked stays screenshotable
+ * unless the user opted into the global switch or a secret is shown.
+ */
+internal fun appWindowSecure(
+    globalSecurePref: Boolean,
+    secretHolds: Int,
+    appLockEnabled: Boolean,
+    unlocked: Boolean,
+    obscured: Boolean
+): Boolean = globalSecurePref || secretHolds > 0 ||
+    (appLockEnabled && (!unlocked || obscured))

@@ -431,8 +431,10 @@ private fun PanelHub(session: Session, sectionIds: List<String>, onOpen: (String
     }
     val status = panelHubStatus(stats != null, statsFresh)
     val freshStats = stats?.takeIf { status == PanelHubStatus.Online }
+    // Counts only from a fresh cache: a stale count presented as the
+    // current total is worse than no count.
     fun cachedCount(key: String): Int? =
-        (PanelCache.get<List<*>>(key))?.size
+        if (PanelCache.isFresh(key)) (PanelCache.get<List<*>>(key))?.size else null
     val cards = remember(session, sectionIds) {
         val all = listOf(
             HubCard("nodes", AppIcon.Server, R.string.infra_tab_nodes,
@@ -452,10 +454,12 @@ private fun PanelHub(session: Session, sectionIds: List<String>, onOpen: (String
                 R.string.panel_hub_api_sub, cachedCount(PanelCache.apiKeysKey(session))),
             HubCard("admins", AppIcon.Users, R.string.ar_entry_title,
                 R.string.panel_hub_admins_sub,
-                cachedCount(
-                    if (AdminAccess.can("admins", "read")) PanelCache.adminsKey(session)
-                    else PanelCache.adminRolesKey(session)
-                )),
+                // Admins count only — substituting the roles count when
+                // admins are unreadable silently changed what the number
+                // meant.
+                if (AdminAccess.can("admins", "read")) {
+                    cachedCount(PanelCache.adminsKey(session))
+                } else null),
             HubCard("logs", AppIcon.Terminal, R.string.nl_entry_title,
                 R.string.panel_hub_logs_sub, null)
         )

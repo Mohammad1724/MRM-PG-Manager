@@ -64,17 +64,31 @@ fun LoginScreen(
     /** حسابی که نشستش منقضی شده؛ آدرس و نامِ کاربری‌اش پیش‌پر می‌شود تا فقط رمز لازم باشد. */
     prefill: Session? = null,
     /** نمایشِ بنرِ «نشست منقضی شده» بالای فرم. */
-    sessionExpired: Boolean = false
+    sessionExpired: Boolean = false,
+    /** پس از بازیابیِ پشتیبان از همین صفحه؛ میزبان stateها را تازه می‌کند. */
+    onRestored: () -> Unit = {}
 ) {
     val scope = rememberCoroutineScope()
     // آدرس و نام کاربری راز نیستند و با چرخش صفحه/مرگ پردازش باید بمانند (B3)؛
     // رمز و کلید API عمداً فقط remember هستند تا در Bundle ذخیره نشوند.
-    var url by rememberSaveable { mutableStateOf(prefill?.baseUrl.orEmpty()) }
-    var username by rememberSaveable { mutableStateOf(prefill?.username.orEmpty()) }
-    var password by remember { mutableStateOf("") }
+    // Prefill identity keys the form state: rememberSaveable otherwise
+    // restores the previous login's url/username/mode over a new
+    // expired-account prefill (e.g. a pg_key_ account expiring while
+    // the form still showed the password mode of the last login), and
+    // a typed password/key must never carry into a different prefill.
+    val prefillKey = prefill?.let { "${it.baseUrl}|${it.username}|${it.isApiKey}" }
+    var url by rememberSaveable(prefillKey) { mutableStateOf(prefill?.baseUrl.orEmpty()) }
+    var username by rememberSaveable(prefillKey) { mutableStateOf(prefill?.username.orEmpty()) }
+    var password by remember(prefillKey) { mutableStateOf("") }
     // ورود با کلید API (`pg_key_…`): برای کسانی که نمی‌خواهند هر ۲۴ ساعت دوباره رمز بزنند.
-    var useApiKey by rememberSaveable { mutableStateOf(prefill?.isApiKey == true) }
-    var apiKey by remember { mutableStateOf("") }
+    var useApiKey by rememberSaveable(prefillKey) { mutableStateOf(prefill?.isApiKey == true) }
+    var apiKey by remember(prefillKey) { mutableStateOf("") }
+    // Restore-from-backup entry on the login screen: a fresh install /
+    // logged-out user must be able to restore without signing in first.
+    var restoreUri by remember { mutableStateOf<android.net.Uri?>(null) }
+    val pickRestoreFile = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.OpenDocument()
+    ) { uri: android.net.Uri? -> uri?.let { restoreUri = it } }
     var loading by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     // خطاهای میدانی (فاز ۲.۴): زیر همان فیلد نمایش داده می‌شوند، نه در بنر سراسری.
@@ -367,8 +381,31 @@ fun LoginScreen(
             }
 
             Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
+                androidx.compose.material3.TextButton(
+                    onClick = { pickRestoreFile.launch(arrayOf("*/*")) },
+                    enabled = !loading
+                ) {
+                    Text(
+                        stringResource(R.string.set_bk_restore_file),
+                        color = theme.mutedColor, fontSize = DsFont.Body, fontWeight = FontWeight.Medium
+                    )
+                }
+            }
+
+            Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                 Text("v${BuildConfig.VERSION_NAME} · ${BuildConfig.BUILD_SHA}", fontSize = DsFont.Caption, color = theme.mutedColor)
             }
+        }
+        restoreUri?.let { uri ->
+            RestoreBackupDialog(
+                uri = uri,
+                scope = scope,
+                onDismiss = { restoreUri = null },
+                onRestored = {
+                    restoreUri = null
+                    onRestored()
+                }
+            )
         }
     }
 }

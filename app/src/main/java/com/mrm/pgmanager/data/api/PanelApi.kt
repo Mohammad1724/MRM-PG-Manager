@@ -10,6 +10,7 @@ import com.mrm.pgmanager.data.model.BulkCreateResult
 import com.mrm.pgmanager.data.model.CountMetric
 import com.mrm.pgmanager.data.model.Group
 import com.mrm.pgmanager.data.model.GroupDetail
+import com.mrm.pgmanager.data.model.AdminList
 import com.mrm.pgmanager.data.model.AdminRoleList
 import com.mrm.pgmanager.data.model.AdminNotificationToggles
 import com.mrm.pgmanager.data.model.PanelAdmin
@@ -89,6 +90,13 @@ class SessionExpiredException(message: String = "401 Unauthorized: session expir
 class PanelWriteUnconfirmedException(cause: java.io.IOException? = null) :
     java.io.IOException("The panel operation could not be confirmed", cause)
 
+/** Cleanup delete partially succeeded: [deleted] of [total] are gone. */
+internal class CleanupDeleteException(
+    val deleted: Int,
+    val total: Int,
+    cause: Throwable? = null
+) : IllegalStateException("Deleted $deleted of $total cleanup users", cause)
+
 /** Role bulk delete partially succeeded: [deleted] of [total] are gone. */
 internal class BulkRoleDeleteException(
     val deleted: Int,
@@ -128,6 +136,8 @@ object PanelApi {
     private object NodeWriteMarker
     private object NodeLogMarker
     private object ReadOnlyPostMarker
+    /** Login probe: its 401 means "bad key", not an expired saved session. */
+    private object SuppressSessionExpiryMarker
 
     private val client = OkHttpClient.Builder()
         .connectTimeout(15, TimeUnit.SECONDS)
@@ -146,8 +156,10 @@ object PanelApi {
                 // Central expiry: whichever screen/worker issued this
                 // request, the app shell hears about it and expires the
                 // session (it ignores sessions no longer active).
-                request.tag(Session::class.java)?.let {
-                    com.mrm.pgmanager.data.SessionExpiry.publish(it)
+                if (request.tag(SuppressSessionExpiryMarker::class.java) == null) {
+                    request.tag(Session::class.java)?.let {
+                        com.mrm.pgmanager.data.SessionExpiry.publish(it)
+                    }
                 }
                 throw SessionExpiredException()
             }
@@ -306,6 +318,14 @@ object PanelApi {
      * مسیرهای v5 (`/disabled`، `users/counts`) وابسته است، by-id همیشه در دسترس است.
      * مسیرِ username فقط برای رکوردهای بدونِ id (مثلاً کشِ قدیمی) به‌عنوانِ پشتیبان می‌ماند.
      */
+    /**
+     * The panel search is a SQL LIKE: a literal % or _ typed by the
+     * admin must not act as a wildcard matching everyone. Backslash is
+     * LIKE's default escape in Postgres/SQLite.
+     */
+    internal fun escapeSearchWildcards(raw: String): String =
+        raw.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+
     private fun userUrl(session: Session, user: PanelUser): String =
         if (user.id > 0L) "${session.baseUrl}/api/user/by-id/${user.id}"
         else "${session.baseUrl}/api/user/${URLEncoder.encode(user.username, "UTF-8")}"
@@ -376,13 +396,22 @@ object PanelApi {
      * پس روی پنل‌های self-hosted ای که هندشیک TLS 1.3 نیمه‌کاره می‌ماند، ورود
      * رمزی موفق می‌شد ولی ورود با کلید شکست می‌خورد (عدم تقارن L3 ممیزی لاگین).
      */
-    private fun fetchAdminWithTlsFallback(session: Session): AdminSelf {
+    private fun fetchAdminWithTlsFallback(
+        session: Session,
+        suppressSessionExpiry: Boolean = false
+    ): AdminSelf {
         var lastTlsError: Throwable? = null
         val attempts = listOf(client to 0L, client to 400L, clientTls12 to 0L)
         for ((httpClient, delayMs) in attempts) {
             if (delayMs > 0) Thread.sleep(delayMs)
             try {
-                val request = requestBuilder(session, "${session.baseUrl}/api/admin").get().build()
+                val request = requestBuilder(session, "${session.baseUrl}/api/admin").get()
+                    .apply {
+                        if (suppressSessionExpiry) {
+                            tag(SuppressSessionExpiryMarker::class.java, SuppressSessionExpiryMarker)
+                        }
+                    }
+                    .build()
                 httpClient.newCall(request).execute().use { response ->
                     if (!response.isSuccessful) error("Admin fetch failed: ${response.code} ${errorDetail(response.body?.string())}".trim())
                     return parseAdminSelf(JSONObject(response.body?.string() ?: error("Empty admin response")))
@@ -403,11 +432,15 @@ object PanelApi {
      */
     suspend fun loginWithApiKey(address: String, apiKey: String): Session = withContext(Dispatchers.IO) {
         val key = apiKey.trim()
-        require(key.startsWith(Session.API_KEY_PREFIX) && key.length > Session.API_KEY_PREFIX.length) { "Invalid API key" }
+        require(
+            Regex("^" + Regex.escape(Session.API_KEY_PREFIX) +
+                "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")
+                .matches(key)
+        ) { "Invalid API key" }
         val base = baseUrl(address)
         val probe = Session(base, key, "")
         val admin = try {
-            fetchAdminWithTlsFallback(probe)
+            fetchAdminWithTlsFallback(probe, suppressSessionExpiry = true)
         } catch (e: SessionExpiredException) {
             error("Login failed: 401 invalid API key")
         }
@@ -1072,7 +1105,7 @@ object PanelApi {
         executeJson(
             requestBuilder(
                 session,
-                "${session.baseUrl}/api/user/$userId/hwids/${URLEncoder.encode(hwid, "UTF-8")}"
+                "${session.baseUrl}/api/user/$userId/hwids/${URLEncoder.encode(hwid, "UTF-8").replace("+", "%20")}"
             ).delete().build()
         )
     }
@@ -1137,7 +1170,7 @@ object PanelApi {
             append("?offset="); append(query.offset)
             append("&limit="); append(query.limit)
             query.search?.takeIf { it.isNotBlank() }?.let {
-                append("&search="); append(URLEncoder.encode(it, "UTF-8"))
+                append("&search="); append(URLEncoder.encode(escapeSearchWildcards(it), "UTF-8"))
             }
             query.status?.let { append("&status="); append(it) }
             query.online?.let { append("&online="); append(it) }
@@ -1239,19 +1272,20 @@ object PanelApi {
         userIds: Set<Long>,
         add: Boolean
     ) = withContext(Dispatchers.IO) {
-        if (groupIds.isEmpty() || userIds.isEmpty()) return@withContext
+        if (groupIds.isEmpty() || userIds.isEmpty()) return@withContext null
         val body = JSONObject().apply {
             put("group_ids", org.json.JSONArray(groupIds.toList()))
             put("users", org.json.JSONArray(userIds.toList()))
         }
         val path = if (add) "add" else "remove"
-        executeJson(
+        val affected = executeBulkCount(
             requestBuilder(session, "${session.baseUrl}/api/groups/bulk/$path")
                 .post(body.toString().toRequestBody(jsonType)).build()
         )
         // عضویتِ گروهی هم نگاشت id→name روی کاربرها را عوض می‌کند؛ وگرنه بجِ گروه
         // روی کارت‌ها تا انقضای ۶۰ثانیه‌ای کش کهنه می‌ماند (همان رفتارِ CRUD گروه).
         invalidateGroupNames(session)
+        affected
     }
 
     /** واکشی تکی یک کاربر (با subscription_url) — برای دریافت لینک اشتراک فقط در صورت نیاز. */
@@ -1366,6 +1400,22 @@ object PanelApi {
         }
     }
 
+    /**
+     * Bulk write returning the panel's own affected count when it sends
+     * one (`count` / `affected_users`); null when the panel does not
+     * report it — the UI must then not claim the selected count changed.
+     */
+    private fun executeBulkCount(request: Request): Int? {
+        val body = executeJsonForBody(request)
+        for (key in listOf("count", "affected_users")) {
+            if (body.has(key) && !body.isNull(key)) {
+                val value = body.opt(key)
+                if (value is Number) return value.toInt().coerceAtLeast(0)
+            }
+        }
+        return null
+    }
+
     /** بدنهٔ `next_plan`؛ اگر قالب و حجم و مدت هر سه خالی باشند null برمی‌گرداند. */
     private fun nextPlanJson(plan: NextPlan?): JSONObject? {
         if (plan == null) return null
@@ -1471,26 +1521,66 @@ object PanelApi {
      * فقط ادمینی که مجوزِ `admins:read` دارد می‌تواند بگیرد؛ برای بقیه پنل ۴۰۳
      * می‌دهد و صداکننده باید بخش را پنهان کند (نه اینکه خطا نشان بدهد).
      */
-    suspend fun admins(session: Session): List<PanelAdmin> = withContext(Dispatchers.IO) {
+    suspend fun admins(session: Session): List<PanelAdmin> = adminsPage(session).admins
+
+    /**
+     * Complete admin list with the panel `total` (`AdminsResponse`).
+     * The panel has no single-admin GET, so editors/details rely on this
+     * list being complete: a malformed page, a short page before `total`
+     * is reached, duplicate ids across pages, or the safety cap are all
+     * errors — never a silently truncated list presented as complete.
+     * A legacy bare-array response carries no total; it is accepted only
+     * as a single short page.
+     */
+    suspend fun adminsPage(session: Session): AdminList = withContext(Dispatchers.IO) {
         val all = mutableListOf<PanelAdmin>()
         var offset = 0
+        var total: Int? = null
         val limit = 100
         while (true) {
             val request = requestBuilder(session, "${session.baseUrl}/api/admins?limit=$limit&offset=$offset").get().build()
-            val chunk = client.newCall(request).execute().use { response ->
-                if (!response.isSuccessful) error("Admins failed: ${response.code}")
+            val (chunk, pageTotal) = client.newCall(request).execute().use { response ->
                 val body = response.body?.string().orEmpty()
-                val arr = runCatching { JSONObject(body).optJSONArray("admins") }.getOrNull()
-                    ?: runCatching { org.json.JSONArray(body) }.getOrNull()
-                    ?: return@use emptyList<PanelAdmin>()
-                List(arr.length()) { i -> parseAdmin(arr.getJSONObject(i)) }
+                if (!response.isSuccessful) error("Admins failed: ${response.code} ${errorDetail(body)}".trim())
+                val trimmed = body.trim()
+                if (trimmed.startsWith("[")) {
+                    val arr = runCatching { org.json.JSONArray(trimmed) }.getOrNull()
+                        ?: error("Admins failed: malformed response")
+                    List(arr.length()) { i -> parseAdmin(arr.getJSONObject(i)) } to null
+                } else {
+                    val obj = runCatching { JSONObject(trimmed) }.getOrNull()
+                        ?: error("Admins failed: malformed response")
+                    val arr = obj.optJSONArray("admins")
+                        ?: error("Admins failed: malformed response")
+                    val reported = if (obj.has("total") && !obj.isNull("total")) {
+                        obj.optInt("total", -1).takeIf { it >= 0 }
+                            ?: error("Admins failed: malformed response")
+                    } else null
+                    List(arr.length()) { i -> parseAdmin(arr.getJSONObject(i)) } to reported
+                }
+            }
+            if (pageTotal != null) {
+                if (total != null && total != pageTotal) error("Admins failed: incomplete response")
+                total = pageTotal
+            }
+            val knownIds = all.map { it.id }.toSet()
+            if (chunk.any { it.id in knownIds } || chunk.map { it.id }.distinct().size != chunk.size) {
+                error("Admins failed: incomplete response")
             }
             all.addAll(chunk)
-            if (chunk.size < limit) break
+            val expected = total
+            if (expected != null && all.size >= expected) {
+                if (all.size > expected) error("Admins failed: incomplete response")
+                break
+            }
+            if (chunk.size < limit) {
+                if (expected != null && all.size < expected) error("Admins failed: incomplete response")
+                break
+            }
             offset += limit
-            if (offset > 10_000) break
+            if (offset > 10_000) error("Admins failed: incomplete response")
         }
-        all
+        AdminList(all, total ?: all.size)
     }
 
     /** یک آبجکتِ `AdminDetails` پنل → مدلِ اپ (فهرست و پاسخِ ساخت/ویرایش هر دو از همین رد می‌شوند). */
@@ -2015,6 +2105,59 @@ object PanelApi {
         invalidateGroupNames(session)
     }
 
+    /**
+     * Bulk group delete/enable/disable — `POST /api/groups/bulk/{action}`
+     * (plural; permissions: delete→`groups.delete`,
+     * enable/disable→`groups.update`). The panel counts only groups whose
+     * state actually changed for enable/disable, and rejects the whole
+     * batch with 404 if any id is missing/inaccessible.
+     */
+    suspend fun bulkGroups(session: Session, action: String, ids: Collection<Int>): Int =
+        withContext(Dispatchers.IO) {
+            require(action in setOf("delete", "disable", "enable")) { "Unknown bulk group action" }
+            val distinct = ids.distinct()
+            require(distinct.isNotEmpty()) { "No groups selected" }
+            val body = JSONObject().put("ids", org.json.JSONArray(distinct))
+            val response = executeJsonForBody(
+                requestBuilder(session, "${session.baseUrl}/api/groups/bulk/$action")
+                    .post(body.toString().toRequestBody(jsonType)).build()
+            )
+            invalidateGroupNames(session)
+            if (response.isNull("count")) distinct.size else response.optInt("count", distinct.size)
+        }
+
+    /** Unused "name (copy)" / "name (copy N)" within the panel's 64-char name cap. */
+    internal fun duplicateName(name: String, existingNames: Collection<String>, maxLength: Int = 64): String {
+        val taken = existingNames.map { it.trim().lowercase() }.toSet()
+        var attempt = 1
+        while (true) {
+            val suffix = if (attempt == 1) " (copy)" else " (copy $attempt)"
+            val base = name.trim().take((maxLength - suffix.length).coerceAtLeast(1)).trimEnd()
+            val candidate = base + suffix
+            if (candidate.lowercase() !in taken) return candidate
+            attempt++
+        }
+    }
+
+    /**
+     * Duplicate a group from a fresh read (never the stale list row).
+     * The panel has no duplicate endpoint and its web UI offers none;
+     * creation is the only route, and it requires at least one inbound
+     * tag — a group with none cannot be duplicated this way and the
+     * caller must say so instead of sending a doomed create.
+     */
+    suspend fun duplicateGroup(
+        session: Session, group: GroupDetail, existingNames: Collection<String>
+    ): String = withContext(Dispatchers.IO) {
+        val latest = parseGroupDetail(
+            executeJsonForBody(requestBuilder(session, "${session.baseUrl}/api/group/${group.id}").get().build())
+        )
+        require(latest.inboundTags.isNotEmpty()) { "Group has no inbound tags to duplicate" }
+        val copyName = duplicateName(latest.name, existingNames)
+        createGroup(session, copyName, latest.inboundTags, latest.isDisabled)
+        copyName
+    }
+
     /** تبدیل JSON گروه به مدل. نامِ کلیدها مطابق GroupResponse پنل است. */
     internal fun parseGroupDetail(g: JSONObject): GroupDetail {
         val tags = mutableListOf<String>()
@@ -2055,6 +2198,72 @@ object PanelApi {
         }
     }
 
+    /**
+     * Template choices for pickers (create/renew/bulk-apply): full list
+     * with `templates.read`, otherwise the lightweight id+name list with
+     * `templates.read_simple` — the panel grants neither from the other,
+     * and reseller roles typically hold only read_simple, so gating
+     * pickers on read alone left them empty. Simple entries carry no
+     * limits/groups; callers must not cache them as the full list.
+     * Unknown permissions probe simple first and fall back on 403.
+     */
+    suspend fun userTemplatesForPicker(session: Session): List<UserTemplateItem> = withContext(Dispatchers.IO) {
+        val access = com.mrm.pgmanager.data.AdminAccess
+        when {
+            access.canFor(session, "templates", "read") -> userTemplates(session)
+            access.canFor(session, "templates", "read_simple") -> userTemplatesSimple(session)
+            access.isVerifiedFor(session) ->
+                error("Templates request failed: 403 Permission denied: templates.read_simple")
+            else -> try {
+                userTemplatesSimple(session)
+            } catch (error: IllegalStateException) {
+                if (error.message?.contains(": 403") == true) userTemplates(session)
+                else throw error
+            }
+        }
+    }
+
+    /** Paginated `GET /api/user_templates/simple` ({templates,total}). */
+    private fun userTemplatesSimple(session: Session): List<UserTemplateItem> {
+        val all = mutableListOf<UserTemplateItem>()
+        val limit = 200
+        var offset = 0
+        while (true) {
+            val req = requestBuilder(
+                session, "${session.baseUrl}/api/user_templates/simple?limit=$limit&offset=$offset"
+            ).get().build()
+            val (chunk, total) = client.newCall(req).execute().use { res ->
+                val raw = res.body?.string().orEmpty()
+                if (!res.isSuccessful) error("Templates request failed: ${res.code} ${errorDetail(raw)}".trim())
+                val obj = JSONObject(raw)
+                val arr = obj.optJSONArray("templates")
+                    ?: error("Templates request failed: malformed response")
+                List(arr.length()) { i ->
+                    val t = arr.getJSONObject(i)
+                    UserTemplateItem(
+                        id = t.getInt("id"),
+                        name = t.optString("name").takeIf { it.isNotBlank() }
+                            ?: "Template #${t.getInt("id")}",
+                        // Disabled templates must not be selectable even
+                        // when only the simple list is available.
+                        isDisabled = if (t.has("is_disabled") && !t.isNull("is_disabled"))
+                            t.optBoolean("is_disabled") else null,
+                        detailsKnown = false
+                    )
+                } to if (obj.has("total") && !obj.isNull("total")) obj.getInt("total") else null
+            }
+            all.addAll(chunk)
+            if (total != null && all.size >= total) break
+            if (chunk.size < limit) {
+                if (total != null && all.size < total) error("Templates request failed: incomplete response")
+                break
+            }
+            offset += limit
+            if (offset > 10_000) error("Templates request failed: incomplete response")
+        }
+        return all
+    }
+
     // ─────────────────────────────────────────────────────────────
     //  تمپلت‌های کاربر — CRUD کامل
     //
@@ -2077,8 +2286,10 @@ object PanelApi {
         return UserTemplateItem(
             id = t.optInt("id"),
             name = t.optString("name", "Template #${t.optInt("id")}"),
-            dataLimit = if (t.isNull("data_limit")) null else t.optLong("data_limit"),
-            expireDuration = if (t.isNull("expire_duration")) null else t.optLong("expire_duration"),
+            // 0 is the panel's stored spelling of "unlimited" after a clear
+            // (see templateBody); normalise it back to null for the UI.
+            dataLimit = if (t.isNull("data_limit")) null else t.optLong("data_limit").takeIf { it > 0 },
+            expireDuration = if (t.isNull("expire_duration")) null else t.optLong("expire_duration").takeIf { it > 0 },
             hwidLimit = if (t.isNull("hwid_limit")) null else t.optInt("hwid_limit"),
             usernamePrefix = if (t.isNull("username_prefix")) null else t.optString("username_prefix").takeIf { it.isNotBlank() },
             usernameSuffix = if (t.isNull("username_suffix")) null else t.optString("username_suffix").takeIf { it.isNotBlank() },
@@ -2086,7 +2297,7 @@ object PanelApi {
             status = if (t.isNull("status")) null else t.optString("status").takeIf { it.isNotBlank() },
             dataLimitResetStrategy = t.optString("data_limit_reset_strategy", TemplateOptions.RESET_NO_RESET)
                 .ifBlank { TemplateOptions.RESET_NO_RESET },
-            onHoldTimeout = if (t.isNull("on_hold_timeout")) null else t.optLong("on_hold_timeout"),
+            onHoldTimeout = if (t.isNull("on_hold_timeout")) null else t.optLong("on_hold_timeout").takeIf { it > 0 },
             resetUsages = if (t.isNull("reset_usages")) null else t.optBoolean("reset_usages"),
             isDisabled = if (t.isNull("is_disabled")) null else t.optBoolean("is_disabled"),
             ssMethod = method
@@ -2094,28 +2305,42 @@ object PanelApi {
     }
 
     /**
-     * بدنهٔ مشترکِ ساخت و ویرایش.
-     * فیلدهای اختیاریِ خالی **حذف** می‌شوند نه اینکه null فرستاده شوند —
-     * پنل برای غایب‌بودن مقدارِ پیش‌فرض می‌گذارد.
+     * Shared create/modify body — with panel-verified clearing semantics.
+     *
+     * The panel's `modify_user_template` (db/crud/user_template.py) applies
+     * most fields only when they are `is not None`, so sending JSON null
+     * for a cleared field silently kept the old value. Only `hwid_limit`
+     * (and the reset strategy) honour explicit null via `model_fields_set`.
+     * The rest clear through the panel's own "empty" sentinels, each of
+     * which the panel stores and later reads as unset:
+     *  - data_limit / expire_duration / on_hold_timeout: 0 (unlimited /
+     *    no deadline; user creation and filters treat 0 as unset),
+     *  - username_prefix / username_suffix: "" (validator accept_null),
+     *  - extra_settings: {"method": null} (omitting it, or {}, would keep
+     *    or default the Shadowsocks method instead of clearing it).
+     * group_ids is the one field the panel truly cannot clear (applied
+     * only when truthy), so the editor requires at least one group.
      */
     private fun templateBody(t: UserTemplateItem, includeGroups: Boolean = true): JSONObject {
         val b = JSONObject()
         b.put("name", t.name.trim())
         if (includeGroups) b.put("group_ids", org.json.JSONArray(t.groupIds))
-        b.put("data_limit", t.dataLimit ?: JSONObject.NULL)
-        b.put("expire_duration", t.expireDuration ?: JSONObject.NULL)
+        b.put("data_limit", t.dataLimit?.takeIf { it > 0 } ?: 0L)
+        b.put("expire_duration", t.expireDuration?.takeIf { it > 0 } ?: 0L)
         b.put("hwid_limit", t.hwidLimit ?: JSONObject.NULL)
-        b.put("username_prefix", t.usernamePrefix?.trim()?.takeIf { it.isNotEmpty() } ?: JSONObject.NULL)
-        b.put("username_suffix", t.usernameSuffix?.trim()?.takeIf { it.isNotEmpty() } ?: JSONObject.NULL)
+        b.put("username_prefix", t.usernamePrefix?.trim().orEmpty())
+        b.put("username_suffix", t.usernameSuffix?.trim().orEmpty())
         b.put("data_limit_reset_strategy", t.dataLimitResetStrategy)
         t.status?.let { b.put("status", it) }
-        // on_hold_timeout فقط وقتی معنی دارد که وضعیت on_hold باشد.
-        if (t.status == TemplateOptions.STATUS_ON_HOLD) {
-            b.put("on_hold_timeout", t.onHoldTimeout ?: JSONObject.NULL)
-        }
-        t.resetUsages?.let { b.put("reset_usages", it) }
-        t.isDisabled?.let { b.put("is_disabled", it) }
-        t.ssMethod?.let { b.put("extra_settings", JSONObject().put("method", it)) }
+        // Always sent: switching away from on_hold (or clearing the field)
+        // must clear a previously stored deadline, which null would not.
+        b.put(
+            "on_hold_timeout",
+            if (t.status == TemplateOptions.STATUS_ON_HOLD) t.onHoldTimeout?.takeIf { it > 0 } ?: 0L else 0L
+        )
+        b.put("reset_usages", t.resetUsages ?: false)
+        b.put("is_disabled", t.isDisabled ?: false)
+        b.put("extra_settings", JSONObject().put("method", t.ssMethod ?: JSONObject.NULL))
         return b
     }
 
@@ -2161,6 +2386,47 @@ object PanelApi {
                 error("Delete template failed: ${res.code} $details")
             }
         }
+    }
+
+    /**
+     * Bulk user-template delete/enable/disable —
+     * `POST /api/user_templates/bulk/{action}` (plural; permissions:
+     * delete→`templates.delete`, enable/disable→`templates.update`).
+     * Enable/disable counts only templates whose state changed; any
+     * missing/inaccessible id rejects the whole batch with 404.
+     */
+    suspend fun bulkUserTemplates(session: Session, action: String, ids: Collection<Int>): Int =
+        withContext(Dispatchers.IO) {
+            require(action in setOf("delete", "disable", "enable")) { "Unknown bulk template action" }
+            val distinct = ids.distinct()
+            require(distinct.isNotEmpty()) { "No templates selected" }
+            val body = JSONObject().put("ids", org.json.JSONArray(distinct))
+            val response = executeJsonForBody(
+                requestBuilder(session, "${session.baseUrl}/api/user_templates/bulk/$action")
+                    .post(body.toString().toRequestBody(jsonType)).build()
+            )
+            if (response.isNull("count")) distinct.size else response.optInt("count", distinct.size)
+        }
+
+    /**
+     * Duplicate a user template from a fresh read, like the panel web UI
+     * (`name + " (copy)"` through create; template names are unique in
+     * the panel DB, so an unused copy name is chosen). Creation requires
+     * at least one group — a template with none cannot be duplicated
+     * this way and the caller must declare that instead of failing.
+     */
+    suspend fun duplicateUserTemplate(
+        session: Session, template: UserTemplateItem, existingNames: Collection<String>
+    ): String = withContext(Dispatchers.IO) {
+        val latest = parseUserTemplate(
+            executeJsonForBody(
+                requestBuilder(session, "${session.baseUrl}/api/user_template/${template.id}").get().build()
+            )
+        )
+        require(latest.groupIds.isNotEmpty()) { "Template has no groups to duplicate" }
+        val copyName = duplicateName(latest.name, existingNames)
+        createUserTemplate(session, latest.copy(id = 0, name = copyName))
+        copyName
     }
 
     suspend fun createUserFromTemplate(session: Session, username: String, templateId: Int, note: String = "") = withContext(Dispatchers.IO) {
@@ -2240,22 +2506,22 @@ object PanelApi {
 
     suspend fun bulkDeleteUsers(session: Session, userIds: Set<Long>) = withContext(Dispatchers.IO) {
         val body = JSONObject().apply { put("ids", org.json.JSONArray(userIds)) }
-        executeJson(requestBuilder(session, "${session.baseUrl}/api/users/bulk/delete").post(body.toString().toRequestBody(jsonType)).build())
+        executeBulkCount(requestBuilder(session, "${session.baseUrl}/api/users/bulk/delete").post(body.toString().toRequestBody(jsonType)).build())
     }
 
     suspend fun bulkResetUsersUsage(session: Session, userIds: Set<Long>) = withContext(Dispatchers.IO) {
         val body = JSONObject().apply { put("ids", org.json.JSONArray(userIds)) }
-        executeJson(requestBuilder(session, "${session.baseUrl}/api/users/bulk/reset").post(body.toString().toRequestBody(jsonType)).build())
+        executeBulkCount(requestBuilder(session, "${session.baseUrl}/api/users/bulk/reset").post(body.toString().toRequestBody(jsonType)).build())
     }
 
     suspend fun bulkDisableUsers(session: Session, userIds: Set<Long>) = withContext(Dispatchers.IO) {
         val body = JSONObject().apply { put("ids", org.json.JSONArray(userIds)) }
-        executeJson(requestBuilder(session, "${session.baseUrl}/api/users/bulk/disable").post(body.toString().toRequestBody(jsonType)).build())
+        executeBulkCount(requestBuilder(session, "${session.baseUrl}/api/users/bulk/disable").post(body.toString().toRequestBody(jsonType)).build())
     }
 
     suspend fun bulkEnableUsers(session: Session, userIds: Set<Long>) = withContext(Dispatchers.IO) {
         val body = JSONObject().apply { put("ids", org.json.JSONArray(userIds)) }
-        executeJson(requestBuilder(session, "${session.baseUrl}/api/users/bulk/enable").post(body.toString().toRequestBody(jsonType)).build())
+        executeBulkCount(requestBuilder(session, "${session.baseUrl}/api/users/bulk/enable").post(body.toString().toRequestBody(jsonType)).build())
     }
 
     /**
@@ -2266,12 +2532,12 @@ object PanelApi {
      * و اگر خالی بماند پنل روی *همهٔ* کاربران اعمالش می‌کند — پس خالی نمی‌فرستیم.
      */
     suspend fun bulkAddDays(session: Session, userIds: Set<Long>, days: Int) = withContext(Dispatchers.IO) {
-        if (userIds.isEmpty() || days == 0) return@withContext
+        if (userIds.isEmpty() || days == 0) return@withContext null
         val body = JSONObject().apply {
             put("amount", days.toLong() * 86_400L)
             put("users", org.json.JSONArray(userIds))
         }
-        executeJson(
+        executeBulkCount(
             requestBuilder(session, "${session.baseUrl}/api/users/bulk/expire")
                 .post(body.toString().toRequestBody(jsonType)).build()
         )
@@ -2279,12 +2545,12 @@ object PanelApi {
 
     /** افزودن/کاستنِ حجم برای چند کاربر — `POST /api/users/bulk/data_limit` (بایت). */
     suspend fun bulkAddData(session: Session, userIds: Set<Long>, gb: Double) = withContext(Dispatchers.IO) {
-        if (userIds.isEmpty() || gb == 0.0) return@withContext
+        if (userIds.isEmpty() || gb == 0.0) return@withContext null
         val body = JSONObject().apply {
             put("amount", (gb * 1_073_741_824.0).toLong())
             put("users", org.json.JSONArray(userIds))
         }
-        executeJson(
+        executeBulkCount(
             requestBuilder(session, "${session.baseUrl}/api/users/bulk/data_limit")
                 .post(body.toString().toRequestBody(jsonType)).build()
         )
@@ -2324,7 +2590,7 @@ object PanelApi {
     suspend fun bulkRevokeSubs(session: Session, userIds: Set<Long>) = withContext(Dispatchers.IO) {
         if (userIds.isEmpty()) return@withContext
         val body = JSONObject().apply { put("ids", org.json.JSONArray(userIds)) }
-        executeJson(
+        executeBulkCount(
             requestBuilder(session, "${session.baseUrl}/api/users/bulk/revoke_sub")
                 .post(body.toString().toRequestBody(jsonType)).build()
         )
@@ -2401,14 +2667,26 @@ object PanelApi {
         withContext(Dispatchers.IO) {
             require(preview.ids.isNotEmpty()) { "No cleanup targets" }
             var removed = 0
-            preview.ids.chunked(500).forEach { chunk ->
-                val body = JSONObject().put("ids", org.json.JSONArray(chunk))
-                val response = executeJsonForBody(
-                    requestBuilder(session, "${session.baseUrl}/api/users/bulk/delete")
-                        .post(body.toString().toRequestBody(jsonType)).build()
-                )
-                removed += if (response.isNull("count")) chunk.size
-                    else response.optInt("count", chunk.size)
+            try {
+                preview.ids.chunked(500).forEach { chunk ->
+                    val body = JSONObject().put("ids", org.json.JSONArray(chunk))
+                    val response = executeJsonForBody(
+                        requestBuilder(session, "${session.baseUrl}/api/users/bulk/delete")
+                            .post(body.toString().toRequestBody(jsonType)).build()
+                    )
+                    removed += if (response.isNull("count")) chunk.size
+                        else response.optInt("count", chunk.size)
+                }
+            } catch (error: kotlinx.coroutines.CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                // Earlier chunks may already be gone: report exactly how
+                // many, never a bare failure (or a full-count success).
+                if (removed > 0) throw CleanupDeleteException(removed, preview.ids.size, error)
+                throw error
+            }
+            if (removed != preview.ids.size) {
+                throw CleanupDeleteException(removed, preview.ids.size)
             }
             removed
         }
@@ -2447,7 +2725,7 @@ object PanelApi {
             append(session.baseUrl); append("/api/users/simple?offset="); append(offset)
             append("&limit="); append(limit)
             search?.takeIf { it.isNotBlank() }?.let {
-                append("&search="); append(URLEncoder.encode(it, "UTF-8"))
+                append("&search="); append(URLEncoder.encode(escapeSearchWildcards(it), "UTF-8"))
             }
         }
         val request = requestBuilder(session, url).get().build()
@@ -2588,7 +2866,7 @@ object PanelApi {
             put("user_template_id", templateId)
             if (note.isNotBlank()) put("note", note)
         }
-        executeJson(requestBuilder(session, "${session.baseUrl}/api/users/bulk/apply_template").post(body.toString().toRequestBody(jsonType)).build())
+        executeBulkCount(requestBuilder(session, "${session.baseUrl}/api/users/bulk/apply_template").post(body.toString().toRequestBody(jsonType)).build())
     }
 
     // ═══════════════════ زیرساختِ پنل (فاز ۲) ═══════════════════
@@ -2787,6 +3065,12 @@ object PanelApi {
      */
     internal fun hostReorderBodies(orderedIds: List<Int>, fresh: List<PanelHost>): org.json.JSONArray {
         require(orderedIds.size == orderedIds.distinct().size) { "Host ids must be unique" }
+        // A host created on the server since the list was read is not in
+        // orderedIds: assigning priorities 0..n-1 around it would leave
+        // its priority interleaved/colliding with the reordered hosts.
+        // Abort so the caller refreshes and the user reorders what they see.
+        val extra = fresh.map { it.id }.toSet() - orderedIds.toSet()
+        if (extra.isNotEmpty()) throw StaleEditException(listOf("hosts"))
         val freshById = fresh.associateBy { it.id }
         val array = org.json.JSONArray()
         orderedIds.forEachIndexed { index, id ->
@@ -3250,9 +3534,14 @@ object PanelApi {
                 throw ApiKeyQuotaUnsupportedException()
             }
         }
+        // Explicit, never implicit: keys created here inherit ALL of the
+        // owning admin's permissions (the panel default). Scoped/custom
+        // key permissions are not offered in the app; the UI discloses
+        // the inheritance and points to the web panel for scoped keys.
         val body = JSONObject()
             .put("name", name.trim())
             .put("note", note.trim().ifBlank { JSONObject.NULL })
+            .put("inherit_permissions", true)
             .put("expire_date", expireDays?.let { DateLogic.isoFromNow(it) } ?: JSONObject.NULL)
         if (quota != null) {
             body.put("max_requests", quota.maxRequests)

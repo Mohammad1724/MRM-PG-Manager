@@ -125,7 +125,9 @@ fun QuickActionSheet(
                                 "on_hold" -> DsSemantic.Violet to stringResource(R.string.on_hold)
                                 else -> theme.mutedColor to user.status
                             }
-                            Box(Modifier.clip(DsRadius.Md).background(c.copy(.14f)).padding(horizontal = DsSpacing.Mid, vertical = DsSpacing.Sm)) { Text(label, fontSize = DsFont.Caption, fontWeight = FontWeight.Bold, color = c) }
+                            val chipBg = c.copy(.14f).compositeOver(theme.dialogBgColor)
+                            val chipText = Color(WcagContrast.forTextOn(c.toArgb(), chipBg.toArgb()))
+                            Box(Modifier.clip(DsRadius.Md).background(c.copy(.14f)).padding(horizontal = DsSpacing.Mid, vertical = DsSpacing.Sm)) { Text(label, fontSize = DsFont.Caption, fontWeight = FontWeight.Bold, color = chipText) }
                         }
                         Spacer(Modifier.width(DsSpacing.Sm))
                         PGCloseButton(onClick = { sheetState.requestClose() })

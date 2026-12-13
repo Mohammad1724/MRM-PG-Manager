@@ -23,11 +23,11 @@ class UXSourceGuardTests(unittest.TestCase):
     def test_user_editor_detects_missing_busy_dirty_or_back_wiring(self):
         source = read('ui/dialogs/UserEditorDialog.kt')
         self.assert_mutations_rejected(user_editor_guard, source, [
-            ('if (saving) return', 'if (false) return'),
+            ('if (saving || revokeBusy) return', 'if (false) return'),
             ('if (isDirty()) {', 'if (false) {'),
             ('finishDismiss(discardClosesSheet)', 'dismissDraft()'),
             ('detailsExit?.requestReturn = { currentRequestDismiss() }', 'detailsExit?.requestReturn = null'),
-            ('saving -> false', 'saving -> true'),
+            ('saving || revokeBusy -> false', 'saving || revokeBusy -> true'),
             ('onClose = requestDismiss', 'onClose = dismissDraft'),
         ])
         self.assertTrue(user_editor_guard(source.replace('onClose = requestDismiss', 'onClose =\n requestDismiss')))
@@ -68,7 +68,7 @@ class UXSourceGuardTests(unittest.TestCase):
             ('removeFromSelection(selectionToClear)', 'clearSelection()'),
             ('selectedUserIds = selectedUserIds - ids', 'selectedUserIds = emptySet()'),
             ('selectedRows = selectedRows - ids', 'selectedRows = emptyMap()'),
-            ('}.onSuccess {\n                if (store.read() != session) return@launch\n                removeFromSelection(selectionToClear)',
+            ('}.onSuccess { result ->\n                if (store.read() != session) return@launch\n                val resultNotification = resultMessage?.invoke(result)\n                removeFromSelection(selectionToClear)',
              '}.onFailure { removeFromSelection(selectionToClear)'),
         ])
         self.assertFalse(bulk_selection_guard(users.replace('busy = ui.actionBusy || ui.waitingAction', 'busy = false'), state))

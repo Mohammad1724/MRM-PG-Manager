@@ -61,6 +61,8 @@ import com.mrm.pgmanager.ui.theme.LocalThemeState
  */
 private data class ChartShape(
     val values: List<Float>,
+    /** Time fraction of each value (sparse series keep real gaps). */
+    val xs: List<Float>,
     val ceiling: Float,
     // Exact ceiling for the label: the Float above is for drawing
     // and would lose precision (and overflow Int) on multi-GB series.
@@ -181,6 +183,7 @@ private fun UsageChartData(
         val target = remember(points, maxTicks) {
             ChartShape(
                 values = points.map { it.totalTraffic.toFloat() },
+                xs = chartTimeFractions(points),
                 ceiling = chartCeiling(points).toFloat(),
                 ceilingLabel = chartCeiling(points),
                 ticks = chartAxisTicks(points, maxTicks)
@@ -199,7 +202,8 @@ private fun UsageChartData(
             // on screen, not from the previous target.
             val p = progress.value
             from = if (p >= 1f || from == to) to else ChartShape(
-                values = morphSeries(from.values, to.values, p),
+                values = morphSeries(from.values, from.xs, to.values, to.xs, p),
+                xs = morphXs(maxOf(from.values.size, to.values.size)),
                 ceiling = morphCeiling(from.ceiling, to.ceiling, p),
                 ceilingLabel = to.ceilingLabel,
                 ticks = to.ticks
@@ -261,9 +265,10 @@ private fun UsageChartData(
                 for (i in 1..4) drawLine(grid, Offset(0f, h * i / 5f), Offset(w, h * i / 5f), 0.7f)
                 val p = progress.value
                 when {
-                    p >= 1f || from == to -> drawShape(to.values, to.ceiling, accent, 1f)
+                    p >= 1f || from == to -> drawShape(to.values, to.xs, to.ceiling, accent, 1f)
                     from.values.size > 1 && to.values.size > 1 -> drawShape(
-                        morphSeries(from.values, to.values, p),
+                        morphSeries(from.values, from.xs, to.values, to.xs, p),
+                        morphXs(maxOf(from.values.size, to.values.size)),
                         morphCeiling(from.ceiling, to.ceiling, p),
                         accent, 1f
                     )
@@ -271,8 +276,8 @@ private fun UsageChartData(
                     // exact shapes; morphing would stretch the dot
                     // into a line that implies continuity.
                     else -> {
-                        drawShape(from.values, from.ceiling, accent, 1f - p)
-                        drawShape(to.values, to.ceiling, accent, p)
+                        drawShape(from.values, from.xs, from.ceiling, accent, 1f - p)
+                        drawShape(to.values, to.xs, to.ceiling, accent, p)
                     }
                 }
             }
@@ -308,10 +313,15 @@ private fun UsageChartData(
     }
 }
 
+/** Evenly time-spaced x positions for a morph output series. */
+private fun morphXs(count: Int): List<Float> =
+    if (count <= 1) List(count) { 0.5f } else List(count) { it.toFloat() / (count - 1) }
+
 /** Draws one series shape: polyline + fill, or a centred dot for a
  *  single point (a full-width line would imply continuity). */
 private fun DrawScope.drawShape(
     values: List<Float>,
+    xs: List<Float>,
     ceiling: Float,
     accent: Color,
     alpha: Float
@@ -322,11 +332,11 @@ private fun DrawScope.drawShape(
     if (values.size > 1) {
         val path = Path()
         values.forEachIndexed { idx, value ->
-            val x = w * idx / (values.size - 1)
+            val x = w * (xs.getOrNull(idx) ?: (idx.toFloat() / (values.size - 1)))
             val y = yOf(value)
             if (idx == 0) path.moveTo(x, y) else path.lineTo(x, y)
         }
-        val fill = Path().apply { addPath(path); lineTo(w, h); lineTo(0f, h); close() }
+        val fill = Path().apply { addPath(path); lineTo(w * xs.last(), h); lineTo(w * xs.first(), h); close() }
         drawPath(fill, accent.copy(alpha = 0.14f * alpha))
         drawPath(path, accent.copy(alpha = alpha), style = Stroke(width = 1.8f, cap = StrokeCap.Round))
     } else {

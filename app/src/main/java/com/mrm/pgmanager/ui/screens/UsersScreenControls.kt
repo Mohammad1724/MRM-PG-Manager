@@ -111,6 +111,9 @@ import com.mrm.pgmanager.ui.designsystem.DsRadius
 import com.mrm.pgmanager.ui.designsystem.DsSemantic
 import com.mrm.pgmanager.ui.designsystem.DsSpacing
 import com.mrm.pgmanager.ui.designsystem.DsTileRadius
+import com.mrm.pgmanager.ui.designsystem.WcagContrast
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.toArgb
 import com.mrm.pgmanager.ui.designsystem.animatedCount
 
 /* ──────────────────────────────────────────────────────────────────────────
@@ -146,7 +149,14 @@ internal fun StatGlassCard(icon: AppIcon, label: String, value: String, accent: 
                 val isGold = accent == theme.accentPrimary
                 val iconBg = if (isGold) { if (theme.isDark) theme.accentPrimary.copy(0.15f) else theme.accentPrimary.copy(alpha = 0.12f) } else accent.copy(0.10f)
                 val iconBorder = if (isGold) { if (theme.isDark) theme.accentPrimary.copy(0.22f) else theme.accentPrimary.copy(alpha = 0.24f) } else accent.copy(0.18f)
-                val iconTint = if (isGold) { theme.accentPrimary } else accent
+                // Raw accent on its tinted tile fails non-text AA in
+                // light theme (gold 1.44); guard like PGStatCard.
+                val iconTint = Color(
+                    WcagContrast.forBorderOn(
+                        accent.toArgb(),
+                        iconBg.compositeOver(theme.cardSurfaceColor).toArgb()
+                    )
+                )
                 Box(Modifier.size(24.dp).clip(DsRadius.Sm).background(iconBg).border(BorderStroke(DsBorder.Hairline, iconBorder), DsRadius.Sm), contentAlignment = Alignment.Center) {
                     RoundedAppIcon(icon, tint = iconTint, size = 13.dp)
                 }
@@ -471,7 +481,7 @@ internal fun FilterChipItem(label: String, selected: Boolean, onClick: () -> Uni
     val shape = DsRadius.Sm
     Box(modifier = Modifier.heightIn(min = 48.dp)
         .clip(shape)
-        .background(dsAnimateColor(if (selected) theme.accentPrimary else theme.searchBgColor, "filterChipBackground"))
+        .background(dsAnimateColor(if (selected) theme.primaryFill else theme.searchBgColor, "filterChipBackground"))
         .border(BorderStroke(if (selected) 1.dp else DsBorder.Hairline, dsAnimateColor(if (selected) theme.primaryEdge else theme.borderColor, "filterChipBorder")), shape)
         .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
         .padding(horizontal = DsSpacing.Lg, vertical = DsSpacing.Xs),
@@ -504,7 +514,7 @@ internal fun SortPill(label: String, selected: Boolean, onClick: () -> Unit) {
     val theme = LocalThemeState.current
     val shape = DsRadius.Sm
     Box(modifier = Modifier.heightIn(min = 48.dp).clip(shape)
-        .background(dsAnimateColor(if (selected) theme.accentPrimary else Color.Transparent, "sortPillBackground"))
+        .background(dsAnimateColor(if (selected) theme.primaryFill else Color.Transparent, "sortPillBackground"))
         .border(BorderStroke(if (selected) 1.dp else DsBorder.Hairline, dsAnimateColor(if (selected) theme.primaryEdge else Color.Transparent, "sortPillBorder")), shape)
         .selectable(selected = selected, role = Role.RadioButton, onClick = onClick).padding(horizontal = DsSpacing.Mid, vertical = DsSpacing.Sm), contentAlignment = Alignment.Center) {
         Text(label, color = dsAnimateColor(if (selected) theme.onPrimary else theme.mutedColor, "sortPillContent"), fontSize = DsFont.Caption, fontWeight = FontWeight.SemiBold)

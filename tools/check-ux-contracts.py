@@ -28,6 +28,10 @@ contracts = {
  'both duration forms validate and offer visible unlimited control': all('FormDuration.isValidDays(days)' in text and 'R.string.us_filter_no_expire' in text for text in [editor, bulk]),
  'both free-text note fields explicitly request a text keyboard': 'AppIcon.Note, keyboardType = KeyboardType.Text' in bulk and 'KeyboardType.Text' in read('ui/dialogs/BulkApplyTemplateDialog.kt'),
  'stats cache cannot bypass an unloaded realtime resource': '(canNodeStats && !nodeStatsLoaded)' in read('ui/screens/StatisticsScreen.kt'),
+ 'statistics auto-refreshes with freshness and clears revoked caches': all(token in read('ui/screens/StatisticsScreen.kt') for token in ['settings.autoRefreshEnabled', 'lastUpdatedAt', 'ApiErrorKind.FORBIDDEN', 'invalidatePrefix(PanelCache.statsNodeUsageKey(session))', 'st_node_filter_no_stats']),
+ 'system download is outgoing like node downlink': 'trafficShares(s.outgoingBandwidth, s.incomingBandwidth)' in read('ui/screens/StatisticsScreen.kt') and 'trafficShares(s.outgoingBandwidth, s.incomingBandwidth)' in read('ui/screens/DashboardScreen.kt'),
+ 'notification routing is account-scoped for every destination': 'pending.kind != "session_expired" && !pending.belongsTo(session!!)' in read('MainActivity.kt') and 'targetSession = session' in [line for line in read('ui/screens/UsersUiState.kt').splitlines() if 'userAction' in line][0],
+ 'debtor totals stay per currency': 'debtorTotalsByCurrency' in read('ui/screens/DashboardScreen.kt'),
  'calendar confirmation is bounded to the displayed month': 'd.coerceIn(1, daysInMonth)' in read('ui/dialogs/ShamsiCalendarPickerDialog.kt'),
  'settings save replaces only the submitted section and locks editing': 'withSavedSection(fresh, section)' in settings and 'LocalFormEnabled provides !saving' in settings and 'if (saving ||' in settings,
  'retention selector preserves lower supported choices': 'keepValues.indexOf(backupKeep)' in advanced and '?: 2' not in advanced,
@@ -42,7 +46,12 @@ contracts = {
  'successful user edit returns to refreshed details without dropping selection': 'editorCommitVersion++' in state and 'createUser = false; selectedUser = null' not in state and 'LaunchedEffect(user.id, session, refreshKey)' in details and 'R.string.editor_saved_refresh_failed' in details,
  'retained drafts do not use Bundle or disk persistence': all(token not in read('ui/screens/SessionMemory.kt') for token in ['SavedStateHandle(', 'Bundle(', 'File(', 'SharedPreferences(']),
  'Users and infrastructure use the same selection capsule': all('SelectionActionsBar(' in read(path) for path in ['ui/components/CommonComponents.kt', 'ui/screens/InfraComponents.kt']),
- 'all bulk inventories share the Users overlay placement': all('SelectionBarOverlay(' in read('ui/screens/' + name + '.kt') for name in ['UsersScreen', 'NodesSection', 'HostsSection', 'CoresSection', 'ClientTemplatesSection', 'AdminsRolesScreen', 'ApiKeysScreen']),
+ 'all bulk inventories share the Users overlay placement': all('SelectionBarOverlay(' in read('ui/screens/' + name + '.kt') for name in ['UsersScreen', 'NodesSection', 'HostsSection', 'CoresSection', 'ClientTemplatesSection', 'AdminsRolesScreen', 'ApiKeysScreen', 'GroupsScreen', 'TemplatesScreen']),
+ 'groups and templates bulk duplicate toggle follow panel endpoints': all(token in read('data/api/PanelApi.kt') for token in ['/api/groups/bulk/$action', '/api/user_templates/bulk/$action', 'duplicateGroup(', 'duplicateUserTemplate(']) and all('InfraBulkBar(' in read('ui/screens/' + name + '.kt') for name in ['GroupsScreen', 'TemplatesScreen']),
+ 'client template bulk delete never covers a whole type': all(token in read('ui/screens/ClientTemplatesSection.kt') for token in ['clientTemplateSelectAll(', 'canSelectClientTemplate(', 'clientTemplateBulkSelection(', 'R.string.ct_last_of_type']),
+ 'api key inheritance is disclosed before creation and in the list': all(token in read('ui/screens/ApiKeysScreen.kt') for token in ['R.string.ak_inherit_warning', 'R.string.ak_full_access', 'R.string.ak_reveal_inherit_warning']) and '"inherit_permissions", true' in read('data/api/PanelApi.kt'),
+ 'core duplicate seeds from a fresh read not the list snapshot': 'PanelApi.core(session, core.id)' in read('ui/screens/CoresSection.kt'),
+ 'panel settings partial save is reported with saved sections': 'R.string.ps_partial_saved_fmt' in settings and 'savedSections +=' in settings,
  'selection actions preserve minimum targets and narrow-screen overflow': all(token in read('ui/components/SelectionActionsBar.kt') for token in ['heightIn(min = 48.dp)', 'actions.drop(capacity)', 'enabled = !busy', 'liveRegion = LiveRegionMode.Polite']),
  'admin role and key selections prune to the filtered eligible records': all(token in read('ui/screens/AdminsRolesScreen.kt') for token in ['filteredAdmins.filter { adminSelectable(it) }', 'filteredRoles.filter { roleSelectable(it) }']) and 'filtered.map { it.id }.toSet()' in read('ui/screens/ApiKeysScreen.kt'),
  'retained inventories reject out-of-order and revoked loader results': all('request == loadRequest &&' in read('ui/screens/' + name + '.kt') and 'AdminAccess.canFor(session,' in read('ui/screens/' + name + '.kt') for name in ['AdminsRolesScreen', 'HostsSection', 'ClientTemplatesSection']),
@@ -62,8 +71,8 @@ contracts = {
  'host and core block duplicate uncertain writes': all('current.saving || current.blocked' in read('ui/screens/' + name + '.kt') for name in ['HostEditorState', 'CoreEditorController']),
 
  'Groups and Templates keep shared inventory scrolling': all('InfraScrollableContent(' in read('ui/screens/' + name + '.kt') for name in ['GroupsScreen', 'TemplatesScreen']),
- 'Groups has one permission-gated floating add with scroll clearance': all(token in read('ui/screens/GroupsScreen.kt') for token in ['val showAdd = canCreate', 'visible = fabVisibility.visible && showAdd', 'Modifier.nestedScroll(fabScroll)', 'bottomPadding = if (showAdd) 156.dp']) and read('ui/screens/GroupsScreen.kt').count('editing = GroupDetail(id = 0, name = "")') == 1,
- 'Templates has one permission-gated floating add with scroll clearance': all(token in read('ui/screens/TemplatesScreen.kt') for token in ['val showAdd = canCreate', 'visible = fabVisibility.visible && showAdd', 'Modifier.nestedScroll(fabScroll)', 'bottomPadding = if (showAdd) 156.dp']) and read('ui/screens/TemplatesScreen.kt').count('editing = UserTemplateItem(id = 0, name = "")') == 1,
+ 'Groups has one permission-gated floating add with scroll clearance': all(token in read('ui/screens/GroupsScreen.kt') for token in ['val showAdd = canCreate', 'visible = fabVisibility.visible && showAdd', 'Modifier.nestedScroll(fabScroll)', 'bottomPadding = if (showAdd) 156.dp', 'R.string.group_create_only_hint']) and read('ui/screens/GroupsScreen.kt').count('editing = GroupDetail(id = 0, name = "")') == 2,
+ 'Templates has one permission-gated floating add with scroll clearance': all(token in read('ui/screens/TemplatesScreen.kt') for token in ['val showAdd = canCreate', 'visible = fabVisibility.visible && showAdd', 'Modifier.nestedScroll(fabScroll)', 'bottomPadding = if (showAdd) 156.dp', 'R.string.tpl_create_only_hint']) and read('ui/screens/TemplatesScreen.kt').count('editing = UserTemplateItem(id = 0, name = "")') == 2,
  'group and user-template editors retain drafts and guard dirty Back': all(inventory_editor_guard(read('ui/screens/' + name + '.kt'), declaration) for name, declaration in [('GroupsScreen', 'GroupEditorPage'), ('TemplatesScreen', 'UserTemplateEditorPage')]),
  'user bulk confirmations preserve selection until successful completion': bulk_selection_guard(users, state),
  'quota gates every form field and reports permission loss back to the form': 'LocalFormEnabled provides (!busy && !writeBlocked)' in read('ui/screens/ApiKeyQuotaDialog.kt') and 'onError(context.getString(R.string.err_forbidden_panel), false)' in read('ui/screens/ApiKeysScreen.kt'),
@@ -151,22 +160,57 @@ contracts = {
          'dsLeavingBlock(tab != coreTabState)'])
      and all(token in read('ui/components/FeedbackStates.kt') for token in [
          'label = "snackbarReplacement"',
-         'dsLeavingBlock(sequence != current?.first)']),
+         'dsLeavingBlock(!announce || sequence != current?.first)']),
  'counters and colours animate on dashboard and statistics': all(
      # CPU percent animates inside the ring (animatedCount); the card
      # value is the core count, so no animatedFloatValue percent remains.
-     'animatedBytes(' in read(path) and 'percent = cpuFraction' in read(path)
+     'animatedBytes(' in read(path) and ('percent = cpuPercent' in read(path) or 'percent = if (s.cpuUsage.isFinite()) kotlin.math.round(cpuFraction' in read(path))
      for path in ['ui/screens/DashboardScreen.kt', 'ui/screens/StatisticsScreen.kt'])
      and 'fun animatedBytes(' in read('ui/designsystem/Motion.kt')
      and 'rememberCounterStarted()' in read('ui/designsystem/Motion.kt'),
+ 'settings layer blocks covered pager and nav touch and TalkBack': all(
+     token in read('MainActivity.kt') for token in [
+         'translationX = if (showDashboardSettings) 100_000f else 0f',
+         'if (showDashboardSettings) Modifier.semantics { invisibleToUser() }'])
+     and read('MainActivity.kt').count('if (showDashboardSettings) Modifier.semantics { invisibleToUser() }') == 2,
+ 'primary button has button role and named loading state': all(
+     token in read('ui/components/CommonComponents.kt') for token in [
+         'enabled = active, role = Role.Button, onClick = onClick',
+         'stateDescription = loadingLabel',
+         'R.string.state_loading']),
+ 'snackbar semantics wait for enter and block on exit': all(
+     token in read('ui/components/FeedbackStates.kt') for token in [
+         'transition.currentState == EnterExitState.Visible',
+         'dsLeavingBlock(!announce || sequence != current?.first)']),
+ 'selected fills and raw semantic text use guarded colours': all(
+     token not in read(path) for path, token in [
+         ('ui/dialogs/DialogComponents.kt', 'if (checked) theme.accentPrimary'),
+         ('ui/dialogs/DialogComponents.kt', 'if (selected) theme.accentPrimary'),
+         ('ui/screens/HostListFilters.kt', 'if (selected) theme.accentPrimary'),
+         ('ui/screens/StatisticsScreen.kt', 'if (selected) theme.accentPrimary'),
+         ('ui/screens/UsersScreenControls.kt', 'if (selected) theme.accentPrimary'),
+         ('ui/screens/InfraComponents.kt', 'color = if (enabled) theme.accentPrimary'),
+         ('ui/screens/CoreVisualEditor.kt', 'color = com.mrm.pgmanager.ui.designsystem.DsSemantic.Warning'),
+         ('ui/screens/PanelAdvancedSettings.kt', 'if (enabled) DsSemantic.Danger')])
+     and 'primary = accentTextColor' in read('ui/theme/Theme.kt')
+     and 'secondary = accentTextColor' in read('ui/theme/Theme.kt'),
  'usage chart morphs range changes in the draw phase': all(
      token in read('ui/components/UsageChart.kt') for token in [
-         'morphSeries(from.values, to.values, p)',
+         'morphSeries(from.values, from.xs, to.values, to.xs, p)',
          'morphCeiling(from.ceiling, to.ceiling, p)',
          'alpha = 1f - progress.value',
          'MotionPrefs.reduceMotion'])
      and 'resampleSeries' in read('ui/components/ChartScale.kt'),
 }
+contracts.update({
+ 'stage8 bulk success uses panel count, never selection size': all(token in read('data/api/PanelApi.kt') for token in ['executeBulkCount', '"affected_users"']) and 'bulkResultMessage' in users,
+ 'stage8 sub links copy with sensitive flag': all('copySensitiveText(' in read(path) for path in ['ui/dialogs/SubscriptionQrDialog.kt', 'ui/screens/UsersListItems.kt', 'ui/dialogs/UserDetailsDialog.kt']),
+ 'stage8 statistics load in parallel and freshness needs all sections': all(token in read('ui/screens/StatisticsScreen.kt') for token in ['coroutineScope {', 'sectionFailures == 0', 'retain("trafficRange")']),
+ 'stage8 users scroll retained across tabs': all(token in users for token in ['retain("gridState")', 'retain("compactListState")']),
+ 'stage8 keyboard focus visible on shared buttons': read('ui/components/CommonComponents.kt').count('collectIsFocusedAsState()') == 3,
+ 'stage8 jalali picker has weekday header and offset': all(token in read('ui/dialogs/ShamsiCalendarPickerDialog.kt') for token in ['R.array.jalali_weekdays', 'firstDayWeekdayOffset']),
+ 'stage8 hub counts fresh-only and never roles-as-admins': all(token in read('ui/screens/PanelScreen.kt') for token in ['PanelCache.isFresh(key)', 'Admins count only']),
+})
 for name, ok in contracts.items():
     print(('PASS' if ok else 'FAIL') + ': ' + name)
 assert all(contracts.values()), 'A UX source-wiring contract failed'
