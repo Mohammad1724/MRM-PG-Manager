@@ -65,10 +65,11 @@ class UsageProgressBarTest {
         assertEquals(0.62f, observed, 0.001f)
 
         // Scroll away and back: same identity starts at the value.
-        show = false
-        rule.runOnIdle { }
-        show = true
-        rule.runOnIdle { }
+        rule.runOnIdle { show = false }
+        rule.mainClock.advanceTimeByFrame()
+        rule.runOnIdle { observed = -1f }
+        rule.runOnIdle { show = true }
+        rule.mainClock.advanceTimeByFrame()
         assertEquals(0.62f, observed, 0.001f)
     }
 
@@ -86,16 +87,19 @@ class UsageProgressBarTest {
         assertEquals(0.5f, observed, 0.001f)
 
         // Turning reduce motion off later still gets the fill-in.
-        // The main clock is paused, so runOnIdle alone never applies
-        // the show toggles: advance a frame each time so the row
-        // really leaves composition and re-enters as a fresh one.
-        MotionPrefs.reduceMotion = false
-        show = false
+        // State writes must go through runOnIdle so the snapshot
+        // apply and recomposition are ordered before the frame
+        // advance; writing from the test thread directly leaves
+        // the toggles pending while the paused clock advances,
+        // so the row never actually leaves composition.
+        rule.runOnIdle {
+            MotionPrefs.reduceMotion = false
+            show = false
+        }
         rule.mainClock.advanceTimeByFrame()
-        rule.runOnIdle { }
-        show = true
+        rule.runOnIdle { observed = -1f }
+        rule.runOnIdle { show = true }
         rule.mainClock.advanceTimeByFrame()
-        rule.runOnIdle { }
         assertTrue(
             "later fill should start from zero, was $observed",
             observed >= 0f && observed < 0.05f
