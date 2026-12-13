@@ -318,9 +318,10 @@ class InventoryEditorConsistencyTest {
                     onSave = { _, _, _, callback -> calls++; callback("Unconfirmed", true) })
             }
         }
+        rule.onNodeWithText("Original group").performTextReplacement("Changed group")
         rule.onNodeWithText(str(R.string.save_changes)).performClick()
         rule.onNodeWithText(str(R.string.save_changes)).assertIsNotEnabled()
-        rule.onNodeWithText("Original group").assertIsNotEnabled()
+        rule.onNodeWithText("Changed group").assertIsNotEnabled()
         rule.onNodeWithTag("editor_sheet_close").assertIsDisplayed()
         rule.runOnIdle { assertEquals(1, calls) }
     }
