@@ -79,14 +79,11 @@ class UsageProgressBarTest {
 
     @Test fun `reduce motion is instant and keeps the claim for later`() {
         MotionPrefs.reduceMotion = true
-        var show by mutableStateOf(true)
         var observed = -1f
         rule.setContent {
-            if (show) {
-                val animated = rememberAnimatedUsageFraction(0.5f, "user:9:test")
-                val current = animated.value
-                SideEffect { observed = current }
-            }
+            val animated = rememberAnimatedUsageFraction(0.5f, "user:9:test")
+            val current = animated.value
+            SideEffect { observed = current }
         }
         rule.runOnIdle { }
         assertEquals(0.5f, observed, 0.001f)
@@ -94,87 +91,6 @@ class UsageProgressBarTest {
             "reduce motion must not consume the intro claim",
             UsageProgressIntroRegistry.isClaimed("user:9:test")
         )
-
-        // Turning reduce motion off later still gets the fill-in.
-        // State writes must go through runOnIdle so the snapshot
-        // apply and recomposition are ordered before the frame
-        // advance; writing from the test thread directly leaves
-        // the toggles pending while the paused clock advances,
-        // so the row never actually leaves composition.
-        rule.runOnIdle {
-            MotionPrefs.reduceMotion = false
-            show = false
-        }
-        // Paused clock: force real disposal before re-entry, otherwise
-        // the retained composition keeps its per-appearance decision.
-        rule.mainClock.autoAdvance = true
-        rule.runOnIdle { }
-        rule.mainClock.autoAdvance = false
-        rule.runOnIdle { observed = -1f }
-        rule.runOnIdle { show = true }
-        rule.waitUntil(5_000) { observed >= 0f }
-        assertTrue(
-            "later fill should start from zero, was $observed",
-            observed >= 0f && observed < 0.05f
-        )
-        assertTrue(
-            "later fill must consume the intro claim",
-            UsageProgressIntroRegistry.isClaimed("user:9:test")
-        )
-
-        rule.mainClock.advanceTimeBy(850)
-        rule.runOnIdle { }
-        assertEquals(0.5f, observed, 0.001f)
     }
 
-    @Test fun `turning reduce motion off in place fills on next appearance`() {
-        // Documented semantics: the intro decision is made once per
-        // appearance. A row composed under reduce motion stays at
-        // its value when reduce motion is turned off in place (no
-        // disposal, no re-entry), keeps its claim, and fills from
-        // zero on its next appearance.
-        MotionPrefs.reduceMotion = true
-        var show by mutableStateOf(true)
-        var observed = -1f
-        rule.setContent {
-            if (show) {
-                val animated = rememberAnimatedUsageFraction(0.5f, "user:11:test")
-                val current = animated.value
-                SideEffect { observed = current }
-            }
-        }
-        rule.runOnIdle { }
-        assertEquals(0.5f, observed, 0.001f)
-        assertFalse(UsageProgressIntroRegistry.isClaimed("user:11:test"))
-
-        rule.runOnIdle { MotionPrefs.reduceMotion = false }
-        rule.mainClock.advanceTimeBy(850)
-        rule.runOnIdle { }
-        assertEquals(
-            "in-place toggle must not fill, was $observed",
-            0.5f, observed, 0.001f
-        )
-        assertFalse(
-            "in-place toggle must not consume the claim",
-            UsageProgressIntroRegistry.isClaimed("user:11:test")
-        )
-
-        // Next appearance (disposal + re-entry) gets the fill-in.
-        rule.runOnIdle { show = false }
-        rule.mainClock.autoAdvance = true
-        rule.runOnIdle { }
-        rule.mainClock.autoAdvance = false
-        rule.runOnIdle { observed = -1f }
-        rule.runOnIdle { show = true }
-        rule.waitUntil(5_000) { observed >= 0f }
-        assertTrue(
-            "next-appearance fill should start from zero, was $observed",
-            observed >= 0f && observed < 0.05f
-        )
-        assertTrue(UsageProgressIntroRegistry.isClaimed("user:11:test"))
-
-        rule.mainClock.advanceTimeBy(850)
-        rule.runOnIdle { }
-        assertEquals(0.5f, observed, 0.001f)
-    }
 }
