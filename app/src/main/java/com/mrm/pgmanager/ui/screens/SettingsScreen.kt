@@ -443,7 +443,9 @@ private fun AboutFooter(appVersion: String) {
             color = theme.mutedColor, modifier = Modifier.weight(1f)
         )
         Row(
-            Modifier.heightIn(min = 48.dp).clickable(role = Role.Button) {
+            Modifier.heightIn(min = 48.dp).padding(vertical = DsSpacing.Sm).heightIn(min = 36.dp)
+                .clip(DsRadius.Md).background(theme.searchBgColor)
+                .clickable(role = Role.Button) {
                     runCatching {
                         context.startActivity(
                             android.content.Intent(
@@ -452,8 +454,7 @@ private fun AboutFooter(appVersion: String) {
                             )
                         )
                     }
-                }.padding(vertical = DsSpacing.Sm).heightIn(min = 36.dp)
-                .clip(DsRadius.Md).background(theme.searchBgColor)
+                }
                 .padding(horizontal = DsSpacing.Md, vertical = DsSpacing.Xs),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(DsSpacing.Xs)
@@ -703,9 +704,9 @@ private fun CustomColorCard(themeState: ThemeState, onThemeChange: (ThemeState) 
 
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md)) {
             Box(
-                Modifier.weight(1f).heightIn(min = 48.dp).clickable(role = Role.Button) { onThemeChange(themeState.copy(customColor = preview)) }
-                    .padding(vertical = DsSpacing.Xs).heightIn(min = 40.dp)
+                Modifier.weight(1f).heightIn(min = 48.dp).padding(vertical = DsSpacing.Xs).heightIn(min = 40.dp)
                     .clip(DsRadius.Md).background(preview.copy(.18f))
+                    .clickable(role = Role.Button) { onThemeChange(themeState.copy(customColor = preview)) }
                     .border(BorderStroke(1.dp, preview.copy(.4f)), DsRadius.Md)
                     ,
                 contentAlignment = Alignment.Center
@@ -717,9 +718,9 @@ private fun CustomColorCard(themeState: ThemeState, onThemeChange: (ThemeState) 
             }
             if (activeCustom != null) {
                 Box(
-                    Modifier.weight(1f).heightIn(min = 48.dp).clickable(role = Role.Button) { onThemeChange(themeState.copy(customColor = null)) }
-                        .padding(vertical = DsSpacing.Xs).heightIn(min = 40.dp)
+                    Modifier.weight(1f).heightIn(min = 48.dp).padding(vertical = DsSpacing.Xs).heightIn(min = 40.dp)
                         .clip(DsRadius.Md).background(GlassRed.copy(.10f))
+                        .clickable(role = Role.Button) { onThemeChange(themeState.copy(customColor = null)) }
                         .border(BorderStroke(1.dp, GlassRed.copy(.3f)), DsRadius.Md)
                         ,
                     contentAlignment = Alignment.Center
