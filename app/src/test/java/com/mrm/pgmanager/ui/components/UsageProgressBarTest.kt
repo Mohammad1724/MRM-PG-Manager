@@ -20,7 +20,9 @@ import org.robolectric.annotation.Config
  * Fill-in contract for usage bars: first appearance of a row animates
  * from zero, scroll recycling / recomposition of the same identity
  * does not replay, and reduce motion is instant without consuming
- * the first-appearance claim.
+ * the first-appearance claim. The intro decision is per appearance:
+ * turning reduce motion off while a row stays composed does not
+ * fill in place; the fill happens on its next appearance.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
@@ -118,24 +120,45 @@ class UsageProgressBarTest {
         assertEquals(0.5f, observed, 0.001f)
     }
 
-    @Test fun `turning reduce motion off in place still fills from zero`() {
-        // The row stays composed across the toggle (settings switch
-        // over a live list): no disposal, no re-entry. The intro
-        // decision must react to reduce motion itself.
+    @Test fun `turning reduce motion off in place fills on next appearance`() {
+        // Documented semantics: the intro decision is made once per
+        // appearance. A row composed under reduce motion stays at
+        // its value when reduce motion is turned off in place (no
+        // disposal, no re-entry), keeps its claim, and fills from
+        // zero on its next appearance.
         MotionPrefs.reduceMotion = true
+        var show by mutableStateOf(true)
         var observed = -1f
         rule.setContent {
-            val animated = rememberAnimatedUsageFraction(0.5f, "user:11:test")
-            observed = animated.value
+            if (show) {
+                val animated = rememberAnimatedUsageFraction(0.5f, "user:11:test")
+                observed = animated.value
+            }
         }
         rule.runOnIdle { }
         assertEquals(0.5f, observed, 0.001f)
         assertFalse(UsageProgressIntroRegistry.isClaimed("user:11:test"))
 
         rule.runOnIdle { MotionPrefs.reduceMotion = false }
+        rule.mainClock.advanceTimeBy(850)
+        rule.runOnIdle { }
+        assertEquals(
+            "in-place toggle must not fill, was $observed",
+            0.5f, observed, 0.001f
+        )
+        assertFalse(
+            "in-place toggle must not consume the claim",
+            UsageProgressIntroRegistry.isClaimed("user:11:test")
+        )
+
+        // Next appearance (disposal + re-entry) gets the fill-in.
+        rule.runOnIdle { show = false }
+        rule.mainClock.advanceTimeByFrame()
+        rule.runOnIdle { observed = -1f }
+        rule.runOnIdle { show = true }
         rule.mainClock.advanceTimeByFrame()
         assertTrue(
-            "in-place fill should start from zero, was $observed",
+            "next-appearance fill should start from zero, was $observed",
             observed >= 0f && observed < 0.05f
         )
         assertTrue(UsageProgressIntroRegistry.isClaimed("user:11:test"))

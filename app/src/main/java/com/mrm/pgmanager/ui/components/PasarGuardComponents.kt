@@ -1111,10 +1111,13 @@ internal object UsageProgressIntroRegistry {
  * two count in sync. On the first appearance of [introKey] it fills
  * from zero; later recompositions, scroll recycling and view-mode
  * switches start at the value. Value changes after that (renewal,
- * reset, refresh) slide from the previous value. Reduce motion is
- * instant and does not consume the claim, so turning it off later
- * still gets the intro. The returned holder is meant to be read in
- * the draw phase (bar) or in a leaf percent composable only.
+ * reset, refresh) slide from the previous value. The intro decision
+ * is made once per appearance: reduce motion at appearance is
+ * instant and does not consume the claim, and turning it off while
+ * the row stays composed does not fill in place — the fill happens
+ * on the next appearance (disposal/re-entry). The returned holder
+ * is meant to be read in the draw phase (bar) or in a leaf percent
+ * composable only.
  */
 /** Animated fraction plus whether this composition claimed the intro. */
 class AnimatedUsageFraction internal constructor(
@@ -1126,69 +1129,57 @@ class AnimatedUsageFraction internal constructor(
 fun rememberAnimatedUsageFraction(progress: Float, introKey: String? = null): AnimatedUsageFraction {
     val target = progress.coerceIn(0f, 1f)
     val reduceMotion = MotionPrefs.reduceMotion
-    // The intro decision must react to reduce motion, not just to the
-    // row identity: a row first composed under reduce motion keeps its
-    // claim, and turning reduce motion off while the row is still
-    // composed (settings toggle over a live list) must still play the
-    // fill-in. The claim itself is taken in the effect below, never
-    // during composition: a composition can be discarded/restarted
-    // after its remember calculations ran, and a claim consumed by a
-    // discarded composition left the applied one believing the intro
-    // was already taken (value presented at target, no fill). Reading
-    // isClaimed here is side-effect free; the reduce-motion toggle
-    // recomposes this row, so the gate below sees the fresh claim
-    // state exactly when it matters.
+    // Intro semantics are per appearance, decided exactly once when
+    // this composition first applies: motion allowed + identity
+    // unclaimed -> claim it and fill from zero. Reduce motion at
+    // appearance does not consume the claim, and toggling it off
+    // while composed does not replay in place; the next appearance
+    // decides again. The claim is taken in the effect, never during
+    // composition, so a discarded composition cannot consume it.
+    val decidedState = remember(introKey) { mutableStateOf(false) }
     val claimedIntroState = remember(introKey) { mutableStateOf(false) }
     val introRunningState = remember(introKey) { mutableStateOf(false) }
     val introDoneState = remember(introKey) { mutableStateOf(false) }
-    val animateIntro = claimedIntroState.value ||
-        (!reduceMotion && !introDoneState.value &&
-            (introKey == null || !UsageProgressIntroRegistry.isClaimed(introKey)))
+    val animateIntro = claimedIntroState.value
     val animatable = remember(introKey) { Animatable(target) }
     LaunchedEffect(introKey, reduceMotion, target) {
+        if (!decidedState.value) {
+            decidedState.value = true
+            claimedIntroState.value = !reduceMotion &&
+                (introKey == null || UsageProgressIntroRegistry.claim(introKey))
+        }
         when {
             reduceMotion -> {
                 introRunningState.value = false
+                if (claimedIntroState.value) introDoneState.value = true
                 animatable.snapTo(target)
             }
-            !introDoneState.value -> {
-                // Claim exactly once, from applied composition only.
-                // A recycled row whose claim was already taken (by an
-                // earlier composition of the same identity) just
-                // slides from its current value.
-                val claimed = claimedIntroState.value || introKey == null ||
-                    UsageProgressIntroRegistry.claim(introKey)
-                if (claimed) {
-                    claimedIntroState.value = true
-                    if (!introRunningState.value) {
-                        animatable.snapTo(0f)
-                        introRunningState.value = true
-                    }
-                    animatable.animateTo(target, DsAnim.counter())
-                    introDoneState.value = true
-                    introRunningState.value = false
-                } else {
-                    animatable.animateTo(target, DsAnim.counter())
+            claimedIntroState.value && !introDoneState.value -> {
+                if (!introRunningState.value) {
+                    animatable.snapTo(0f)
+                    introRunningState.value = true
                 }
+                animatable.animateTo(target, DsAnim.counter())
+                introDoneState.value = true
+                introRunningState.value = false
             }
             else -> animatable.animateTo(target, DsAnim.counter())
         }
     }
-    // introRunning flips only after the value has actually snapped to
-    // zero, so the presented fraction can gate on it synchronously:
-    // from the composition that may claim the intro until the snap
-    // lands, readers see 0, never the pre-intro value.
-    val presented = remember(animatable, claimedIntroState, introKey) {
+    // Gate the presented value at zero from first composition until
+    // the snap lands, but only while an intro is actually pending:
+    // undecided + unclaimed, or claimed and not yet running. A row
+    // decided under reduce motion (or already claimed elsewhere)
+    // presents its value, and an in-place reduce-motion toggle
+    // never reopens the gate.
+    val presented = remember(animatable, decidedState, claimedIntroState, introKey) {
         derivedStateOf {
-            val mayClaim = claimedIntroState.value ||
-                (introKey == null || !UsageProgressIntroRegistry.isClaimed(introKey))
-            if (mayClaim && !introRunningState.value &&
-                !introDoneState.value && !MotionPrefs.reduceMotion
-            ) {
-                0f
-            } else {
-                animatable.value
-            }
+            val awaitingIntro = !introRunningState.value && !introDoneState.value &&
+                !MotionPrefs.reduceMotion &&
+                (claimedIntroState.value ||
+                    (!decidedState.value &&
+                        (introKey == null || !UsageProgressIntroRegistry.isClaimed(introKey))))
+            if (awaitingIntro) 0f else animatable.value
         }
     }
     return remember(presented, animateIntro) { AnimatedUsageFraction(presented, animateIntro) }
@@ -1237,8 +1228,8 @@ fun PGProgressBar(
     // Colour starts at introFill on the claimed first appearance and
     // blends to the band colour over the same counter duration; after
     // that, band changes keep blending from the previous colour.
-    // Keyed on animateIntro too: an intro claimed late (reduce motion
-    // turned off over a live row) must still start from introFill.
+    // Keyed on animateIntro too: the claim lands in an effect after
+    // first composition, and the fill must still start from introFill.
     // Snap while not started so the colour jumps to introFill instead
     // of blending backwards to it, then blends to the band colour.
     var colorStarted by remember(introKey, animatedProgress.animateIntro) {
