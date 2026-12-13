@@ -511,16 +511,19 @@ internal fun appSheetShouldDismissOnRelease(
  * grows/shrinks with detent travel (layout height). Local deltas therefore
  * feed back on themselves: finger +2px, sheet +2px, next local delta ~0 or
  * negative, sheet steps back up — the visible tremble on a slow pull, and
- * a velocity tracker fed noise. [localToRoot] accounts for the layout
- * placement (including height growth); the layer translation is not part
- * of layout coordinates, so it is added explicitly. Root deltas are then
- * exactly the finger's travel: 1:1, never reversing while the finger
- * keeps moving one way.
+ * a velocity tracker fed noise. [localToRoot] already accounts for both
+ * the layout placement (including height growth) AND the layer
+ * translation, so adding the translation again double-counts it: every
+ * move event then reports the finger travel plus the sheet's own travel,
+ * the sheet races ahead of the finger and crosses the dismiss gate after
+ * a short pull. Root deltas from [localToRoot] alone are exactly the
+ * finger's travel: 1:1, never reversing while the finger keeps moving
+ * one way.
  */
 internal fun appSheetRootDragPosition(
     localToRoot: Offset,
-    sheetTranslationYPx: Float
-): Offset = Offset(localToRoot.x, localToRoot.y + sheetTranslationYPx)
+    @Suppress("UNUSED_PARAMETER") sheetTranslationYPx: Float
+): Offset = localToRoot
 
 /** TalkBack custom actions offered on the sheet handle. */
 internal enum class AppSheetAccessibilityAction { Expand, Collapse, Dismiss }

@@ -217,26 +217,22 @@ class ContrastA11yStage7Test {
     }
 
     @Test fun `slow frame drag tracks the finger 1 to 1 without reversal`() {
-        // Simulate the feedback loop that trembled: the finger moves down
-        // 2px per event in root space and the sheet follows it exactly, so
-        // the LOCAL y never changes. Local deltas would read 0/negative
-        // and step the sheet back up; root deltas must stay +2 every event.
-        val layoutTopY = 400f
+        // localToRoot already includes the sheet layer translation, so
+        // its result IS the finger root position. Adding the translation
+        // again double-counts: the sheet races ahead of the finger and
+        // crosses the dismiss gate after a short pull.
         var fingerRootY = 440f
         var translationY = 0f
         var lastRootY = appSheetRootDragPosition(
-            Offset(100f, layoutTopY + (fingerRootY - layoutTopY - translationY)),
-            translationY
+            Offset(100f, fingerRootY), translationY
         ).y
         assertEquals(fingerRootY, lastRootY, 0.001f)
         repeat(20) {
             fingerRootY += 2f
-            val localY = fingerRootY - layoutTopY - translationY
             val rootY = appSheetRootDragPosition(
-                Offset(100f, layoutTopY + localY), translationY
+                Offset(100f, fingerRootY), translationY
             ).y
             assertEquals("root delta must equal finger travel", 2f, rootY - lastRootY, 0.001f)
-            // Sheet follows the finger 1:1.
             translationY += rootY - lastRootY
             lastRootY = rootY
         }
