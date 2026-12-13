@@ -1,6 +1,7 @@
 package com.mrm.pgmanager.ui.components
 
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -52,7 +53,8 @@ class UsageProgressBarTest {
         rule.setContent {
             if (show) {
                 val animated = rememberAnimatedUsageFraction(0.62f, "user:7:test")
-                observed = animated.value
+                val current = animated.value
+                SideEffect { observed = current }
             }
         }
         rule.runOnIdle { }
@@ -82,7 +84,8 @@ class UsageProgressBarTest {
         rule.setContent {
             if (show) {
                 val animated = rememberAnimatedUsageFraction(0.5f, "user:9:test")
-                observed = animated.value
+                val current = animated.value
+                SideEffect { observed = current }
             }
         }
         rule.runOnIdle { }
@@ -137,7 +140,8 @@ class UsageProgressBarTest {
         rule.setContent {
             if (show) {
                 val animated = rememberAnimatedUsageFraction(0.5f, "user:11:test")
-                observed = animated.value
+                val current = animated.value
+                SideEffect { observed = current }
             }
         }
         rule.runOnIdle { }
