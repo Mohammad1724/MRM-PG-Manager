@@ -254,7 +254,7 @@ class MonitoringWorker(context: Context, params: WorkerParameters) : CoroutineWo
                     store.claimAlertFlag(session, key)
                 ) {
                     delivered = NotificationHelper.post(applicationContext, id, NotificationHelper.CHANNEL_SYSTEM, title, body, targetTab = NotificationHelper.DEST_STATISTICS, kind = if (key == "capacity") "capacity" else "system_health", targetSession = session)
-                    if (!delivered) store.saveAlertFlag(session, key, false)
+                    if (delivered == false) store.saveAlertFlag(session, key, false)
                 } else if (alertShouldFire(condition, enabled, latched)) {
                     // The other engine claimed it first.
                     delivered = true
