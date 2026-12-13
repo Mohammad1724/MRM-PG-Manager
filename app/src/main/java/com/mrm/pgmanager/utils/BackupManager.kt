@@ -406,7 +406,7 @@ object BackupManager {
             val notes = entry.strictString("notes")
             val ownerAdmin = entry.strictString("ownerAdmin")
             if (username.isBlank() || username.length > 256 ||
-                amount < 0L || markedAt <= 0L || userId < 0L ||
+                amount < 0L || markedAt < 0L || userId < 0L ||
                 currency.length > 16 || notes.length > 2000 || ownerAdmin.length > 256
             ) invalidBackup()
             val debtor = com.mrm.pgmanager.data.model.DebtorInfo(
@@ -430,6 +430,38 @@ object BackupManager {
         return debtors
     }
 
+    /** Strictly typed monitoring section; shared by inspect and restore. */
+    private fun parseMonitoring(data: JSONObject): com.mrm.pgmanager.data.model.MonitoringSettings? {
+        val m = data.strictObject("monitoring") ?: return null
+        return com.mrm.pgmanager.data.model.MonitoringSettings(
+            autoRefreshEnabled = m.strictBoolean("auto", true),
+            refreshIntervalSeconds = m.strictInt("interval", 10).coerceIn(5, 3600),
+            refreshWhileAppOpen = m.strictBoolean("always", false),
+            notificationsEnabled = m.strictBoolean("notify_enabled", true),
+            notifyUserActions = m.strictBoolean("notify_actions", true),
+            notifyLimited = m.strictBoolean("notify_limited", true),
+            notifyExpired = m.strictBoolean("notify_expired", true),
+            notifyNearLimit = m.strictBoolean("notify_near_limit", true),
+            nearLimitPercent = m.strictInt("limit_percent", 80).coerceIn(10, 100),
+            notifyNearExpiry = m.strictBoolean("notify_near_expiry", true),
+            nearExpiryDays = m.strictInt("expiry_days", 1).coerceIn(1, 30),
+            notifySystemHealth = m.strictBoolean("notify_system", true),
+            cpuThreshold = m.strictInt("cpu", 85).coerceIn(50, 100),
+            ramThreshold = m.strictInt("ram", 85).coerceIn(50, 100),
+            diskThreshold = m.strictInt("disk", 90).coerceIn(50, 100),
+            notifyPanelOffline = m.strictBoolean("notify_panel_offline", true),
+            notifyNodeOffline = m.strictBoolean("notify_node_offline", true),
+            offlineCacheEnabled = m.strictBoolean("offline_cache", true),
+            notifyCapacity = m.strictBoolean("notify_capacity", false),
+            capacityOnlineLimit = m.strictInt("capacity_online", 500).coerceIn(10, 10000),
+            debtorAutoDisableEnabled = m.strictBoolean("debtor_auto_disable", false),
+            debtorAutoDisableAfterHours = m.strictInt("debtor_auto_hours", 24).coerceIn(1, 720),
+            notifyDebtor = m.strictBoolean("notify_debtor", true),
+            notifyDebtorOverdue = m.strictBoolean("notify_debtor_overdue", true),
+            debtorCurrency = m.strictString("debtor_currency").take(16)
+        )
+    }
+
     private fun parseBackupInfo(obj: JSONObject, encrypted: Boolean): BackupInfo {
         val meta = obj.strictObject("_meta") ?: invalidBackup()
         val data = obj.strictObject("data") ?: invalidBackup()
@@ -437,6 +469,9 @@ object BackupManager {
         if (version <= 0) invalidBackup()
         if (version > BACKUP_VERSION) throw BackupFileException(BackupFileError.UNSUPPORTED)
         val appLock = data.strictObject("app_lock")
+        // Wrong-typed settings must reject at inspect time too, not only
+        // after the user confirms the restore.
+        parseMonitoring(data)
         return BackupInfo(
             version = version,
             createdAt = meta.strictLong("ts", 0L),
@@ -558,34 +593,7 @@ object BackupManager {
             }
             // پایش — آستانه‌ها به بازه‌های خودِ تنظیمات محدود می‌شوند تا
             // مقدارِ دست‌کاری‌شده هشدار را بی‌صدا خاموش/همیشه‌روشن نکند.
-            data.strictObject("monitoring")?.let { m ->
-                val monitoring = com.mrm.pgmanager.data.model.MonitoringSettings(
-                    autoRefreshEnabled = m.strictBoolean("auto", true),
-                    refreshIntervalSeconds = m.strictInt("interval", 10).coerceIn(5, 3600),
-                    refreshWhileAppOpen = m.strictBoolean("always", false),
-                    notificationsEnabled = m.strictBoolean("notify_enabled", true),
-                    notifyUserActions = m.strictBoolean("notify_actions", true),
-                    notifyLimited = m.strictBoolean("notify_limited", true),
-                    notifyExpired = m.strictBoolean("notify_expired", true),
-                    notifyNearLimit = m.strictBoolean("notify_near_limit", true),
-                    nearLimitPercent = m.strictInt("limit_percent", 80).coerceIn(10, 100),
-                    notifyNearExpiry = m.strictBoolean("notify_near_expiry", true),
-                    nearExpiryDays = m.strictInt("expiry_days", 1).coerceIn(1, 30),
-                    notifySystemHealth = m.strictBoolean("notify_system", true),
-                    cpuThreshold = m.strictInt("cpu", 85).coerceIn(50, 100),
-                    ramThreshold = m.strictInt("ram", 85).coerceIn(50, 100),
-                    diskThreshold = m.strictInt("disk", 90).coerceIn(50, 100),
-                    notifyPanelOffline = m.strictBoolean("notify_panel_offline", true),
-                    notifyNodeOffline = m.strictBoolean("notify_node_offline", true),
-                    offlineCacheEnabled = m.strictBoolean("offline_cache", true),
-                    notifyCapacity = m.strictBoolean("notify_capacity", false),
-                    capacityOnlineLimit = m.strictInt("capacity_online", 500).coerceIn(10, 10000),
-                    debtorAutoDisableEnabled = m.strictBoolean("debtor_auto_disable", false),
-                    debtorAutoDisableAfterHours = m.strictInt("debtor_auto_hours", 24).coerceIn(1, 720),
-                    notifyDebtor = m.strictBoolean("notify_debtor", true),
-                    notifyDebtorOverdue = m.strictBoolean("notify_debtor_overdue", true),
-                    debtorCurrency = m.strictString("debtor_currency").take(16)
-                )
+            parseMonitoring(data)?.let { monitoring ->
                 stages.add { editor -> store.stageMonitoringSettings(editor, monitoring) }
                 restored++
             }

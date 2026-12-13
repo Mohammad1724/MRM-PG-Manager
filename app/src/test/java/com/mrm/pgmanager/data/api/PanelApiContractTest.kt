@@ -717,7 +717,7 @@ class PanelApiContractTest {
 
     @Test fun `loginWithApiKey maps a rejected key to a 401 login failure`() {
         server.enqueue(MockResponse().setResponseCode(401).setBody("""{"detail":"Not authenticated"}"""))
-        val error = runCatching { runBlocking { PanelApi.loginWithApiKey(server.url("/").toString(), "pg_key_bad") } }.exceptionOrNull()
+        val error = runCatching { runBlocking { PanelApi.loginWithApiKey(server.url("/").toString(), "pg_key_123e4567-e89b-42d3-a456-426614174000") } }.exceptionOrNull()
         assertTrue(error != null)
         assertTrue(PanelApi.isUnauthorized(error))
     }
