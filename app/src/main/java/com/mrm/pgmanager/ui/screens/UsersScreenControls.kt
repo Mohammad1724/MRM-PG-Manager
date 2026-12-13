@@ -128,12 +128,12 @@ internal fun StatGlassCard(icon: AppIcon, label: String, value: String, accent: 
     val shape = DsRadius.Lg
     Box(
         modifier = modifier
-            // کارتِ آماری: ۷۲dp حداقل است؛ با فونتِ بزرگ‌شده دو سطر متن جا می‌شود.
-            .heightIn(min = 72.dp)
+            // کارتِ آماری: ۶۴dp حداقل است؛ با فونتِ بزرگ‌شده دو سطر متن جا می‌شود.
+            .heightIn(min = 64.dp)
             .clip(shape)
             .background(theme.cardSurfaceColor)
             .border(BorderStroke(DsBorder.Hairline, theme.borderColor), shape)
-            .padding(horizontal = DsSpacing.Mid, vertical = DsSpacing.Mid)
+            .padding(horizontal = DsSpacing.Mid, vertical = DsSpacing.Md)
     ) {
         // فاز ۹ (رفعِ رگرسیونِ فاز ۷.۴): این‌جا قبلاً `fillMaxSize()` + `SpaceBetween`
         // بود. تا وقتی کارت ارتفاعِ *قطعی* داشت (`height(72.dp)`) مشکلی نبود، ولی با
@@ -141,7 +141,7 @@ internal fun StatGlassCard(icon: AppIcon, label: String, value: String, accent: 
         // جمع‌شوندهٔ صفحهٔ کاربران والد فضای زیادی پیشنهاد می‌دهد، پس کارت تا ته صفحه
         // کش می‌آمد و عدد — به‌خاطرِ SpaceBetween — زیرِ نوارِ ناوبری گم می‌شد.
         // حالا ارتفاع را *محتوا* تعیین می‌کند و کفِ ۷۲dp سرِ جایش است.
-        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(DsSpacing.Sm)) {
+        Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(DsSpacing.Xs)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md)) {
                 val isGold = accent == theme.accentPrimary
                 val iconBg = if (isGold) { if (theme.isDark) theme.accentPrimary.copy(0.15f) else theme.accentPrimary.copy(alpha = 0.12f) } else accent.copy(0.10f)
@@ -178,7 +178,7 @@ internal fun SkeletonCard(modifier: Modifier = Modifier) {
     // می‌شود، نه اینکه شش‌هفت کارتِ اسکلت هر ۱۶ میلی‌ثانیه recompose شوند.
     val shape = DsRadius.Lg
     val cardColor = theme.cardBgColor
-    Box(modifier = modifier.clearAndSetSemantics {}.clip(shape).drawBehind { drawRect(cardColor.copy(alpha = alpha.value)) }.border(BorderStroke(DsBorder.Hairline, theme.borderColor), shape).height(120.dp))
+    Box(modifier = modifier.clearAndSetSemantics {}.clip(shape).drawBehind { drawRect(cardColor.copy(alpha = alpha.value)) }.border(BorderStroke(DsBorder.Hairline, theme.borderColor), shape).height(84.dp))
 }
 
 @Composable
@@ -367,7 +367,7 @@ internal fun FilterAndControlBar(
             val (viewPill, viewPillFraction) = rememberSlidingPill(viewMode.ordinal, ViewMode.entries.size)
             Row(
                 Modifier
-                    .then(viewPill.containerModifier(theme.accentPrimary, theme.primaryEdge, 8.dp, viewPillFraction))
+                    .then(viewPill.containerModifier(theme.primaryFill, theme.primaryEdge, 8.dp, viewPillFraction))
                     .selectableGroup()
             ) {
                 ViewModeIcon(AppIcon.GridView, stringResource(R.string.us_view_grid), viewMode == ViewMode.GRID, viewPill.itemModifier(0)) { onViewModeChange(ViewMode.GRID) }

@@ -85,6 +85,10 @@ class UsageProgressBarTest {
         }
         rule.runOnIdle { }
         assertEquals(0.5f, observed, 0.001f)
+        assertFalse(
+            "reduce motion must not consume the intro claim",
+            UsageProgressIntroRegistry.isClaimed("user:9:test")
+        )
 
         // Turning reduce motion off later still gets the fill-in.
         // State writes must go through runOnIdle so the snapshot
@@ -104,6 +108,37 @@ class UsageProgressBarTest {
             "later fill should start from zero, was $observed",
             observed >= 0f && observed < 0.05f
         )
+        assertTrue(
+            "later fill must consume the intro claim",
+            UsageProgressIntroRegistry.isClaimed("user:9:test")
+        )
+
+        rule.mainClock.advanceTimeBy(850)
+        rule.runOnIdle { }
+        assertEquals(0.5f, observed, 0.001f)
+    }
+
+    @Test fun `turning reduce motion off in place still fills from zero`() {
+        // The row stays composed across the toggle (settings switch
+        // over a live list): no disposal, no re-entry. The intro
+        // decision must react to reduce motion itself.
+        MotionPrefs.reduceMotion = true
+        var observed = -1f
+        rule.setContent {
+            val animated = rememberAnimatedUsageFraction(0.5f, "user:11:test")
+            observed = animated.value
+        }
+        rule.runOnIdle { }
+        assertEquals(0.5f, observed, 0.001f)
+        assertFalse(UsageProgressIntroRegistry.isClaimed("user:11:test"))
+
+        rule.runOnIdle { MotionPrefs.reduceMotion = false }
+        rule.mainClock.advanceTimeByFrame()
+        assertTrue(
+            "in-place fill should start from zero, was $observed",
+            observed >= 0f && observed < 0.05f
+        )
+        assertTrue(UsageProgressIntroRegistry.isClaimed("user:11:test"))
 
         rule.mainClock.advanceTimeBy(850)
         rule.runOnIdle { }

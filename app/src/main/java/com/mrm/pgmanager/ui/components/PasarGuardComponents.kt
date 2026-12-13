@@ -26,19 +26,24 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Text
-import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.snap
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.unit.LayoutDirection
 import com.mrm.pgmanager.ui.designsystem.DsAnim
@@ -49,6 +54,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.addOutline
@@ -65,6 +71,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.Dp
@@ -284,15 +291,15 @@ fun PGTabBar(
     val unsavedLabel = stringResource(R.string.tab_unsaved_changes)
     // 12sp SemiBold is not WCAG "large text", so the selected label needs
     // the 4.5:1 readable-content logic, not onPrimary's 3:1 button rule.
-    val selectedContent = remember(theme.accentPrimary) {
+    val selectedContent = remember(theme.primaryFill) {
         Color(WcagContrast.contentOnAccent(
-            theme.accentPrimary.toArgb(), DsAccent.OnAccentInk.toArgb()))
+            theme.primaryFill.toArgb(), DsAccent.OnAccentInk.toArgb()))
     }
     // One sliding pill behind the tabs (measured geometry, RTL-safe);
     // items no longer paint their own selected surface.
     val (pill, pillFraction) = rememberSlidingPill(selectedIndex, labels.size, pagerFraction)
     val pillModifier = pill.containerModifier(
-        theme.accentPrimary, theme.primaryEdge, 12.dp - DsSpacing.Xs, pillFraction
+        theme.primaryFill, theme.primaryEdge, 12.dp - DsSpacing.Xs, pillFraction
     )
     fun dirtyDescription(index: Int, label: String): String? =
         if (index in dirtyIndices) {
@@ -303,13 +310,40 @@ fun PGTabBar(
     // نمی‌شکنند (زیرساخت ۶ تب دارد و شکستنِ ۵+۱ هم زشت بود هم جای عمودی می‌گرفت).
     if (singleRow) {
         val rowScroll = rememberScrollState()
+        val tabLayoutDirection = LocalLayoutDirection.current
+        val tabDensity = androidx.compose.ui.platform.LocalDensity.current.density
+        val tabTrackColor = theme.searchBgColor
         Row(
             modifier.fillMaxWidth()
-                .clip(DsRadius.Lg).background(theme.searchBgColor)
+                .clip(DsRadius.Lg)
+                // Edge fade where more tabs hide off-screen: a label cut
+                // mid-word at the container edge read as a layout defect,
+                // not as scrollability. Draw-phase scroll reads only.
+                .drawWithContent {
+                    drawContent()
+                    val fadeWidth = 28.dp.toPx()
+                    val forwardAtRight = tabLayoutDirection == LayoutDirection.Ltr
+                    fun fade(atRight: Boolean) {
+                        val startX = if (atRight) size.width - fadeWidth else 0f
+                        val endX = if (atRight) size.width else fadeWidth
+                        drawRect(
+                            brush = Brush.horizontalGradient(
+                                colors = listOf(tabTrackColor.copy(alpha = 0f), tabTrackColor),
+                                startX = if (atRight) startX else endX,
+                                endX = if (atRight) endX else startX
+                            ),
+                            topLeft = Offset(startX, 0f),
+                            size = Size(fadeWidth, size.height)
+                        )
+                    }
+                    if (rowScroll.canScrollForward) fade(atRight = forwardAtRight)
+                    if (rowScroll.canScrollBackward) fade(atRight = !forwardAtRight)
+                }
+                .background(theme.searchBgColor)
                 .border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Lg)
                 .then(pillModifier)
                 .horizontalScroll(rowScroll)
-                .padding(horizontal = DsSpacing.Xs, vertical = if (compact) 0.dp else DsSpacing.Xs)
+                .padding(horizontal = DsSpacing.Xs)
                 .selectableGroup(),
             horizontalArrangement = Arrangement.spacedBy(DsSpacing.Xs)
         ) {
@@ -317,13 +351,30 @@ fun PGTabBar(
                 val selected = index == selectedIndex
                 val interaction = remember { MutableInteractionSource() }
                 val bringIntoView = remember { BringIntoViewRequester() }
+                var itemWidthPx by remember { mutableIntStateOf(0) }
+                var itemHeightPx by remember { mutableIntStateOf(0) }
                 // Precomposed pager neighbours must not ask ancestor pagers
                 // to reveal them. Only the visible page may reveal its tabs.
-                LaunchedEffect(selected, labels, pageActive) {
-                    if (selected && pageActive) bringIntoView.bringIntoView()
+                // Reveal WITH margin: bare bringIntoView() parks the tab
+                // flush against the container edge, pill touching the
+                // border and the neighbour cut mid-word.
+                LaunchedEffect(selected, labels, pageActive, itemWidthPx) {
+                    if (selected && pageActive && itemWidthPx > 0) {
+                        val marginPx = 28f * tabDensity
+                        bringIntoView.bringIntoView(
+                            Rect(
+                                left = -marginPx,
+                                top = 0f,
+                                right = itemWidthPx + marginPx,
+                                bottom = itemHeightPx.toFloat()
+                            )
+                        )
+                    }
                 }
                 Box(
-                    Modifier.bringIntoViewRequester(bringIntoView).heightIn(min = DsComponent.MinTouchTarget).widthIn(min = DsComponent.MinTouchTarget)
+                    Modifier.bringIntoViewRequester(bringIntoView)
+                        .onSizeChanged { itemWidthPx = it.width; itemHeightPx = it.height }
+                        .heightIn(min = DsComponent.MinTouchTarget).widthIn(min = DsComponent.MinTouchTarget)
                         .selectable(selected = selected, interactionSource = interaction, indication = null, role = Role.RadioButton, onClick = { onSelect(index) })
                         .then(dirtyDescription(index, label)?.let { desc ->
                             Modifier.semantics { contentDescription = desc }
@@ -377,7 +428,7 @@ fun PGTabBar(
             .border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Lg)
             .then(pillModifier)
             .then(if (scrollWithParent) Modifier else Modifier.verticalScroll(scrollState))
-            .padding(horizontal = DsSpacing.Xs, vertical = if (compact) 0.dp else DsSpacing.Xs)
+            .padding(horizontal = DsSpacing.Xs)
             .selectableGroup(),
         horizontalGap = DsSpacing.Xs,
         verticalGap = DsSpacing.Xs
@@ -430,15 +481,21 @@ fun PGTabBar(
             } else {
                 Box(
                     Modifier.bringIntoViewRequester(bringIntoView).heightIn(min = DsComponent.MinTouchTarget)
-                        .then(pill.itemModifier(index))
-                        .clip(DsRadius.concentric(12.dp, DsSpacing.Xs))
                         .selectable(selected = selected, role = Role.Tab, onClick = { onSelect(index) })
                         .then(dirtyDescription(index, label)?.let { desc ->
                             Modifier.semantics { contentDescription = desc }
-                        } ?: Modifier)
-                        .padding(horizontal = DsSpacing.Lg, vertical = DsSpacing.Md),
+                        } ?: Modifier),
                     contentAlignment = Alignment.Center
-                ) { labelContent() }
+                ) {
+                    Box(
+                        Modifier.padding(vertical = DsSpacing.Xs).heightIn(min = 40.dp)
+                            .then(pill.itemModifier(index))
+                            .clip(DsRadius.concentric(12.dp, DsSpacing.Xs))
+                            .testTag("pg_tab_visual_$index")
+                            .padding(horizontal = DsSpacing.Lg, vertical = DsSpacing.Md),
+                        contentAlignment = Alignment.Center
+                    ) { labelContent() }
+                }
             }
         }
     }
@@ -555,17 +612,18 @@ fun PGSegmentedControl(
     // segments must not accept edits that the in-flight save would lose.
     val active = enabled && LocalFormEnabled.current
     // 12sp label: readable 4.5:1 content on the accent, like PGTabBar.
-    val selectedContent = remember(theme.accentPrimary) {
+    val selectedContent = remember(theme.primaryFill) {
         Color(WcagContrast.contentOnAccent(
-            theme.accentPrimary.toArgb(), DsAccent.OnAccentInk.toArgb()))
+            theme.primaryFill.toArgb(), DsAccent.OnAccentInk.toArgb()))
     }
     val segmentShape = DsRadius.concentric(12.dp, DsSpacing.Xs)
     val (pill, pillFraction) = rememberSlidingPill(selectedIndex, labels.size)
     Row(
         modifier.fillMaxWidth().alpha(if (active) 1f else 0.55f).clip(DsRadius.Lg).background(theme.searchBgColor)
             .border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Lg)
-            .then(pill.containerModifier(theme.accentPrimary, theme.primaryEdge, 12.dp - DsSpacing.Xs, pillFraction))
-            .padding(DsSpacing.Xs).selectableGroup(),
+            .then(pill.containerModifier(theme.primaryFill, theme.primaryEdge, 12.dp - DsSpacing.Xs, pillFraction))
+            // Horizontal only: 48dp total, 40dp pill visual (was 56dp).
+            .padding(horizontal = DsSpacing.Xs).selectableGroup(),
         horizontalArrangement = Arrangement.spacedBy(DsSpacing.Xs)
     ) {
         labels.forEachIndexed { index, label ->
@@ -573,20 +631,25 @@ fun PGSegmentedControl(
             val interaction = remember { MutableInteractionSource() }
             Box(
                 Modifier.weight(1f).heightIn(min = 48.dp)
-                    .then(pill.itemModifier(index))
-                    .clip(segmentShape)
-                    .indication(interaction, LocalIndication.current)
-                    .selectable(selected = selected, enabled = active, interactionSource = interaction, indication = null, role = Role.RadioButton, onClick = { onSelect(index) })
-                    .padding(horizontal = DsSpacing.Lg, vertical = DsSpacing.Sm),
+                    .selectable(selected = selected, enabled = active, interactionSource = interaction, indication = null, role = Role.RadioButton, onClick = { onSelect(index) }),
                 contentAlignment = Alignment.Center
             ) {
-                Text(
-                    label, fontSize = DsFont.Body, fontWeight = FontWeight.SemiBold,
-                    color = dsAnimateColor(
-                        if (selected) selectedContent else theme.tertiaryColor, "pgSegmentContent"
-                    ),
-                    maxLines = 1, overflow = TextOverflow.Ellipsis
-                )
+                Box(
+                    Modifier.fillMaxWidth().padding(vertical = DsSpacing.Xs).heightIn(min = 40.dp)
+                        .then(pill.itemModifier(index))
+                        .clip(segmentShape)
+                        .indication(interaction, LocalIndication.current)
+                        .padding(horizontal = DsSpacing.Lg, vertical = DsSpacing.Sm),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        label, fontSize = DsFont.Body, fontWeight = FontWeight.SemiBold,
+                        color = dsAnimateColor(
+                            if (selected) selectedContent else theme.tertiaryColor, "pgSegmentContent"
+                        ),
+                        maxLines = 1, overflow = TextOverflow.Ellipsis
+                    )
+                }
             }
         }
     }
@@ -613,11 +676,11 @@ fun PGFilterChip(
     // Multi-select chips have no track for a pill to travel on, so the
     // surface/border/label colours crossfade instead of snapping.
     val chipBackground = dsAnimateColor(
-        if (selected) theme.accentPrimary else theme.searchBgColor, "pgChipBackground"
+        if (selected) theme.primaryFill else theme.searchBgColor, "pgChipBackground"
     )
     val chipBorder = dsAnimateColor(
         when {
-            selected -> theme.accentPrimary
+            selected -> theme.primaryFill
             danger -> DsSemantic.Danger.copy(alpha = 0.55f)
             else -> theme.borderColor
         }, "pgChipBorder"
@@ -1035,6 +1098,10 @@ internal object UsageProgressIntroRegistry {
         return true
     }
 
+    /** Diagnostic seam: whether [key]'s intro was already claimed. */
+    @Synchronized
+    fun isClaimed(key: String): Boolean = key in seen
+
     @Synchronized
     fun clearForTest() = seen.clear()
 }
@@ -1058,18 +1125,58 @@ class AnimatedUsageFraction internal constructor(
 @Composable
 fun rememberAnimatedUsageFraction(progress: Float, introKey: String? = null): AnimatedUsageFraction {
     val target = progress.coerceIn(0f, 1f)
-    val animateIntro = remember(introKey) {
-        !MotionPrefs.reduceMotion &&
-            (introKey == null || UsageProgressIntroRegistry.claim(introKey))
+    val reduceMotion = MotionPrefs.reduceMotion
+    // The intro decision must react to reduce motion, not just to the
+    // row identity: a row first composed under reduce motion keeps its
+    // claim, and turning reduce motion off while the row is still
+    // composed (settings toggle over a live list) must still play the
+    // fill-in. Keying only on introKey cached "no intro" for the whole
+    // composition and the claim was never taken. Under reduce motion
+    // the claim is not consumed; the first non-reduce composition
+    // claims it exactly once.
+    val animateIntroState = remember(introKey, reduceMotion) {
+        mutableStateOf(
+            !reduceMotion &&
+                (introKey == null || UsageProgressIntroRegistry.claim(introKey))
+        )
     }
-    var started by remember(introKey) { mutableStateOf(!animateIntro) }
-    LaunchedEffect(introKey) { started = true }
-    val animated = animateFloatAsState(
-        targetValue = if (started) target else 0f,
-        animationSpec = DsAnim.counter(),
-        label = "usageBar"
-    )
-    return remember(animated, animateIntro) { AnimatedUsageFraction(animated, animateIntro) }
+    val animateIntro = animateIntroState.value
+    val animatable = remember(introKey) { Animatable(target) }
+    // introRunning flips only after the value has actually snapped to
+    // zero, so the presented fraction can gate on it synchronously:
+    // from the composition that claims the intro until the snap lands,
+    // readers see 0, never the pre-intro value.
+    val introRunningState = remember(introKey) { mutableStateOf(false) }
+    val introDoneState = remember(introKey) { mutableStateOf(false) }
+    LaunchedEffect(introKey, animateIntro, reduceMotion, target) {
+        when {
+            reduceMotion -> {
+                introRunningState.value = false
+                animatable.snapTo(target)
+            }
+            animateIntro && !introDoneState.value -> {
+                if (!introRunningState.value) {
+                    animatable.snapTo(0f)
+                    introRunningState.value = true
+                }
+                animatable.animateTo(target, DsAnim.counter())
+                introDoneState.value = true
+            }
+            else -> animatable.animateTo(target, DsAnim.counter())
+        }
+    }
+    val presented = remember(animatable, animateIntroState) {
+        derivedStateOf {
+            if (animateIntroState.value && !introRunningState.value &&
+                !introDoneState.value && !MotionPrefs.reduceMotion
+            ) {
+                0f
+            } else {
+                animatable.value
+            }
+        }
+    }
+    return remember(presented, animateIntro) { AnimatedUsageFraction(presented, animateIntro) }
 }
 
 /**
@@ -1115,13 +1222,17 @@ fun PGProgressBar(
     // Colour starts at introFill on the claimed first appearance and
     // blends to the band colour over the same counter duration; after
     // that, band changes keep blending from the previous colour.
-    var colorStarted by remember(introKey) {
+    // Keyed on animateIntro too: an intro claimed late (reduce motion
+    // turned off over a live row) must still start from introFill.
+    // Snap while not started so the colour jumps to introFill instead
+    // of blending backwards to it, then blends to the band colour.
+    var colorStarted by remember(introKey, animatedProgress.animateIntro) {
         mutableStateOf(introFill == null || !animatedProgress.animateIntro)
     }
-    LaunchedEffect(introKey) { colorStarted = true }
+    LaunchedEffect(introKey, animatedProgress.animateIntro) { colorStarted = true }
     val animatedFill = androidx.compose.animation.animateColorAsState(
         targetValue = if (colorStarted) fill else introFill ?: fill,
-        animationSpec = DsAnim.counter(),
+        animationSpec = if (colorStarted) DsAnim.counter() else snap(),
         label = "usageBarColor"
     )
     Box(

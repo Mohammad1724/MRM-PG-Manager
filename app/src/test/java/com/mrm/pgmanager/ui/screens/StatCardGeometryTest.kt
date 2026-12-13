@@ -45,7 +45,7 @@ import org.robolectric.annotation.Config
 class StatCardGeometryTest {
     @get:Rule val rule = createComposeRule()
 
-    /** سقفِ مجاز: کفِ ۷۲dp + حاشیهٔ متنِ بزرگ؛ هر چیزِ بیشتری یعنی «کش‌آمدن». */
+    /** سقفِ مجاز: کفِ ۶۴dp + حاشیهٔ متنِ بزرگ؛ هر چیزِ بیشتری یعنی «کش‌آمدن». */
     private val maxCardHeightDp = 110f
 
     // تراکمِ واقعیِ محیطِ تست؛ از داخلِ کامپوزیشن گرفته می‌شود تا به API تست وابسته نباشیم.
@@ -93,7 +93,7 @@ class StatCardGeometryTest {
                     "dp). یعنی دوباره fillMaxSize/SpaceBetween داخلِ کارت برگشته است.",
                 h <= maxPx
             )
-            assertTrue("$tag از کفِ ۷۲dp کوچک‌تر است: ${h / density}dp", h >= 72f * density - 1f)
+            assertTrue("$tag از کفِ ۶۴dp کوچک‌تر است: ${h / density}dp", h >= 64f * density - 1f)
         }
     }
 

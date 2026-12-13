@@ -236,7 +236,7 @@ fun PGRingStatCard(
     ringColor: Color = Color.Unspecified,
     centerIcon: AppIcon? = null,
     sub: String? = null,
-    minHeight: Dp = 88.dp,
+    minHeight: Dp = 84.dp,
     ringSize: Dp = 44.dp,
     trailing: @Composable (() -> Unit)? = null
 ) {
@@ -257,7 +257,7 @@ fun PGRingStatCard(
             .clip(DsRadius.Lg)
             .background(t.cardSurfaceColor)
             .border(BorderStroke(DsBorder.Hairline, t.borderColor), DsRadius.Lg)
-            .padding(horizontal = DsSpacing.Mid, vertical = DsSpacing.Mid),
+            .padding(horizontal = DsSpacing.Mid, vertical = DsSpacing.Md),
         verticalAlignment = Alignment.CenterVertically,
         // Sm (نه Mid): در کاشیِ نیم‌عرضِ ۳۶۰dp هر dp برای متن لازم است ('970.87 MB' بریده می‌شد).
         horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)
@@ -304,7 +304,7 @@ fun PGRingStatCard(
                 )
             }
             if (sub != null) {
-                // دو خط مجاز (با '\n')؛ minHeight=88dp جا را نگه می‌دارد تا کاشی‌های هم‌ردیف هم‌قد بمانند.
+                // دو خط مجاز (با '\n')؛ minHeight=84dp جا را نگه می‌دارد تا کاشی‌های هم‌ردیف هم‌قد بمانند.
                 Text(
                     sub, fontSize = DsFont.Caption, color = t.tertiaryColor, maxLines = 2,
                     overflow = TextOverflow.Ellipsis, modifier = Modifier.testTag("ring_sub"),

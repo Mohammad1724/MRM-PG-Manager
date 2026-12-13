@@ -129,12 +129,25 @@ def for_text_on(fg: int, bg: int, min_ratio: float = AA_TEXT) -> int:
 
 
 def content_on_accent(bg: int, navy: int) -> int:
-    """آینهٔ WcagContrast.contentOnAccent: سرمه‌ای، بعد سفید، بعد مشکی."""
+    """آینهٔ WcagContrast.contentOnAccent: سرمه‌ای، وگرنه سفید روی سطحِ تیره‌شده."""
     if ratio(navy, bg) >= AA_TEXT:
         return navy
-    if ratio(0xFFFFFFFF, bg) >= AA_TEXT:
-        return 0xFFFFFFFF
-    return 0xFF000000
+    return 0xFFFFFFFF
+
+
+def accent_surface(bg: int, navy: int) -> int:
+    """آینهٔ WcagContrast.accentSurfaceForContent (گام ۰٫۰۲ روشنایی HSL)."""
+    if ratio(navy, bg) >= AA_TEXT or ratio(0xFFFFFFFF, bg) >= AA_TEXT:
+        return bg
+    h, sat, l = _hsl(bg)
+    for _ in range(40):
+        l -= 0.02
+        if l <= 0.02:
+            return _from_hsl(h, sat, 0.02)
+        cand = _from_hsl(h, sat, l)
+        if ratio(0xFFFFFFFF, cand) >= AA_TEXT:
+            return cand
+    return bg
 
 
 def check(label: str, fg: int, bg: int, threshold: float) -> None:
@@ -205,7 +218,8 @@ def main() -> None:
     print("\nچراغ‌ها: محتوای روی اکسنت (AA متن ≥ ۴٫۵) و گاردِ متن/آیکون")
     for name, accent in sorted(lamps.items()):
         content = content_on_accent(accent, t["DsAccent.OnAccentInk"])
-        check(f"{name}: محتوا روی اکسنت", content, accent, AA_TEXT)
+        surface = accent_surface(accent, t["DsAccent.OnAccentInk"])
+        check(f"{name}: محتوا روی سطحِ قرص", content, surface, AA_TEXT)
         check(f"{name}: متنِ اکسنت روی بدترین سطحِ روشن",
               for_text_on(accent, worst_light), worst_light, AA_TEXT)
         check(f"{name}: متنِ اکسنت روی بدترین سطحِ تیره",

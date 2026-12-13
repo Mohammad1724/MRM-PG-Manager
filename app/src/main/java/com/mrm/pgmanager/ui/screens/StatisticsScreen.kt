@@ -394,12 +394,13 @@ fun StatisticsScreen(
                     PGRingStatRow(spacing = DsSpacing.Md) {
                         PGRingStatCard(
                             label = stringResource(R.string.cpu_usage),
-                            value = if (s.cpuUsage.isFinite()) com.mrm.pgmanager.utils.localizedPercent(formatPercent(animatedFloatValue(s.cpuUsage)), isFa) else "—",
+                            // Percent lives in the ring centre only; the value is
+                            // the core count (was the same percent twice).
+                            value = stringResource(R.string.cpu_cores_fmt, com.mrm.pgmanager.utils.localizedCount(s.cpuCores, isFa)),
                             icon = AppIcon.Gauge,
                             modifier = Modifier.weight(1f).fillMaxHeight(),
                             fraction = cpuFraction,
-                            percent = cpuFraction.times(100).toInt(),
-                            sub = stringResource(R.string.cpu_cores_fmt, com.mrm.pgmanager.utils.localizedCount(s.cpuCores, isFa))
+                            percent = cpuFraction.times(100).toInt()
                         )
                         PGRingStatCard(
                             label = stringResource(R.string.ram_usage),

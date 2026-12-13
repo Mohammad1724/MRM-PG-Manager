@@ -118,7 +118,11 @@ fun PGSwitch(checked: Boolean, enabled: Boolean = true) {
             Modifier.align(Alignment.CenterStart).padding(start = 3.dp)
                 .graphicsLayer { translationX = thumbTravel.value.dp.toPx() * thumbDirection }
                 .size(20.dp).clip(androidx.compose.foundation.shape.CircleShape)
-                .background(dsAnimateColor(if (checked) theme.onAccent else theme.mutedColor, "pgSwitchThumb"))
+                // Thumb is a non-text part (3:1), so it stays white on
+                // every accent — the navy/black content colour read as a
+                // hole in the track, and inverted the on/off brightness.
+                .background(dsAnimateColor(if (checked) Color.White else theme.mutedColor, "pgSwitchThumb"))
+                .border(BorderStroke(DsBorder.Hairline, Color.Black.copy(alpha = 0.14f)), androidx.compose.foundation.shape.CircleShape)
         )
     }
 }
@@ -241,27 +245,38 @@ fun SettingsStepper(
     ) {
         Text(label, Modifier.weight(1f), fontSize = DsFont.Body, fontWeight = FontWeight.Bold, color = if (active) theme.inkColor else theme.mutedColor)
         Box(
-            Modifier.size(48.dp).clip(DsRadius.Sm)
-                .background(if (canDecrease) theme.accentPrimary.copy(.18f) else theme.searchBgColor)
+            Modifier.size(48.dp)
                 .semantics { contentDescription = decreaseLabel; role = Role.Button }
                 .clickable(
-                    interactionSource = decreaseInteraction, indication = LocalIndication.current,
+                    interactionSource = decreaseInteraction, indication = null,
                     enabled = canDecrease
                 ) { if (suppressClick) suppressClick = false else onChange((value - step).coerceIn(range)) },
             contentAlignment = Alignment.Center
-        ) { Text("−", fontSize = DsFont.Title, fontWeight = FontWeight.Bold, color = if (canDecrease) theme.inkColor else theme.mutedColor) }
+        ) {
+            // 40dp visual inside the 48dp target, like every other control.
+            Box(
+                Modifier.size(40.dp).clip(DsRadius.Md)
+                    .background(if (canDecrease) theme.accentPrimary.copy(.18f) else theme.searchBgColor)
+                    .indication(decreaseInteraction, LocalIndication.current),
+                contentAlignment = Alignment.Center
+            ) { Text("−", fontSize = DsFont.Title, fontWeight = FontWeight.Bold, color = if (canDecrease) theme.inkColor else theme.mutedColor) }
+        }
         // ورودی مستقیم: متن محلی تا تایپ ناقص (خالی/نیمه) مقدار را خراب نکند؛
         // هر عدد کاملِ داخل بازه همان لحظه اعمال و هنگام از دست رفتن فوکوس
         // متن به مقدار واقعی برمی‌گردد.
         var text by remember(value, isFa) { mutableStateOf(displayDigits(value.toString())) }
         var focused by remember { mutableStateOf(false) }
         Row(
-            Modifier.widthIn(min = 76.dp, max = 112.dp).heightIn(min = 48.dp).clip(DsRadius.Sm)
+            Modifier.widthIn(min = 76.dp, max = 112.dp).heightIn(min = 48.dp)
+                .padding(vertical = DsSpacing.Xs)
+                .clip(DsRadius.Md)
                 .background(theme.searchBgColor)
-                .border(BorderStroke(DsBorder.Hairline, theme.controlBorderColor), DsRadius.Sm)
+                .border(BorderStroke(DsBorder.Hairline, theme.controlBorderColor), DsRadius.Md)
                 .padding(horizontal = DsSpacing.Sm, vertical = DsSpacing.Xs)
                 .semantics {
-                    stateDescription = "${displayDigits(value.toString())} $unit"
+                    stateDescription = if (unit == "%" || unit == "٪")
+                        "${displayDigits(value.toString())}$unit"
+                    else "${displayDigits(value.toString())} $unit"
                     liveRegion = LiveRegionMode.Polite
                 },
             verticalAlignment = Alignment.CenterVertically,
@@ -290,7 +305,7 @@ fun SettingsStepper(
                     textAlign = TextAlign.Center
                 ),
                 cursorBrush = SolidColor(theme.accentPrimary),
-                modifier = Modifier.widthIn(min = 28.dp, max = 64.dp)
+                modifier = Modifier.widthIn(min = 20.dp, max = 64.dp)
                     .onFocusChanged { state ->
                         if (focused && !state.isFocused) {
                             com.mrm.pgmanager.utils.normalizePersianDigits(text).toIntOrNull()?.let { onChange(it.coerceIn(range)) }
@@ -302,19 +317,28 @@ fun SettingsStepper(
             )
             if (unit.isNotBlank()) Text(
                 unit, fontSize = DsFont.Caption, fontWeight = FontWeight.Bold,
-                color = theme.mutedColor, maxLines = 1
+                color = theme.mutedColor, maxLines = 1,
+                // Percent attaches to the number (80% / ۸۰٪), never "80 %".
+                modifier = if (unit == "%" || unit == "٪") Modifier
+                    else Modifier.padding(start = DsSpacing.Xs)
             )
         }
         Box(
-            Modifier.size(48.dp).clip(DsRadius.Sm)
-                .background(if (canIncrease) theme.accentPrimary.copy(.18f) else theme.searchBgColor)
+            Modifier.size(48.dp)
                 .semantics { contentDescription = increaseLabel; role = Role.Button }
                 .clickable(
-                    interactionSource = increaseInteraction, indication = LocalIndication.current,
+                    interactionSource = increaseInteraction, indication = null,
                     enabled = canIncrease
                 ) { if (suppressClick) suppressClick = false else onChange((value + step).coerceIn(range)) },
             contentAlignment = Alignment.Center
-        ) { Text("+", fontSize = DsFont.Title, fontWeight = FontWeight.Bold, color = if (canIncrease) theme.inkColor else theme.mutedColor) }
+        ) {
+            Box(
+                Modifier.size(40.dp).clip(DsRadius.Md)
+                    .background(if (canIncrease) theme.accentPrimary.copy(.18f) else theme.searchBgColor)
+                    .indication(increaseInteraction, LocalIndication.current),
+                contentAlignment = Alignment.Center
+            ) { Text("+", fontSize = DsFont.Title, fontWeight = FontWeight.Bold, color = if (canIncrease) theme.inkColor else theme.mutedColor) }
+        }
     }
 }
 
@@ -338,20 +362,26 @@ fun SegmentedControl(
     val active = enabled && com.mrm.pgmanager.ui.components.LocalFormEnabled.current
     // 12sp SemiBold متنِ بزرگِ WCAG نیست؛ محتوای فعال باید AA (4.5:1) باشد،
     // نه قانونِ 3:1 دکمه (onPrimary) که روی چند چراغ زیر AA می‌افتاد.
-    val selectedContent = remember(theme.accentPrimary) {
+    val selectedContent = remember(theme.primaryFill) {
         Color(WcagContrast.contentOnAccent(
-            theme.accentPrimary.toArgb(), DsAccent.OnAccentInk.toArgb()))
+            theme.primaryFill.toArgb(), DsAccent.OnAccentInk.toArgb()))
     }
     val segmentShape = DsRadius.concentric(12.dp, DsSpacing.Xs)
     val (pill, pillFraction) = rememberSlidingPill(selectedIndex, options.size)
     Row(
-        Modifier.fillMaxWidth().clip(DsRadius.Lg)
+        // Disabled alpha FIRST: graphicsLayer only wraps what follows it
+        // in the chain, so after background/pill it faded just the labels
+        // and a disabled segment still looked fully selected.
+        Modifier.fillMaxWidth()
+            .graphicsLayer(alpha = if (active) 1f else com.mrm.pgmanager.ui.designsystem.DsGlass.DisabledAlpha)
+            .clip(DsRadius.Lg)
             .background(theme.searchBgColor)
             .border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Lg)
-            .then(pill.containerModifier(theme.accentPrimary, theme.primaryEdge, 12.dp - DsSpacing.Xs, pillFraction))
-            .padding(DsSpacing.Xs)
-            .selectableGroup()
-            .graphicsLayer(alpha = if (active) 1f else com.mrm.pgmanager.ui.designsystem.DsGlass.DisabledAlpha),
+            .then(pill.containerModifier(theme.primaryFill, theme.primaryEdge, 12.dp - DsSpacing.Xs, pillFraction))
+            // Horizontal only: vertical container padding stacked on the
+            // 48dp item target made the control 56dp tall.
+            .padding(horizontal = DsSpacing.Xs)
+            .selectableGroup(),
         horizontalArrangement = Arrangement.spacedBy(DsSpacing.Xs)
     ) {
         options.forEachIndexed { index, label ->
@@ -407,8 +437,8 @@ fun SettingsCard(
         Modifier.fillMaxWidth().clip(DsRadius.Lg)
             .background(theme.cardSurfaceColor)
             .border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Lg)
-            .padding(horizontal = DsSpacing.Card, vertical = DsSpacing.Mid),
-        verticalArrangement = Arrangement.spacedBy(DsSpacing.Md)
+            .padding(horizontal = DsSpacing.Card, vertical = DsSpacing.Md),
+        verticalArrangement = Arrangement.spacedBy(DsSpacing.Sm)
     ) {
         val toggleLabel = stringResource(if (expanded) R.string.cd_collapse else R.string.cd_expand)
         val stateLabel = stringResource(if (expanded) R.string.a11y_expanded else R.string.a11y_collapsed)
@@ -506,10 +536,10 @@ fun SettingsInfoRow(label: String, value: String, copyable: Boolean = false) {
     val theme = LocalThemeState.current
     val context = androidx.compose.ui.platform.LocalContext.current
     Row(
-        Modifier.fillMaxWidth().clip(DsRadius.Md)
+        Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(DsRadius.Md)
             .background(theme.searchBgColor)
             .border(BorderStroke(DsBorder.Hairline, theme.controlBorderColor), DsRadius.Md)
-            .padding(horizontal = DsSpacing.Lg, vertical = DsSpacing.Mid),
+            .padding(horizontal = DsSpacing.Lg, vertical = DsSpacing.Sm),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(DsSpacing.Mid)
     ) {

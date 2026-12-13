@@ -153,7 +153,9 @@ contracts = {
          'label = "snackbarReplacement"',
          'dsLeavingBlock(sequence != current?.first)']),
  'counters and colours animate on dashboard and statistics': all(
-     'animatedBytes(' in read(path) and 'animatedFloatValue(' in read(path)
+     # CPU percent animates inside the ring (animatedCount); the card
+     # value is the core count, so no animatedFloatValue percent remains.
+     'animatedBytes(' in read(path) and 'percent = cpuFraction' in read(path)
      for path in ['ui/screens/DashboardScreen.kt', 'ui/screens/StatisticsScreen.kt'])
      and 'fun animatedBytes(' in read('ui/designsystem/Motion.kt')
      and 'rememberCounterStarted()' in read('ui/designsystem/Motion.kt'),

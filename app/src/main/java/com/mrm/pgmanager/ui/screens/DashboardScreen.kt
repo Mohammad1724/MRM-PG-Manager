@@ -451,12 +451,12 @@ fun DashboardScreen(
                 }
                 SkeletonCard(Modifier.fillMaxWidth().height(72.dp))
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(DsSpacing.CardGap)) {
-                    SkeletonCard(Modifier.weight(1f).height(104.dp))
-                    SkeletonCard(Modifier.weight(1f).height(104.dp))
+                    SkeletonCard(Modifier.weight(1f).height(84.dp))
+                    SkeletonCard(Modifier.weight(1f).height(84.dp))
                 }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(DsSpacing.CardGap)) {
-                    SkeletonCard(Modifier.weight(1f).height(104.dp))
-                    SkeletonCard(Modifier.weight(1f).height(104.dp))
+                    SkeletonCard(Modifier.weight(1f).height(84.dp))
+                    SkeletonCard(Modifier.weight(1f).height(84.dp))
                 }
                 SkeletonCard(Modifier.fillMaxWidth().height(64.dp))
             }
@@ -504,7 +504,8 @@ fun DashboardScreen(
                         }
                         Text(com.mrm.pgmanager.utils.localizedCount(animatedCount(s.onlineUsers), isFa), fontSize = DsFont.Title, fontWeight = FontWeight.Bold, color = theme.inkColor)
                     }
-                    PGBadge(percentOf(animatedCount(s.onlineUsers), animatedCount(s.totalUsers), isFa))
+                    // No percent badge: the breakdown below already
+                    // shows the online share on the same screen.
                 }
 
                 // ── معیارهای سیستم، حالا با نمودارِ حلقه‌ای
@@ -530,12 +531,13 @@ fun DashboardScreen(
                 PGRingStatRow(spacing = DsSpacing.CardGap) {
                     PGRingStatCard(
                         label = stringResource(R.string.cpu_usage),
-                        value = if (s.cpuUsage.isFinite()) com.mrm.pgmanager.utils.localizedPercent(formatPercent(animatedFloatValue(s.cpuUsage)), isFa) else "—",
+                        // Percent lives in the ring centre only; the value is
+                        // the core count (was the same percent twice).
+                        value = stringResource(R.string.cpu_cores_fmt, com.mrm.pgmanager.utils.localizedCount(s.cpuCores, isFa)),
                         icon = AppIcon.Gauge,
                         modifier = statsCardModifier,
                         fraction = cpuFraction,
-                        percent = cpuFraction.times(100).toInt(),
-                        sub = stringResource(R.string.cpu_cores_fmt, com.mrm.pgmanager.utils.localizedCount(s.cpuCores, isFa))
+                        percent = cpuFraction.times(100).toInt()
                     )
                     PGRingStatCard(
                         label = stringResource(R.string.ram_usage),

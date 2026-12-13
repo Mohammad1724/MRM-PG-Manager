@@ -93,15 +93,44 @@ object WcagContrast {
     /** مثلِ [forTextOn] ولی با آستانهٔ «اجزای غیرمتنی» (۳:۱) برای مرزِ کنترل. */
     fun forBorderOn(fg: Int, bg: Int, minRatio: Double = AA_NON_TEXT): Int = forTextOn(fg, bg, minRatio)
 
-    /** Choose legible content on any opaque user-selected accent. */
+    /**
+     * Choose legible content on any opaque user-selected accent.
+     *
+     * Navy ink first, then white. When NEITHER reaches AA on the raw
+     * accent (violet: navy 4.30, white 4.23), the answer is white on a
+     * slightly darkened surface ([accentSurfaceForContent]) — never black
+     * content, which read as a hole punched in the pill/switch. Callers
+     * painting text on the accent must paint [accentSurfaceForContent]
+     * under it (ThemeState.primaryFill already does).
+     */
     fun contentOnAccent(background: Int, preferredDark: Int): Int {
         val white = 0xFFFFFFFF.toInt()
-        val black = 0xFF000000.toInt()
         return when {
             ratio(preferredDark, background) >= AA_TEXT -> preferredDark
-            ratio(white, background) >= AA_TEXT -> white
-            else -> black
+            else -> white
         }
+    }
+
+    /**
+     * The surface to paint under [contentOnAccent] content: the accent
+     * itself, unless neither navy ink nor white reaches AA on it — then
+     * the same hue darkened in small HSL steps until white does. The
+     * user's accent identity survives (violet darkens by ~one step);
+     * only the filled pill/button surface shifts, not text/icon accents.
+     */
+    fun accentSurfaceForContent(background: Int, preferredDark: Int): Int {
+        val white = 0xFFFFFFFF.toInt()
+        if (ratio(preferredDark, background) >= AA_TEXT) return background
+        if (ratio(white, background) >= AA_TEXT) return background
+        val (h, s, l0) = toHsl(background)
+        var l = l0
+        repeat(40) {
+            l -= 0.02f
+            if (l <= 0.02f) return fromHsl(h, s, 0.02f, alphaOf(background))
+            val candidate = fromHsl(h, s, l, alphaOf(background))
+            if (ratio(white, candidate) >= AA_TEXT) return candidate
+        }
+        return background
     }
 
     fun alphaOf(argb: Int): Double = ((argb ushr 24) and 0xFF) / 255.0

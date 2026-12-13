@@ -399,7 +399,7 @@ private fun ExpandableSettingsGroup(
                 .semantics(mergeDescendants = true) { stateDescription = stateLabel }
                 .clickable(onClickLabel = toggleLabel, role = Role.Button) { onToggle() }
                 .pressScale(0.985f)
-                .padding(horizontal = DsSpacing.Card, vertical = DsSpacing.Mid),
+                .padding(horizontal = DsSpacing.Card, vertical = DsSpacing.Md),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(DsSpacing.Mid)
         ) {
@@ -443,7 +443,7 @@ private fun AboutFooter(appVersion: String) {
             color = theme.mutedColor, modifier = Modifier.weight(1f)
         )
         Row(
-            Modifier.heightIn(min = 48.dp).clip(DsRadius.Sm).clickable(role = Role.Button) {
+            Modifier.heightIn(min = 48.dp).clickable(role = Role.Button) {
                     runCatching {
                         context.startActivity(
                             android.content.Intent(
@@ -452,8 +452,8 @@ private fun AboutFooter(appVersion: String) {
                             )
                         )
                     }
-                }.background(theme.searchBgColor)
-                
+                }.padding(vertical = DsSpacing.Sm).heightIn(min = 36.dp)
+                .clip(DsRadius.Md).background(theme.searchBgColor)
                 .padding(horizontal = DsSpacing.Md, vertical = DsSpacing.Xs),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(DsSpacing.Xs)
@@ -602,7 +602,10 @@ private fun LampSwatch(
 ) {
     val theme = LocalThemeState.current
     Row(
-        modifier.heightIn(min = 48.dp).clip(DsRadius.Md)
+        modifier.heightIn(min = 48.dp)
+            .selectable(selected = selected, role = Role.RadioButton) { onClick() }
+            .padding(vertical = DsSpacing.Xs).heightIn(min = 40.dp)
+            .clip(DsRadius.Md)
             .background(dsAnimateColor(if (selected) lamp.primary.copy(.14f) else theme.searchBgColor, "lampSelectionBackground"))
             .border(
                 BorderStroke(
@@ -611,7 +614,6 @@ private fun LampSwatch(
                 ),
                 DsRadius.Md
             )
-            .selectable(selected = selected, role = Role.RadioButton) { onClick() }
             .padding(horizontal = DsSpacing.Mid),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md)
@@ -701,9 +703,10 @@ private fun CustomColorCard(themeState: ThemeState, onThemeChange: (ThemeState) 
 
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md)) {
             Box(
-                Modifier.padding(vertical = 5.dp).weight(1f).heightIn(min = 48.dp).clip(DsRadius.Sm).clickable(role = Role.Button) { onThemeChange(themeState.copy(customColor = preview)) }
-                    .background(preview.copy(.18f))
-                    .border(BorderStroke(1.dp, preview.copy(.4f)), DsRadius.Sm)
+                Modifier.weight(1f).heightIn(min = 48.dp).clickable(role = Role.Button) { onThemeChange(themeState.copy(customColor = preview)) }
+                    .padding(vertical = DsSpacing.Xs).heightIn(min = 40.dp)
+                    .clip(DsRadius.Md).background(preview.copy(.18f))
+                    .border(BorderStroke(1.dp, preview.copy(.4f)), DsRadius.Md)
                     ,
                 contentAlignment = Alignment.Center
             ) {
@@ -714,9 +717,10 @@ private fun CustomColorCard(themeState: ThemeState, onThemeChange: (ThemeState) 
             }
             if (activeCustom != null) {
                 Box(
-                    Modifier.padding(vertical = 5.dp).weight(1f).heightIn(min = 48.dp).clip(DsRadius.Sm).clickable(role = Role.Button) { onThemeChange(themeState.copy(customColor = null)) }
-                        .background(GlassRed.copy(.10f))
-                        .border(BorderStroke(1.dp, GlassRed.copy(.3f)), DsRadius.Sm)
+                    Modifier.weight(1f).heightIn(min = 48.dp).clickable(role = Role.Button) { onThemeChange(themeState.copy(customColor = null)) }
+                        .padding(vertical = DsSpacing.Xs).heightIn(min = 40.dp)
+                        .clip(DsRadius.Md).background(GlassRed.copy(.10f))
+                        .border(BorderStroke(1.dp, GlassRed.copy(.3f)), DsRadius.Md)
                         ,
                     contentAlignment = Alignment.Center
                 ) {
@@ -790,7 +794,7 @@ private fun ThemePreviewCard(themeState: ThemeState) {
                 Text(stringResource(R.string.set_preview_desc), fontSize = DsFont.Caption, color = theme.mutedColor)
             }
             Box(
-                Modifier.weight(1f).height(66.dp).clip(DsRadius.Md).background(theme.searchBgColor)
+                Modifier.weight(1f).height(48.dp).clip(DsRadius.Md).background(theme.searchBgColor)
                     .border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Md),
                 contentAlignment = Alignment.Center
             ) {
@@ -901,7 +905,9 @@ private fun NotificationsSection(
 ) {
     val theme = LocalThemeState.current
     val master = monitoringSettings.notificationsEnabled
-    val pct = stringResource(R.string.set_unit_percent)
+    // EN resource is "%%" (format-escaped); as a raw unit it showed two
+    // percent signs. FA "٪" is unaffected by the replace.
+    val pct = stringResource(R.string.set_unit_percent).replace("%%", "%")
     // فاز ۸.۳ — اگر مجوزِ سیستم داده نشده باشد، وضعیت و راهِ رفعش همین‌جا هست
     // (پیش‌تر فقط در سطحِ سیستم معلوم می‌شد و کاربر فکر می‌کرد اپ خراب است).
     val notifPermission = rememberNotificationPermissionState()

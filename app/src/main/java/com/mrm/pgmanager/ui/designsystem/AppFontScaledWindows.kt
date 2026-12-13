@@ -65,6 +65,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
@@ -501,6 +502,25 @@ internal fun appSheetShouldDismissOnRelease(
 ): Boolean = travelDp > 0f && (dragGatePassed ||
     (velocityDpPerSec > AppSheetFlickVelocityDpPerSec &&
         travelDp >= AppSheetFlickMinTravelDp))
+
+/**
+ * Finger position in root coordinates for the top-frame drag.
+ *
+ * The detector receives positions in the sheet Column's LOCAL space, but
+ * the sheet itself moves with the drag (graphicsLayer translationY) and
+ * grows/shrinks with detent travel (layout height). Local deltas therefore
+ * feed back on themselves: finger +2px, sheet +2px, next local delta ~0 or
+ * negative, sheet steps back up — the visible tremble on a slow pull, and
+ * a velocity tracker fed noise. [localToRoot] accounts for the layout
+ * placement (including height growth); the layer translation is not part
+ * of layout coordinates, so it is added explicitly. Root deltas are then
+ * exactly the finger's travel: 1:1, never reversing while the finger
+ * keeps moving one way.
+ */
+internal fun appSheetRootDragPosition(
+    localToRoot: Offset,
+    sheetTranslationYPx: Float
+): Offset = Offset(localToRoot.x, localToRoot.y + sheetTranslationYPx)
 
 /** TalkBack custom actions offered on the sheet handle. */
 internal enum class AppSheetAccessibilityAction { Expand, Collapse, Dismiss }
@@ -1428,6 +1448,11 @@ internal fun AppModalBottomSheet(
                         // drives the frame state machine. Sheets without a
                         // handle opted out of drag-dismiss (their top is a
                         // scrollable form), so no detector there.
+                        // Latest layout coordinates of the sheet Column, for
+                        // root-space drag math (see appSheetRootDragPosition).
+                        // Plain holder, not snapshot state: writing it during
+                        // layout must not recompose the sheet per drag frame.
+                        val columnCoords = remember { arrayOfNulls<LayoutCoordinates>(1) }
                         val topFrameDrag = if (dragHandle == null) Modifier else
                             Modifier.pointerInput(hiding) {
                                 if (hiding) return@pointerInput
@@ -1441,6 +1466,19 @@ internal fun AppModalBottomSheet(
                                         } ?: continue
                                         val id = down.id
                                         val startPos = down.position
+                                        // Root-space finger position: localToRoot
+                                        // covers layout placement/growth, plus the
+                                        // sheet's current layer translation.
+                                        fun rootPos(local: Offset): Offset {
+                                            val coords = columnCoords[0]
+                                            val inRoot = if (coords != null && coords.isAttached) {
+                                                coords.localToRoot(local)
+                                            } else local
+                                            val translationY = sheetOffset.value +
+                                                if (handleDragging) handleDragPx else handleAnim.value
+                                            return appSheetRootDragPosition(inRoot, translationY)
+                                        }
+                                        val startRoot = rootPos(startPos)
                                         val downUptime = down.uptimeMillis
                                         // Touch began below the top frame: body
                                         // territory — ignore this pointer entirely.
@@ -1454,7 +1492,7 @@ internal fun AppModalBottomSheet(
                                         val inHandleTapZone = startPos.y <= appSheetHandleTapHeightDp(fontScale).dp.toPx() &&
                                             startPos.x >= size.width * 0.3f &&
                                             startPos.x <= size.width * 0.7f
-                                        var lastY = down.position.y
+                                        var lastRootY = startRoot.y
                                         var takenOver = false
                                         while (true) {
                                             val event = awaitPointerEvent(
@@ -1471,7 +1509,7 @@ internal fun AppModalBottomSheet(
                                                     frameDragEnd()
                                                 } else if (inHandleTapZone &&
                                                     change.uptimeMillis - downUptime < 350 &&
-                                                    (change.position - startPos).getDistance() <=
+                                                    (rootPos(change.position) - startRoot).getDistance() <=
                                                     viewConfiguration.touchSlop
                                                 ) {
                                                     // Short, still tap on the
@@ -1484,8 +1522,9 @@ internal fun AppModalBottomSheet(
                                                 break
                                             }
                                             if (!inFrame) continue
-                                            val totalDy = change.position.y - startPos.y
-                                            val totalDx = change.position.x - startPos.x
+                                            val rootNow = rootPos(change.position)
+                                            val totalDy = rootNow.y - startRoot.y
+                                            val totalDx = rootNow.x - startRoot.x
                                             if (!takenOver) {
                                                 val slop = viewConfiguration.touchSlop
                                                 if (kotlin.math.abs(totalDy) > slop &&
@@ -1497,23 +1536,25 @@ internal fun AppModalBottomSheet(
                                                     // slop so takeover does not jump.
                                                     frameDrag(
                                                         totalDy - kotlin.math.sign(totalDy) * slop,
-                                                        change.uptimeMillis, change.position
+                                                        change.uptimeMillis, rootNow
                                                     )
                                                     change.consume()
                                                 }
                                             } else {
                                                 frameDrag(
-                                                    change.position.y - lastY,
-                                                    change.uptimeMillis, change.position
+                                                    rootNow.y - lastRootY,
+                                                    change.uptimeMillis, rootNow
                                                 )
                                                 change.consume()
                                             }
-                                            lastY = change.position.y
+                                            lastRootY = rootNow.y
                                         }
                                     }
                                 }
                             }
-                        Column(topFrameDrag) {
+                        Column(
+                            topFrameDrag.onGloballyPositioned { columnCoords[0] = it }
+                        ) {
                             // هندل فقط نشانهٔ بصری است؛ کشیدن از کلِ قابِ بالایی
                             // (نوارِ هندل + ردیفِ هدر) با آشکارسازِ روی ستون انجام می‌شود.
                             // Handle feedback: the pill widens, thickens and

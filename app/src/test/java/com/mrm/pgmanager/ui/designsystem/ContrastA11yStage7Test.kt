@@ -1,5 +1,6 @@
 package com.mrm.pgmanager.ui.designsystem
 
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.toArgb
@@ -29,12 +30,14 @@ class ContrastA11yStage7Test {
     @Test fun `every lamp content clears AA for small text`() {
         for (lamp in LampColor.values()) {
             val theme = ThemeState(lamp = lamp)
+            // Content sits on primaryFill (the accent, darkened only
+            // where no content colour could reach AA on the raw accent).
             assertTrue(
-                "$lamp onAccent ${ratio(theme.onAccent, lamp.primary)}",
-                ratio(theme.onAccent, lamp.primary) >= WcagContrast.AA_TEXT
+                "$lamp onAccent ${ratio(theme.onAccent, theme.primaryFill)}",
+                ratio(theme.onAccent, theme.primaryFill) >= WcagContrast.AA_TEXT
             )
             // Nav pill label uses the same rule as chips/buttons/segments.
-            assertEquals(theme.onAccent, navPillContentColor(lamp.primary))
+            assertEquals(theme.onAccent, navPillContentColor(theme.primaryFill))
         }
     }
 
@@ -42,18 +45,24 @@ class ContrastA11yStage7Test {
         // Emerald white = 3.22 (below AA), navy ink = 5.65.
         assertTrue(ratio(Color.White, LampColor.EMERALD.primary) < WcagContrast.AA_TEXT)
         assertEquals(DsAccent.OnAccentInk, ThemeState(lamp = LampColor.EMERALD).onAccent)
-        // Violet: neither navy (4.30) nor white (4.23) clears AA, so the
-        // black fallback is the only legible content.
-        assertEquals(Color.Black, ThemeState(lamp = LampColor.VIOLET).onAccent)
+        // Violet: neither navy (4.30) nor white (4.23) clears AA on the
+        // raw accent, so the pill surface darkens slightly and the
+        // content is white — black read as a hole in the pill.
+        val violet = ThemeState(lamp = LampColor.VIOLET)
+        assertEquals(Color.White, violet.onAccent)
+        assertTrue(violet.primaryFill != LampColor.VIOLET.primary)
+        assertTrue(ratio(Color.White, violet.primaryFill) >= WcagContrast.AA_TEXT)
+        // Lamps with a legible content colour keep their exact accent.
+        assertEquals(LampColor.EMERALD.primary, ThemeState(lamp = LampColor.EMERALD).primaryFill)
     }
 
     @Test fun `custom accent content clears AA across sampled hues`() {
         for (h in 0..330 step 30) for (l in listOf(0.3f, 0.5f, 0.7f)) {
             val accent = Color.hsv(h.toFloat(), 0.85f, l + 0.25f)
-            val content = ThemeState(customColor = accent).onAccent
+            val theme = ThemeState(customColor = accent)
             assertTrue(
-                "h=$h l=$l ratio=${ratio(content, accent)}",
-                ratio(content, accent) >= WcagContrast.AA_TEXT
+                "h=$h l=$l ratio=${ratio(theme.onAccent, theme.primaryFill)}",
+                ratio(theme.onAccent, theme.primaryFill) >= WcagContrast.AA_TEXT
             )
         }
     }
@@ -205,5 +214,48 @@ class ContrastA11yStage7Test {
         assertFalse(appSheetShouldDismissOnRelease(0f, 2000f, dragGatePassed = true))
         // Upward (negative) velocity never flick-dismisses.
         assertFalse(appSheetShouldDismissOnRelease(40f, -900f, dragGatePassed = false))
+    }
+
+    @Test fun `slow frame drag tracks the finger 1 to 1 without reversal`() {
+        // Simulate the feedback loop that trembled: the finger moves down
+        // 2px per event in root space and the sheet follows it exactly, so
+        // the LOCAL y never changes. Local deltas would read 0/negative
+        // and step the sheet back up; root deltas must stay +2 every event.
+        val layoutTopY = 400f
+        var fingerRootY = 440f
+        var translationY = 0f
+        var lastRootY = appSheetRootDragPosition(
+            Offset(100f, layoutTopY + (fingerRootY - layoutTopY - translationY)),
+            translationY
+        ).y
+        assertEquals(fingerRootY, lastRootY, 0.001f)
+        repeat(20) {
+            fingerRootY += 2f
+            val localY = fingerRootY - layoutTopY - translationY
+            val rootY = appSheetRootDragPosition(
+                Offset(100f, layoutTopY + localY), translationY
+            ).y
+            assertEquals("root delta must equal finger travel", 2f, rootY - lastRootY, 0.001f)
+            // Sheet follows the finger 1:1.
+            translationY += rootY - lastRootY
+            lastRootY = rootY
+        }
+        assertEquals(40f, translationY, 0.001f)
+    }
+
+    @Test fun `root drag position also covers detent growth`() {
+        // Growing moves the layout top up; localToRoot already reflects
+        // that, so a still finger keeps the same root y while the sheet
+        // grows under it (no phantom delta either way).
+        val fingerRootY = 440f
+        var layoutTopY = 400f
+        repeat(10) {
+            layoutTopY -= 6f // sheet grows 6px per event
+            val localY = fingerRootY - layoutTopY
+            val rootY = appSheetRootDragPosition(
+                Offset(100f, layoutTopY + localY), 0f
+            ).y
+            assertEquals(fingerRootY, rootY, 0.001f)
+        }
     }
 }

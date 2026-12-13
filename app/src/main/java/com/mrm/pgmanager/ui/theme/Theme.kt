@@ -140,8 +140,9 @@ data class ThemeState(
      * شش‌تا زیر AA می‌افتاد (زمردی ۳٫۲۲، سرخابی ۳٫۹۶، آبی ۳٫۶۸، بنفش
      * ۴٫۲۳) در حالی که سگمنت‌ها با قانونِ ۴٫۵ سرمه‌ای می‌گرفتند — ناسازگار.
      * حالا همان [WcagContrast.contentOnAccent] همه‌جا: اول جوهرِ سرمه‌ایِ
-     * خنثی، بعد سفید، و فقط وقتی هیچ‌کدام AA نیستند (بنفش: سرمه‌ای ۴٫۳۰،
-     * سفید ۴٫۲۳) مشکی.
+     * خنثی، بعد سفید، و وقتی هیچ‌کدام روی اکسنتِ خام AA نیستند (بنفش:
+     * سرمه‌ای ۴٫۳۰، سفید ۴٫۲۳) سطحِ قرص/دکمه ([primaryFill]) کمی تیره
+     * می‌شود تا سفید AA شود — محتوای مشکی روی بنفش مثل سوراخ دیده می‌شد.
      */
     val onAccent: Color
         get() = Color(
@@ -159,8 +160,17 @@ data class ThemeState(
     val primaryStart: Color get() = accentPrimary.gradientStart()
     val primaryEnd: Color get() = accentPrimary.gradientEnd()
 
-    /** رنگِ تختِ معادلِ گرادیان — برای سایه/هاله و جاهایی که Brush نمی‌پذیرند. */
-    val primaryFill: Color get() = accentPrimary
+    /**
+     * رنگِ تختِ سطوحِ پرشده (قرص، دکمه، چیپِ انتخاب‌شده): خودِ اکسنت،
+     * مگر وقتی هیچ محتوایی رویش AA نیست — آن‌وقت همان فام کمی تیره‌تر
+     * تا متنِ سفید AA شود (بنفش). متن/آیکونِ اکسنت خام می‌ماند.
+     */
+    val primaryFill: Color
+        get() = Color(
+            WcagContrast.accentSurfaceForContent(
+                accentPrimary.toArgb(), DsAccent.OnAccentInk.toArgb()
+            )
+        )
 
     /** A restrained, flat accent shared by selected controls and primary actions. */
     val primaryBrush: Brush get() = Brush.horizontalGradient(listOf(primaryFill, primaryFill))
