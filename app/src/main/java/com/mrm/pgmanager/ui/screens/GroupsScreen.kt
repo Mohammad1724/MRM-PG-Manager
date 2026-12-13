@@ -827,6 +827,7 @@ internal fun GroupEditorPage(
                     placeholder = stringResource(R.string.group_name_hint),
                     keyboardType = KeyboardType.Text,
                     leadingAppIcon = AppIcon.Folder,
+                    enabled = !saving && !writeBlocked,
                     focusRequester = nameFocus
                 )
                 if (duplicate) Text(
@@ -900,10 +901,11 @@ internal fun GroupEditorPage(
                             value = manualTag,
                             onValueChange = { manualTag = it; touched = true },
                             placeholder = stringResource(R.string.group_manual_inbound_tag),
-                            keyboardType = KeyboardType.Text
+                            keyboardType = KeyboardType.Text,
+                            enabled = !saving && !writeBlocked
                         )
                     }
-                    PGSecondaryButton(stringResource(R.string.manual_add), onClick = {
+                    PGSecondaryButton(stringResource(R.string.manual_add), enabled = !saving && !writeBlocked, onClick = {
                         manualTag.trim().takeIf { it.isNotEmpty() }?.let { tag ->
                             selectedTags = selectedTags + tag
                             manualTag = ""
