@@ -1121,7 +1121,15 @@ internal fun AppModalBottomSheet(
                 .coerceAtLeast(1).toFloat()
             // Exit from the motion system (Fast + Accelerate; reduce-motion
             // collapses to zero) instead of a raw 210ms default-easing tween.
-            sheetOffset.animateTo(hideTravel, DsAnim.exit())
+            // A drag dismissal already travelled part of the way:
+            // continue from there instead of replaying the full exit
+            // from the resting position (the sheet visibly jumped back
+            // up and closed a second time).
+            val dragTravel = if (handleDragging) handleDragPx else handleAnim.value
+            sheetOffset.animateTo(
+                (hideTravel - dragTravel).coerceAtLeast(sheetOffset.value),
+                DsAnim.exit()
+            )
             sheetState.setHidden()
             com.mrm.pgmanager.utils.Haptics.tick(context)
             // Caller removal first (onDismissRequest must remove the
@@ -1265,8 +1273,14 @@ internal fun AppModalBottomSheet(
             ) {
                 sheetState.closeStarted = true
                 hiding = true
-                handleDragging = false
-                scope.launch { hide {} }
+                scope.launch {
+                    // Hand the drag offset to the animator before
+                    // clearing the flag, or the layer source switches
+                    // to a zero handleAnim and the sheet jumps back up.
+                    handleAnim.snapTo(handleDragPx)
+                    handleDragging = false
+                    hide {}
+                }
             } else {
                 frameSpringBack()
             }
