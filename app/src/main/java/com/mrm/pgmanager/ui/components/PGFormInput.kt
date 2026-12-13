@@ -18,6 +18,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.input.VisualTransformation
@@ -70,7 +71,7 @@ internal fun PGFormInput(
             .then(if (compact) Modifier.padding(vertical = DsSpacing.Xs) else Modifier)
             .pgFieldSurface(theme, focused)
             .then(if (!active) Modifier.alpha(0.55f) else Modifier)
-            .semantics { contentDescription = label },
+            .semantics { contentDescription = label; if (!active) disabled() },
         decorationBox = { inner ->
             Row(
                 modifier = Modifier.fillMaxWidth()
