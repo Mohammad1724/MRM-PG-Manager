@@ -110,6 +110,7 @@ class UsageProgressBarTest {
         rule.runOnIdle { observed = -1f }
         rule.runOnIdle { show = true }
         rule.mainClock.advanceTimeByFrame()
+        rule.runOnIdle { }
         assertTrue(
             "later fill should start from zero, was $observed",
             observed >= 0f && observed < 0.05f
@@ -163,6 +164,7 @@ class UsageProgressBarTest {
         rule.runOnIdle { observed = -1f }
         rule.runOnIdle { show = true }
         rule.mainClock.advanceTimeByFrame()
+        rule.runOnIdle { }
         assertTrue(
             "next-appearance fill should start from zero, was $observed",
             observed >= 0f && observed < 0.05f
