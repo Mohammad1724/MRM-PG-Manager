@@ -102,7 +102,11 @@ class UsageProgressBarTest {
             MotionPrefs.reduceMotion = false
             show = false
         }
-        rule.mainClock.advanceTimeByFrame()
+        // Paused clock: force real disposal before re-entry, otherwise
+        // the retained composition keeps its per-appearance decision.
+        rule.mainClock.autoAdvance = true
+        rule.runOnIdle { }
+        rule.mainClock.autoAdvance = false
         rule.runOnIdle { observed = -1f }
         rule.runOnIdle { show = true }
         rule.mainClock.advanceTimeByFrame()
@@ -153,7 +157,9 @@ class UsageProgressBarTest {
 
         // Next appearance (disposal + re-entry) gets the fill-in.
         rule.runOnIdle { show = false }
-        rule.mainClock.advanceTimeByFrame()
+        rule.mainClock.autoAdvance = true
+        rule.runOnIdle { }
+        rule.mainClock.autoAdvance = false
         rule.runOnIdle { observed = -1f }
         rule.runOnIdle { show = true }
         rule.mainClock.advanceTimeByFrame()
