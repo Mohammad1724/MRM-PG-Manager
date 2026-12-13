@@ -169,12 +169,12 @@ class UsersActionGateTest {
             val latch = kotlinx.coroutines.CompletableDeferred<Unit>()
             state.runAction { latch.await() }
             assertTrue(state.actionBusy)
-            state.runAction(rollback = { secondRolledBack = true }) { secondRan = true }
+            state.runAction(rollback = { secondRolledBack = true }) { secondRan = true; Unit }
             assertFalse(secondRan)
             assertTrue(secondRolledBack)
             // A bulk action is refused the same way.
             var bulkRan = false
-            state.runAction(bulk = true) { bulkRan = true }
+            state.runAction(bulk = true) { bulkRan = true; Unit }
             assertFalse(bulkRan)
         } finally {
             scope.cancel()
