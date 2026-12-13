@@ -138,6 +138,10 @@ private fun UsageRingCard(
     // motion, for unlimited/empty rings, and while the app is
     // backgrounded; leaving composition cancels the effect outright.
     val wavePhase = remember { mutableFloatStateOf(0f) }
+    val pulsePhase = remember { mutableFloatStateOf(0f) }
+    // Warning state only: near depletion, not already exhausted.
+    val warningPulse = !unlimited && !exhausted && !disabled && !onHold &&
+        progress.fraction >= 0.80f && progress.fraction < 1f
     var appForeground by remember { mutableStateOf(true) }
     val lifecycleOwner = LocalContext.current as? androidx.lifecycle.LifecycleOwner
     DisposableEffect(lifecycleOwner) {
@@ -153,16 +157,22 @@ private fun UsageRingCard(
     }
     val waveMotionEnabled = !unlimited && progress.fraction > 0f &&
         !MotionPrefs.reduceMotion && appForeground
-    LaunchedEffect(waveMotionEnabled) {
+    LaunchedEffect(waveMotionEnabled, warningPulse) {
         if (!waveMotionEnabled) return@LaunchedEffect
         var lastFrameNanos = -1L
         while (true) {
             withFrameNanos { frameNanos ->
                 if (lastFrameNanos >= 0L) {
                     val elapsedSeconds = (frameNanos - lastFrameNanos) / 1_000_000_000f
+                    val speed = WAVE_FRONT_SPEED_RAD_PER_SEC * if (warningPulse) 1.7f else 1f
                     wavePhase.floatValue = usageWavePhaseAfter(
-                        wavePhase.floatValue, elapsedSeconds, WAVE_FRONT_SPEED_RAD_PER_SEC
+                        wavePhase.floatValue, elapsedSeconds, speed
                     )
+                    if (warningPulse) {
+                        pulsePhase.floatValue = usageWavePhaseAfter(
+                            pulsePhase.floatValue, elapsedSeconds, 3.927f // ~1.6s cycle
+                        )
+                    }
                 }
                 lastFrameNanos = frameNanos
             }
@@ -180,28 +190,26 @@ private fun UsageRingCard(
     // روی کارتِ روشن نمی‌گیرد، پس روشنایی‌اش تا آستانه تنظیم می‌شود.
     // Arc one step lighter than the wave so the two layers separate at high
     // percentages instead of merging into one flat disc.
+    val arcLighten = if (theme.isDark) 0.14f else 0.22f
     val arcBase = Color(
-        red = saturated.red + (1f - saturated.red) * 0.28f,
-        green = saturated.green + (1f - saturated.green) * 0.28f,
-        blue = saturated.blue + (1f - saturated.blue) * 0.28f,
+        red = saturated.red + (1f - saturated.red) * arcLighten,
+        green = saturated.green + (1f - saturated.green) * arcLighten,
+        blue = saturated.blue + (1f - saturated.blue) * arcLighten,
         alpha = saturated.alpha
     )
     val arcColor = Color(
         WcagContrast.forBorderOn(arcBase.toArgb(), theme.cardSurfaceColor.toArgb())
     )
-    val innerBg = theme.backgroundColor
+    val innerBg = theme.cardSurfaceColor
     // درصد وسطِ حلقه: وقتی موج از مرکز گذشته روی موج می‌نشیند، وگرنه روی
     // سطحِ داخلی. دو لایهٔ موج (۰٫۵۵ پشت و ۰٫۹۲ جلو) روی هم ≈ ۰٫۹۶۴ آلفا
     // می‌شوند تا موج هم‌خانوادهٔ کمان و زنده دیده شود، نه قهوه‌ایِ کدرِ
     // ترکیبِ شفافِ قبلی (۰٫۵۰/۰٫۳۶) روی پس‌زمینهٔ تیره.
-    val waveComposite = saturated.copy(alpha = 0.964f).compositeOver(innerBg)
+    val waveBackColor = saturated.copy(alpha = 0.74f).compositeOver(innerBg)
+    val waveFrontColor = saturated.copy(alpha = 0.96f).compositeOver(innerBg)
+    val waveComposite = waveFrontColor
     val usageSummary = if (unlimited) {
-        val base = stringResource(R.string.ud_usage_summary_unlimited, usedLabel)
-        when {
-            exhausted -> base + " · " + stringResource(R.string.expired)
-            disabled -> base + " · " + stringResource(R.string.disabled)
-            else -> base
-        }
+        stringResource(R.string.ud_usage_summary_unlimited, usedLabel)
     } else {
         stringResource(R.string.ud_usage_summary, usedLabel, totalLabel, progress.roundedPercent, leftLabel)
     }
@@ -228,7 +236,7 @@ private fun UsageRingCard(
                     // موجِ دولایه داخلِ دایره: سطحِ آب در کسرِ مصرف، با
                     // دامنهٔ ثابت و فازِ متفاوتِ لایهٔ دوم. برشِ دایره‌ای
                     // از clip(CircleShape) خودِ Box می‌آید.
-                    val levelY = usageWaveLevelPx(size.height, animated)
+                    val levelY = usageWaveLevelPx(size.height, animated.coerceAtMost(0.92f))
                     val amplitude = 3.dp.toPx()
                     // Phase is read here, in the draw phase only.
                     val phase = wavePhase.floatValue
@@ -250,17 +258,31 @@ private fun UsageRingCard(
                     // Back layer: slower drift, fixed offset from the front.
                     drawPath(
                         waveFillPath(phase * WAVE_BACK_SPEED_FACTOR),
-                        saturated.copy(alpha = 0.55f)
+                        waveBackColor
                     )
                     // Front layer + its surface line share one phase, so
                     // the line always sits exactly on the moving surface
                     // and stays visible even at 86–97%.
                     val frontPhase = phase + 1.9f
-                    drawPath(waveFillPath(frontPhase), saturated.copy(alpha = 0.92f))
+                    drawPath(waveFillPath(frontPhase), waveFrontColor)
                     drawPath(
                         waveSurfacePath(frontPhase),
-                        color = Color.White.copy(alpha = 0.35f),
+                        color = Color.White.copy(alpha = if (theme.isDark) 0.55f else 0.78f),
                         style = Stroke(width = 1.5.dp.toPx())
+                    )
+                }
+                // Inner divider keeps arc and wave separate at 96-100%.
+                drawCircle(
+                    color = innerBg.copy(alpha = 0.92f),
+                    radius = size.minDimension / 2f - stroke - 1.dp.toPx(),
+                    style = Stroke(width = 2.dp.toPx())
+                )
+                if (warningPulse && !MotionPrefs.reduceMotion && appForeground) {
+                    val pulse = (kotlin.math.sin(pulsePhase.floatValue) + 1f) / 2f
+                    drawCircle(
+                        color = saturated.copy(alpha = 0.10f + 0.16f * pulse),
+                        radius = size.minDimension / 2f - (1f + 2f * pulse).dp.toPx(),
+                        style = Stroke(width = (2f + 2f * pulse).dp.toPx())
                     )
                 }
                 val arcTopLeft = Offset(stroke / 2f, stroke / 2f)
@@ -294,11 +316,7 @@ private fun UsageRingCard(
             }
             UsageRingPercent(
                 fractionState = animatedState,
-                unlimited = unlimited,
-                exhausted = exhausted,
-                disabled = disabled,
-                waveComposite = waveComposite,
-                innerBg = innerBg
+                unlimited = unlimited
             )
         }
         Column(
@@ -310,17 +328,12 @@ private fun UsageRingCard(
             // مصرف + ردیفِ «نامحدود» می‌ماند.
             UsageStatRow(
                 stringResource(R.string.ud_used),
-                if (unlimited) "$usedLabel · $unlimitedLabel" else "$usedLabel / $totalLabel",
+                if (unlimited) usedLabel else "$usedLabel / $totalLabel",
                 technical = true
             )
             UsageStatRow(
                 stringResource(R.string.ud_remaining),
-                when {
-                    unlimited && exhausted -> stringResource(R.string.expired)
-                    unlimited && disabled -> stringResource(R.string.disabled)
-                    unlimited -> unlimitedLabel
-                    else -> leftLabel
-                },
+                if (unlimited) unlimitedLabel else leftLabel,
                 technical = !unlimited
             )
             UsageStatRow(stringResource(R.string.ud_remaining_time), timeLeftValue, technical = false)
@@ -338,26 +351,29 @@ private fun UsageRingCard(
 @Composable
 private fun UsageRingPercent(
     fractionState: State<Float>,
-    unlimited: Boolean,
-    exhausted: Boolean,
-    disabled: Boolean,
-    waveComposite: Color,
-    innerBg: Color
+    unlimited: Boolean
 ) {
     val theme = LocalThemeState.current
     val animatedFraction = fractionState.value
-    val percentBg = if (animatedFraction >= 0.46f && (!unlimited || exhausted || disabled)) waveComposite else innerBg
-    val percentColor = listOf(Color.White, DsAccent.OnAccentInk, theme.inkColor)
-        .maxByOrNull { WcagContrast.ratio(it.toArgb(), percentBg.toArgb()) }
-        ?: theme.inkColor
-    MrmText(
-        if (unlimited) "∞" else "${(animatedFraction * 100f).roundToInt()}%",
-        fontSize = 19.sp,
-        fontWeight = FontWeight.ExtraBold,
-        color = percentColor,
-        maxLines = 1,
-        isTechnical = true
-    )
+    // ∞ always sits on the real inner surface (no wave is drawn for
+    // unlimited), in every state and theme.
+    val onWave = !unlimited && animatedFraction >= 0.46f
+    val percentColor = if (onWave) Color.White else theme.inkColor
+    Box(
+        Modifier.clip(CircleShape)
+            .background(if (onWave) Color.Black.copy(alpha = 0.24f) else Color.Transparent)
+            .padding(horizontal = 7.dp, vertical = 2.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        MrmText(
+            if (unlimited) "∞" else "${(animatedFraction * 100f).roundToInt()}%",
+            fontSize = 19.sp,
+            fontWeight = FontWeight.ExtraBold,
+            color = percentColor,
+            maxLines = 1,
+            isTechnical = true
+        )
+    }
 }
 
 @Composable
@@ -434,18 +450,25 @@ private fun CompactAction(
         .pressScale(0.96f)
         .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
     if (horizontal) {
-        // ردیفِ باریکِ افقی (فعال/غیرفعال کنارِ حذف، یا حذفِ تنها).
-        Row(
-            tileModifier.heightIn(min = 48.dp).padding(horizontal = DsSpacing.Mid, vertical = DsSpacing.Sm),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md, Alignment.CenterHorizontally)
-        ) {
-            RoundedAppIcon(icon, tint = tint ?: if (isDestructive) theme.dangerTextColor else theme.inkColor, size = 14.dp)
-            Text(label, fontSize = DsFont.Caption, fontWeight = FontWeight.Bold, color = labelColor, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
+        // 40dp visual tile inside a 48dp touch target.
+        Box(modifier.heightIn(min = 48.dp).padding(vertical = DsSpacing.Xs)) {
+            Row(
+                Modifier.fillMaxWidth().height(40.dp).clip(DsRadius.Md).background(bg)
+                    .border(BorderStroke(DsBorder.Hairline, border), DsRadius.Md)
+                    .graphicsLayer { alpha = if (enabled) 1f else 0.45f }
+                    .pressScale(0.96f)
+                    .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+                    .padding(horizontal = DsSpacing.Mid),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md, Alignment.CenterHorizontally)
+            ) {
+                RoundedAppIcon(icon, tint = tint ?: if (isDestructive) theme.dangerTextColor else theme.inkColor, size = 14.dp)
+                Text(label, fontSize = DsFont.Caption, fontWeight = FontWeight.Bold, color = labelColor, maxLines = 1, overflow = TextOverflow.Ellipsis, textAlign = TextAlign.Center)
+            }
         }
     } else {
         Column(
-            tileModifier.padding(vertical = DsSpacing.Md, horizontal = DsSpacing.Xxs),
+            tileModifier.heightIn(min = 48.dp).padding(vertical = DsSpacing.Sm, horizontal = DsSpacing.Xxs),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(DsSpacing.Xs)
         ) {
@@ -655,7 +678,7 @@ fun UserDetailsDialog(
     val remainingData = (currentUser.dataLimit - currentUser.usedTraffic).coerceAtLeast(0L)
     val isDisabled = currentUser.status == "disabled"
     val statusColor = when (currentUser.status) {
-        "active" -> GlassGreen; "expired" -> GlassRed; "limited" -> GlassAmber
+        "active" -> GlassGreen; "expired" -> GlassRed; "limited" -> GlassRed
         "disabled" -> DsSemantic.Disabled; "on_hold" -> DsSemantic.Violet; else -> theme.mutedColor
     }
     val statusLabel = when (currentUser.status) {
@@ -691,12 +714,11 @@ fun UserDetailsDialog(
                 ) {
                     // آواتار جدید: مربع گرد 28dp با پس‌زمینه خنثی + حرف اول کوچک
                     Box(Modifier.size(28.dp).clip(DsRadius.Sm).background(theme.searchBgColor).border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Sm), contentAlignment = Alignment.Center) {
-                        Text(currentUser.username.take(1).uppercase(), fontSize = DsFont.Body, fontWeight = FontWeight.Bold, color = theme.mutedColor)
+                        Text((currentUser.username.firstOrNull { it.isLetterOrDigit() } ?: '?').uppercaseChar().toString(), fontSize = DsFont.Body, fontWeight = FontWeight.Bold, color = theme.mutedColor)
                     }
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)) {
                             MrmText(currentUser.username, fontSize = DsFont.Base, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, isTechnical = true)
-                            if (currentUser.isOnline) Box(Modifier.size(6.dp).clip(CircleShape).background(GlassGreen))
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm), verticalAlignment = Alignment.CenterVertically) {
                             Box(Modifier.size(5.dp).clip(CircleShape).background(com.mrm.pgmanager.ui.designsystem.dsAnimateColor(statusColor, "userDetailsStatusDot")))
@@ -742,7 +764,9 @@ fun UserDetailsDialog(
                         unlimitedLabel = unlimitedLabel,
                         // «24 / 30 days»: مدتِ کل از شروعِ معلومِ دوره
                         // (ساخت/تمدیدِ داخلِ اپ)؛ نامعلوم باشد فقط مانده.
-                        timeLeftValue = remainingWithTotalText(
+                        timeLeftValue = if (currentUser.status == "expired") {
+                            stringResource(R.string.dl_days, 0)
+                        } else remainingWithTotalText(
                             currentUser,
                             session?.let { store.readRenewalDate(it.baseUrl, currentUser.id) },
                             periodRecord = session?.let { store.readPeriodRecord(it.baseUrl, currentUser.id) } ?: periodRecord,
@@ -784,7 +808,7 @@ fun UserDetailsDialog(
                             horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)
                         ) {
                             if (canToggle) CompactAction(
-                                icon = if (isDisabled) AppIcon.CheckCircle else AppIcon.StatusDisabled,
+                                icon = if (isDisabled) AppIcon.StatusActive else AppIcon.StatusDisabled,
                                 label = stringResource(if (isDisabled) R.string.ud_enable else R.string.ud_disable),
                                 onClick = { sheetState.requestClose { onToggle(currentUser) } },
                                 modifier = Modifier.weight(3f).fillMaxHeight(),
@@ -800,7 +824,7 @@ fun UserDetailsDialog(
                                 // می‌شود تا ردیف خالیِ سه‌چهارم نماند.
                                 modifier = if (canToggle) Modifier.weight(1f).fillMaxHeight() else Modifier.weight(1f),
                                 isDestructive = true,
-                                horizontal = !canToggle,
+                                horizontal = true,
                                 enabled = actionsEnabled
                             )
                         }
@@ -813,8 +837,8 @@ fun UserDetailsDialog(
                             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md)
                         ) {
                             RoundedAppIcon(AppIcon.Note, tint = theme.accentIconColor, size = 12.dp)
-                            Text(currentUser.note!!.trim(), fontSize = DsFont.Caption, color = theme.inkColor, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
-                            RoundedAppIcon(AppIcon.OpenNew, tint = theme.accentTextColor, size = 14.dp)
+                            MrmText(currentUser.note!!.trim(), fontSize = DsFont.Caption, color = theme.inkColor, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                            RoundedAppIcon(AppIcon.Next, tint = theme.accentTextColor, size = 14.dp)
                         }
                     }
 
@@ -830,8 +854,8 @@ fun UserDetailsDialog(
                         RoundedAppIcon(AppIcon.Link, tint = theme.mutedColor, size = 13.dp)
                         MrmText(currentUser.subUrl.ifBlank { "—" }, fontSize = DsFont.Caption, color = theme.mutedColor, maxLines = 1, overflow = TextOverflow.Ellipsis, isTechnical = true, modifier = Modifier.weight(1f))
                         Row {
-                            Box(Modifier.size(48.dp).clip(CircleShape).clickable(role = Role.Button) { ensureSub { url -> val cb = context.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager; cb.setPrimaryClip(android.content.ClipData.newPlainText("Sub", url)); com.mrm.pgmanager.ui.feedback.AppFeedback.success(copiedMsg) } }.background(theme.searchBgColor).semantics { contentDescription = copySubscriptionLabel }.pressScale(0.9f), contentAlignment = Alignment.Center) { RoundedAppIcon(AppIcon.Copy, tint = theme.inkColor, size = 16.dp) }
-                            Box(Modifier.size(48.dp).clip(CircleShape).clickable(role = Role.Button) { ensureSub { qrOpen = true } }.background(theme.searchBgColor).semantics { contentDescription = showQrLabel }.pressScale(0.9f), contentAlignment = Alignment.Center) { RoundedAppIcon(AppIcon.Qr, tint = theme.inkColor, size = 16.dp) }
+                            Box(Modifier.size(48.dp).clickable(role = Role.Button) { ensureSub { url -> val cb = context.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager; cb.setPrimaryClip(android.content.ClipData.newPlainText("Sub", url)); com.mrm.pgmanager.ui.feedback.AppFeedback.success(copiedMsg) } }.semantics { contentDescription = copySubscriptionLabel }.pressScale(0.9f).padding(DsSpacing.Xs), contentAlignment = Alignment.Center) { Box(Modifier.fillMaxSize().clip(CircleShape).background(theme.searchBgColor), contentAlignment = Alignment.Center) { RoundedAppIcon(AppIcon.Copy, tint = theme.inkColor, size = 16.dp) } }
+                            Box(Modifier.size(48.dp).clickable(role = Role.Button) { ensureSub { qrOpen = true } }.semantics { contentDescription = showQrLabel }.pressScale(0.9f).padding(DsSpacing.Xs), contentAlignment = Alignment.Center) { Box(Modifier.fillMaxSize().clip(CircleShape).background(theme.searchBgColor), contentAlignment = Alignment.Center) { RoundedAppIcon(AppIcon.Qr, tint = theme.inkColor, size = 16.dp) } }
                         }
                     }
 
