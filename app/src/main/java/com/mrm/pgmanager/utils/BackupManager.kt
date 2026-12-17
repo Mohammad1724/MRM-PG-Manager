@@ -86,7 +86,7 @@ object BackupManager {
             put("dark", t.isDark)
             put("follow_system", t.followSystem)
             put("amoled", t.amoledDark)
-            put("custom", t.customColor?.value?.toLong() ?: -1L)
+            put("custom", CustomColorCodec.encode(t.customColor))
             val fontScale = store.readUiPrefs().fontScalePercent
             put("font_scale_percent", AppFontScale.toLegacyPercent(fontScale))
             put("font_scale_percent_v2", fontScale)
@@ -525,13 +525,13 @@ object BackupManager {
                 val lamp = runCatching {
                     com.mrm.pgmanager.ui.theme.LampColor.valueOf(lampName)
                 }.getOrElse { invalidBackup() }
-                // Packed Color values are usually negative (alpha in the
-                // high bits); only the -1 sentinel means "no custom color".
-                val customRaw = t.strictLong("custom", -1L)
+                // Same codec as the preference: standard ARGB now, and
+                // the legacy packed value in old backups still recovers.
+                // Only the -1 sentinel means "no custom color".
+                val customRaw = t.strictLong("custom", CustomColorCodec.NONE)
                 val theme = com.mrm.pgmanager.ui.theme.ThemeState(
                     lamp = lamp,
-                    customColor = customRaw.takeIf { it != -1L }
-                        ?.let { androidx.compose.ui.graphics.Color(it) },
+                    customColor = CustomColorCodec.decode(customRaw),
                     isDark = t.strictBoolean("dark", false),
                     followSystem = t.strictBoolean("follow_system", false),
                     amoledDark = t.strictBoolean("amoled", false)

@@ -338,6 +338,17 @@ object PanelApi {
     }
 
     /**
+     * `&start=…&end=…` برای درخواست‌های آمار — همیشه هر دو با هم و با یک offset.
+     * شروعِ تنها پنل را به پیش‌فرضِ UTC برای `end` می‌رساند و `validate_dates`
+     * درخواست را با ۴۰۰ رد می‌کند (جزئیات در [StatsRange.startEndIso]).
+     */
+    private fun StringBuilder.appendStatsRange(range: StatsRange) {
+        val (startIso, endIso) = range.startEndIso()
+        append("&start="); append(URLEncoder.encode(startIso, "UTF-8"))
+        append("&end="); append(URLEncoder.encode(endIso, "UTF-8"))
+    }
+
+    /**
      * پیامِ خطای خوانا از بدنهٔ پاسخ: پنل خطاها را به‌شکلِ `{"detail": "..."}` می‌دهد
      * (یا برای ۴۲۲ آرایه‌ای از `{loc, msg}`). به‌جای نشان‌دادنِ JSON خام، همان متن را برمی‌داریم.
      */
@@ -535,11 +546,11 @@ object PanelApi {
         val url = buildString {
             append(userUrl(session, user)); append("/usage")
             append("?period="); append(range.period)
-            append("&start="); append(URLEncoder.encode(range.startIso(), "UTF-8"))
+            appendStatsRange(range)
         }
         val request = requestBuilder(session, url).get().build()
         client.newCall(request).execute().use { response ->
-            if (!response.isSuccessful) error("User usage failed: ${response.code}")
+            if (!response.isSuccessful) error("User usage failed: ${response.code} ${errorDetail(response.body?.string())}".trim())
             val root = JSONObject(response.body?.string() ?: "{}")
             val stats = root.optJSONObject("stats") ?: return@use emptyList()
             val totals = linkedMapOf<String, Long>()
@@ -568,12 +579,12 @@ object PanelApi {
         val url = buildString {
             append(session.baseUrl); append("/api/users/usage")
             append("?period="); append(range.period)
-            append("&start="); append(URLEncoder.encode(range.startIso(), "UTF-8"))
+            appendStatsRange(range)
             if (nodeId != null) { append("&node_id="); append(nodeId) }
         }
         val request = requestBuilder(session, url).get().build()
         client.newCall(request).execute().use { response ->
-            if (!response.isSuccessful) error("Traffic usage failed: ${response.code}")
+            if (!response.isSuccessful) error("Traffic usage failed: ${response.code} ${errorDetail(response.body?.string())}".trim())
             val root = JSONObject(response.body?.string() ?: "{}")
             val stats = root.optJSONObject("stats") ?: return@use emptyList()
             val totals = linkedMapOf<String, Long>()
@@ -598,13 +609,13 @@ object PanelApi {
         val url = buildString {
             append(session.baseUrl); append("/api/node/usage")
             append("?period="); append(range.period)
-            append("&start="); append(URLEncoder.encode(range.startIso(), "UTF-8"))
+            appendStatsRange(range)
             append("&group_by_node=true")
             if (nodeId != null) { append("&node_id="); append(nodeId) }
         }
         val request = requestBuilder(session, url).get().build()
         client.newCall(request).execute().use { response ->
-            if (!response.isSuccessful) error("Node usage failed: ${response.code}")
+            if (!response.isSuccessful) error("Node usage failed: ${response.code} ${errorDetail(response.body?.string())}".trim())
             val root = JSONObject(response.body?.string() ?: "{}")
             val stats = root.optJSONObject("stats") ?: return@use emptyList()
             stats.keys().asSequence().mapNotNull { key ->
@@ -628,7 +639,7 @@ object PanelApi {
         val url = buildString {
             append(session.baseUrl); append("/api/node/usage/outbounds")
             append("?period="); append(range.period)
-            append("&start="); append(URLEncoder.encode(range.startIso(), "UTF-8"))
+            appendStatsRange(range)
             if (nodeId != null) { append("&node_id="); append(nodeId) }
         }
         val request = requestBuilder(session, url).get().build()
@@ -648,11 +659,11 @@ object PanelApi {
         val url = buildString {
             append(session.baseUrl); append("/api/users/counts/"); append(metric.apiName)
             append("?period="); append(range.period)
-            append("&start="); append(URLEncoder.encode(range.startIso(), "UTF-8"))
+            appendStatsRange(range)
         }
         val request = requestBuilder(session, url).get().build()
         client.newCall(request).execute().use { response ->
-            if (!response.isSuccessful) error("User count failed: ${response.code}")
+            if (!response.isSuccessful) error("User count failed: ${response.code} ${errorDetail(response.body?.string())}".trim())
             val root = JSONObject(response.body?.string() ?: "{}")
             // عددِ رسمیِ پنل برای برچسبِ «Count During Period»؛ قلهٔ سری نیست.
             val countDuringPeriod = if (root.has("count_during_period") && !root.isNull("count_during_period"))

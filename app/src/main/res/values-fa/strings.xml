@@ -777,8 +777,17 @@
     <string name="bt_note_hint">یادداشت اختیاری…</string>
     <string name="bt_cancel">لغو</string>
     <string name="bt_apply">اعمال قالب</string>
-    <string name="bt_overwrite_warning">اعمال «%1$s» حجم و انقضای هر کاربر و نیز گروه‌ها، سقف دستگاه، وضعیت و راهبرد ریستِ قالب را جایگزین می‌کند. اگر قالب گفته باشد مصرف ریست می‌شود و یادداشتِ اینجا جای یادداشت فعلی را می‌گیرد.</string>
+    <string name="bt_overwrite_warning">اعمال «%1$s» حجم و انقضای هر کاربر و نیز گروه‌ها، سقف دستگاه، وضعیت و راهبرد ریستِ قالب را جایگزین می‌کند. یادداشتِ اینجا جای یادداشت فعلی را می‌گیرد.</string>
     <string name="bt_pick_first">لطفاً یک قالب انتخاب کنید</string>
+    <string name="bt_reset_usage_status_on">این قالب هنگام اعمال مصرف را بازنشانی می‌کند («بازنشانی مصرف هنگام اعمال» روشن است)؛ پس حجم مصرف‌شده از صفر شروع می‌شود.</string>
+    <string name="bt_reset_usage_status_off">این قالب هنگام اعمال مصرف را بازنشانی نمی‌کند («بازنشانی مصرف هنگام اعمال» خاموش است)؛ پس حجم مصرف‌شده می‌ماند، مگر اینکه پایین بازنشانی‌اش کنید.</string>
+    <string name="bt_reset_usage_status_unknown">مشخص نیست این قالب هنگام اعمال مصرف را بازنشانی می‌کند یا نه (پنل «بازنشانی مصرف هنگام اعمال» را گزارش نکرده است)؛ پس ممکن است حجم مصرف‌شده بماند، مگر اینکه پایین بازنشانی‌اش کنید.</string>
+    <string name="bt_reset_usage_toggle">بازنشانی حجم مصرف‌شده پس از اعمال قالب</string>
+    <string name="bt_reset_usage_no_permission">مجوز بازنشانی مصرف را ندارید؛ پس حجم مصرف‌شده از اینجا بازنشانی نمی‌شود.</string>
+    <string name="bt_reset_will">حجم مصرف‌شده بازنشانی می‌شود.</string>
+    <string name="bt_reset_wont">حجم مصرف‌شده بازنشانی نمی‌شود.</string>
+    <string name="bt_apply_count_mismatch">پنل قالب را روی %1$d از %2$d کاربر انتخابی اعمال کرد؛ پس این تمدید کامل ثبت نشد. پیش از اعمال دوباره، کاربران را بررسی کنید.</string>
+    <string name="bt_reset_count_mismatch">قالب اعمال شد، اما پنل مصرف فقط %1$d از %2$d کاربر انتخابی را بازنشانی کرد؛ پس این تمدید کامل ثبت نشد. پیش از اعمال دوباره کاربران را بررسی کنید — اعمال دوباره یعنی تمدید دوباره.</string>
     <!-- پایان لوکالایزیشن: داشبورد، پشتیبان، بیومتریک، ویجت و اجزای مشترک -->
     <string name="db_error_stats">خطا در دریافت آمار داشبورد</string>
     <string name="db_debtor_count">تعداد بدهکار</string>
@@ -1019,7 +1028,7 @@
     <string name="ue_next_plan_carry">انتقال حجم باقی‌مانده</string>
     <string name="ue_next_plan_templates_unavailable">قالب‌ها بارگذاری نشدند. پلن بعدی فعلی همچنان نشان داده می‌شود و قابل حذف است؛ برای انتخاب دیگری دوباره تلاش کنید.</string>
     <string name="ue_next_plan_no_templates">قالبی در دسترس نیست. پلن بعدی فعلی همچنان نشان داده می‌شود و قابل حذف است.</string>
-    <string name="ue_template_overwrite_warning">ذخیره با «%1$s» حجم و انقضا و نیز گروه‌ها، سقف دستگاه، وضعیت و راهبرد ریستِ قالب را جایگزین می‌کند. اگر قالب گفته باشد مصرف ریست می‌شود.</string>
+    <string name="ue_template_overwrite_warning">ذخیره با «%1$s» حجم و انقضا و نیز گروه‌ها، سقف دستگاه، وضعیت و راهبرد ریستِ قالب را جایگزین می‌کند.</string>
     <string name="ud_next_plan_verify">بررسی دوباره</string>
     <string name="us_bulk_days">افزودن روز</string>
     <string name="us_bulk_data">افزودن حجم</string>

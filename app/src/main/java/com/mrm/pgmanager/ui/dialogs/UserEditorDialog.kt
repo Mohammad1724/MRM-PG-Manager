@@ -94,10 +94,10 @@ internal fun UserEditorDialog(
     onDismiss: () -> Unit,
     onSave: (UserEditorValues, String) -> Unit,
     onSaveWithTemplate: ((username: String, templateId: Int, note: String) -> Unit)? = null,
-    onApplyTemplateToUser: ((templateId: Int, note: String) -> Unit)? = null,
+    onApplyTemplateToUser: ((template: UserTemplateItem, note: String, resetUsage: Boolean) -> Unit)? = null,
     // ویرایش + قالبِ انتخاب‌شده: اول قالب اعمال می‌شود، بعد ویرایش‌های فرم
     // رویش می‌نشینند تا هیچ‌کدام بی‌صدا دور ریخته نشود.
-    onSaveTemplateAndEdits: ((values: UserEditorValues, expire: String, templateId: Int) -> Unit)? = null,
+    onSaveTemplateAndEdits: ((values: UserEditorValues, expire: String, template: UserTemplateItem, resetUsage: Boolean) -> Unit)? = null,
     onRevoked: ((PanelUser) -> Unit)? = null,
     session: Session? = null,
     saving: Boolean = false,
@@ -179,6 +179,10 @@ internal fun UserEditorDialog(
     var onHoldTimeoutDays by drafts.retain("onHoldTimeoutDays") { mutableStateOf(initial?.onHoldTimeout?.let { DateLogic.remainingDays(it)?.coerceAtLeast(0L)?.toString() } ?: "") }
     var onHoldTimeoutDirty by drafts.retain("onHoldTimeoutDirty") { mutableStateOf(false) }
     var selectedTemplate by drafts.retain("selectedTemplate") { mutableStateOf<Int?>(null) }
+    // Applying a template to an existing user is a renewal: used
+    // traffic resets unless the admin turns this off. Creating from
+    // a template has no usage to reset and never shows the toggle.
+    var templateResetUsage by drafts.retain("templateResetUsage") { mutableStateOf(true) }
     var showCalendar by drafts.retain("showCalendar") { mutableStateOf(false) }
     var activeTab by drafts.retain("activeTab") { mutableStateOf(0) }
     var groupSearchQuery by drafts.retain("groupSearchQuery") { mutableStateOf("") }
@@ -314,6 +318,8 @@ internal fun UserEditorDialog(
         resetStrategyChanged = resetStrategy != initialResetStrategy,
         autoDeleteSet = isCreating && autoDeleteDays.isNotBlank()
     )
+    fun effectiveTemplateResetUsage(): Boolean =
+        templateResetUsage && com.mrm.pgmanager.data.AdminAccess.can("users", "reset_usage")
     fun templateSaveMode() = UserEditorFields.templateSaveMode(
         isCreating = isCreating,
         templateSelected = activeTab == 1 && selectedTemplate != null,
@@ -742,6 +748,12 @@ internal fun UserEditorDialog(
                                                 color = theme.warningTextColor,
                                                 fontWeight = FontWeight.Medium
                                             )
+                                            if (!isCreating) TemplateResetUsageOption(
+                                                template = pickedTemplate,
+                                                resetUsage = templateResetUsage,
+                                                onResetUsageChange = { templateResetUsage = it },
+                                                enabled = !saving
+                                            )
                                         }
                                     }
                                 }
@@ -974,14 +986,22 @@ internal fun UserEditorDialog(
                             )
                             when (mode) {
                                 UserEditorFields.TemplateSaveMode.APPLY_BOTH ->
-                                    onSaveTemplateAndEdits!!(values, expire, selectedTemplate!!)
+                                    onSaveTemplateAndEdits!!(
+                                        values, expire,
+                                        templates.first { it.id == selectedTemplate },
+                                        effectiveTemplateResetUsage()
+                                    )
                                 UserEditorFields.TemplateSaveMode.CONFIRM_DISCARD ->
                                     templateDiscardConfirm = true
                                 UserEditorFields.TemplateSaveMode.NORMAL ->
                                     if (activeTab == 1 && selectedTemplate != null && isCreating && onSaveWithTemplate != null) {
                                         onSaveWithTemplate(username, selectedTemplate!!, note)
                                     } else if (activeTab == 1 && selectedTemplate != null && !isCreating && onApplyTemplateToUser != null) {
-                                        onApplyTemplateToUser(selectedTemplate!!, note)
+                                        onApplyTemplateToUser(
+                                            templates.first { it.id == selectedTemplate },
+                                            note,
+                                            effectiveTemplateResetUsage()
+                                        )
                                     } else onSave(values, expire)
                             }
                         }
@@ -1078,7 +1098,11 @@ internal fun UserEditorDialog(
             onConfirm = {
                 templateDiscardConfirm = false
                 if (isCreating) onSaveWithTemplate?.invoke(username, selectedTemplate!!, note)
-                else onApplyTemplateToUser?.invoke(selectedTemplate!!, note)
+                else onApplyTemplateToUser?.invoke(
+                    templates.first { it.id == selectedTemplate },
+                    note,
+                    effectiveTemplateResetUsage()
+                )
             }
         )
     }

@@ -552,26 +552,44 @@ enum class StatsRange(
     LAST_30D("30d", "day", 2_592_000L, R.string.chart_range_30d);
 
     /**
-     * زمانِ شروع به‌صورت ISO-8601 با offsetِ منطقهٔ زمانیِ دستگاه.
+     * بازهٔ `[start, end]` به‌صورت ISO-8601 با offsetِ منطقهٔ زمانیِ دستگاه،
+     * هر دو از یک لحظه و یک منطقه ساخته می‌شوند.
+     *
+     * `end` حتماً باید همراهِ `start` فرستاده شود: پنل اگر `end` نگیرد خودش
+     * «الآن UTC» می‌گذارد و بعد در `validate_dates` چون timezoneِ شروع
+     * (مثلاً `+03:30` تهران) با UTC یکی نیست، کل درخواست را با ۴۰۰
+     * «Start and end dates must have the same timezone» رد می‌کند — همین
+     * باعث می‌شد همهٔ نمودارهای آمار «Something went wrong» نشان بدهند.
+     * برای همین این تابع فقط جفت برمی‌گرداند و شروعِ تنها اصلاً ساخته نمی‌شود.
+     *
+     * هر دو کران offsetِ لحظهٔ `now` را دارند (نه offsetِ تاریخیِ لحظهٔ شروع):
+     * اگر بازه از مرزِ DST بگذرد offsetِ شروع و پایانِ محلی فرق می‌کند و پنل
+     * باز هم رد می‌کند. حساب در offsetِ ثابتِ فعلی انجام می‌شود؛ پنل هم سطل‌ها
+     * را با همان offset می‌سازد، پس مرزِ سطل‌ها دقیقاً روی ساعتِ دیواریِ فعلی
+     * می‌نشیند.
      *
      * پنل سطل‌های کاملِ [period] را برمی‌گرداند و سطلی که شروعش پیش از
      * `start` باشد حذف می‌شود؛ پس شروعِ خامِ «الآن منهای بازه» (UTC) سطلِ
      * اول را می‌انداخت و مثلاً «۷ روز» عملاً کمتر از هفت روز می‌شد، با
      * مرزهای UTC به‌جای مرزِ روزِ محلی (تهران). شروع به ابتدای سطلِ
      * محلیِ حاویِ (الآن − بازه) گرد می‌شود تا بازهٔ کامل پوشش داده شود
-     * و سطل‌ها روی مرزِ محلی بنشینند.
+     * و سطل‌ها روی مرزِ محلی بنشینند. چون شروع حداکثر «الآن − بازه» است و
+     * پایان خودِ الآن، همیشه `end > start` برقرار است.
      */
-    fun startIso(
+    fun startEndIso(
         now: java.time.Instant = java.time.Instant.now(),
         zone: java.time.ZoneId = java.time.ZoneId.systemDefault()
-    ): String {
-        val start = now.minusSeconds(seconds).atZone(zone)
-        val aligned = when (period) {
-            "minute" -> start.truncatedTo(java.time.temporal.ChronoUnit.MINUTES)
-            "hour" -> start.truncatedTo(java.time.temporal.ChronoUnit.HOURS)
-            else -> start.toLocalDate().atStartOfDay(zone)
+    ): Pair<String, String> {
+        val end = now.atZone(zone).toOffsetDateTime()
+            .truncatedTo(java.time.temporal.ChronoUnit.SECONDS)
+        val rawStart = now.minusSeconds(seconds).atOffset(end.offset)
+        val start = when (period) {
+            "minute" -> rawStart.truncatedTo(java.time.temporal.ChronoUnit.MINUTES)
+            "hour" -> rawStart.truncatedTo(java.time.temporal.ChronoUnit.HOURS)
+            else -> rawStart.toLocalDate().atStartOfDay().atOffset(end.offset)
         }
-        return aligned.format(java.time.format.DateTimeFormatter.ISO_OFFSET_DATE_TIME)
+        val formatter = java.time.format.DateTimeFormatter.ISO_OFFSET_DATE_TIME
+        return start.format(formatter) to end.format(formatter)
     }
 }
 

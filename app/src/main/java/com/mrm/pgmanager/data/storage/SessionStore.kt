@@ -13,6 +13,7 @@ import com.mrm.pgmanager.data.model.UsernamePattern
 import com.mrm.pgmanager.data.model.ViewMode
 import com.mrm.pgmanager.ui.theme.LampColor
 import com.mrm.pgmanager.ui.theme.ThemeState
+import com.mrm.pgmanager.utils.CustomColorCodec
 import com.mrm.pgmanager.utils.parseOnlineMillis
 
 class SessionStore(context: Context) {
@@ -345,9 +346,11 @@ class SessionStore(context: Context) {
         val isDark = prefs.getBoolean("theme_dark", false)
         val followSystem = prefs.getBoolean("theme_follow_system", false)
         val amoled = prefs.getBoolean("theme_amoled", false)
-        val custom = prefs.getLong("theme_custom", -1L).takeIf { it != -1L }
+        // CustomColorCodec also recovers the legacy packed value older
+        // builds wrote here, so an existing custom accent survives.
+        val custom = CustomColorCodec.decode(prefs.getLong("theme_custom", CustomColorCodec.NONE))
         val lamp = runCatching { LampColor.valueOf(lampName) }.getOrDefault(LampColor.GOLD)
-        return ThemeState(lamp = lamp, customColor = custom?.let { androidx.compose.ui.graphics.Color(it) }, isDark = isDark, followSystem = followSystem, amoledDark = amoled)
+        return ThemeState(lamp = lamp, customColor = custom, isDark = isDark, followSystem = followSystem, amoledDark = amoled)
     }
 
     internal fun stageTheme(editor: android.content.SharedPreferences.Editor, themeState: ThemeState) {
@@ -355,7 +358,7 @@ class SessionStore(context: Context) {
             .putBoolean("theme_dark", themeState.isDark)
             .putBoolean("theme_follow_system", themeState.followSystem)
             .putBoolean("theme_amoled", themeState.amoledDark)
-            .putLong("theme_custom", themeState.customColor?.value?.toLong() ?: -1L)
+            .putLong("theme_custom", CustomColorCodec.encode(themeState.customColor))
     }
 
     fun saveTheme(themeState: ThemeState) {

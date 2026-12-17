@@ -67,7 +67,6 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.focus.onFocusChanged
 import kotlin.math.roundToInt
 import com.mrm.pgmanager.data.api.PanelApi
-import com.mrm.pgmanager.data.cache.PanelCache
 import com.mrm.pgmanager.data.storage.SessionStore
 import com.mrm.pgmanager.data.model.PanelUser
 import com.mrm.pgmanager.data.model.Session
@@ -340,16 +339,41 @@ internal fun UsersScreenDialogs(
     val store = ui.store
     val scope = ui.scope
 
-    suspend fun resolveTemplate(templateId: Int, local: List<UserTemplateItem> = emptyList()): UserTemplateItem? =
-        local.firstOrNull { it.id == templateId }
-            ?: templates.firstOrNull { it.id == templateId }
-            ?: runCatching { PanelApi.userTemplatesForPicker(session) }.getOrNull()?.also {
-                // Simple (read_simple) entries must not pollute the full-list
-                // cache the templates screen and period inference rely on.
-                if (com.mrm.pgmanager.data.AdminAccess.canFor(session, "templates", "read")) {
-                    PanelCache.put(PanelCache.templatesKey(session), it)
-                }
-            }?.firstOrNull { it.id == templateId }
+    /**
+     * Apply a template, then reset usage ourselves when the admin
+     * asked for it and the template does not already reset
+     * (`reset_usages != true`, unknown included). Both panel counts
+     * are validated against the selection: a short count throws
+     * [com.mrm.pgmanager.utils.TemplateApplyCountException] before
+     * any local period record or success is recorded, instead of
+     * silently renewing only part of the selection. The bulk reset
+     * endpoint serves the single-user paths too (a one-id set).
+     */
+    suspend fun applyTemplateWithUsageReset(
+        userIds: Set<Long>,
+        template: UserTemplateItem,
+        note: String,
+        resetUsage: Boolean
+    ) {
+        val applied = PanelApi.bulkApplyTemplate(session, userIds, template.id, note)
+        if (!templateApplyCountAccepted(applied, userIds.size)) {
+            throw com.mrm.pgmanager.utils.TemplateApplyCountException(
+                reportedCount = applied ?: 0,
+                selectedCount = userIds.size,
+                usageReset = false
+            )
+        }
+        if (templateApplyNeedsExtraUsageReset(template.resetUsages, resetUsage)) {
+            val reset = PanelApi.bulkResetUsersUsage(session, userIds)
+            if (!templateApplyCountAccepted(reset, userIds.size)) {
+                throw com.mrm.pgmanager.utils.TemplateApplyCountException(
+                    reportedCount = reset ?: 0,
+                    selectedCount = userIds.size,
+                    usageReset = true
+                )
+            }
+        }
+    }
 
     fun saveTemplatePeriod(userIds: Collection<Long>, template: UserTemplateItem?) {
         val seconds = template?.expireDuration?.takeIf { it > 0L } ?: return
@@ -411,7 +435,7 @@ internal fun UsersScreenDialogs(
             templates = ui.quickTemplates,
             selectedCount = 1,
             onDismiss = { ui.quickTemplateUser = null },
-            onApply = { templateId, note ->
+            onApply = { template, note, resetUsage ->
                 // Panel: apply-template is users.update, rechecked at apply time.
                 if (!com.mrm.pgmanager.data.AdminAccess.canFor(session, "users", "update")) {
                     com.mrm.pgmanager.ui.feedback.AppFeedback.error(context.getString(R.string.err_forbidden_panel))
@@ -424,8 +448,8 @@ internal fun UsersScreenDialogs(
                 val id = u.id
                 ui.quickTemplateUser = null
                 ui.runAction {
-                        PanelApi.bulkApplyTemplate(session, setOf(id), templateId, note)
-                        saveTemplatePeriod(setOf(id), resolveTemplate(templateId, ui.quickTemplates))
+                        applyTemplateWithUsageReset(setOf(id), template, note, resetUsage)
+                        saveTemplatePeriod(setOf(id), template)
                     }
             },
             isLoading = ui.quickTemplatesLoading,
@@ -783,26 +807,34 @@ internal fun UsersScreenDialogs(
             templates = templates,
             selectedCount = ids.size,
             onDismiss = { ui.showBulkTemplateDialog = false },
-            onApply = { templateId, note ->
+            onApply = { template, note, resetUsage ->
                 if (!com.mrm.pgmanager.data.AdminAccess.canFor(session, "users", "update")) {
                     com.mrm.pgmanager.ui.feedback.AppFeedback.error(context.getString(R.string.err_forbidden_panel))
                     return@BulkApplyTemplateDialog
                 }
                 ui.showBulkTemplateDialog = false
-                val templateName = templates.firstOrNull { it.id == templateId }?.name
-                    ?: "#$templateId"
+                val templateName = template.name
                 ui.pendingBulk = PendingBulk(
                     title = context.getString(R.string.cc_apply_template),
                     // The confirm names the template and what it
                     // overwrites — count + user names alone hid both.
                     message = context.getString(R.string.us_bulk_group_title, ids.size) +
                         "\n" + context.getString(R.string.bt_overwrite_warning, templateName) +
+                        // The confirm restates the usage-reset outcome
+                        // chosen in the dialog, unknown included.
+                        "\n" + context.getString(
+                            when (templateApplyUsageResetOutcome(template.resetUsages, resetUsage)) {
+                                TemplateUsageResetOutcome.RESETS -> R.string.bt_reset_will
+                                TemplateUsageResetOutcome.KEEPS -> R.string.bt_reset_wont
+                                TemplateUsageResetOutcome.UNKNOWN -> R.string.bt_reset_usage_status_unknown
+                            }
+                        ) +
                         bulkNamesPreviewText(context, targetUsers),
                     confirmLabel = context.getString(R.string.us_bulk_apply),
                     action = {
                         ui.runAction(selectionToClear = ids, bulk = true) {
-                            PanelApi.bulkApplyTemplate(session, ids, templateId, note)
-                            saveTemplatePeriod(ids, resolveTemplate(templateId, templates))
+                            applyTemplateWithUsageReset(ids, template, note, resetUsage)
+                            saveTemplatePeriod(ids, template)
                         }
                     }
                 )
@@ -951,20 +983,20 @@ internal fun UsersScreenDialogs(
                     saveResetPeriod(user, days, newExpire)
                 }
             },
-            onApplyTemplate = { templateId, note ->
+            onApplyTemplate = { template, note, resetUsage ->
                 ui.saveEditor {
-                    PanelApi.bulkApplyTemplate(session, setOf(user.id), templateId, note)
-                    saveTemplatePeriod(setOf(user.id), resolveTemplate(templateId))
+                    applyTemplateWithUsageReset(setOf(user.id), template, note, resetUsage)
+                    saveTemplatePeriod(setOf(user.id), template)
                 }
             },
             onActivateNextPlan = { target, onResult -> ui.activateNextPlan(target, onResult) },
             // قالب + ویرایش‌های فرم: اول قالب، بعد بدنهٔ کمینهٔ ویرایش‌ها
             // رویش می‌نشیند؛ هیچ‌کدام بی‌صدا دور ریخته نمی‌شود. اگر دومی
             // خطا بدهد، خطا در فرم می‌ماند و قالب اعمال‌شده پنهان نمی‌شود.
-            onSaveTemplateAndEdits = { values, expireShamsi, templateId ->
+            onSaveTemplateAndEdits = { values, expireShamsi, template, resetUsage ->
                 ui.saveEditor {
-                    PanelApi.bulkApplyTemplate(session, setOf(user.id), templateId, values.note)
-                    val appliedTemplate = resolveTemplate(templateId)
+                    applyTemplateWithUsageReset(setOf(user.id), template, values.note, resetUsage)
+                    val appliedTemplate = template
                     // ویرایشِ دیگری نیست؟ بدنهٔ خالی به پنل نمی‌رود.
                     val hasEdits = values.status != null || !values.keepExpire ||
                         !values.keepDataLimit || !values.keepNote || !values.keepGroupIds ||
@@ -987,7 +1019,7 @@ internal fun UsersScreenDialogs(
                     )
                     when {
                         iso != null -> saveEditorPeriod(user, values, iso)
-                        appliedTemplate != null -> {
+                        else -> {
                             // Template period, with any limit-only edit folded in.
                             val seconds = appliedTemplate.expireDuration?.takeIf { it > 0L }
                             if (seconds != null) {

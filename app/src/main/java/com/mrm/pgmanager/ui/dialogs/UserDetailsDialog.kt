@@ -514,13 +514,13 @@ fun UserDetailsDialog(
     onDelete: () -> Unit,
     onResetUsage: () -> Unit,
     onResetExpiry: (Int) -> Unit,
-    onApplyTemplate: ((Int, String) -> Unit)? = null,
+    onApplyTemplate: ((template: UserTemplateItem, note: String, resetUsage: Boolean) -> Unit)? = null,
     /**
      * Activate the queued next plan under the owner's action lock;
      * the result callback always fires (see UsersUiState.activateNextPlan).
      */
     onActivateNextPlan: ((PanelUser, (Result<PanelUser>) -> Unit) -> Unit)? = null,
-    onSaveTemplateAndEdits: ((UserEditorValues, String, Int) -> Unit)? = null,
+    onSaveTemplateAndEdits: ((values: UserEditorValues, expire: String, template: UserTemplateItem, resetUsage: Boolean) -> Unit)? = null,
     session: Session? = null,
     debtorInfo: DebtorInfo? = null,
     onMarkDebtor: (() -> Unit)? = null,
@@ -1065,7 +1065,7 @@ fun UserDetailsDialog(
             val result = runCatching { session?.let { PanelApi.userTemplatesForPicker(it) } ?: emptyList() }
             availableTemplates = result.getOrDefault(emptyList()); templatesFailed = result.isFailure; templatesLoading = false
         }
-        BulkApplyTemplateDialog(templates = availableTemplates, selectedCount = 1, onDismiss = { if (!editorSaving) templatePickerOpen = false }, onApply = { id, note -> onApplyTemplate?.invoke(id, note) }, isLoading = templatesLoading, loadFailed = templatesFailed, saving = editorSaving, saveError = editorError, saveBlocked = editorSaveBlocked, draftKey = "apply-template:${user.id}")
+        BulkApplyTemplateDialog(templates = availableTemplates, selectedCount = 1, onDismiss = { if (!editorSaving) templatePickerOpen = false }, onApply = { template, note, resetUsage -> onApplyTemplate?.invoke(template, note, resetUsage) }, isLoading = templatesLoading, loadFailed = templatesFailed, saving = editorSaving, saveError = editorError, saveBlocked = editorSaveBlocked, draftKey = "apply-template:${user.id}")
     }
     if (notesSheetOpen) NotesSheetDialog(note = currentUser.note.orEmpty(), canEdit = canEdit && actionsEnabled, onDismiss = { notesSheetOpen = false }, onEdit = { notesSheetOpen = false; editOpen = true })
     if (qrOpen) SubscriptionQrDialog(user = currentUser, onDismiss = { qrOpen = false })

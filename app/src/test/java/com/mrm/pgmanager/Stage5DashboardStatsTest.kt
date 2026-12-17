@@ -21,16 +21,19 @@ class Stage5DashboardStatsTest {
     private val now: Instant = Instant.parse("2026-12-13T08:17:00Z")
 
     @Test fun sevenDayRange_startsAtTehranMidnightCoveringFullWeek() {
-        val start = StatsRange.LAST_7D.startIso(now, tehran)
+        val (start, end) = StatsRange.LAST_7D.startEndIso(now, tehran)
         assertEquals("2026-12-06T00:00:00+03:30", start)
+        // The paired end carries the same +03:30 offset; sending start alone
+        // made the panel default end to UTC and reject every stats request.
+        assertEquals("2026-12-13T11:47:00+03:30", end)
         // The aligned start is never short of the labelled duration.
         assertTrue(!Instant.parse(start).isAfter(now.minusSeconds(7 * 86_400L)))
     }
 
     @Test fun hourlyAndMinuteRanges_alignToLocalBuckets() {
-        assertEquals("2026-12-12T11:00:00+03:30", StatsRange.LAST_24H.startIso(now, tehran))
-        assertEquals("2026-12-13T10:47:00+03:30", StatsRange.LAST_1H.startIso(now, tehran))
-        assertEquals("2026-11-13T00:00:00+03:30", StatsRange.LAST_30D.startIso(now, tehran))
+        assertEquals("2026-12-12T11:00:00+03:30", StatsRange.LAST_24H.startEndIso(now, tehran).first)
+        assertEquals("2026-12-13T10:47:00+03:30", StatsRange.LAST_1H.startEndIso(now, tehran).first)
+        assertEquals("2026-11-13T00:00:00+03:30", StatsRange.LAST_30D.startEndIso(now, tehran).first)
     }
 
     @Test fun realtimeFailure_neverLabelsNodesUnreachable() {

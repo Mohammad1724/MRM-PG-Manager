@@ -22,6 +22,22 @@ enum class ApiErrorKind {
     WRITE_UNCONFIRMED, LOCAL_PERMISSION, LOCAL_STORAGE, UNKNOWN
 }
 
+/**
+ * The panel answered a template apply (or the follow-up usage reset)
+ * with an affected count below the selection: not everyone picked
+ * was renewed/reset. [usageReset] distinguishes the two calls —
+ * when true the template itself already landed, so the message must
+ * warn against blindly applying again (that would renew twice).
+ */
+class TemplateApplyCountException(
+    val reportedCount: Int,
+    val selectedCount: Int,
+    val usageReset: Boolean
+) : IllegalStateException(
+    "Template ${if (usageReset) "usage reset" else "apply"} " +
+        "covered $reportedCount of $selectedCount selected users"
+)
+
 /** منشأ خطا — تعیین می‌کند «IOException» را شبکه بفهمیم یا فایل. */
 enum class ErrorOrigin { NETWORK, LOCAL }
 
@@ -47,6 +63,9 @@ object ApiErrorMapper {
 
     private val httpCode = Regex("""^(?:[^:\r\n]*:\s*)?(\d{3})(?:\s|$)""")
     private val jsonDetail = Regex("""\{\s*"detail"\s*:\s*"((?:[^"\\]|\\.)*)"""")
+    // شکلِ دومِ پیامِ پنل: PanelApi بدنهٔ خطا را با errorDetail باز می‌کند و متنِ
+    // detail به‌صورت ساده بعد از کد می‌نشیند («… failed: 400 Start and end …»).
+    private val plainDetail = Regex("""^(?:[^:\r\n]*:\s*)?(\d{3})\s+(.+)$""", RegexOption.DOT_MATCHES_ALL)
 
     // ── تشخیص (تابعِ خالص — قابلِ تست روی JVM) ───────────────────────────
 
@@ -109,13 +128,25 @@ object ApiErrorMapper {
     }
 
     /**
-     * پیامِ خودِ پنل برای خطاهای اعتبارسنجی (`{"detail":"…"}`).
+     * پیامِ خودِ پنل برای خطاهای اعتبارسنجی. دو شکل دارد: JSON خام
+     * (`{"detail":"…"}`) و متنِ ساده بعد از کد («… failed: 400 …») که
+     * PanelApi بعد از بازکردنِ بدنه با `errorDetail` می‌سازد — شکلِ دوم قبلاً
+     * گم می‌شد و کاربر به‌جای علتِ دقیقِ پنل فقط «Something went wrong» می‌دید.
      * با regex استخراج می‌شود (نه JSONObject) تا این تابع روی JVM ساده هم تست‌پذیر بماند.
+     *
+     * متنِ ساده فقط برای ۴xx پذیرفته می‌شود و اگر با `{` یا `<` شروع شود
+     * (JSON/HTMLِ بازنشده) برگردانده نمی‌شود تا متنِ خام به کاربر نرسد.
      */
     fun panelDetail(e: Throwable?): String? {
         val message = e?.message ?: return null
-        val raw = jsonDetail.find(message)?.groupValues?.get(1) ?: return null
-        return raw.replace("\\\"", "\"").replace("\\n", " ").trim().takeIf { it.isNotBlank() }
+        jsonDetail.find(message)?.groupValues?.get(1)?.let { raw ->
+            return raw.replace("\\\"", "\"").replace("\\n", " ").trim().takeIf { it.isNotBlank() }
+        }
+        val match = plainDetail.find(message.trim()) ?: return null
+        val code = match.groupValues[1].toIntOrNull() ?: return null
+        if (code !in 400..499) return null
+        return match.groupValues[2].trim()
+            .takeIf { it.isNotBlank() && !it.startsWith("{") && !it.startsWith("<") }
     }
 
     /**
@@ -148,7 +179,11 @@ object ApiErrorMapper {
 
     /** پیامِ نهاییِ کاربر — هرگز متنِ خام نیست. */
     fun friendly(context: Context, e: Throwable?, origin: ErrorOrigin = ErrorOrigin.NETWORK): String =
-        if (e is BackupFileException) context.getString(when (e.reason) {
+        if (e is TemplateApplyCountException) context.getString(
+            if (e.usageReset) R.string.bt_reset_count_mismatch
+            else R.string.bt_apply_count_mismatch,
+            e.reportedCount, e.selectedCount
+        ) else if (e is BackupFileException) context.getString(when (e.reason) {
             BackupFileError.TOO_LARGE -> R.string.bk_too_large
             BackupFileError.PASSWORD_REQUIRED -> R.string.bk_need_password
             BackupFileError.AUTHENTICATION -> R.string.bk_auth_failed

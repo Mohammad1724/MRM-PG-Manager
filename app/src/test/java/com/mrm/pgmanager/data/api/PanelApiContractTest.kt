@@ -115,6 +115,72 @@ class PanelApiContractTest {
         assertTrue(usage.isEmpty())
     }
 
+    // ── بازهٔ آمار: start و end همیشه با هم و با یک offset ─────
+    //
+    // رگرسیون: فقط start با offsetِ محلی (+03:30) فرستاده می‌شد و پنل برای
+    // endِ غایب UTC می‌گذاشت؛ validate_dates هر پنج اندپوینتِ آمار را با
+    // ۴۰۰ «Start and end dates must have the same timezone» رد می‌کرد و همهٔ
+    // نمودارها «Something went wrong» نشان می‌دادند.
+
+    private fun queryParams(path: String): Map<String, String> =
+        path.substringAfter('?', "").split('&').filter { it.isNotEmpty() }.associate { pair ->
+            val idx = pair.indexOf('=')
+            if (idx < 0) pair to ""
+            else pair.substring(0, idx) to java.net.URLDecoder.decode(pair.substring(idx + 1), "UTF-8")
+        }
+
+    private fun assertStatsRangeParams(label: String, path: String) {
+        val params = queryParams(path)
+        val start = params["start"]
+        val end = params["end"]
+        assertTrue("$label must send start: $path", !start.isNullOrBlank())
+        assertTrue("$label must send end, not leave the panel to default it to UTC: $path", !end.isNullOrBlank())
+        val startAt = java.time.OffsetDateTime.parse(start)
+        val endAt = java.time.OffsetDateTime.parse(end)
+        assertEquals("$label start/end offsets must match: $path", startAt.offset, endAt.offset)
+        assertTrue("$label end must be after start: $path", endAt.isAfter(startAt))
+    }
+
+    /** هر پنج اندپوینتِ usage/count، برای هر بازه. */
+    private fun statsEndpoints(): List<Pair<String, suspend (StatsRange) -> Unit>> = listOf(
+        "trafficUsage" to { range -> PanelApi.trafficUsage(session, range) },
+        "userTrafficUsage" to { range -> PanelApi.userTrafficUsage(session, user(42, "ali"), range) },
+        "nodeUsage" to { range -> PanelApi.nodeUsage(session, range) },
+        "outboundUsage" to { range -> PanelApi.outboundUsage(session, range) },
+        "userCountMetric" to { range -> PanelApi.userCountMetric(session, CountMetric.ONLINE, range) }
+    )
+
+    @Test fun `every stats endpoint sends start and end with the same offset for every range`() = runBlocking {
+        StatsRange.entries.forEach { range ->
+            statsEndpoints().forEach { (label, call) ->
+                server.enqueue(MockResponse().setBody("""{"stats":{}}"""))
+                call(range)
+                assertStatsRangeParams("$label/${range.name}", server.takeRequest().path!!)
+            }
+        }
+    }
+
+    @Test fun `every stats endpoint preserves the panel error detail`() = runBlocking {
+        // بدنهٔ خطا قبلاً در چهار اندپوینت دور ریخته می‌شد و فقط کد می‌ماند؛
+        // حالا متنِ پنل باید تا پیامِ خطا و ApiErrorMapper برسد.
+        val detail = "Start and end dates must have the same timezone"
+        statsEndpoints().forEach { (label, call) ->
+            server.enqueue(MockResponse().setResponseCode(400).setBody("""{"detail":"$detail"}"""))
+            val error = runCatching { call(StatsRange.LAST_24H) }.exceptionOrNull()
+            server.takeRequest()
+            assertTrue("$label must fail on 400", error != null)
+            assertTrue(
+                "$label must keep code and panel detail, was: ${error?.message}",
+                error?.message.orEmpty().contains("400") && error?.message.orEmpty().contains(detail)
+            )
+            assertEquals(
+                "$label detail must reach the user-facing mapper",
+                detail,
+                com.mrm.pgmanager.utils.ApiErrorMapper.panelDetail(error)
+            )
+        }
+    }
+
     // ── online IPs / sub_update ──────────────────────────────
 
     @Test fun `userOnlineIps flattens the per-node map and skips unreachable nodes`() = runBlocking {

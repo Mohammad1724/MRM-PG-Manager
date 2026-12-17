@@ -777,8 +777,17 @@
     <string name="bt_note_hint">Optional note…</string>
     <string name="bt_cancel">Cancel</string>
     <string name="bt_apply">Apply template</string>
-    <string name="bt_overwrite_warning">Applying “%1$s” replaces each user’s data limit and expiry, plus the template’s groups, device limit, status and reset strategy. Usage is reset if the template says so, and a note entered here replaces the current note.</string>
+    <string name="bt_overwrite_warning">Applying “%1$s” replaces each user’s data limit and expiry, plus the template’s groups, device limit, status and reset strategy. A note entered here replaces the current note.</string>
     <string name="bt_pick_first">Please pick a template</string>
+    <string name="bt_reset_usage_status_on">This template resets usage when applied (“Reset usage when applied” is on), so used traffic starts from zero.</string>
+    <string name="bt_reset_usage_status_off">This template does not reset usage when applied (“Reset usage when applied” is off), so used traffic would stay unless you reset it below.</string>
+    <string name="bt_reset_usage_status_unknown">Whether this template resets usage when applied is unknown (the panel did not report “Reset usage when applied”), so used traffic may stay unless you reset it below.</string>
+    <string name="bt_reset_usage_toggle">Reset used traffic after applying</string>
+    <string name="bt_reset_usage_no_permission">You do not have the reset-usage permission, so used traffic cannot be reset from here.</string>
+    <string name="bt_reset_will">Used traffic will be reset.</string>
+    <string name="bt_reset_wont">Used traffic will not be reset.</string>
+    <string name="bt_apply_count_mismatch">The panel applied the template to %1$d of %2$d selected users, so this was not recorded as a completed renewal. Check the users before applying again.</string>
+    <string name="bt_reset_count_mismatch">The template was applied, but the panel reset usage for only %1$d of %2$d selected users, so this was not recorded as a completed renewal. Check the users before applying again — applying again would renew them again.</string>
     <!-- پایان لوکالایزیشن: داشبورد، بکاپ، بیومتریک، ویجت و اجزای مشترک -->
     <string name="db_error_stats">Could not load the dashboard stats</string>
     <string name="db_debtor_count">Debtors</string>
@@ -1020,7 +1029,7 @@
     <string name="ue_next_plan_carry">Carry over leftover traffic</string>
     <string name="ue_next_plan_templates_unavailable">Templates could not be loaded. The current next plan is still shown and can be removed; retry to pick another.</string>
     <string name="ue_next_plan_no_templates">No templates are available. The current next plan is still shown and can be removed.</string>
-    <string name="ue_template_overwrite_warning">Saving with “%1$s” replaces the data limit and expiry, plus the template’s groups, device limit, status and reset strategy. Usage is reset if the template says so.</string>
+    <string name="ue_template_overwrite_warning">Saving with “%1$s” replaces the data limit and expiry, plus the template’s groups, device limit, status and reset strategy.</string>
     <string name="ud_next_plan_verify">Check again</string>
     <string name="us_bulk_days">Add days</string>
     <string name="us_bulk_data">Add data</string>

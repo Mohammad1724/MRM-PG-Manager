@@ -10,6 +10,7 @@ import android.graphics.BitmapFactory
 import android.net.Uri
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
@@ -63,12 +64,76 @@ private sealed interface BulkApplyTemplatesState {
     data class Content(val templates: List<UserTemplateItem>) : BulkApplyTemplatesState
 }
 
+/**
+ * Explicit reset-usage disclosure for a picked template, shared by the
+ * apply dialog and the editor's template tab. The panel resets usage
+ * only when the template's own «Reset usage when applied»
+ * (`reset_usages`) is on, so the status line says which case this
+ * template is (unknown when the panel did not report it) and the
+ * toggle — default on — asks the app to reset usage itself after
+ * applying. When the template already resets, the toggle is locked
+ * on: turning it off could not keep the usage, and claiming
+ * otherwise would be a lie. Without the reset-usage permission the
+ * toggle is locked off with the reason stated, instead of failing
+ * after the template has already landed.
+ */
+@Composable
+internal fun TemplateResetUsageOption(
+    template: UserTemplateItem,
+    resetUsage: Boolean,
+    onResetUsageChange: (Boolean) -> Unit,
+    enabled: Boolean = true
+) {
+    val theme = LocalThemeState.current
+    val canResetUsage = com.mrm.pgmanager.data.AdminAccess.can("users", "reset_usage")
+    val templateResets = template.resetUsages == true
+    val toggleEnabled = enabled && !templateResets && canResetUsage
+    Column(verticalArrangement = Arrangement.spacedBy(DsSpacing.Sm)) {
+        Text(
+            stringResource(
+                when (template.resetUsages) {
+                    true -> R.string.bt_reset_usage_status_on
+                    false -> R.string.bt_reset_usage_status_off
+                    null -> R.string.bt_reset_usage_status_unknown
+                }
+            ),
+            color = if (templateResets) theme.mutedColor else theme.warningTextColor,
+            fontSize = DsFont.Caption,
+            fontWeight = FontWeight.Medium
+        )
+        Row(
+            Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(DsRadius.Md)
+                .semantics(mergeDescendants = true) {}
+                .toggleable(
+                    value = templateResets || (resetUsage && canResetUsage),
+                    enabled = toggleEnabled,
+                    role = Role.Checkbox
+                ) { onResetUsageChange(it) },
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(DsSpacing.Mid)
+        ) {
+            CheckboxGlyph(selected = templateResets || (resetUsage && canResetUsage))
+            Text(
+                stringResource(R.string.bt_reset_usage_toggle),
+                fontSize = DsFont.Body,
+                color = if (toggleEnabled || templateResets) theme.inkColor else theme.mutedColor,
+                modifier = Modifier.weight(1f)
+            )
+        }
+        if (!templateResets && !canResetUsage) Text(
+            stringResource(R.string.bt_reset_usage_no_permission),
+            color = theme.dangerTextColor,
+            fontSize = DsFont.Caption
+        )
+    }
+}
+
 @Composable
 fun BulkApplyTemplateDialog(
     templates: List<UserTemplateItem>,
     selectedCount: Int,
     onDismiss: () -> Unit,
-    onApply: (templateId: Int, note: String) -> Unit,
+    onApply: (template: UserTemplateItem, note: String, resetUsage: Boolean) -> Unit,
     isLoading: Boolean = false,
     loadFailed: Boolean = false,
     saving: Boolean = false,
@@ -85,8 +150,14 @@ fun BulkApplyTemplateDialog(
     val noteState: MutableState<String> = if (draft != null)
         draft.retain("note") { mutableStateOf("") }
     else remember { mutableStateOf("") }
+    // Renewal expectation: applying a template resets used traffic
+    // unless the admin explicitly turns this off.
+    val resetUsageState: MutableState<Boolean> = if (draft != null)
+        draft.retain("resetUsage") { mutableStateOf(true) }
+    else remember { mutableStateOf(true) }
     var selectedTemplateId by templateState
     var note by noteState
+    var resetUsage by resetUsageState
     // The selection is created before templates load (empty list) and may be
     // retained across opens after the template was deleted. Reconcile it
     // against every fresh list so Apply never targets a stale/empty pick.
@@ -105,7 +176,12 @@ fun BulkApplyTemplateDialog(
             Box(
                 Modifier.fillMaxWidth().paneTitle(stringResource(R.string.bt_title, selectedCount)).padding(horizontal = DsSpacing.Lg).clip(GlassShape).background(theme.dialogBgColor).border(BorderStroke(1.dp, theme.borderColor), GlassShape).padding(DsSpacing.Xxxl)
             ) {
-            Column(verticalArrangement = Arrangement.spacedBy(DsSpacing.Screen)) {
+            // Scrollable: the reset-usage disclosure added height,
+            // and at large font scales Apply must stay reachable.
+            Column(
+                Modifier.verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(DsSpacing.Screen)
+            ) {
                 Text(stringResource(R.string.bt_title, selectedCount), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.ExtraBold, color = theme.inkColor)
                 Text(stringResource(R.string.bt_subtitle, selectedCount), color = theme.mutedColor, fontSize = DsFont.BodyLg)
                 // Overwrite disclosure naming the picked template: this
@@ -181,6 +257,15 @@ fun BulkApplyTemplateDialog(
                 }
                 }
 
+                templates.firstOrNull { it.id == selectedTemplateId && it.isDisabled != true }?.let { picked ->
+                    TemplateResetUsageOption(
+                        template = picked,
+                        resetUsage = resetUsage,
+                        onResetUsageChange = { resetUsage = it },
+                        enabled = !saving
+                    )
+                }
+
                 CompactGlassField(value = note, onValueChange = { if (!saving) note = it }, placeholder = stringResource(R.string.bt_note_hint), label = stringResource(R.string.ue_note), leading = "", keyboardType = androidx.compose.ui.text.input.KeyboardType.Text)
 
                 saveError?.let { Text(it, color = theme.dangerTextColor, fontSize = DsFont.Caption) }
@@ -191,10 +276,17 @@ fun BulkApplyTemplateDialog(
                     val pickFirstMsg = stringResource(R.string.bt_pick_first)
                     // بی‌وزن تا متنِ دکمه بریده نشود؛ «لغو» باقیِ جا را می‌گیرد.
                     PGPrimaryButton(stringResource(R.string.bt_apply), enabled = applyEnabled, loading = saving, onClick = {
-                        val picked = selectedTemplateId
-                        if (!templateSelectionUsable(picked, templates, isLoading, loadFailed) || picked == null) {
+                        val picked = templates.firstOrNull { it.id == selectedTemplateId }
+                        if (!templateSelectionUsable(selectedTemplateId, templates, isLoading, loadFailed) || picked == null) {
                             formError = pickFirstMsg
-                        } else onApply(picked, note)
+                        } else onApply(
+                            picked,
+                            note,
+                            // Locked-off without the permission (see
+                            // TemplateResetUsageOption): never promise
+                            // a reset the panel would refuse.
+                            resetUsage && com.mrm.pgmanager.data.AdminAccess.can("users", "reset_usage")
+                        )
                     })
                 }
             }

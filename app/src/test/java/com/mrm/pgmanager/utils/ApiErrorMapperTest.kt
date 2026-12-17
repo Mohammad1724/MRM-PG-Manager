@@ -57,6 +57,22 @@ class ApiErrorMapperTest {
         assertFalse(ApiErrorMapper.isTransient(ApiErrorKind.WRITE_UNCONFIRMED))
     }
 
+    @Test fun `template apply short count is not transient so no retry renews twice`() {
+        // The panel covered fewer users than selected: retrying the
+        // whole apply would renew the covered users a second time,
+        // so this must never offer the transient-error retry.
+        val apply = TemplateApplyCountException(reportedCount = 3, selectedCount = 5, usageReset = false)
+        assertEquals(ApiErrorKind.UNKNOWN, ApiErrorMapper.kindOf(apply))
+        assertFalse(ApiErrorMapper.isTransient(ApiErrorMapper.kindOf(apply)))
+        assertEquals(3, apply.reportedCount)
+        assertEquals(5, apply.selectedCount)
+        assertFalse(apply.usageReset)
+
+        val reset = TemplateApplyCountException(reportedCount = 0, selectedCount = 1, usageReset = true)
+        assertTrue(reset.usageReset)
+        assertFalse(ApiErrorMapper.isTransient(ApiErrorMapper.kindOf(reset)))
+    }
+
     @Test fun `session expiry wins over everything`() {
         assertEquals(ApiErrorKind.UNAUTHORIZED, ApiErrorMapper.kindOf(SessionExpiredException()))
     }
@@ -114,6 +130,27 @@ class ApiErrorMapperTest {
     @Test fun `panel detail is null when the panel did not send one`() {
         assertNull(ApiErrorMapper.panelDetail(IllegalStateException("Delete failed: 500")))
         assertNull(ApiErrorMapper.panelDetail(null))
+    }
+
+    @Test fun `plain panel detail after the code is shown for a 400`() {
+        // PanelApi بدنهٔ خطا را باز می‌کند و detail ساده بعد از کد می‌نشیند؛
+        // قبلاً فقط شکلِ JSON خوانده می‌شد و این علتِ دقیق گم می‌شد.
+        val e = IllegalStateException(
+            "Traffic usage failed: 400 Start and end dates must have the same timezone"
+        )
+
+        assertEquals(ApiErrorKind.VALIDATION, ApiErrorMapper.kindOf(e))
+        assertEquals(
+            "Start and end dates must have the same timezone",
+            ApiErrorMapper.panelDetail(e)
+        )
+    }
+
+    @Test fun `plain detail is not raw markup or a server error body`() {
+        // JSON/HTMLِ بازنشده و متنِ ۵xx نباید به‌عنوان پیامِ پنل به کاربر برسد.
+        assertNull(ApiErrorMapper.panelDetail(IllegalStateException("""Request failed: 400 {"error":"x"}""")))
+        assertNull(ApiErrorMapper.panelDetail(IllegalStateException("Request failed: 502 Bad Gateway")))
+        assertNull(ApiErrorMapper.panelDetail(IllegalStateException("Request failed: 400 <html>oops</html>")))
     }
 
     // ── تفکیکِ منشأ: خطای فایل نباید «پنل در دسترس نیست» بشود ───────────

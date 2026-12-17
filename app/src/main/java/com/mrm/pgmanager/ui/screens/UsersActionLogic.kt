@@ -53,6 +53,51 @@ internal fun templateSelectionUsable(
     !loading && !loadFailed && selectedId != null && templates.any { it.id == selectedId }
 
 /**
+ * What happens to used traffic when a template is applied. The panel
+ * resets usage only when the template's own `reset_usages` is true;
+ * expiry/limit reset either way, so a renewal template with
+ * `reset_usages=false` silently kept the old usage. The apply UI
+ * therefore offers its own reset toggle (default on) and must state
+ * the outcome honestly: [UNKNOWN] when the panel did not report
+ * `reset_usages` (e.g. a `read_simple` picker entry) and the admin
+ * did not ask for the extra reset.
+ */
+internal enum class TemplateUsageResetOutcome { RESETS, KEEPS, UNKNOWN }
+
+internal fun templateApplyUsageResetOutcome(
+    templateResetUsages: Boolean?,
+    resetUsageRequested: Boolean
+): TemplateUsageResetOutcome = when {
+    templateResetUsages == true || resetUsageRequested ->
+        TemplateUsageResetOutcome.RESETS
+    templateResetUsages == false -> TemplateUsageResetOutcome.KEEPS
+    else -> TemplateUsageResetOutcome.UNKNOWN
+}
+
+/**
+ * True when the app must reset usage itself after a successful apply:
+ * the admin asked for it and the template does not already reset
+ * (unknown counts as not resetting — a duplicate reset of an
+ * already-zero usage is harmless, a skipped one is the defect).
+ */
+internal fun templateApplyNeedsExtraUsageReset(
+    templateResetUsages: Boolean?,
+    resetUsageRequested: Boolean
+): Boolean = resetUsageRequested && templateResetUsages != true
+
+/**
+ * The panel's bulk endpoints report how many users they actually
+ * touched. A reported count below the selection (including zero)
+ * means the apply/reset did not cover everyone picked, so the caller
+ * must surface an error instead of recording a completed renewal.
+ * A null count means the panel reported none; the successful HTTP
+ * response is then the only evidence and is accepted, matching
+ * `executeBulkCount`'s contract.
+ */
+internal fun templateApplyCountAccepted(reportedCount: Int?, selectedCount: Int): Boolean =
+    selectedCount > 0 && (reportedCount == null || reportedCount >= selectedCount)
+
+/**
  * Bulk amount (add days / add data) may only run against a known, non-zero
  * affected count from the panel's dry-run preview. Zero means nobody would
  * change; unknown (-1), still-loading or not-yet-loaded means we cannot
