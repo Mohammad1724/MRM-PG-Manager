@@ -101,6 +101,13 @@ object BackupManager {
         // === حالت نمایش ===
         json.put("view_mode", store.readViewMode().name)
 
+        // === ترتیب دستی تمپلت‌ها (محلی؛ پنل endpoint ندارد) ===
+        json.put("template_orders", JSONObject().apply {
+            store.readAllTemplateOrders().forEach { (key, ids) ->
+                put(key, org.json.JSONArray(ids))
+            }
+        })
+
         // === الگوی نام ===
         json.put("username_pattern", JSONObject().apply {
             val p = store.readUsernamePattern()
@@ -576,6 +583,20 @@ object BackupManager {
                 }.getOrElse { invalidBackup() }
                 stages.add { editor -> store.stageViewMode(editor, mode) }
                 restored++
+            }
+            data.strictObject("template_orders")?.let { orders ->
+                val parsed = mutableMapOf<String, List<Int>>()
+                orders.keys().forEach { key ->
+                    val arr = orders.optJSONArray(key) ?: invalidBackup()
+                    parsed[key] = (0 until arr.length()).map { i ->
+                        val value = arr.opt(i)
+                        (value as? Number)?.toInt()?.takeIf { it > 0 } ?: invalidBackup()
+                    }.distinct()
+                }
+                if (parsed.isNotEmpty()) {
+                    stages.add { editor -> store.stageTemplateOrders(editor, parsed) }
+                    restored++
+                }
             }
             // الگوی نام
             data.strictObject("username_pattern")?.let { p ->

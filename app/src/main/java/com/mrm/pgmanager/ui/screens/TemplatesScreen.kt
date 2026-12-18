@@ -51,6 +51,8 @@ import com.mrm.pgmanager.data.model.TemplateFormFields
 import com.mrm.pgmanager.data.model.TemplateOptions
 import com.mrm.pgmanager.data.model.TemplateValidation
 import com.mrm.pgmanager.data.model.UserTemplateItem
+import com.mrm.pgmanager.data.model.inStoredTemplateOrder
+import com.mrm.pgmanager.data.storage.SessionStore
 import com.mrm.pgmanager.ui.components.*
 import com.mrm.pgmanager.ui.designsystem.DsBorder
 import com.mrm.pgmanager.ui.designsystem.DsFont
@@ -201,7 +203,7 @@ fun TemplatesScreen(session: Session, onOpenSettings: () -> Unit = {}) {
             val result = PanelApi.userTemplates(session)
             kotlinx.coroutines.currentCoroutineContext().ensureActive()
             if (request == loadRequest && com.mrm.pgmanager.data.AdminAccess.canFor(session, "templates", "read")) {
-                templates = result; loadError = null; PanelCache.put(templatesKey, result)
+                templates = result.inStoredTemplateOrder(SessionStore(context).readTemplateOrder(session)); loadError = null; PanelCache.put(templatesKey, templates)
             }
             if (canReadGroupChoices(session)) {
                 try {
@@ -266,6 +268,23 @@ fun TemplatesScreen(session: Session, onOpenSettings: () -> Unit = {}) {
     LaunchedEffect(templates, canSelect) {
         selectedIds = if (canSelect) selectedIds intersect templates.map { it.id }.toSet() else emptySet()
     }
+    // Drag reorder (panel has no template-order endpoint, so the
+    // order is stored locally per panel+account and the apply
+    // popup follows it). Grip only on the unfiltered list.
+    val reorderActive = canRead && templates.size > 1 && query.isBlank() &&
+        selectedIds.isEmpty() && !bulkBusy && actionBusyId == null && deleteBusyId == null
+    val dragReorder = rememberDragReorder()
+    dragReorder.bind(
+        indexOfKey = { key -> templates.indexOfFirst { it.id == key } },
+        keyAt = { i -> templates[i].id },
+        count = { templates.size },
+        onMove = { from, to -> templates = templates.toMutableList().also { it.add(to, it.removeAt(from)) } },
+        onDrop = {
+            val orderedIds = templates.map { it.id }
+            SessionStore(context).saveTemplateOrder(session, orderedIds)
+            PanelCache.put(templatesKey, templates)
+        }
+    )
     val selectedTemplates = templates.filter { it.id in selectedIds }
     val enableEligible = selectedTemplates.filter { it.isDisabled == true }
     val disableEligible = selectedTemplates.filter { it.isDisabled != true }
@@ -479,7 +498,7 @@ fun TemplatesScreen(session: Session, onOpenSettings: () -> Unit = {}) {
                     PGSecondaryButton(stringResource(R.string.clear_filter), onClick = { query = "" })
                 } }
                 else -> itemsIndexed(filtered, key = { _, item -> item.id }) { index, item ->
-                    Box(dsAnimateItem().listIntro(requireNotNull(intro), index)) {
+                    Box(dsAnimateItem().listIntro(requireNotNull(intro), index).then(dragReorder.itemModifier(item.id))) {
                         TemplateRow(template = item, groups = availableGroups,
                             onEdit = { if (deleteBusyId == null && actionBusyId == null && !bulkBusy) { if (canUpdate) editing = item else detail = item } },
                             canEdit = canUpdate, busy = deleteBusyId == item.id || actionBusyId == item.id,
@@ -490,7 +509,16 @@ fun TemplatesScreen(session: Session, onOpenSettings: () -> Unit = {}) {
                             },
                             onToggle = if (canUpdate && actionBusyId == null && !bulkBusy) ({ toggleTemplate(item) }) else null,
                             onDuplicate = if (canCreate && actionBusyId == null && !bulkBusy) ({ duplicateTemplate(item) }) else null,
-                            onDelete = if (canDelete && deleteBusyId == null && !bulkBusy) ({ deleting = item }) else null)
+                            onDelete = if (canDelete && deleteBusyId == null && !bulkBusy) ({ deleting = item }) else null,
+                            dragHandle = if (reorderActive) ({
+                                ReorderGripHandle(
+                                    dragReorder.handleModifier(item.id),
+                                    onMoveUp = { dragReorder.moveBy(item.id, -1) },
+                                    onMoveDown = { dragReorder.moveBy(item.id, 1) },
+                                    canMoveUp = dragReorder.canMove(item.id, -1),
+                                    canMoveDown = dragReorder.canMove(item.id, 1)
+                                )
+                            }) else null)
                     }
                 }
             }
@@ -680,7 +708,8 @@ private fun TemplateRow(
     onToggleSelect: () -> Unit = {},
     onToggle: (() -> Unit)? = null,
     onDuplicate: (() -> Unit)? = null,
-    onDelete: (() -> Unit)?
+    onDelete: (() -> Unit)?,
+    dragHandle: (@Composable () -> Unit)? = null
 ) {
     val selectLabel = stringResource(R.string.tpl_select_cd_fmt, template.name)
     val disabledLabel = stringResource(R.string.tpl_disabled)
@@ -726,6 +755,7 @@ private fun TemplateRow(
                 .semantics { contentDescription = selectLabel },
             contentAlignment = Alignment.Center
         ) { CheckboxGlyph(selected = selected) }
+        dragHandle?.invoke()
         Box(
             Modifier.size(36.dp).clip(DsRadius.Md).background(theme.accentPrimary.copy(0.14f)),
             contentAlignment = Alignment.Center

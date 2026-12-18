@@ -91,7 +91,7 @@ internal fun TemplateResetUsageOption(
     val templateResets = template.resetUsages == true
     val toggleEnabled = enabled && !templateResets && canResetUsage
     if (compact) {
-        // Sheet form (approved mockup): one switch row. The status
+        // Compact form (approved mockup): one switch row. The status
         // caption only appears when the switch is locked, so the
         // reason is stated exactly where it cannot be changed.
         Column(verticalArrangement = Arrangement.spacedBy(DsSpacing.Xs)) {
@@ -174,7 +174,6 @@ internal fun TemplateResetUsageOption(
 }
 
 @Composable
-@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 fun BulkApplyTemplateDialog(
     templates: List<UserTemplateItem>,
     selectedCount: Int,
@@ -188,11 +187,20 @@ fun BulkApplyTemplateDialog(
     draftKey: String? = null
 ) {
     val theme = LocalThemeState.current
+    // Follow the admin's drag order from the Templates page (stored
+    // locally; the panel has no template-order endpoint).
+    val dialogContext = androidx.compose.ui.platform.LocalContext.current
+    val orderedTemplates = remember(templates) {
+        val store = SessionStore(dialogContext)
+        val active = store.read()
+        if (active == null) templates
+        else templates.inStoredTemplateOrder(store.readTemplateOrder(active))
+    }
     val memory: com.mrm.pgmanager.ui.screens.SessionMemory = androidx.lifecycle.viewmodel.compose.viewModel()
     val draft = draftKey?.let { memory.bucket(it) }
     val templateState: MutableState<Int?> = if (draft != null)
-        draft.retain("template") { mutableStateOf<Int?>(templates.firstOrNull()?.id) }
-    else remember { mutableStateOf<Int?>(templates.firstOrNull()?.id) }
+        draft.retain("template") { mutableStateOf<Int?>(orderedTemplates.firstOrNull()?.id) }
+    else remember { mutableStateOf<Int?>(orderedTemplates.firstOrNull()?.id) }
     val noteState: MutableState<String> = if (draft != null)
         draft.retain("note") { mutableStateOf("") }
     else remember { mutableStateOf("") }
@@ -207,12 +215,12 @@ fun BulkApplyTemplateDialog(
     // The selection is created before templates load (empty list) and may be
     // retained across opens after the template was deleted. Reconcile it
     // against every fresh list so Apply never targets a stale/empty pick.
-    LaunchedEffect(templates, isLoading, loadFailed) {
+    LaunchedEffect(orderedTemplates, isLoading, loadFailed) {
         if (!isLoading && !loadFailed) {
-            selectedTemplateId = reconciledTemplateSelection(selectedTemplateId, templates)
+            selectedTemplateId = reconciledTemplateSelection(selectedTemplateId, orderedTemplates)
         }
     }
-    val applyEnabled = templateSelectionUsable(selectedTemplateId, templates, isLoading, loadFailed) &&
+    val applyEnabled = templateSelectionUsable(selectedTemplateId, orderedTemplates, isLoading, loadFailed) &&
         !saving && !saveBlocked
     val dismiss: () -> Unit = { if (!saving) { draftKey?.let { memory.forget(it) }; onDismiss() } }
     var formError by remember { mutableStateOf<String?>(null) }
@@ -220,39 +228,38 @@ fun BulkApplyTemplateDialog(
     // expanded so it is never hidden from the admin who wrote it.
     var noteExpanded by remember { mutableStateOf(note.isNotBlank()) }
 
-    // Approved Idea 1: a bottom sheet over the dimmed page, not a
-    // centred dialog. Template rows flow full-width in the sheet —
-    // no small bordered inner scroll box and no list height cap;
-    // with many templates the sheet body itself scrolls/expands
-    // while the footer stays pinned. Dismissal (handle drag, scrim,
-    // back, Cancel) all route through the sheet guard, which vetoes
-    // while an apply is saving.
-    val sheetState = rememberAppSheetState { !saving }
-    AppModalBottomSheet(
-        onDismissRequest = dismiss, sheetState = sheetState,
-        containerColor = theme.dialogBgColor, contentColor = theme.inkColor, tonalElevation = 0.dp,
-        shape = DsRadius.SheetTop,
-        paneTitle = stringResource(R.string.bt_title, selectedCount),
-        dragHandle = { Box(Modifier.fillMaxWidth().padding(top = DsSpacing.Mid, bottom = DsSpacing.Sm), contentAlignment = Alignment.Center) { Box(Modifier.width(36.dp).height(4.dp).clip(DsRadius.Full).background(theme.borderColor)) } }
+    // Approved Design 2: a centred popup dialog, not a sheet.
+    // Compact rows with a volume badge; every template is visible
+    // in the dialog flow — no small inner scroll box. Only when
+    // there are many templates does the middle of the dialog scroll
+    // as a whole, with the footer pinned below it. Dismissal is
+    // vetoed while an apply is saving (see dismiss).
+    AppDialog(
+        onDismissRequest = dismiss,
+        paneTitle = stringResource(R.string.bt_title, selectedCount)
     ) {
         LiquidGlassTheme(themeState = theme, drawBackground = false) {
             Column(
-                Modifier.fillMaxSize().sheetBottomClearance()
-                    .padding(horizontal = DsSpacing.Lg)
-                    .padding(bottom = DsSpacing.Md)
+                Modifier.fillMaxWidth().heightIn(max = 600.dp)
+                    .clip(DsRadius.Xxl)
+                    .background(theme.dialogBgColor)
+                    .border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Xxl)
+                    .padding(DsSpacing.Lg)
             ) {
-                Text(stringResource(R.string.bt_sheet_title), fontSize = DsFont.BaseLg, fontWeight = FontWeight.ExtraBold, color = theme.inkColor)
-                Text(stringResource(R.string.bt_selected_count, selectedCount), fontSize = DsFont.Caption, color = theme.mutedColor)
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)) {
+                    Text(stringResource(R.string.bt_sheet_title), fontSize = DsFont.BaseLg, fontWeight = FontWeight.ExtraBold, color = theme.inkColor)
+                    Text(stringResource(R.string.bt_selected_count, selectedCount), fontSize = DsFont.Caption, color = theme.mutedColor)
+                }
                 Spacer(Modifier.height(DsSpacing.Md))
 
                 Column(
-                    Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())
+                    Modifier.weight(1f, fill = false).fillMaxWidth().verticalScroll(rememberScrollState())
                 ) {
                 val templatesState: BulkApplyTemplatesState = when {
                     isLoading -> BulkApplyTemplatesState.Loading
                     loadFailed -> BulkApplyTemplatesState.Failed
-                    templates.any { it.isDisabled != true } ->
-                        BulkApplyTemplatesState.Content(templates.filter { it.isDisabled != true })
+                    orderedTemplates.any { it.isDisabled != true } ->
+                        BulkApplyTemplatesState.Content(orderedTemplates.filter { it.isDisabled != true })
                     else -> BulkApplyTemplatesState.Empty
                 }
                 DsStateCrossfade(
@@ -284,7 +291,7 @@ fun BulkApplyTemplateDialog(
                             val sel = selectedTemplateId == t.id
                             if (index > 0) Box(Modifier.fillMaxWidth().padding(horizontal = DsSpacing.Mid).height(DsBorder.Hairline).background(theme.borderColor))
                             Row(
-                                Modifier.fillMaxWidth().heightIn(min = 52.dp)
+                                Modifier.fillMaxWidth().heightIn(min = 50.dp)
                                     .semantics { selected = sel }
                                     .clickable(role = Role.RadioButton) { if (!saving) selectedTemplateId = t.id }
                                     .primarySurface(theme, sel, DsRadius.Md, idle = Color.Transparent)
@@ -292,6 +299,24 @@ fun BulkApplyTemplateDialog(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md)
                             ) {
+                                // Honest volume badge: the real limit,
+                                // infinity only when details are known
+                                // and there is no limit, and no badge
+                                // for read_simple entries (unknown).
+                                if (t.detailsKnown) {
+                                    Box(
+                                        Modifier.clip(DsRadius.Sm)
+                                            .background(if (sel) theme.onPrimary.copy(alpha = 0.22f) else theme.searchBgColor)
+                                            .padding(horizontal = DsSpacing.Sm, vertical = DsSpacing.Xxs)
+                                    ) {
+                                        Text(
+                                            t.dataLimit?.takeIf { it > 0 }?.let { formatBytes(it) } ?: "\u221e",
+                                            fontSize = DsFont.Caption, fontWeight = FontWeight.ExtraBold,
+                                            color = if (sel) theme.onPrimary else theme.inkColor,
+                                            maxLines = 1
+                                        )
+                                    }
+                                }
                                 Text(
                                     t.name, fontSize = DsFont.Body, maxLines = 1, overflow = TextOverflow.Ellipsis,
                                     fontWeight = if (sel) FontWeight.ExtraBold else FontWeight.Bold,
@@ -313,7 +338,7 @@ fun BulkApplyTemplateDialog(
                 }
                 }
 
-                templates.firstOrNull { it.id == selectedTemplateId && it.isDisabled != true }?.let { picked ->
+                orderedTemplates.firstOrNull { it.id == selectedTemplateId && it.isDisabled != true }?.let { picked ->
                     Box(Modifier.fillMaxWidth().height(DsBorder.Hairline).background(theme.borderColor))
                     TemplateResetUsageOption(
                         template = picked,
@@ -351,11 +376,11 @@ fun BulkApplyTemplateDialog(
 
                 Spacer(Modifier.height(DsSpacing.Md))
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md)) {
-                    PGSecondaryButton(stringResource(R.string.bt_cancel), onClick = { sheetState.requestClose() }, enabled = !saving, modifier = Modifier.weight(1f))
+                    PGSecondaryButton(stringResource(R.string.bt_cancel), onClick = dismiss, enabled = !saving, modifier = Modifier.weight(1f))
                     val pickFirstMsg = stringResource(R.string.bt_pick_first)
                     PGPrimaryButton(stringResource(R.string.bt_apply), enabled = applyEnabled, loading = saving, adorned = false, modifier = Modifier.weight(1f), onClick = {
-                        val picked = templates.firstOrNull { it.id == selectedTemplateId }
-                        if (!templateSelectionUsable(selectedTemplateId, templates, isLoading, loadFailed) || picked == null) {
+                        val picked = orderedTemplates.firstOrNull { it.id == selectedTemplateId }
+                        if (!templateSelectionUsable(selectedTemplateId, orderedTemplates, isLoading, loadFailed) || picked == null) {
                             formError = pickFirstMsg
                         } else onApply(
                             picked,

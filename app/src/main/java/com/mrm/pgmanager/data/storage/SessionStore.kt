@@ -1096,4 +1096,48 @@ class SessionStore(context: Context) {
             .putBoolean("backup_last_ok", success)
             .putString("backup_last_msg", message)
     }
+
+    // ── ترتیبِ دستیِ تمپلت‌ها ─────────────────────────────────────
+    // The panel has no template-order endpoint (nodes/cores/hosts do),
+    // so the admin's drag order is stored locally, keyed by panel +
+    // username (not the token, so a token rotation keeps the order
+    // and a backup restore on the same account finds it again).
+    private fun templateOrderKey(session: Session): String {
+        val digest = java.security.MessageDigest.getInstance("SHA-256")
+        for (part in listOf(session.baseUrl, session.username)) {
+            val bytes = part.toByteArray(Charsets.UTF_8)
+            digest.update(java.nio.ByteBuffer.allocate(Int.SIZE_BYTES).putInt(bytes.size).array())
+            digest.update(bytes)
+        }
+        return "template_order_" + digest.digest().joinToString("") { "%02x".format(it.toInt() and 0xff) }
+    }
+
+    fun readTemplateOrder(session: Session): List<Int> =
+        prefs.getString(templateOrderKey(session), null)
+            ?.split(',')?.mapNotNull { it.trim().toIntOrNull() }?.distinct()
+            ?: emptyList()
+
+    fun saveTemplateOrder(session: Session, ids: List<Int>) {
+        prefs.edit().putString(templateOrderKey(session), ids.distinct().joinToString(",")).apply()
+    }
+
+    /** All stored template orders, for backup export. */
+    fun readAllTemplateOrders(): Map<String, List<Int>> =
+        prefs.all.entries
+            .filter { it.key.startsWith("template_order_") && it.value is String }
+            .associate { (key, value) ->
+                key to (value as String).split(',').mapNotNull { it.trim().toIntOrNull() }.distinct()
+            }
+            .filterValues { it.isNotEmpty() }
+
+    internal fun stageTemplateOrders(
+        editor: android.content.SharedPreferences.Editor,
+        orders: Map<String, List<Int>>
+    ) {
+        orders.forEach { (key, ids) ->
+            if (key.startsWith("template_order_") && ids.isNotEmpty()) {
+                editor.putString(key, ids.distinct().joinToString(","))
+            }
+        }
+    }
 }
