@@ -118,6 +118,7 @@ object BackupManager {
             put("reduce_motion", u.reduceMotion)
             put("secure_screen", u.secureScreen)
             put("font_scale_percent_v2", u.fontScalePercent)
+            put("poolland_auto_record", u.poollandAutoRecordSales)
         })
 
         // === تنظیمات خود پشتیبان (بدون رمز: رمز داخل فایل plain نباید باشد) ===
@@ -611,7 +612,12 @@ object BackupManager {
                     secureScreen = u.strictBoolean("secure_screen", uiPrefsAfter.secureScreen),
                     fontScalePercent = if (u.has("font_scale_percent_v2") && !u.isNull("font_scale_percent_v2")) {
                         u.strictInt("font_scale_percent_v2", uiPrefsAfter.fontScalePercent)
-                    } else uiPrefsAfter.fontScalePercent
+                    } else uiPrefsAfter.fontScalePercent,
+                    // Older backups have no such field: keep the current
+                    // toggle instead of silently flipping it either way.
+                    poollandAutoRecordSales = u.strictBoolean(
+                        "poolland_auto_record", uiPrefsAfter.poollandAutoRecordSales
+                    )
                 )
                 uiPrefsDirty = true
                 restored++

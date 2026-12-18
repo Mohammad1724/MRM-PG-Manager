@@ -129,6 +129,28 @@ class TemplatesApiTest {
         assertFalse(tpls[0].detailsKnown)
     }
 
+    @Test fun `userTemplate fetches one full template by singular id path`() = runBlocking {
+        // The poolland recorder enriches a read_simple picker entry with
+        // this fetch; it must return the full details, affixes included.
+        server.enqueue(
+            MockResponse().setBody(
+                """{"id":3,"name":"Gold","data_limit":53687091200,
+                    "expire_duration":2592000,"username_prefix":"g-",
+                    "username_suffix":"-vip","group_ids":[1],
+                    "status":"on_hold","reset_usages":true}"""
+            )
+        )
+        val tpl = PanelApi.userTemplate(session, 3)
+        assertEquals("/api/user_template/3", server.takeRequest().path)
+        assertEquals(3, tpl.id)
+        assertEquals(53687091200L, tpl.dataLimit)
+        assertEquals(2592000L, tpl.expireDuration)
+        assertEquals("g-", tpl.usernamePrefix)
+        assertEquals("-vip", tpl.usernameSuffix)
+        assertEquals("on_hold", tpl.status)
+        assertTrue(tpl.detailsKnown)
+    }
+
     // ── ساخت ─────────────────────────────────────────────────
 
     @Test fun `create posts to singular path with full body`() = runBlocking {

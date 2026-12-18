@@ -359,6 +359,8 @@ internal fun UsersSettingsSection(
     scope: CoroutineScope,
     monitoringSettings: MonitoringSettings,
     onMonitoringChange: (MonitoringSettings) -> Unit,
+    uiPrefs: com.mrm.pgmanager.data.model.UiPrefs = com.mrm.pgmanager.data.model.UiPrefs(),
+    onUiPrefsChange: (com.mrm.pgmanager.data.model.UiPrefs) -> Unit = {},
     onBulkCreate: () -> Unit
 ) {
     val theme = LocalThemeState.current
@@ -528,6 +530,14 @@ internal fun UsersSettingsSection(
                 fontSize = DsFont.Caption, fontWeight = FontWeight.Bold, color = theme.warningTextColor
             )
         }
+    }
+
+    SettingsCard(stringResource(R.string.set_poolland_title), AppIcon.Money, accent = GlassAmber) {
+        SettingsSwitchRow(
+            stringResource(R.string.set_poolland_auto_record),
+            stringResource(R.string.set_poolland_auto_record_desc),
+            uiPrefs.poollandAutoRecordSales
+        ) { onUiPrefsChange(uiPrefs.copy(poollandAutoRecordSales = it)) }
     }
 
     run {

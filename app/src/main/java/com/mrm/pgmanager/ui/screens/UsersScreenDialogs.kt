@@ -92,6 +92,9 @@ import com.mrm.pgmanager.utils.lastSeenText
 import com.mrm.pgmanager.utils.lastSeenShort
 import com.mrm.pgmanager.utils.formatBytes
 import com.mrm.pgmanager.utils.NotificationHelper
+import com.mrm.pgmanager.utils.PoollandEventOverrides
+import com.mrm.pgmanager.utils.PoollandSaleKind
+import com.mrm.pgmanager.utils.PoollandSalesRecorder
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.isActive
 import java.time.LocalDate
@@ -388,6 +391,31 @@ internal fun UsersScreenDialogs(
         userIds.forEach { store.savePeriodRecord(session.baseUrl, it, record) }
     }
 
+    /**
+     * Record a completed template apply as a poolland renewal sale.
+     * Callers invoke this only after [applyTemplateWithUsageReset] (and,
+     * for apply+edits, the follow-up modify) has fully succeeded — a
+     * failed apply, a short panel count or a failed usage reset throws
+     * before this point and records nothing. Delivery failure never
+     * undoes or repeats the panel operation; see [PoollandSalesRecorder].
+     * One call carries every username, so bulk renewals are one intent.
+     */
+    suspend fun recordTemplateRenewal(
+        usernames: List<String>,
+        template: UserTemplateItem,
+        overrides: PoollandEventOverrides = PoollandEventOverrides()
+    ) {
+        PoollandSalesRecorder.recordAfterPanelSuccess(
+            context = context,
+            store = store,
+            session = session,
+            kind = PoollandSaleKind.RENEWAL,
+            usernames = usernames,
+            template = template,
+            overrides = overrides
+        )
+    }
+
     fun saveResetPeriod(user: PanelUser, days: Int, expectedExpire: String) {
         if (days <= 0) return
         store.savePeriodRecord(
@@ -416,6 +444,46 @@ internal fun UsersScreenDialogs(
         store.savePeriodRecord(
             session.baseUrl, user.id,
             UserPeriodRecord(LocalDate.now().toString(), totalDays, iso!!, editorFinalLimit(user, values))
+        )
+    }
+
+    /**
+     * Effective sale values for apply-template-plus-edits: an edit that
+     * actually sends a limit/expiry replaces the template's value in the
+     * recorded sale, an untouched field keeps the template's. Going
+     * on-hold records its duration with no expiry, like an on-hold
+     * template. Only fields the modify call really sent override —
+     * `keepDataLimit`/`keepExpire` are exactly that signal.
+     */
+    fun applyBothSaleOverrides(
+        user: PanelUser,
+        values: UserEditorValues,
+        iso: String?
+    ): PoollandEventOverrides {
+        val onHoldSeconds = values.onHoldExpireSeconds?.takeIf {
+            values.status == "on_hold" && it > 0L
+        }
+        val expiryDate = if (onHoldSeconds == null && !values.keepExpire) {
+            iso?.takeIf { it.isNotBlank() }
+                ?.let { runCatching { LocalDate.parse(it.take(10)) }.getOrNull() }
+        } else {
+            null
+        }
+        return PoollandEventOverrides(
+            volumeBytes = if (!values.keepDataLimit) editorFinalLimit(user, values) else null,
+            overrideVolume = !values.keepDataLimit,
+            durationDays = when {
+                onHoldSeconds != null -> ((onHoldSeconds + 86_399L) / 86_400L).toInt()
+                !values.keepExpire -> expiryDate?.let {
+                    ChronoUnit.DAYS.between(LocalDate.now(), it).toInt().takeIf { days -> days > 0 }
+                }
+                else -> null
+            },
+            overrideDuration = onHoldSeconds != null || !values.keepExpire,
+            expiryEpochMs = expiryDate
+                ?.atStartOfDay(java.time.ZoneId.systemDefault())
+                ?.toInstant()?.toEpochMilli(),
+            overrideExpiry = onHoldSeconds != null || !values.keepExpire
         )
     }
 
@@ -450,6 +518,7 @@ internal fun UsersScreenDialogs(
                 ui.runAction {
                         applyTemplateWithUsageReset(setOf(id), template, note, resetUsage)
                         saveTemplatePeriod(setOf(id), template)
+                        recordTemplateRenewal(listOf(u.username), template)
                     }
             },
             isLoading = ui.quickTemplatesLoading,
@@ -835,6 +904,16 @@ internal fun UsersScreenDialogs(
                         ui.runAction(selectionToClear = ids, bulk = true) {
                             applyTemplateWithUsageReset(ids, template, note, resetUsage)
                             saveTemplatePeriod(ids, template)
+                            // One intent with every renewed user — but only
+                            // when the frozen selection snapshot still names
+                            // exactly the ids the panel just renewed.
+                            if (targetUsers.map { it.id }.toSet() == ids) {
+                                recordTemplateRenewal(targetUsers.map { it.username }, template)
+                            } else {
+                                PoollandSalesRecorder.notifyNotRecorded(
+                                    context, store, R.string.poolland_record_incomplete_names
+                                )
+                            }
                         }
                     }
                 )
@@ -987,6 +1066,7 @@ internal fun UsersScreenDialogs(
                 ui.saveEditor {
                     applyTemplateWithUsageReset(setOf(user.id), template, note, resetUsage)
                     saveTemplatePeriod(setOf(user.id), template)
+                    recordTemplateRenewal(listOf(user.username), template)
                 }
             },
             onActivateNextPlan = { target, onResult -> ui.activateNextPlan(target, onResult) },
@@ -1005,6 +1085,7 @@ internal fun UsersScreenDialogs(
                         values.onHoldTimeoutSeconds != null
                     if (!hasEdits) {
                         saveTemplatePeriod(setOf(user.id), appliedTemplate)
+                        recordTemplateRenewal(listOf(user.username), appliedTemplate)
                         return@saveEditor
                     }
                     val iso = if (values.keepExpire) null else JalaliCalendar.shamsiToIso(expireShamsi)
@@ -1035,6 +1116,14 @@ internal fun UsersScreenDialogs(
                             }
                         }
                     }
+                    // Only now — template, reset and edits all on the
+                    // panel — is the sale recorded. A failed modify
+                    // records nothing, so retrying the save (which
+                    // re-applies the template) cannot double-book it.
+                    recordTemplateRenewal(
+                        listOf(user.username), appliedTemplate,
+                        applyBothSaleOverrides(user, values, iso)
+                    )
                 }
             },
             session = session,
@@ -1090,8 +1179,22 @@ internal fun UsersScreenDialogs(
                 limitGb.onHoldExpireSeconds, limitGb.onHoldTimeoutSeconds, dataLimitBytes = limitGb.dataLimitBytes
             ).also { store.advanceSequentialIfMatches(limitGb.username) }
         }
-    }, onSaveWithTemplate = { username, templateId, note ->
-        ui.saveEditor { PanelApi.createUserFromTemplate(session, username, templateId, note).also { store.advanceSequentialIfMatches(username) } }
+    }, onSaveWithTemplate = { username, template, note ->
+        // Creation from a template is a purchase; the manual onSave
+        // creation above deliberately records nothing.
+        ui.saveEditor {
+            PanelApi.createUserFromTemplate(session, username, template.id, note)
+                .also { store.advanceSequentialIfMatches(username) }
+            PoollandSalesRecorder.recordAfterPanelSuccess(
+                context = context,
+                store = store,
+                session = session,
+                kind = PoollandSaleKind.PURCHASE,
+                usernames = listOf(username),
+                template = template,
+                applyTemplateAffixes = true
+            )
+        }
     }, session = session, saving = ui.editorSaving, saveError = ui.editorError, saveBlocked = ui.editorWriteUnconfirmed)
     ui.deleteUser?.let { user ->
         ConfirmActionDialog(

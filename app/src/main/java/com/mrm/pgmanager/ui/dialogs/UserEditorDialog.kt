@@ -93,7 +93,10 @@ internal fun UserEditorDialog(
     initial: PanelUser?,
     onDismiss: () -> Unit,
     onSave: (UserEditorValues, String) -> Unit,
-    onSaveWithTemplate: ((username: String, templateId: Int, note: String) -> Unit)? = null,
+    // The whole loaded template, not just its id: after a successful
+    // creation the sale recorded in poolland needs its name/volume/
+    // duration/affixes, which an id alone cannot supply.
+    onSaveWithTemplate: ((username: String, template: UserTemplateItem, note: String) -> Unit)? = null,
     onApplyTemplateToUser: ((template: UserTemplateItem, note: String, resetUsage: Boolean) -> Unit)? = null,
     // ویرایش + قالبِ انتخاب‌شده: اول قالب اعمال می‌شود، بعد ویرایش‌های فرم
     // رویش می‌نشینند تا هیچ‌کدام بی‌صدا دور ریخته نشود.
@@ -995,7 +998,11 @@ internal fun UserEditorDialog(
                                     templateDiscardConfirm = true
                                 UserEditorFields.TemplateSaveMode.NORMAL ->
                                     if (activeTab == 1 && selectedTemplate != null && isCreating && onSaveWithTemplate != null) {
-                                        onSaveWithTemplate(username, selectedTemplate!!, note)
+                                        onSaveWithTemplate(
+                                            username,
+                                            templates.first { it.id == selectedTemplate },
+                                            note
+                                        )
                                     } else if (activeTab == 1 && selectedTemplate != null && !isCreating && onApplyTemplateToUser != null) {
                                         onApplyTemplateToUser(
                                             templates.first { it.id == selectedTemplate },
@@ -1097,7 +1104,11 @@ internal fun UserEditorDialog(
             onDismiss = { templateDiscardConfirm = false },
             onConfirm = {
                 templateDiscardConfirm = false
-                if (isCreating) onSaveWithTemplate?.invoke(username, selectedTemplate!!, note)
+                if (isCreating) onSaveWithTemplate?.invoke(
+                    username,
+                    templates.first { it.id == selectedTemplate },
+                    note
+                )
                 else onApplyTemplateToUser?.invoke(
                     templates.first { it.id == selectedTemplate },
                     note,

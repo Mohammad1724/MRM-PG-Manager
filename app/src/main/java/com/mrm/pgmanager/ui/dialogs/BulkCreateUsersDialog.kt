@@ -33,6 +33,10 @@ import com.mrm.pgmanager.data.api.PanelApi
 import com.mrm.pgmanager.data.model.Session
 import com.mrm.pgmanager.data.model.UserTemplateItem
 import com.mrm.pgmanager.data.storage.SessionStore
+import com.mrm.pgmanager.utils.PoollandBulkCreateDecision
+import com.mrm.pgmanager.utils.PoollandSaleKind
+import com.mrm.pgmanager.utils.PoollandSalesPayload
+import com.mrm.pgmanager.utils.PoollandSalesRecorder
 import com.mrm.pgmanager.ui.components.*
 import com.mrm.pgmanager.ui.theme.GlassGreen
 import com.mrm.pgmanager.ui.theme.GlassAmber
@@ -187,6 +191,46 @@ fun BulkCreateUsersDialog(
                         }
                     }
                 )
+                // The batch has fully returned: record the purchases in
+                // poolland as one intent. A stopped/unconfirmed run
+                // throws above and records nothing; manual creation,
+                // server-random names and partial batches never guess
+                // usernames (see PoollandBulkCreateDecision).
+                val createdTemplate = templates.firstOrNull { it.id == selectedTemplate }
+                when (PoollandSalesPayload.bulkCreateDecision(
+                    enabled = store.readUiPrefs().poollandAutoRecordSales,
+                    useTemplate = batch,
+                    sequential = startPattern.sequential,
+                    created = successCount,
+                    total = total
+                )) {
+                    PoollandBulkCreateDecision.RECORD -> if (createdTemplate != null) {
+                        PoollandSalesRecorder.recordAfterPanelSuccess(
+                            context = context,
+                            store = store,
+                            session = session,
+                            kind = PoollandSaleKind.PURCHASE,
+                            usernames = names,
+                            template = createdTemplate,
+                            applyTemplateAffixes = true
+                        )
+                    } else {
+                        PoollandSalesRecorder.notifyNotRecorded(
+                            context, store, R.string.poolland_record_incomplete_names
+                        )
+                    }
+                    PoollandBulkCreateDecision.NOTIFY_NAMES_UNKNOWN ->
+                        PoollandSalesRecorder.notifyNotRecorded(
+                            context, store, R.string.poolland_record_unknown_names
+                        )
+                    PoollandBulkCreateDecision.NOTIFY_PARTIAL ->
+                        PoollandSalesRecorder.notifyNotRecorded(
+                            context, store, R.string.poolland_record_partial
+                        )
+                    PoollandBulkCreateDecision.SKIP_NOT_TEMPLATE,
+                    PoollandBulkCreateDecision.SKIP_DISABLED,
+                    PoollandBulkCreateDecision.SKIP_NONE_CREATED -> Unit
+                }
             } catch (e: kotlinx.coroutines.CancellationException) {
                 // Stopped: the in-flight request may still have been
                 // applied. Say which name is unconfirmed instead of

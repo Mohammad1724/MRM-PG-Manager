@@ -1038,12 +1038,16 @@ class SessionStore(context: Context) {
         hapticsEnabled = prefs.getBoolean("ui_haptics", true),
         reduceMotion = prefs.getBoolean("ui_reduce_motion", false),
         secureScreen = prefs.getBoolean("ui_secure_screen", false),
-        fontScalePercent = readFontScalePercent()
+        fontScalePercent = readFontScalePercent(),
+        // Default ON: installs from before this setting record sales
+        // until the admin turns the toggle off.
+        poollandAutoRecordSales = prefs.getBoolean("poolland_auto_record_sales", true)
     )
     internal fun stageUiPrefs(editor: android.content.SharedPreferences.Editor, p: com.mrm.pgmanager.data.model.UiPrefs) {
         editor.putBoolean("ui_haptics", p.hapticsEnabled)
             .putBoolean("ui_reduce_motion", p.reduceMotion)
             .putBoolean("ui_secure_screen", p.secureScreen)
+            .putBoolean("poolland_auto_record_sales", p.poollandAutoRecordSales)
             .putInt(FONT_SCALE_KEY, AppFontScale.normalize(p.fontScalePercent))
             .putInt(LEGACY_FONT_SCALE_KEY, AppFontScale.toLegacyPercent(p.fontScalePercent))
     }

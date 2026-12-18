@@ -434,6 +434,13 @@
     <string name="set_usr_export_saved">File saved successfully</string>
     <string name="set_usr_export_error">Error saving file</string>
     <string name="set_usr_export_failed">Could not fetch the user list</string>
+    <string name="set_poolland_title">Record sales in poolland</string>
+    <string name="set_poolland_auto_record">Automatically record sales in poolland</string>
+    <string name="set_poolland_auto_record_desc">After creating a user from a template or applying a template (renewal), poolland opens to record the sale. If poolland is not installed, the panel change still stands.</string>
+    <string name="poolland_record_failed">Done on the panel, but poolland could not be opened; the sale was not recorded automatically.</string>
+    <string name="poolland_record_unknown_names">The users were created on the panel, but their names are not known; the sale was not recorded in poolland automatically.</string>
+    <string name="poolland_record_partial">Only some users were created and exactly which ones is not known; the sale was not recorded in poolland automatically.</string>
+    <string name="poolland_record_incomplete_names">Done on the panel, but not every username is known; the sale was not recorded in poolland automatically.</string>
     <string name="set_bk_folder">Storage folder</string>
     <string name="set_bk_pick_folder">Choose folder…</string>
     <string name="set_bk_clear_folder">Clear folder selection</string>

@@ -259,6 +259,8 @@ fun SettingsScreen(
                         store = store,
                         monitoringSettings = monitoringSettings,
                         onMonitoringChange = onMonitoringChange,
+                        uiPrefs = uiPrefs,
+                        onUiPrefsChange = onUiPrefsChange,
                         onBulkCreate = onBulkCreate
                     ) }
                 }
@@ -305,6 +307,8 @@ private fun UsersSettingsTab(
     store: SessionStore,
     monitoringSettings: MonitoringSettings,
     onMonitoringChange: (MonitoringSettings) -> Unit,
+    uiPrefs: com.mrm.pgmanager.data.model.UiPrefs,
+    onUiPrefsChange: (com.mrm.pgmanager.data.model.UiPrefs) -> Unit,
     onBulkCreate: () -> Unit
 ) {
     val scope = rememberCoroutineScope()
@@ -314,6 +318,8 @@ private fun UsersSettingsTab(
         scope = scope,
         monitoringSettings = monitoringSettings,
         onMonitoringChange = onMonitoringChange,
+        uiPrefs = uiPrefs,
+        onUiPrefsChange = onUiPrefsChange,
         onBulkCreate = onBulkCreate
     )
 }

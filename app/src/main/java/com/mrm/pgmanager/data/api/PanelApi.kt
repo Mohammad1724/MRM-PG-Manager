@@ -2426,14 +2426,24 @@ object PanelApi {
      * at least one group — a template with none cannot be duplicated
      * this way and the caller must declare that instead of failing.
      */
+    /**
+     * One full template by id — `GET /api/user_template/{id}` (singular).
+     * Needs `templates.read`; a `read_simple`-only role gets 403, which
+     * callers that only enrich already-loaded data must tolerate.
+     */
+    suspend fun userTemplate(session: Session, templateId: Int): UserTemplateItem =
+        withContext(Dispatchers.IO) {
+            parseUserTemplate(
+                executeJsonForBody(
+                    requestBuilder(session, "${session.baseUrl}/api/user_template/$templateId").get().build()
+                )
+            )
+        }
+
     suspend fun duplicateUserTemplate(
         session: Session, template: UserTemplateItem, existingNames: Collection<String>
     ): String = withContext(Dispatchers.IO) {
-        val latest = parseUserTemplate(
-            executeJsonForBody(
-                requestBuilder(session, "${session.baseUrl}/api/user_template/${template.id}").get().build()
-            )
-        )
+        val latest = userTemplate(session, template.id)
         require(latest.groupIds.isNotEmpty()) { "Template has no groups to duplicate" }
         val copyName = duplicateName(latest.name, existingNames)
         createUserTemplate(session, latest.copy(id = 0, name = copyName))

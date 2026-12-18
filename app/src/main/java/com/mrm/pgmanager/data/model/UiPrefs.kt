@@ -16,10 +16,15 @@ package com.mrm.pgmanager.data.model
  *   (`FLAG_SECURE`). پیش‌فرض **روشن** چون اپ توکنِ پنل و لینک‌های اشتراک را
  *   نشان می‌دهد؛ کاربر می‌تواند خاموشش کند.
  * @param fontScalePercent App text size as a percentage of the app's device-relative default.
+ * @param poollandAutoRecordSales ثبت خودکار فروش در poolland: پس از ساخت کاربر
+ *   با قالب یا اعمال قالب (تمدید)، فروش برای ثبت به poolland فرستاده می‌شود.
+ *   پیش‌فرض روشن؛ خواندن آن همیشه تازه از ذخیره‌سازی است تا خاموش‌کردنش
+ *   بلافاصله روی عملیات بعدی اثر بگذارد.
  */
 data class UiPrefs(
     val hapticsEnabled: Boolean = true,
     val reduceMotion: Boolean = false,
     val secureScreen: Boolean = false,
-    val fontScalePercent: Int = AppFontScale.DEFAULT_PERCENT
+    val fontScalePercent: Int = AppFontScale.DEFAULT_PERCENT,
+    val poollandAutoRecordSales: Boolean = true
 )

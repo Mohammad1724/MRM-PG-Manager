@@ -434,6 +434,13 @@
     <string name="set_usr_export_saved">فایل با موفقیت ذخیره شد</string>
     <string name="set_usr_export_error">خطا در ذخیرهٔ فایل</string>
     <string name="set_usr_export_failed">دریافت فهرست کاربران ناموفق بود</string>
+    <string name="set_poolland_title">ثبت فروش در poolland</string>
+    <string name="set_poolland_auto_record">ثبت خودکار فروش در poolland</string>
+    <string name="set_poolland_auto_record_desc">پس از ساخت کاربر با قالب یا اعمال قالب (تمدید)، poolland برای ثبت فروش باز می‌شود. اگر poolland نصب نباشد، کار پنل انجام‌شده می‌ماند.</string>
+    <string name="poolland_record_failed">کار در پنل انجام شد، ولی poolland باز نشد؛ فروش خودکار ثبت نشد.</string>
+    <string name="poolland_record_unknown_names">کاربران در پنل ساخته شدند، ولی نامشان مشخص نیست؛ فروش در poolland خودکار ثبت نشد.</string>
+    <string name="poolland_record_partial">فقط بخشی از کاربران ساخته شدند و دقیقاً کدام‌ها مشخص نیست؛ فروش در poolland خودکار ثبت نشد.</string>
+    <string name="poolland_record_incomplete_names">کار در پنل انجام شد، ولی نام همهٔ کاربران مشخص نیست؛ فروش در poolland خودکار ثبت نشد.</string>
     <string name="set_bk_folder">پوشه ذخیره‌سازی</string>
     <string name="set_bk_pick_folder">انتخاب پوشه...</string>
     <string name="set_bk_clear_folder">لغو انتخاب پوشه</string>
