@@ -96,7 +96,7 @@ internal fun TemplateResetUsageOption(
         // reason is stated exactly where it cannot be changed.
         Column(verticalArrangement = Arrangement.spacedBy(DsSpacing.Xs)) {
             Row(
-                Modifier.fillMaxWidth().heightIn(min = 52.dp).clip(DsRadius.Md)
+                Modifier.fillMaxWidth().height(48.dp).clip(DsRadius.Md)
                     .semantics(mergeDescendants = true) {}
                     .toggleable(
                         value = templateResets || (resetUsage && canResetUsage),
@@ -109,24 +109,21 @@ internal fun TemplateResetUsageOption(
             ) {
                 Text(
                     stringResource(R.string.bt_reset_usage_toggle),
-                    fontSize = DsFont.Body,
+                    fontSize = DsFont.Body, lineHeight = DsFont.Body * 1.2f, maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
                     color = if (toggleEnabled || templateResets) theme.inkColor else theme.mutedColor,
                     modifier = Modifier.weight(1f)
                 )
                 PGSwitch(checked = templateResets || (resetUsage && canResetUsage), enabled = toggleEnabled || templateResets)
             }
-            when {
-                templateResets -> Text(
-                    stringResource(R.string.bt_reset_usage_status_on),
-                    color = theme.mutedColor, fontSize = DsFont.Caption,
-                    modifier = Modifier.padding(horizontal = DsSpacing.Mid)
-                )
-                !canResetUsage -> Text(
-                    stringResource(R.string.bt_reset_usage_no_permission),
-                    color = theme.dangerTextColor, fontSize = DsFont.Caption,
-                    modifier = Modifier.padding(horizontal = DsSpacing.Mid)
-                )
-            }
+            // No status caption while the toggle is on/unlocked — it
+            // only wasted a line. The lock reason stays for the one
+            // case the admin cannot change: no reset permission.
+            if (!canResetUsage && !templateResets) Text(
+                stringResource(R.string.bt_reset_usage_no_permission),
+                color = theme.dangerTextColor, fontSize = DsFont.Caption,
+                modifier = Modifier.padding(horizontal = DsSpacing.Mid)
+            )
         }
         return
     }
@@ -244,13 +241,13 @@ fun BulkApplyTemplateDialog(
                     .clip(DsRadius.Xxl)
                     .background(theme.dialogBgColor)
                     .border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Xxl)
-                    .padding(DsSpacing.Lg)
+                    .padding(horizontal = DsSpacing.Lg, vertical = DsSpacing.Md)
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)) {
-                    Text(stringResource(R.string.bt_sheet_title), fontSize = DsFont.BaseLg, fontWeight = FontWeight.ExtraBold, color = theme.inkColor)
-                    Text(stringResource(R.string.bt_selected_count, selectedCount), fontSize = DsFont.Caption, color = theme.mutedColor)
+                    Text(stringResource(R.string.bt_sheet_title), fontSize = DsFont.BaseLg, lineHeight = DsFont.BaseLg * 1.2f, fontWeight = FontWeight.ExtraBold, color = theme.inkColor)
+                    Text(stringResource(R.string.bt_selected_count, selectedCount), fontSize = DsFont.Caption, lineHeight = DsFont.Caption * 1.2f, color = theme.mutedColor)
                 }
-                Spacer(Modifier.height(DsSpacing.Md))
+                Spacer(Modifier.height(DsSpacing.Sm))
 
                 Column(
                     Modifier.weight(1f, fill = false).fillMaxWidth().verticalScroll(rememberScrollState())
@@ -289,9 +286,12 @@ fun BulkApplyTemplateDialog(
                     Column(Modifier.fillMaxWidth()) {
                         currentTemplates.templates.forEachIndexed { index, t ->
                             val sel = selectedTemplateId == t.id
-                            if (index > 0) Box(Modifier.fillMaxWidth().padding(horizontal = DsSpacing.Mid).height(DsBorder.Hairline).background(theme.borderColor))
+                            // Exactly 48dp, content centred: the old
+                            // min-height row let the tall Persian line
+                            // box inflate it with empty space below.
+                            Box(Modifier.fillMaxWidth().height(48.dp)) {
                             Row(
-                                Modifier.fillMaxWidth().heightIn(min = 50.dp)
+                                Modifier.fillMaxSize()
                                     .semantics { selected = sel }
                                     .clickable(role = Role.RadioButton) { if (!saving) selectedTemplateId = t.id }
                                     .primarySurface(theme, sel, DsRadius.Md, idle = Color.Transparent)
@@ -311,19 +311,27 @@ fun BulkApplyTemplateDialog(
                                     ) {
                                         Text(
                                             t.dataLimit?.takeIf { it > 0 }?.let { formatBytes(it) } ?: "\u221e",
-                                            fontSize = DsFont.Caption, fontWeight = FontWeight.ExtraBold,
+                                            fontSize = DsFont.Caption, lineHeight = DsFont.Caption * 1.2f,
+                                            fontWeight = FontWeight.ExtraBold,
                                             color = if (sel) theme.onPrimary else theme.inkColor,
                                             maxLines = 1
                                         )
                                     }
                                 }
                                 Text(
-                                    t.name, fontSize = DsFont.Body, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                    t.name, fontSize = DsFont.Body, lineHeight = DsFont.Body * 1.2f,
+                                    maxLines = 1, overflow = TextOverflow.Ellipsis,
                                     fontWeight = if (sel) FontWeight.ExtraBold else FontWeight.Bold,
                                     color = if (sel) theme.onPrimary else theme.inkColor,
                                     modifier = Modifier.weight(1f)
                                 )
                                 if (sel) RoundedAppIcon(AppIcon.Check, contentDescription = stringResource(R.string.bt_selected), tint = theme.onPrimary, size = 16.dp)
+                            }
+                            if (!sel && index < currentTemplates.templates.lastIndex) Box(
+                                Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+                                    .padding(horizontal = DsSpacing.Mid).height(DsBorder.Hairline)
+                                    .background(theme.borderColor)
+                            )
                             }
                         }
                     }
@@ -338,33 +346,36 @@ fun BulkApplyTemplateDialog(
                 }
                 }
 
-                orderedTemplates.firstOrNull { it.id == selectedTemplateId && it.isDisabled != true }?.let { picked ->
-                    Box(Modifier.fillMaxWidth().height(DsBorder.Hairline).background(theme.borderColor))
-                    TemplateResetUsageOption(
-                        template = picked,
-                        resetUsage = resetUsage,
-                        onResetUsageChange = { resetUsage = it },
-                        enabled = !saving,
-                        compact = true
-                    )
-                }
-
-                // Optional note as a small link, not a full row; a
-                // written note shows as the link's summary.
-                Row(
-                    Modifier.heightIn(min = 48.dp).clip(DsRadius.Md)
-                        .clickable(enabled = !saving, role = Role.Button) { noteExpanded = !noteExpanded }
-                        .padding(horizontal = DsSpacing.Mid),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)
-                ) {
-                    RoundedAppIcon(AppIcon.Note, tint = theme.accentIconColor, size = 16.dp)
-                    Text(
-                        if (note.isNotBlank() && !noteExpanded) note else stringResource(R.string.bt_note_hint),
-                        fontSize = DsFont.Caption, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                        fontWeight = FontWeight.Bold,
-                        color = theme.accentIconColor
-                    )
+                Box(Modifier.fillMaxWidth().height(DsBorder.Hairline).background(theme.borderColor))
+                // Reset toggle and the optional-note button share one
+                // 48dp row — the old separate note row was cut off
+                // above the footer. A written note tints the icon.
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    val picked = orderedTemplates.firstOrNull { it.id == selectedTemplateId && it.isDisabled != true }
+                    if (picked != null) {
+                        Box(Modifier.weight(1f)) {
+                            TemplateResetUsageOption(
+                                template = picked,
+                                resetUsage = resetUsage,
+                                onResetUsageChange = { resetUsage = it },
+                                enabled = !saving,
+                                compact = true
+                            )
+                        }
+                    } else Spacer(Modifier.weight(1f))
+                    Box(
+                        Modifier.size(48.dp).clip(DsRadius.Md)
+                            .semantics { selected = noteExpanded }
+                            .clickable(enabled = !saving, role = Role.Button) { noteExpanded = !noteExpanded },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        RoundedAppIcon(
+                            AppIcon.Note,
+                            contentDescription = stringResource(R.string.bt_note_hint),
+                            tint = if (note.isNotBlank()) theme.accentIconColor else theme.mutedColor,
+                            size = 18.dp
+                        )
+                    }
                 }
                 DsAccordionContent(expanded = noteExpanded) {
                     CompactGlassField(value = note, onValueChange = { if (!saving) note = it }, placeholder = stringResource(R.string.bt_note_hint), label = stringResource(R.string.ue_note), leading = "", keyboardType = androidx.compose.ui.text.input.KeyboardType.Text)
@@ -374,7 +385,7 @@ fun BulkApplyTemplateDialog(
                 formError?.let { Text(it, color = theme.dangerTextColor, fontSize = DsFont.Caption) }
                 }
 
-                Spacer(Modifier.height(DsSpacing.Md))
+                Spacer(Modifier.height(DsSpacing.Sm))
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md)) {
                     PGSecondaryButton(stringResource(R.string.bt_cancel), onClick = dismiss, enabled = !saving, modifier = Modifier.weight(1f))
                     val pickFirstMsg = stringResource(R.string.bt_pick_first)
