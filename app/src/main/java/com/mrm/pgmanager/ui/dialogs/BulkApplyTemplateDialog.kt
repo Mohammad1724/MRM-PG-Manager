@@ -32,7 +32,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.mrm.pgmanager.ui.designsystem.AppDialog
 import com.mrm.pgmanager.ui.designsystem.DsSpacing
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.res.stringResource
@@ -84,12 +83,53 @@ internal fun TemplateResetUsageOption(
     template: UserTemplateItem,
     resetUsage: Boolean,
     onResetUsageChange: (Boolean) -> Unit,
-    enabled: Boolean = true
+    enabled: Boolean = true,
+    compact: Boolean = false
 ) {
     val theme = LocalThemeState.current
     val canResetUsage = com.mrm.pgmanager.data.AdminAccess.can("users", "reset_usage")
     val templateResets = template.resetUsages == true
     val toggleEnabled = enabled && !templateResets && canResetUsage
+    if (compact) {
+        // Sheet form (approved mockup): one switch row. The status
+        // caption only appears when the switch is locked, so the
+        // reason is stated exactly where it cannot be changed.
+        Column(verticalArrangement = Arrangement.spacedBy(DsSpacing.Xs)) {
+            Row(
+                Modifier.fillMaxWidth().heightIn(min = 52.dp).clip(DsRadius.Md)
+                    .semantics(mergeDescendants = true) {}
+                    .toggleable(
+                        value = templateResets || (resetUsage && canResetUsage),
+                        enabled = toggleEnabled,
+                        role = Role.Switch
+                    ) { onResetUsageChange(it) }
+                    .padding(horizontal = DsSpacing.Mid),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(DsSpacing.Mid)
+            ) {
+                Text(
+                    stringResource(R.string.bt_reset_usage_toggle),
+                    fontSize = DsFont.Body,
+                    color = if (toggleEnabled || templateResets) theme.inkColor else theme.mutedColor,
+                    modifier = Modifier.weight(1f)
+                )
+                PGSwitch(checked = templateResets || (resetUsage && canResetUsage), enabled = toggleEnabled || templateResets)
+            }
+            when {
+                templateResets -> Text(
+                    stringResource(R.string.bt_reset_usage_status_on),
+                    color = theme.mutedColor, fontSize = DsFont.Caption,
+                    modifier = Modifier.padding(horizontal = DsSpacing.Mid)
+                )
+                !canResetUsage -> Text(
+                    stringResource(R.string.bt_reset_usage_no_permission),
+                    color = theme.dangerTextColor, fontSize = DsFont.Caption,
+                    modifier = Modifier.padding(horizontal = DsSpacing.Mid)
+                )
+            }
+        }
+        return
+    }
     Column(verticalArrangement = Arrangement.spacedBy(DsSpacing.Xs)) {
         // One compact row: the honest reset state is the caption under
         // the toggle label, not a separate paragraph above it.
@@ -179,24 +219,37 @@ fun BulkApplyTemplateDialog(
     // expanded so it is never hidden from the admin who wrote it.
     var noteExpanded by remember { mutableStateOf(note.isNotBlank()) }
 
-    AppDialog(onDismissRequest = dismiss) {
+    // Approved Idea 1: a bottom sheet over the dimmed page, not a
+    // centred dialog. Template rows flow full-width in the sheet —
+    // no small bordered inner scroll box and no list height cap;
+    // with many templates the sheet body itself scrolls/expands
+    // while the footer stays pinned. Dismissal (handle drag, scrim,
+    // back, Cancel) all route through the sheet guard, which vetoes
+    // while an apply is saving.
+    val sheetState = rememberAppSheetState { !saving }
+    AppModalBottomSheet(
+        onDismissRequest = dismiss, sheetState = sheetState,
+        containerColor = theme.dialogBgColor, contentColor = theme.inkColor, tonalElevation = 0.dp,
+        shape = DsRadius.SheetTop,
+        paneTitle = stringResource(R.string.bt_title, selectedCount),
+        dragHandle = { Box(Modifier.fillMaxWidth().padding(top = DsSpacing.Mid, bottom = DsSpacing.Sm), contentAlignment = Alignment.Center) { Box(Modifier.width(36.dp).height(4.dp).clip(DsRadius.Full).background(theme.borderColor)) } }
+    ) {
         LiquidGlassTheme(themeState = theme, drawBackground = false) {
-            Box(
-                Modifier.fillMaxWidth().paneTitle(stringResource(R.string.bt_title, selectedCount)).padding(horizontal = DsSpacing.Lg).clip(GlassShape).background(theme.dialogBgColor).border(BorderStroke(1.dp, theme.borderColor), GlassShape).padding(DsSpacing.Dialog)
-            ) {
-            // Scrollable: at large font scales Apply must stay reachable.
-            // Padding/spacing/title match the neighbouring bulk dialogs.
             Column(
-                Modifier.verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(DsSpacing.Lg)
+                Modifier.fillMaxSize().sheetBottomClearance()
+                    .padding(horizontal = DsSpacing.Lg)
+                    .padding(bottom = DsSpacing.Md)
             ) {
-                Text(stringResource(R.string.bt_title, selectedCount), fontSize = DsFont.BaseLg, fontWeight = FontWeight.ExtraBold, color = theme.inkColor)
+                Text(stringResource(R.string.bt_sheet_title), fontSize = DsFont.BaseLg, fontWeight = FontWeight.ExtraBold, color = theme.inkColor)
+                Text(stringResource(R.string.bt_selected_count, selectedCount), fontSize = DsFont.Caption, color = theme.mutedColor)
+                Spacer(Modifier.height(DsSpacing.Md))
 
+                Column(
+                    Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState())
+                ) {
                 val templatesState: BulkApplyTemplatesState = when {
                     isLoading -> BulkApplyTemplatesState.Loading
                     loadFailed -> BulkApplyTemplatesState.Failed
-                    // Disabled templates cannot be applied (panel rejects
-                    // them); simple read_simple entries have no flag and pass.
                     templates.any { it.isDisabled != true } ->
                         BulkApplyTemplatesState.Content(templates.filter { it.isDisabled != true })
                     else -> BulkApplyTemplatesState.Empty
@@ -210,7 +263,7 @@ fun BulkApplyTemplateDialog(
                 BulkApplyTemplatesState.Loading -> Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md),
-                    modifier = Modifier.semantics {
+                    modifier = Modifier.heightIn(min = 52.dp).semantics {
                         liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite
                     }
                 ) {
@@ -220,25 +273,17 @@ fun BulkApplyTemplateDialog(
                 BulkApplyTemplatesState.Failed -> Text(
                     stringResource(R.string.bt_load_failed),
                     fontSize = DsFont.Caption, color = theme.dangerTextColor,
-                    modifier = Modifier.semantics {
+                    modifier = Modifier.heightIn(min = 52.dp).semantics {
                         liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite
                     }
                 )
                 is BulkApplyTemplatesState.Content -> {
-                    // One grouped surface, compact 48dp rows: the picked
-                    // row takes the theme's primary fill plus a check,
-                    // the rest stay flat inside the group.
-                    Column(
-                        modifier = Modifier.fillMaxWidth().heightIn(max = 168.dp).clip(DsRadius.Md)
-                            .background(theme.searchBgColor)
-                            .border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Md)
-                            .verticalScroll(rememberScrollState())
-                    ) {
+                    Column(Modifier.fillMaxWidth()) {
                         currentTemplates.templates.forEachIndexed { index, t ->
                             val sel = selectedTemplateId == t.id
                             if (index > 0) Box(Modifier.fillMaxWidth().padding(horizontal = DsSpacing.Mid).height(DsBorder.Hairline).background(theme.borderColor))
                             Row(
-                                Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                                Modifier.fillMaxWidth().heightIn(min = 52.dp)
                                     .semantics { selected = sel }
                                     .clickable(role = Role.RadioButton) { if (!saving) selectedTemplateId = t.id }
                                     .primarySurface(theme, sel, DsRadius.Md, idle = Color.Transparent)
@@ -260,65 +305,53 @@ fun BulkApplyTemplateDialog(
                 BulkApplyTemplatesState.Empty -> Text(
                     stringResource(R.string.bt_none),
                     fontSize = DsFont.Caption, color = theme.dangerTextColor,
-                    modifier = Modifier.semantics {
+                    modifier = Modifier.heightIn(min = 52.dp).semantics {
                         liveRegion = androidx.compose.ui.semantics.LiveRegionMode.Polite
                     }
                 )
                 }
                 }
 
-                // Overwrite disclosure naming the picked template: this
-                // replaces limits/expiry/groups/etc., it does not add to
-                // them. One short line, shown before Apply, not after.
                 templates.firstOrNull { it.id == selectedTemplateId && it.isDisabled != true }?.let { picked ->
-                    Column(verticalArrangement = Arrangement.spacedBy(DsSpacing.Md)) {
-                        Text(
-                            stringResource(R.string.bt_overwrite_warning, picked.name),
-                            color = theme.warningTextColor,
-                            fontSize = DsFont.Caption,
-                            fontWeight = FontWeight.Medium
-                        )
-                        TemplateResetUsageOption(
-                            template = picked,
-                            resetUsage = resetUsage,
-                            onResetUsageChange = { resetUsage = it },
-                            enabled = !saving
-                        )
-                    }
+                    Box(Modifier.fillMaxWidth().height(DsBorder.Hairline).background(theme.borderColor))
+                    TemplateResetUsageOption(
+                        template = picked,
+                        resetUsage = resetUsage,
+                        onResetUsageChange = { resetUsage = it },
+                        enabled = !saving,
+                        compact = true
+                    )
                 }
 
-                // Optional note behind a compact toggle row; a written
-                // note stays visible as the row's summary when collapsed.
-                Column(verticalArrangement = Arrangement.spacedBy(DsSpacing.Md)) {
-                    Row(
-                        Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(DsRadius.Md)
-                            .clickable(enabled = !saving, role = Role.Button) { noteExpanded = !noteExpanded }
-                            .padding(horizontal = DsSpacing.Mid),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md)
-                    ) {
-                        RoundedAppIcon(AppIcon.Note, tint = theme.mutedColor, size = 16.dp)
-                        Text(
-                            if (note.isNotBlank() && !noteExpanded) note else stringResource(R.string.bt_note_hint),
-                            fontSize = DsFont.Body, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                            color = if (note.isNotBlank() && !noteExpanded) theme.inkColor else theme.mutedColor,
-                            modifier = Modifier.weight(1f)
-                        )
-                        RoundedAppIcon(AppIcon.ChevronDown, tint = theme.mutedColor, size = 16.dp, modifier = Modifier.dsChevronRotation(noteExpanded))
-                    }
-                    DsAccordionContent(expanded = noteExpanded) {
-                        CompactGlassField(value = note, onValueChange = { if (!saving) note = it }, placeholder = stringResource(R.string.bt_note_hint), label = stringResource(R.string.ue_note), leading = "", keyboardType = androidx.compose.ui.text.input.KeyboardType.Text)
-                    }
+                // Optional note as a small link, not a full row; a
+                // written note shows as the link's summary.
+                Row(
+                    Modifier.heightIn(min = 48.dp).clip(DsRadius.Md)
+                        .clickable(enabled = !saving, role = Role.Button) { noteExpanded = !noteExpanded }
+                        .padding(horizontal = DsSpacing.Mid),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(DsSpacing.Sm)
+                ) {
+                    RoundedAppIcon(AppIcon.Note, tint = theme.accentIconColor, size = 16.dp)
+                    Text(
+                        if (note.isNotBlank() && !noteExpanded) note else stringResource(R.string.bt_note_hint),
+                        fontSize = DsFont.Caption, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        fontWeight = FontWeight.Bold,
+                        color = theme.accentIconColor
+                    )
+                }
+                DsAccordionContent(expanded = noteExpanded) {
+                    CompactGlassField(value = note, onValueChange = { if (!saving) note = it }, placeholder = stringResource(R.string.bt_note_hint), label = stringResource(R.string.ue_note), leading = "", keyboardType = androidx.compose.ui.text.input.KeyboardType.Text)
                 }
 
                 saveError?.let { Text(it, color = theme.dangerTextColor, fontSize = DsFont.Caption) }
                 formError?.let { Text(it, color = theme.dangerTextColor, fontSize = DsFont.Caption) }
+                }
 
+                Spacer(Modifier.height(DsSpacing.Md))
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md)) {
-                    PGSecondaryButton(stringResource(R.string.bt_cancel), onClick = dismiss, enabled = !saving, modifier = Modifier.weight(1f))
+                    PGSecondaryButton(stringResource(R.string.bt_cancel), onClick = { sheetState.requestClose() }, enabled = !saving, modifier = Modifier.weight(1f))
                     val pickFirstMsg = stringResource(R.string.bt_pick_first)
-                    // Standard equal-weight footer, like the neighbouring
-                    // bulk dialogs; plain (unadorned) confirm variant.
                     PGPrimaryButton(stringResource(R.string.bt_apply), enabled = applyEnabled, loading = saving, adorned = false, modifier = Modifier.weight(1f), onClick = {
                         val picked = templates.firstOrNull { it.id == selectedTemplateId }
                         if (!templateSelectionUsable(selectedTemplateId, templates, isLoading, loadFailed) || picked == null) {
@@ -326,15 +359,11 @@ fun BulkApplyTemplateDialog(
                         } else onApply(
                             picked,
                             note,
-                            // Locked-off without the permission (see
-                            // TemplateResetUsageOption): never promise
-                            // a reset the panel would refuse.
                             resetUsage && com.mrm.pgmanager.data.AdminAccess.can("users", "reset_usage")
                         )
                     })
                 }
             }
         }
-      }
     }
 }

@@ -776,6 +776,8 @@
     <string name="qr_close">بستن</string>
     <!-- اعمال قالب گروهی -->
     <string name="bt_title">اعمال قالب روی %1$d کاربر</string>
+    <string name="bt_sheet_title">اعمال قالب</string>
+    <string name="bt_selected_count">%1$d کاربر انتخاب شده</string>
     <string name="bt_loading">در حال بارگذاری قالب‌ها…</string>
     <string name="bt_load_failed">بارگذاری قالب‌ها ناموفق بود. دوباره امتحان کنید.</string>
     <string name="bt_selected">انتخاب شد</string>

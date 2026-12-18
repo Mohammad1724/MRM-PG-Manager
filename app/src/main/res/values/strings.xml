@@ -776,6 +776,8 @@
     <string name="qr_close">Close</string>
     <!-- اعمال تمپلت گروهی -->
     <string name="bt_title">Apply a template to selected users (%1$d)</string>
+    <string name="bt_sheet_title">Apply template</string>
+    <string name="bt_selected_count">%1$d user(s) selected</string>
     <string name="bt_loading">Loading templates…</string>
     <string name="bt_load_failed">Could not load templates. Try again.</string>
     <string name="bt_selected">Selected</string>
