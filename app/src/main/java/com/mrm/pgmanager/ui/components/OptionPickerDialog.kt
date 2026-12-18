@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
@@ -93,18 +94,21 @@ internal fun OptionPickerDialog(
 internal fun PickerOptionRow(label: String, selected: Boolean, modifier: Modifier = Modifier, compact: Boolean = false, onClick: () -> Unit) {
     val theme = LocalThemeState.current
     Box(
-        modifier.fillMaxWidth().heightIn(min = 48.dp).clip(DsRadius.Sm)
+        modifier.fillMaxWidth().then(if (compact) Modifier.height(48.dp) else Modifier.heightIn(min = 48.dp)).clip(DsRadius.Sm)
             .selectable(selected = selected, role = Role.RadioButton, onClick = onClick),
         contentAlignment = Alignment.CenterStart
     ) {
         Row(
-            Modifier.fillMaxWidth().heightIn(min = 48.dp)
+            Modifier.fillMaxWidth().then(if (compact) Modifier.height(48.dp) else Modifier.heightIn(min = 48.dp))
                 .clip(DsRadius.Sm)
                 .then(if (!compact || selected) Modifier.primarySurface(theme, selected, DsRadius.Sm, idle = theme.searchBgColor, idleBorder = theme.borderColor) else Modifier)
-                .padding(horizontal = DsSpacing.FieldHorizontal, vertical = if (compact) DsSpacing.Xxs else 0.dp),
+                .padding(horizontal = DsSpacing.FieldHorizontal),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(label, fontSize = DsFont.Body, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium, color = dsAnimateColor(if (selected) theme.onPrimary else theme.inkColor, "pickerOptionContent"), maxLines = if (compact) Int.MAX_VALUE else 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+            // Tight line height: the default Persian line box inflated compact
+            // rows and top-aligned the label (same fix as template rows).
+            // Compact labels may wrap to two lines inside the 48dp cell.
+            Text(label, fontSize = DsFont.Body, lineHeight = DsFont.Body * 1.2f, fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium, color = dsAnimateColor(if (selected) theme.onPrimary else theme.inkColor, "pickerOptionContent"), maxLines = if (compact) 2 else 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
             if (selected) {
                 RoundedAppIcon(AppIcon.Check, tint = theme.onPrimary, size = 14.dp, modifier = Modifier.padding(start = DsSpacing.Sm))
             }

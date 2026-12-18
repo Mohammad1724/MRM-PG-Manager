@@ -418,12 +418,12 @@ internal fun FilterAndControlBar(
                     stringResource(R.string.limited) to UserFilter.LIMITED,
                     stringResource(R.string.on_hold) to UserFilter.ON_HOLD,
                     stringResource(R.string.disabled) to UserFilter.DISABLED,
+                    (if (debtorCount > 0) stringResource(R.string.debtor) + " (" + com.mrm.pgmanager.utils.localizedCount(debtorCount, com.mrm.pgmanager.utils.rememberIsFa()) + ")" else stringResource(R.string.debtor)) to UserFilter.DEBTOR,
                     stringResource(R.string.us_filter_expiring_soon, com.mrm.pgmanager.utils.localizedCount(expiringWindowDays, com.mrm.pgmanager.utils.rememberIsFa())) to UserFilter.EXPIRING_SOON,
                     stringResource(R.string.us_filter_no_limit) to UserFilter.NO_LIMIT,
                     stringResource(R.string.us_filter_no_expire) to UserFilter.NO_EXPIRE,
                     stringResource(R.string.us_filter_no_group) to UserFilter.NO_GROUP,
-                    stringResource(R.string.near_limit) to UserFilter.NEAR_LIMIT,
-                    (if (debtorCount > 0) stringResource(R.string.debtor) + " (" + com.mrm.pgmanager.utils.localizedCount(debtorCount, com.mrm.pgmanager.utils.rememberIsFa()) + ")" else stringResource(R.string.debtor)) to UserFilter.DEBTOR
+                    stringResource(R.string.near_limit) to UserFilter.NEAR_LIMIT
                 )
                 val filterRow: @Composable (Pair<String, UserFilter>, Modifier) -> Unit = { (label, filter), modifier ->
                     PickerOptionRow(label = label, selected = currentFilter == filter, modifier = modifier, compact = true) {
@@ -437,16 +437,13 @@ internal fun FilterAndControlBar(
                         if (!twoColumns) {
                             filters.forEach { filterRow(it, Modifier) }
                         } else {
-                            val disabled = filters.first { it.second == UserFilter.DISABLED }
-                            val debtor = filters.first { it.second == UserFilter.DEBTOR }
-                            val expiry = filters.first { it.second == UserFilter.EXPIRING_SOON }
-                            val rows = filters.takeWhile { it != disabled }.chunked(2) +
-                                listOf(listOf(disabled, debtor), listOf(expiry)) +
-                                filters.dropWhile { it != expiry }.drop(1).filterNot { it == debtor }.chunked(2)
-                            rows.forEach { row ->
-                                if (row.size == 1) filterRow(row.single(), Modifier)
-                                else Row(horizontalArrangement = Arrangement.spacedBy(DsSpacing.Xs)) {
+                            // Uniform two-column grid: no option spans the full
+                            // width; the long expiring label wraps inside its
+                            // own cell. The odd last option keeps cell width.
+                            filters.chunked(2).forEach { row ->
+                                Row(horizontalArrangement = Arrangement.spacedBy(DsSpacing.Xs)) {
                                     row.forEach { filterRow(it, Modifier.weight(1f)) }
+                                    if (row.size == 1) Spacer(Modifier.weight(1f))
                                 }
                             }
                         }
@@ -495,17 +492,23 @@ internal fun FilterChipItem(label: String, selected: Boolean, onClick: () -> Uni
 @Composable
 internal fun ActiveFilterChip(label: String, onClear: () -> Unit) {
     val theme = LocalThemeState.current
-    Row(
-        Modifier.heightIn(min = 48.dp).clip(DsRadius.Full)
-            .background(theme.accentPrimary.copy(0.16f))
-            .border(BorderStroke(DsBorder.Hairline, theme.accentPrimary.copy(0.34f)), DsRadius.Full)
-            .clickable(onClick = onClear)
-            .padding(horizontal = DsSpacing.Md, vertical = DsSpacing.Xs),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(DsSpacing.Xs)
+    // 48dp touch target, compact 38dp visual pill (same pattern as the
+    // toolbar icon buttons) so the chip does not read as a tall block.
+    Box(
+        Modifier.heightIn(min = 48.dp).clickable(onClick = onClear),
+        contentAlignment = Alignment.Center
     ) {
-        Text(label, fontSize = DsFont.Body, fontWeight = FontWeight.SemiBold, color = theme.accentTextColor, maxLines = 1)
-        RoundedAppIcon(AppIcon.Close, tint = theme.accentTextColor, size = 12.dp)
+        Row(
+            Modifier.height(38.dp).clip(DsRadius.Full)
+                .background(theme.accentPrimary.copy(0.16f))
+                .border(BorderStroke(DsBorder.Hairline, theme.accentPrimary.copy(0.34f)), DsRadius.Full)
+                .padding(horizontal = DsSpacing.Md),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(DsSpacing.Xs)
+        ) {
+            Text(label, fontSize = DsFont.Body, lineHeight = DsFont.Body * 1.2f, fontWeight = FontWeight.SemiBold, color = theme.accentTextColor, maxLines = 1)
+            RoundedAppIcon(AppIcon.Close, tint = theme.accentTextColor, size = 12.dp)
+        }
     }
 }
 
