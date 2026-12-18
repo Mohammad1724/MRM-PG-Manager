@@ -3,6 +3,8 @@ package com.mrm.pgmanager.ui.dialogs
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.selected
+import com.mrm.pgmanager.ui.designsystem.dsChevronRotation
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
@@ -88,19 +90,9 @@ internal fun TemplateResetUsageOption(
     val canResetUsage = com.mrm.pgmanager.data.AdminAccess.can("users", "reset_usage")
     val templateResets = template.resetUsages == true
     val toggleEnabled = enabled && !templateResets && canResetUsage
-    Column(verticalArrangement = Arrangement.spacedBy(DsSpacing.Sm)) {
-        Text(
-            stringResource(
-                when (template.resetUsages) {
-                    true -> R.string.bt_reset_usage_status_on
-                    false -> R.string.bt_reset_usage_status_off
-                    null -> R.string.bt_reset_usage_status_unknown
-                }
-            ),
-            color = if (templateResets) theme.mutedColor else theme.warningTextColor,
-            fontSize = DsFont.Caption,
-            fontWeight = FontWeight.Medium
-        )
+    Column(verticalArrangement = Arrangement.spacedBy(DsSpacing.Xs)) {
+        // One compact row: the honest reset state is the caption under
+        // the toggle label, not a separate paragraph above it.
         Row(
             Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(DsRadius.Md)
                 .semantics(mergeDescendants = true) {}
@@ -113,12 +105,25 @@ internal fun TemplateResetUsageOption(
             horizontalArrangement = Arrangement.spacedBy(DsSpacing.Mid)
         ) {
             CheckboxGlyph(selected = templateResets || (resetUsage && canResetUsage))
-            Text(
-                stringResource(R.string.bt_reset_usage_toggle),
-                fontSize = DsFont.Body,
-                color = if (toggleEnabled || templateResets) theme.inkColor else theme.mutedColor,
-                modifier = Modifier.weight(1f)
-            )
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(DsSpacing.Xxs)) {
+                Text(
+                    stringResource(R.string.bt_reset_usage_toggle),
+                    fontSize = DsFont.Body,
+                    color = if (toggleEnabled || templateResets) theme.inkColor else theme.mutedColor
+                )
+                Text(
+                    stringResource(
+                        when (template.resetUsages) {
+                            true -> R.string.bt_reset_usage_status_on
+                            false -> R.string.bt_reset_usage_status_off
+                            null -> R.string.bt_reset_usage_status_unknown
+                        }
+                    ),
+                    color = if (templateResets) theme.mutedColor else theme.warningTextColor,
+                    fontSize = DsFont.Caption,
+                    fontWeight = FontWeight.Medium
+                )
+            }
         }
         if (!templateResets && !canResetUsage) Text(
             stringResource(R.string.bt_reset_usage_no_permission),
@@ -170,31 +175,22 @@ fun BulkApplyTemplateDialog(
         !saving && !saveBlocked
     val dismiss: () -> Unit = { if (!saving) { draftKey?.let { memory.forget(it) }; onDismiss() } }
     var formError by remember { mutableStateOf<String?>(null) }
+    // The optional note starts collapsed; a retained draft note opens
+    // expanded so it is never hidden from the admin who wrote it.
+    var noteExpanded by remember { mutableStateOf(note.isNotBlank()) }
 
     AppDialog(onDismissRequest = dismiss) {
         LiquidGlassTheme(themeState = theme, drawBackground = false) {
             Box(
-                Modifier.fillMaxWidth().paneTitle(stringResource(R.string.bt_title, selectedCount)).padding(horizontal = DsSpacing.Lg).clip(GlassShape).background(theme.dialogBgColor).border(BorderStroke(1.dp, theme.borderColor), GlassShape).padding(DsSpacing.Xxxl)
+                Modifier.fillMaxWidth().paneTitle(stringResource(R.string.bt_title, selectedCount)).padding(horizontal = DsSpacing.Lg).clip(GlassShape).background(theme.dialogBgColor).border(BorderStroke(1.dp, theme.borderColor), GlassShape).padding(DsSpacing.Dialog)
             ) {
-            // Scrollable: the reset-usage disclosure added height,
-            // and at large font scales Apply must stay reachable.
+            // Scrollable: at large font scales Apply must stay reachable.
+            // Padding/spacing/title match the neighbouring bulk dialogs.
             Column(
                 Modifier.verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(DsSpacing.Screen)
+                verticalArrangement = Arrangement.spacedBy(DsSpacing.Lg)
             ) {
-                Text(stringResource(R.string.bt_title, selectedCount), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.ExtraBold, color = theme.inkColor)
-                Text(stringResource(R.string.bt_subtitle, selectedCount), color = theme.mutedColor, fontSize = DsFont.BodyLg)
-                // Overwrite disclosure naming the picked template: this
-                // replaces limits/expiry/groups/etc., it does not add to
-                // them. Shown before Apply, not after.
-                templates.firstOrNull { it.id == selectedTemplateId && it.isDisabled != true }?.let { picked ->
-                    Text(
-                        stringResource(R.string.bt_overwrite_warning, picked.name),
-                        color = theme.warningTextColor,
-                        fontSize = DsFont.Caption,
-                        fontWeight = FontWeight.Medium
-                    )
-                }
+                Text(stringResource(R.string.bt_title, selectedCount), fontSize = DsFont.BaseLg, fontWeight = FontWeight.ExtraBold, color = theme.inkColor)
 
                 val templatesState: BulkApplyTemplatesState = when {
                     isLoading -> BulkApplyTemplatesState.Loading
@@ -229,20 +225,34 @@ fun BulkApplyTemplateDialog(
                     }
                 )
                 is BulkApplyTemplatesState.Content -> {
-                    Column(verticalArrangement = Arrangement.spacedBy(DsSpacing.Sm), modifier = Modifier.fillMaxWidth().heightIn(max = 200.dp).verticalScroll(rememberScrollState())) {
-                        currentTemplates.templates.forEach { t ->
+                    // One grouped surface, compact 48dp rows: the picked
+                    // row takes the theme's primary fill plus a check,
+                    // the rest stay flat inside the group.
+                    Column(
+                        modifier = Modifier.fillMaxWidth().heightIn(max = 168.dp).clip(DsRadius.Md)
+                            .background(theme.searchBgColor)
+                            .border(BorderStroke(DsBorder.Hairline, theme.borderColor), DsRadius.Md)
+                            .verticalScroll(rememberScrollState())
+                    ) {
+                        currentTemplates.templates.forEachIndexed { index, t ->
                             val sel = selectedTemplateId == t.id
-                            // ردیف انتخاب تمپلت: انتخاب‌شده = پرکنندهٔ اصلیِ تم + متنِ روی آن، بقیه = کاشی خاکستری.
-                            Box(
-                                Modifier.padding(vertical = 2.dp).fillMaxWidth().heightIn(min = 48.dp).clip(DsRadius.Md).clickable(role = Role.Button) { if (!saving) selectedTemplateId = t.id }
-                                    .primarySurface(theme, sel, DsRadius.Md, idle = theme.searchBgColor, idleBorder = theme.borderColor, idleBorderWidth = 1.dp)
-                                    .padding(horizontal = DsSpacing.Lg),
-                                contentAlignment = Alignment.CenterStart
+                            if (index > 0) Box(Modifier.fillMaxWidth().padding(horizontal = DsSpacing.Mid).height(DsBorder.Hairline).background(theme.borderColor))
+                            Row(
+                                Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                                    .semantics { selected = sel }
+                                    .clickable(role = Role.RadioButton) { if (!saving) selectedTemplateId = t.id }
+                                    .primarySurface(theme, sel, DsRadius.Md, idle = Color.Transparent)
+                                    .padding(horizontal = DsSpacing.Mid),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md)
                             ) {
-                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                    Text(t.name, fontSize = DsFont.Body, fontWeight = if (sel) FontWeight.ExtraBold else FontWeight.Bold, color = if (sel) theme.onPrimary else theme.inkColor)
-                                    if (sel) Text(stringResource(R.string.bt_selected), fontSize = DsFont.Caption, color = theme.onPrimary, fontWeight = FontWeight.Bold)
-                                }
+                                Text(
+                                    t.name, fontSize = DsFont.Body, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                                    fontWeight = if (sel) FontWeight.ExtraBold else FontWeight.Bold,
+                                    color = if (sel) theme.onPrimary else theme.inkColor,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                if (sel) RoundedAppIcon(AppIcon.Check, contentDescription = stringResource(R.string.bt_selected), tint = theme.onPrimary, size = 16.dp)
                             }
                         }
                     }
@@ -257,25 +267,59 @@ fun BulkApplyTemplateDialog(
                 }
                 }
 
+                // Overwrite disclosure naming the picked template: this
+                // replaces limits/expiry/groups/etc., it does not add to
+                // them. One short line, shown before Apply, not after.
                 templates.firstOrNull { it.id == selectedTemplateId && it.isDisabled != true }?.let { picked ->
-                    TemplateResetUsageOption(
-                        template = picked,
-                        resetUsage = resetUsage,
-                        onResetUsageChange = { resetUsage = it },
-                        enabled = !saving
-                    )
+                    Column(verticalArrangement = Arrangement.spacedBy(DsSpacing.Md)) {
+                        Text(
+                            stringResource(R.string.bt_overwrite_warning, picked.name),
+                            color = theme.warningTextColor,
+                            fontSize = DsFont.Caption,
+                            fontWeight = FontWeight.Medium
+                        )
+                        TemplateResetUsageOption(
+                            template = picked,
+                            resetUsage = resetUsage,
+                            onResetUsageChange = { resetUsage = it },
+                            enabled = !saving
+                        )
+                    }
                 }
 
-                CompactGlassField(value = note, onValueChange = { if (!saving) note = it }, placeholder = stringResource(R.string.bt_note_hint), label = stringResource(R.string.ue_note), leading = "", keyboardType = androidx.compose.ui.text.input.KeyboardType.Text)
+                // Optional note behind a compact toggle row; a written
+                // note stays visible as the row's summary when collapsed.
+                Column(verticalArrangement = Arrangement.spacedBy(DsSpacing.Md)) {
+                    Row(
+                        Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(DsRadius.Md)
+                            .clickable(enabled = !saving, role = Role.Button) { noteExpanded = !noteExpanded }
+                            .padding(horizontal = DsSpacing.Mid),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md)
+                    ) {
+                        RoundedAppIcon(AppIcon.Note, tint = theme.mutedColor, size = 16.dp)
+                        Text(
+                            if (note.isNotBlank() && !noteExpanded) note else stringResource(R.string.bt_note_hint),
+                            fontSize = DsFont.Body, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            color = if (note.isNotBlank() && !noteExpanded) theme.inkColor else theme.mutedColor,
+                            modifier = Modifier.weight(1f)
+                        )
+                        RoundedAppIcon(AppIcon.ChevronDown, tint = theme.mutedColor, size = 16.dp, modifier = Modifier.dsChevronRotation(noteExpanded))
+                    }
+                    DsAccordionContent(expanded = noteExpanded) {
+                        CompactGlassField(value = note, onValueChange = { if (!saving) note = it }, placeholder = stringResource(R.string.bt_note_hint), label = stringResource(R.string.ue_note), leading = "", keyboardType = androidx.compose.ui.text.input.KeyboardType.Text)
+                    }
+                }
 
                 saveError?.let { Text(it, color = theme.dangerTextColor, fontSize = DsFont.Caption) }
                 formError?.let { Text(it, color = theme.dangerTextColor, fontSize = DsFont.Caption) }
 
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(DsSpacing.Mid)) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(DsSpacing.Md)) {
                     PGSecondaryButton(stringResource(R.string.bt_cancel), onClick = dismiss, enabled = !saving, modifier = Modifier.weight(1f))
                     val pickFirstMsg = stringResource(R.string.bt_pick_first)
-                    // بی‌وزن تا متنِ دکمه بریده نشود؛ «لغو» باقیِ جا را می‌گیرد.
-                    PGPrimaryButton(stringResource(R.string.bt_apply), enabled = applyEnabled, loading = saving, onClick = {
+                    // Standard equal-weight footer, like the neighbouring
+                    // bulk dialogs; plain (unadorned) confirm variant.
+                    PGPrimaryButton(stringResource(R.string.bt_apply), enabled = applyEnabled, loading = saving, adorned = false, modifier = Modifier.weight(1f), onClick = {
                         val picked = templates.firstOrNull { it.id == selectedTemplateId }
                         if (!templateSelectionUsable(selectedTemplateId, templates, isLoading, loadFailed) || picked == null) {
                             formError = pickFirstMsg
