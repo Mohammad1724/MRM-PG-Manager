@@ -174,6 +174,7 @@ internal fun TemplateResetUsageOption(
 }
 
 @Composable
+@OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
 fun BulkApplyTemplateDialog(
     templates: List<UserTemplateItem>,
     selectedCount: Int,
