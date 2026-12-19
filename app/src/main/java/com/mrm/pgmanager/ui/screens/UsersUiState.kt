@@ -1,6 +1,7 @@
 package com.mrm.pgmanager.ui.screens
 
 import android.content.Context
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -279,10 +280,14 @@ internal class UsersUiState(
     // ── بدهکاران ─────────────────────────────────────────────────────────
     var debtors by mutableStateOf(store.readDebtors())
 
-    val debtorsForCurrentPanel: List<DebtorInfo>
-        get() = debtors.values.filter { it.belongsToAdmin(session.baseUrl, session.username) }
-    val debtorByUsername: Map<String, DebtorInfo>
-        get() = debtorsForCurrentPanel.associateBy { it.username }
+    // کش derived: فیلتر و نقشه فقط وقتی debtors عوض شود از نو ساخته
+    // می‌شوند، نه در هر خواندن/ردیف لیست.
+    val debtorsForCurrentPanel: List<DebtorInfo> by derivedStateOf {
+        debtors.values.filter { it.belongsToAdmin(session.baseUrl, session.username) }
+    }
+    val debtorByUsername: Map<String, DebtorInfo> by derivedStateOf {
+        debtorsForCurrentPanel.associateBy { it.username }
+    }
     fun debtorFor(user: PanelUser): DebtorInfo? = debtorByUsername[user.username]?.takeIf {
         it.canDisplayFor(session.baseUrl, user.id, user.username)
     }

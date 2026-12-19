@@ -62,6 +62,13 @@ class PanelWidgetProvider : AppWidgetProvider() {
                 putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId)
             }
 
+        /** آیا ویجتی روی هوم‌اسکرین هست؟ ورکر بدون ویجت و اعلان کاری ندارد. */
+        fun hasWidgets(context: Context): Boolean = runCatching {
+            AppWidgetManager.getInstance(context)
+                .getAppWidgetIds(ComponentName(context, PanelWidgetProvider::class.java))
+                .isNotEmpty()
+        }.getOrDefault(false)
+
         fun updateAll(context: Context) {
             runCatching {
                 val manager = AppWidgetManager.getInstance(context)

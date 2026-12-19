@@ -144,7 +144,9 @@ object PanelApi {
         .readTimeout(20, TimeUnit.SECONDS)
         .writeTimeout(20, TimeUnit.SECONDS)
         .retryOnConnectionFailure(true)
-        .connectionPool(okhttp3.ConnectionPool(5, 30, TimeUnit.SECONDS))
+        // Keep-alive ۵ دقیقه‌ای: پولینگ و ورکر ۱۵دقیقه‌ای اتصال TLS را
+        // دوباره استفاده می‌کنند و هندشیک تکراری نمی‌زنند.
+        .connectionPool(okhttp3.ConnectionPool(5, 5, TimeUnit.MINUTES))
         .addInterceptor { chain ->
             // ۴۰۱ برای درخواست‌های احرازهویت‌شده در یک نقطه به استثنای تایپ‌دار تبدیل می‌شود.
             // درخواستِ لاگین (بدون هدرِ auth) مستثناست تا «رمز اشتباه» با «نشست منقضی» قاطی نشود.

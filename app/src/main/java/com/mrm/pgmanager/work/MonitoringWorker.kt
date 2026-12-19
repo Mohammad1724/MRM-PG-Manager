@@ -1,6 +1,7 @@
 package com.mrm.pgmanager.work
 
 import android.content.Context
+import androidx.work.BackoffPolicy
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingPeriodicWorkPolicy
@@ -35,6 +36,8 @@ class MonitoringWorker(context: Context, params: WorkerParameters) : CoroutineWo
             // ندارد اجرا می‌کرد؛ درخواست شکست می‌خورد و اعلانِ «اتصال به پنل
             // ناموفق» می‌آمد در حالی که پنل سالم بود.
             val request = PeriodicWorkRequestBuilder<MonitoringWorker>(15, TimeUnit.MINUTES)
+                // پنل خوابیده: retry با backoff نمایی از ۱۵ دقیقه، نه کوبیدن شبکه.
+                .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 15, TimeUnit.MINUTES)
                 .setConstraints(
                     Constraints.Builder()
                         .setRequiredNetworkType(NetworkType.CONNECTED)
@@ -57,6 +60,13 @@ class MonitoringWorker(context: Context, params: WorkerParameters) : CoroutineWo
         val store = SessionStore(applicationContext)
         val session = store.read() ?: return Result.success()
         val settings = store.readMonitoringSettings()
+        // هیچ مصرف‌کننده‌ای نیست (اعلان خاموش، کش آفلاین خاموش، قطع خودکار
+        // بدهکار خاموش، ویجتی هم روی هوم‌اسکرین نیست): درخواست شبکه نزن.
+        // با روشن‌شدن هرکدام، baseline کهنه بی‌صدا تازه می‌شود.
+        if (!settings.notificationsEnabled && !settings.offlineCacheEnabled &&
+            !settings.debtorAutoDisableEnabled &&
+            !com.mrm.pgmanager.widget.PanelWidgetProvider.hasWidgets(applicationContext)
+        ) return Result.success()
         // Per-domain baseline freshness: if the user-event (or node)
         // configuration changed since that domain's baseline was built
         // (e.g. notifications were off, then enabled), that domain
